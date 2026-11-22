@@ -8,6 +8,7 @@ using Mine.Terrain;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace Mine.Grass.Editor
@@ -334,6 +335,10 @@ namespace Mine.Grass.Editor
             Camera camera = Camera.main;
             Require(manager != null && terrain != null && source != null && camera != null,
                 "Saved scene must contain a grass manager, a TerrainManager and Main Camera");
+            ScriptableRendererData rendererData = AssetDatabase.LoadAssetAtPath<ScriptableRendererData>(
+                "Assets/Settings/PC_Renderer.asset");
+            Require(rendererData != null && rendererData.rendererFeatures.Exists(feature => feature is GrassRenderFeature),
+                "PC_Renderer must contain the grass render feature");
             Require(manager.gameObject.GetComponent<ProceduralGrassTerrain>() == null,
                 "Saved scene must not keep the retired in-memory grass terrain");
             Require(source.Terrain == terrain, "Saved demo terrain source must reference its TerrainManager");
@@ -711,24 +716,40 @@ namespace Mine.Grass.Editor
             foreach (DictionaryEntry entry in chunks)
             {
                 object chunk = entry.Value;
-                ComputeBuffer buffer = (ComputeBuffer)chunk.GetType().GetField("_matrices", flags).GetValue(chunk);
+                Type type = chunk.GetType();
+                ComputeBuffer buffer = (ComputeBuffer)type.GetField("_matrices", flags).GetValue(chunk);
+                ComputeBuffer grassBuffer = (ComputeBuffer)type.GetField("_grass", flags).GetValue(chunk);
                 if (buffer == null) continue;
                 Matrix4x4[] matrices = new Matrix4x4[buffer.count];
                 buffer.GetData(matrices);
-                foreach (Matrix4x4 matrix in matrices)
+                Vector4[] grass = null;
+                if (grassBuffer != null)
                 {
+                    grass = new Vector4[grassBuffer.count];
+                    grassBuffer.GetData(grass);
+                }
+                for (int i = 0; i < matrices.Length; i++)
+                {
+                    Matrix4x4 matrix = matrices[i];
                     Vector3 position = matrix.GetColumn(3);
                     Require(terrain.TrySample(position.x, position.z, out _, out Vector3 normal),
                         "Rotated instance must remain on the terrain");
-                    Quaternion expected = Quaternion.FromToRotation(Vector3.up, normal) * meshRotation;
+                    // 朝向由 shader 侧的 BillboardBasisWS 用 grass 法线计算；CPU 矩阵只保留网格基础旋转。
+                    Quaternion expected = meshRotation;
                     Require(Vector3.Dot(matrix.MultiplyVector(Vector3.up).normalized, expected * Vector3.up) > 0.999f &&
                         Vector3.Dot(matrix.MultiplyVector(Vector3.forward).normalized, expected * Vector3.forward) > 0.999f,
-                        "Instance mesh rotation is not composed with the sampled terrain normal");
+                        "Instance matrix must contain only the mesh rotation; terrain alignment is shader-side");
+                    if (grass != null)
+                    {
+                        Vector3 grassNormal = new Vector3(grass[i].x, grass[i].y, grass[i].z);
+                        Require((grassNormal - normal).sqrMagnitude < 0.000001f,
+                            "Per-instance grass normal must match the sampled terrain normal");
+                    }
                     if (Quaternion.Angle(meshRotation, Quaternion.Euler(-90f, 0f, 0f)) < 0.01f)
                     {
                         Vector3 growthDirection = mesh.bounds.center.z < 0f ? Vector3.back : Vector3.forward;
-                        Require(Vector3.Dot(matrix.MultiplyVector(growthDirection).normalized, normal) > 0.999f,
-                            "Grass mesh growth axis does not point along the sampled surface normal");
+                        Require(Vector3.Dot(matrix.MultiplyVector(growthDirection).normalized, Vector3.up) > 0.999f,
+                            "Grass mesh growth axis must become local +Y after the mesh rotation");
                     }
                     checkedCount++;
                 }

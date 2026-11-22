@@ -435,6 +435,7 @@ MonoBehaviour:
   _meshRotation: {x: -90, y: 0, z: 0}
   _density: 10
   _size: 4
+  _billboard: 1
   _heightPaint:
     _tiles: []
 --- !u!4 &1938891865
