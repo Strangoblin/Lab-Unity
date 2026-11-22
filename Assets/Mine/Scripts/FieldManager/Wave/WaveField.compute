@@ -155,6 +155,20 @@ void PrepareChoppy(uint3 id : SV_DispatchThreadID)
 #define IFFT_LOG2N 8
 groupshared float2 g_IFFTData[IFFT_N];
 
+// The decimation-in-time butterfly below consumes bit-reversed input order.
+// Sampling the spectrum at the reversed index makes the kernel a plain DFT.
+uint ReverseBits(uint value)
+{
+    uint reversed = 0;
+    [unroll]
+    for (uint i = 0; i < IFFT_LOG2N; i++)
+    {
+        reversed = (reversed << 1u) | (value & 1u);
+        value >>= 1u;
+    }
+    return reversed;
+}
+
 [numthreads(IFFT_N, 1, 1)]
 void IFFT2D(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID)
 {
@@ -166,7 +180,13 @@ void IFFT2D(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thre
     else
         coord = uint2(group.x, t);
 
-    float4 val = _Input.Load(uint3(coord, 0));
+    uint2 srcCoord;
+    if (_Direction == 0)
+        srcCoord = uint2(ReverseBits(t), group.y);
+    else
+        srcCoord = uint2(group.x, ReverseBits(t));
+
+    float4 val = _Input.Load(uint3(srcCoord, 0));
     g_IFFTData[t] = val.rg;
     GroupMemoryBarrierWithGroupSync();
 
@@ -197,7 +217,11 @@ void IFFT2D(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thre
         GroupMemoryBarrierWithGroupSync();
     }
 
-    _Output[coord] = float4(g_IFFTData[t], 0, 0);
+    // Spectra use centered wave numbers k = (index - N/2) * dk, so the
+    // per-axis (-1)^index modulation is the spatial-domain fftshift.
+    float2 result = g_IFFTData[t];
+    if ((t & 1u) != 0u) result = -result;
+    _Output[coord] = float4(result, 0, 0);
 }
 
 // ══════════════════════════════════════════════════════════════

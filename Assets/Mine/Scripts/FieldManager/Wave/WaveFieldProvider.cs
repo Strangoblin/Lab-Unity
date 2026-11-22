@@ -333,6 +333,7 @@ namespace Mine.Fields
             _fftCS.SetInt(s_ResolutionID, RESOLUTION);
             _fftCS.SetInt(s_ChoppyAxisID, (int)axis);
             Dispatch(_kPrepareChoppy);
+            RunIFFT(); // choppy spectrum → spatial displacement, same as the height pass
         }
 
         private void RunIFFT()
