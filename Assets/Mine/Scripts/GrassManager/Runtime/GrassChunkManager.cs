@@ -22,6 +22,8 @@ namespace Mine.Grass
         // The allocation cap is applied per chunk when width and density would exceed it.
         [SerializeField, Range(0f, 10f)] private float _density = 0.8f;
         [SerializeField, Range(0f, 10f)] private float _size = 1f;
+        [SerializeField, Range(0f, 1f), Tooltip("0 keeps the fixed upright orientation; 1 faces the rendering camera.")]
+        private float _billboard = 1f;
         [SerializeField, HideInInspector] private GrassHeightPaintData _heightPaint = new GrassHeightPaintData();
 
         private readonly Dictionary<Vector2Int, GrassChunk> _chunks = new Dictionary<Vector2Int, GrassChunk>();
@@ -61,6 +63,16 @@ namespace Mine.Grass
         }
         public float Density { get => _density; set => _density = SafeParameter(value); }
         public float Size { get => _size; set => _size = SafeParameter(value); }
+        public float Billboard
+        {
+            get => _billboard;
+            set
+            {
+                _billboard = SafeWeight(value);
+                // 该值在区块创建时写进 MaterialPropertyBlock，代码改动也要重建区块才能生效。
+                _paintDataInvalidated = true;
+            }
+        }
         public GrassTerrainLayer TerrainLayers { get => _terrainLayers; set => _terrainLayers = value; }
         public Vector3 MeshRotation { get => _meshRotation; set => _meshRotation = value; }
         public GrassTerrainSource Terrain => _terrain;
@@ -291,11 +303,11 @@ namespace Mine.Grass
                     continue;
                 minHeight = Mathf.Min(minHeight, position.y);
                 maxHeight = Mathf.Max(maxHeight, position.y);
-                Quaternion alignment = Quaternion.FromToRotation(Vector3.up, normal);
                 float scale = Mathf.Lerp(0.8f, 1.2f, (float)random.NextDouble()) * size;
                 float height = SamplePaintedHeight(position);
-                matrices[accepted] = Matrix4x4.TRS(position, alignment, new Vector3(scale, scale * height, scale)) *
-                    Matrix4x4.Rotate(meshRotation);
+                // 朝向由 shader 侧的 billboard 基给出，这里只烘焙位置、缩放与网格基础旋转。
+                matrices[accepted] = Matrix4x4.TRS(position, Quaternion.identity,
+                    new Vector3(scale, scale * height, scale)) * Matrix4x4.Rotate(meshRotation);
                 grass[accepted] = new GrassProperties { Normal = normal, Height = height };
                 indices[accepted] = (uint)accepted;
                 accepted++;
@@ -315,7 +327,8 @@ namespace Mine.Grass
                 minZ + depth * 0.5f), new Vector3(width + 2f * radius,
                 Mathf.Max(0.01f, maxHeight - minHeight + 2f * radius), depth + 2f * radius));
             _terrain.TryGetGroundColor(out GrassGroundColorSource groundColor);
-            return new GrassChunk(_grassMesh, matrices, grass, indices, bounds, groundColor);
+            return new GrassChunk(_grassMesh, matrices, grass, indices, bounds, groundColor,
+                SafeWeight(_billboard));
         }
 
         private void OnDisable()
@@ -402,6 +415,9 @@ namespace Mine.Grass
         private static float SafeParameter(float value) =>
             float.IsNaN(value) || float.IsInfinity(value) ? 0f : Mathf.Clamp(value, 0f, 10f);
 
+        private static float SafeWeight(float value) =>
+            float.IsNaN(value) || float.IsInfinity(value) ? 0f : Mathf.Clamp01(value);
+
         private struct GrassProperties
         {
             public Vector3 Normal;
@@ -425,7 +441,7 @@ namespace Mine.Grass
             public int VisibleCount { get; private set; }
 
             public GrassChunk(Mesh mesh, Matrix4x4[] matrices, GrassProperties[] grass, uint[] indices,
-                Bounds bounds, GrassGroundColorSource groundColor)
+                Bounds bounds, GrassGroundColorSource groundColor, float billboard)
             {
                 Count = matrices.Length;
                 _bounds = bounds;
@@ -440,17 +456,20 @@ namespace Mine.Grass
                 try
                 {
                     Bounds meshBounds = mesh.bounds;
+                    // Billboard 每帧绕实例根部改变朝向，逐实例包围盒必须与烘焙朝向无关：
+                    // 用网格包围球半径按最大轴缩放膨胀，覆盖任意朝向。
+                    float meshRadius = meshBounds.center.magnitude + meshBounds.extents.magnitude;
                     for (int i = 0; i < Count; i++)
                     {
                         Matrix4x4 matrix = matrices[i];
                         _hasHeight[i] = grass[i].Height > 0f;
                         _instancePositions[i] = new Vector2(matrix.m03, matrix.m23);
-                        Vector3 extents = meshBounds.extents;
-                        Vector3 worldExtents = new Vector3(
-                            Mathf.Abs(matrix.m00) * extents.x + Mathf.Abs(matrix.m01) * extents.y + Mathf.Abs(matrix.m02) * extents.z,
-                            Mathf.Abs(matrix.m10) * extents.x + Mathf.Abs(matrix.m11) * extents.y + Mathf.Abs(matrix.m12) * extents.z,
-                            Mathf.Abs(matrix.m20) * extents.x + Mathf.Abs(matrix.m21) * extents.y + Mathf.Abs(matrix.m22) * extents.z);
-                        _instanceBounds[i] = new Bounds(matrix.MultiplyPoint3x4(meshBounds.center), worldExtents * 2f);
+                        float maxScale = Mathf.Max(
+                            new Vector3(matrix.m00, matrix.m10, matrix.m20).magnitude,
+                            Mathf.Max(new Vector3(matrix.m01, matrix.m11, matrix.m21).magnitude,
+                                new Vector3(matrix.m02, matrix.m12, matrix.m22).magnitude));
+                        _instanceBounds[i] = new Bounds(matrix.MultiplyPoint3x4(Vector3.zero),
+                            Vector3.one * (meshRadius * maxScale * 2f));
                     }
                     _matrices = new ComputeBuffer(Count, sizeof(float) * 16);
                     _grass = new ComputeBuffer(Count, sizeof(float) * 4);
@@ -470,6 +489,7 @@ namespace Mine.Grass
                     _properties.SetVector("_InteractionDirection", Vector3.up);
                     _properties.SetFloat("_WindScale", 1f);
                     _properties.SetFloat("_WindStrength", 0f);
+                    _properties.SetFloat("_Billboard", billboard);
 
                     // 地表色图缺失时退化成纯白，shader 侧不必分支。
                     bool hasGroundColor = groundColor.IsValid;

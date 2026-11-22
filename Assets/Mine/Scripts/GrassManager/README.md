@@ -1,12 +1,13 @@
 # GrassManager 基础模板
 
-`GrassManagerDemo.unity` 是独立演示场景。在编辑模式下即生成地形和草；在 Scene 视图移动或旋转 Main Camera 可以观察剔除，开启 Gizmos 可观察范围。进入 Play Mode 后用 WASD 或方向键移动相机。
+`GrassManagerDemo.unity` 是独立演示场景。在编辑模式下即生成地形和草；在 Scene 视图移动或旋转 Main Camera 可以观察剔除，开启 Gizmos 可观察范围。进入 Play Mode 后用 WASD 或方向键移动相机。系统更新后可用 `Tools/Grass Manager/Rebuild Demo Scene` 重新配置地形与草的引用，场景的其他手工调参保持不变。
 
 | 组件参数 | 默认值 | 含义 |
 |---|---:|---|
 | TerrainGrassSource / Chunk Size | 20 | 逻辑地块的边长，单位为世界单位；范围 0.1–10000 |
 | GrassChunkManager / Density | 0.8（演示场景为 10） | 每平方米期望的草实例数，范围 0–10 |
 | GrassChunkManager / Size | 1（演示场景为 4） | 统一尺寸倍率，范围 0–10；每株另有 0.8–1.2 的确定性随机倍率 |
+| GrassChunkManager / Billboard | 1 | 0 = 保持固定朝向，1 = 面片绕地形法线正对相机；中间值线性混合 |
 | GrassChunkManager / Terrain Layers | Grass | 允许生成草的地形类型，可多选 |
 | GrassChunkManager / Mesh Rotation | (0, 0, 0)（演示场景为 (-90, 0, 0)） | 草网格在贴合地形法线之前的本地旋转 |
 
@@ -18,7 +19,24 @@
 
 `GrassChunkManager` 在相机所在块及周围最多 3×3 个地块生成并缓存草实例，地图边缘按范围裁剪。可见实例需同时满足 Main Camera 视锥和距离条件：草实例的地面位置与相机在水平 XZ 平面的距离不超过一个地块边长。因此距离限制呈圆形，和视锥相交后的可见区域通常呈扇形；相机高度不计入距离。Scene 视图显示由 Main Camera 筛选出的同一批草。离开缓存范围的草块会释放，再次进入时根据区块坐标和固定种子重新生成。
 
-实例的位置、贴合法线的旋转、法线和高度属性，以及 0.8–1.2 随机尺寸沿用旧 SimpleGrass 原型的实例契约（该原型已于 2026-11-06 整体退役并删除，实现见本目录 `Runtime/`）；草由本目录 `Grass/GrassWind.mat` 与 `Grass/GrassWind.shader` 渲染。旧原型中的草模型 `Normalized Grass.fbx` 与贴图 `Grass.png` 已迁入本目录，GUID 未变。
+实例矩阵烘焙位置、缩放与网格基础旋转，贴合法线的朝向改由 shader 侧 billboard 基计算；法线与高度属性，以及 0.8–1.2 随机尺寸沿用旧 SimpleGrass 原型的实例契约（该原型已于 2026-11-06 整体退役并删除，实现见本目录 `Runtime/`）；草由本目录 `Grass/GrassWind.mat` 与 `Grass/GrassWind.shader` 渲染。旧原型中的草模型 `Normalized Grass.fbx` 与贴图 `Grass.png` 已迁入本目录，GUID 未变。
+
+## Billboard
+
+朝向在 `GrassWind.shader` 的顶点阶段由 `BillboardBasisWS`（`Special/HLSL/TBN.hlsl`）给出，CPU 不再把 `FromToRotation(up, normal)` 烘焙进实例矩阵：
+
+| 输入 | 来源 | 含义 |
+|---|---|---|
+| up | `_GrassProperties.normal` | 地形法线，叶片轴向；斜坡上草仍然贴地 |
+| center | 实例根部 `m03/m13/m23` | 整株绕根部刚性旋转；逐顶点取相机方向会剪切面片 |
+| camera | `_WorldSpaceCameraPos` | 每个正在渲染的相机各自正确（Game / SceneView） |
+| weight | `_Billboard` | 0 = 固定参考朝向（世界 +Z 投影到垂直法线的平面），1 = 正对相机 |
+
+实例矩阵现在只含位置、缩放和 `Mesh Rotation`。`BillboardBasisWS` 把局部 +X/+Y/+Z 映射到 `cross(up, forward)` / `up` / `forward`，其中 `forward` 是相机方向压到垂直 `up` 的平面后的单位向量；相机落在法线轴上（正俯视）时退回固定参考，不会产生 NaN。`_Billboard` 经每个区块的 MaterialPropertyBlock 下发，Inspector 改动会触发区块重建。
+
+逐实例包围盒按网格包围球半径 × 最大轴缩放做旋转不变量膨胀；沿用烘焙矩阵的 AABB 会在 billboard 转动后提前剔除，表现为屏幕边缘的草突然消失。
+
+当前草网格是十字面片，整簇会一起转向相机；要得到真正的单面片效果，需要把 FBX 改成单面片（待办）。
 
 ## 地表颜色
 
@@ -43,7 +61,7 @@
 
 `GrassChunkManager` 每帧在 `beginContextRendering` 里重建 `GrassDrawRequests`（mesh / material / argsBuffer / MPB / layer），feature 按相机 `cullingMask` 过滤后逐条 `cmd.DrawMeshInstancedIndirect`。`_CameraNormalsTexture` 只有在有 pass 声明 `ConfigureInput(Normal)`（例如 SSGI）时才存在，缺失时自动降级成 `DepthOnly`。
 
-`PC_Renderer.asset` 上必须挂 `GrassRenderFeature`，否则草完全不显示；换到别的 renderer 也要一并添加。
+`PC_Renderer.asset` 上必须挂 `GrassRenderFeature`，否则草完全不显示；换到别的 renderer 也要一并添加。该 Feature 放在列表首位，保证 `AfterRenderingOpaques` 的草色写入早于同事件的其他 Feature；`GrassManagerDemoValidation` 会检查这一项。
 
 ## 阴影
 

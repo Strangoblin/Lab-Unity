@@ -21,6 +21,10 @@ Shader "Render/GrassWind"
         // 压掉自阴影斑驳。实测 0.05 起才有可见变化，调高 → 自阴影变浅。
         _ShadowCasterOffset ("Shadow Caster Offset", Range(0,0.2)) = 0.05
 
+        [Header(Billboard Settings)]
+        // 0 = 保持固定朝向，1 = 面片正对相机；中间值线性混合。
+        _Billboard ("Billboard", Range(0,1)) = 1
+
         [Header(Wind Settings)]
         _WindDirection ("Wind Direction", Vector) = (1,0,0,0)
         _WindFrequency ("Wind Frequency", Float) = 0
@@ -64,6 +68,7 @@ Shader "Render/GrassWind"
         float _ShadowAlphaClipOffset;
         float _ShadowCasterOffset;
         float _Smoothness;
+        float _Billboard;
 
         float4 _WindDirection;
         float _WindFrequency;
@@ -162,15 +167,24 @@ Shader "Render/GrassWind"
         float4x4 meshProp = _MeshProperties[clipIndex];
         GrassProperties grassProp = _GrassProperties[clipIndex];
 
-        float3 grassPos = mul(meshProp, v.positionOS).xyz;
         float3 instancePos = float3(meshProp._m03, meshProp._m13, meshProp._m23);
+        // 实例矩阵只保留缩放与网格基础旋转，朝向完全由轴向 billboard 基给出。
+        float3 localPos = mul((float3x3)meshProp, v.positionOS.xyz);
+        float3 grassNormal = grassProp.normal;
+        float3 billboardTangent;
+        float3 billboardBitangent;
+        float3 billboardNormal;
+        BillboardBasisWS(instancePos, grassNormal, _WorldSpaceCameraPos, _Billboard,
+            billboardTangent, billboardBitangent, billboardNormal);
+        float3 grassPos = instancePos + billboardTangent * localPos.x
+            + billboardBitangent * localPos.y + billboardNormal * localPos.z;
+
         float3 windOffset;
         float3 interactionOffset;
         float2 CameraUV;
         WindEffect(grassPos, windOffset);
         InteractionEffect(grassPos, interactionOffset, CameraUV);
         float3 grassOffset = (windOffset + interactionOffset) * v.uv.y;
-        float3 grassNormal = grassProp.normal;
 
         float3 N = grassNormal;
         float3 T;
