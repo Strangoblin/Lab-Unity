@@ -8,10 +8,13 @@
 
 - Unity 6 + URP 17+，macOS Metal
 - 自动化：unityctl（Editor 远程控制）、Roslyn（C# 运行时注入）
+- 本机 python 入口受限：部分 python 用法（`.mcp/bin/cli.py`、Blender 脚本）不能通过 Claude harness；Unity 编译 / 日志 / 查询优先 unityctl，`cli.py open/close` 需先征得用户同意
 - UnityCtl 宿主边界：bridge 与 Editor 必须处于同一执行环境；沙盒 bridge 与真实宿主 bridge/Editor 不互通，以 `Unity connected` + `unityctl wait` 为连接证据
 - 清理/整理回退偏好：只使用 Git（精确 pathspec 的 stash/历史），不再生成压缩备份包；永久禁止 `git stash --all`
 
 ## 关键架构决策
+
+- **草 billboard（2026-11-22）**：`GrassWind.shader` 在顶点阶段用 `BillboardBasisWS`（`Special/HLSL/TBN.hlsl`）按实例根部构建世界空间轴向 billboard，up 取地形法线，`_Billboard` 混合固定朝向与正对相机；实例矩阵不再烘焙地形对齐，逐实例包围盒改为旋转不变量。4 Pass 编译通过；demo 场景已重建并补回 `PC_Renderer` 丢失的 `GrassRenderFeature`，A/B 渲染 489,461 像素变化；FBX 暂保留十字面片，抖动 / 钳制 / 俯视适配未做。见 [记录](2026-11-22-grass-billboard.md)。
 
 - **MaskRBR 彩色透明来源（2026-11-20）**：`Sky` 只收露出的天空，扣除透明轮廓；`Objects` 只收 Layer Mask 选择的不透明和透明轮廓。天空和不透明源取透明前快照，透明源取混合后的相机色。最终合成最早在 AfterRenderingTransparents。Metal 的 Shader、实际 URP、SSC 遮光分别通过 47、45、10 项。见 [记录](2026-11-20-maskrbr-camera-color.md)。
 
@@ -157,6 +160,7 @@
 
 | 文件 | 日期 | 摘要 |
 |------|------|------|
+| [2026-11-22-grass-billboard.md](2026-11-22-grass-billboard.md) | 2026-11-22 | **草 billboard + 场景重配**：`BillboardBasisWS` 世界空间轴向 billboard（up = 地形法线，`_Billboard` 混合固定/相机朝向）；实例矩阵去 alignment、逐实例包围盒改旋转不变量、`_Billboard` 经 MPB 下发。4 Pass 编译通过；demo 重建并补回 `PC_Renderer` 丢失的 `GrassRenderFeature`，A/B 489,461 像素变化；FBX 暂保留十字面片，抖动/钳制/俯视适配未做。 |
 | [2026-11-20-transparent-shadow-rename.md](2026-11-20-transparent-shadow-rename.md) | 2026-11-20 | **ColoredShadow → TransparentShadow**：目录/类/函数/全局/Shader Tag 全量改名，GUID 不变；玻璃用 `layerMask` 手动对齐 `TransparentWithShadow`（Layer 8），与 `passEvent` 同放 `Event` 组，0 时 Warn 一次；PC_Renderer 掩码保持默认 247 不动；测试玻璃改普通透明队列 + 正常排序，透射 Pass 不变。静态 grep 通过，未跑 Editor 编译。 |
 | [2026-11-19-production-tool-asset-drag.md](2026-11-19-production-tool-asset-drag.md) | 2026-11-19 | **生产工具 Asset Path 拖拽载入**：Load 只读路径框而默认 `Noise2D.asset` 不存在，失败仅写 Console，这就是「load Noise2DRG 无效」。新增共享 `AssetPathDropTarget`，8 个工具窗口改为拖进窗口即可载入（Noise 按类型切 2D/3D 模式）。三个坑：`DragAndDropVisualMode.Rejected`（无 `Reject`）；**真实拖拽不补 Layout**，row 级 `GetLastRect` 取到的是旧控件矩形 —— 第一版因此无效，改成 `OnGUI` 顶部的窗口级判定；`SendEvent` 能驱动 OnGUI 但会清空 `objectReferences`，accept 分支无法脚本验证。编译通过、46 项检查通过、8 窗口四类事件无异常。 |
 | [2026-11-19-renderer-module-restructure.md](2026-11-19-renderer-module-restructure.md) | 2026-11-19 | **Renderer 模块还原与拆分**：`Custom/` 恢复为通用可配置捕获基线（新 GUID `105674f2…`）；互动迁至 `InteractionCapture/`（GUID `481ca827…` 保留，深度全局改名 `_InteractionDepthTexture`）；`ColoredShadow/` 从 `TransparentDepth/` 提升为同级（GUID 不变）；删除旧 Cookie 资产。编译成功、两份 Renderer 子资产无 null、两份 Shader `ShaderHasError=OK`。 |
