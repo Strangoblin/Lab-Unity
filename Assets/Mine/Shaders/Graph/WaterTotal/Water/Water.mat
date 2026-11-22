@@ -110,12 +110,14 @@ Material:
     - _Distoration_Strength: 0.01
     - _Distortion: 0.5
     - _DstBlend: 0
+    - _EdgeFoamFalloff: 3.1
+    - _EdgeFoamScale: 8
     - _Float: 0.1
     - _Flow_Direction: 0
     - _Flow_Noise_Scale: 0
     - _Flow_Speed: 0.009
     - _FoamIntensity: 1
-    - _FoamScale: 0.5
+    - _FoamScale: 2
     - _FoamSpeed: 1
     - _Foam_Amount: 1
     - _Foam_Clean_Bias: -0.5

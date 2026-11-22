@@ -6,6 +6,8 @@
 **类型：** Transparent / Tessellation / UniversalForward  
 **目标管线：** Unity 6 + URP 17+
 
+> Wave 场的管线、参数、调律与验证见 [FieldManager/Wave/README.md](../../../Scripts/FieldManager/Wave/README.md)。
+
 ---
 
 ## 功能概述
@@ -76,32 +78,35 @@ Object Space 顶点
 
 | 参数 | 类型 | 默认值 | 说明 |
 |---|---|---:|---|
-| `_DisplacementScale` | Float | 1 | FFT 几何位移倍率 |
+| `_HeightIntensity` | Range(0, 2) | 0.1 | FFT 几何位移总倍率 |
 | `_NormalIntensity` | Range(0, 2) | 1 | FFT 法线与网格法线混合强度 |
-| `_TessellationFactor` | Range(1, 32) | 8 | Hull 固定细分系数 |
+| `_Tessellation` | Range(1, 32) | 8 | Hull 固定细分系数 |
 
 ### Foam
 
 | 参数 | 类型 | 默认值 | 说明 |
 |---|---|---:|---|
-| `_FoamIntensity` | Range(0, 1) | 0.5 | 边缘泡沫与波峰泡沫的阈值控制 |
-| `_FoamColor` | Color | 白 | 泡沫受主光 + SH 着色后的基色 |
+| `_FoamIntensity` | Range(0, 2) | 1 | 总强度；0 = 关闭泡沫 |
+| `_FoamScale` | Range(0, 2) | 1 | 边缘泡沫空间尺度：边界 warp 幅度 + 层间距 |
 
-> ⚠️ `_FoamIntensity = 0` **不是关闭泡沫**，而是把 `exp(-edge · 0 · 10)` 推到 1（最大边缘泡沫）。
-> 要真正关掉泡沫，把 `_FoamColor` 设为黑色。
+边缘泡沫由波场驱动，不读 `_Time`：`waveHeight` 把泡沫边界推离/拉回岸边，
+`waveFoam` 调节外层强度与破碎，`normalDiff` 提供坡度偏置；三层显式深度带
+（0 / gap / 2gap，gap 随波高变化），不是纯 sin 周期。
+
+> 材质可覆盖这两个参数；当前 `Water.mat` 与 `InteractionWater.mat` 都是默认值 1。
 
 ### Caustics
 
 | 参数 | 类型 | 默认值 | 说明 |
 |---|---|---:|---|
-| `_CausticsScale` | Range(0, 1) | 0 | 反推残差匹配半径的基础尺度；0 = 关闭 |
+| `_CausticsScale` | Range(0, 0.01) | 0.001 | 反推残差匹配半径的基础尺度；0 = 关闭；越大光斑越宽越强 |
 | `_CausticsIntensity` | Range(0, 2) | 1 | 焦散附加亮度倍率 |
 
 ### Refraction / Interaction
 
 | 参数 | 类型 | 默认值 | 说明 |
 |---|---|---:|---|
-| `_Distortion` | Range(0, 1) | 0.1 | 屏幕空间折射偏移强度 |
+| `_RefractionIntensity` | Range(0, 2) | 1 | 水平折射偏移倍率（内部 0.05 系数） |
 | `_InteractionHeightScale` | Range(0, 4) | 1 | 交互高度场 → 垂直位移 |
 | `_InteractionNormalStrength` | Range(0, 4) | 1 | 交互高度场梯度叠加到法线 |
 
@@ -116,7 +121,7 @@ Object Space 顶点
 | 环境反射方向 | `reflectDir.y = max(reflectDir.y, 0.05)` 后再归一化 | 见下方「地平线夹取」 |
 | 折射方向 | `refract(-V, N, 1/n)` | 全反射时退回视线方向 |
 | 垂直厚度 | `sceneDepDf = max(waterY - sceneY, 0)` | 来自 `_CameraDepthTexture` |
-| 路径长度 | `pathLen = min(sceneDepDf / max(|refrDir.y|, 0.1), _MaxThickness)` | 沿折射光线 |
+| 路径长度 | `pathLen = sceneDepDf / max(|refrDir.y|, 0.1)` | 沿折射光线；当前无上限夹取 |
 | 透射率 | `exp(-σ_t · pathLen)` | Beer–Lambert，单步 |
 | 水体覆盖率 | `1 - exp(-pathLen · _ScatterDensity)` | 独立于 `σ_t` 的美术曲线，见下方「薄水面为什么没有颜色」 |
 | 太阳光路衰减 | `k = 1 + 1/|Lw.y|`，太阳项除以 `k` | 只压太阳项，环境光不压 |
@@ -178,8 +183,8 @@ L_water = L_bg · T · (1 - C) + L_body · C
 需要“明亮浅滩”请把它调成偏亮的青绿（例如 `(0.15, 0.50, 0.55)`）。
 
 > 顺带解释一个观测陷阱：水深 0.1 m 时画面会读到接近纯黑，那不是体积散射的问题，而是
-> 边缘泡沫 `exp(-sceneDepDf · _FoamIntensity · 10)` 在 0.1 m 处仍约 0.6，测试脚本又把
-> `_FoamColor` 设成了黑色，于是深色的泡沫盖住了画面。
+> 边缘泡沫 `exp(-sceneDepDf · _FoamIntensity)` 在 0.1 m 处仍约 0.9，
+> 测试脚本又让泡沫颜色接近黑色，于是深色的泡沫盖住了画面。
 
 ## 环境反射的地平线夹取
 
@@ -235,14 +240,14 @@ HDR 全景多半是沙土色），于是浪尖会出现与环境无关的灰/土
 - 几何：Hull/Domain 细分，`_TessellationFactor` 固定。
 - 片元：3 次 FFT 法线采样 + 3 次 displacement alpha（泡沫）+ Scene Color/Depth/Normals + `unity_SpecCube0` 1 次采样。
 - 体积：无循环，两次 `exp`（透射率 + 覆盖率）与一次 `pow`。
-- 焦散关闭（`_CausticsScale = 0`）时仍会执行一次 `confidence` 计算，但没有额外纹理采样。
+- 焦散关闭（`_CausticsScale = 0`）时 early return，不执行残差计算，也没有额外纹理采样。
 
 ## 维护约定
 
 - 渲染入口、结构体、Pass 保留在 `Water.shader`；Water 专属数学放在 `WaterFunction.hlsl`。
 - 跨效果通用函数继续放在 `Assets/Mine/Special/HLSL/`（`PBRFunction`、`ENVFunction`、`DepthDiffFunction`），不复制进私有库。
 - FFT 数据由 `FieldManager/Wave/WaveField.hlsl` 提供：位移 3 层级联、法线权重 `0.6/0.3/0.1`、泡沫权重 `0.5/0.3/0.2`。
-- `_CausticsScale` 用 `max(scale, 1e-4)` 兜底，避免默认值 0 造成 0/0 带状伪影。
+- `_CausticsScale` 在 0 时 early return；正值用 `max(scale, 1e-4)` 兜底，避免 0/0 带状伪影。
 - **改 `.hlsl` 共享库后必须强制重导入**：`AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate)`，
   否则渲染继续用旧的着色器二进制，且 `GetShaderMessageCount == 0`，看不出任何异常（本轮实测：
   改了 `Water_EnvReflection` 后连“返回纯洋红”都不出现在画面里，强制重导入后立刻生效）。

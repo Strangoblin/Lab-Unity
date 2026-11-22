@@ -29,14 +29,6 @@ float3 ComputeFFTNormal(float3 positionWS, float3 defaultNormalWS)
 }
 
 // ════════════════════════════════════════════════════════════
-//  ComputeFFTFoam — 3 级 displacement alpha 泡沫混合
-// ════════════════════════════════════════════════════════════
-float3 ComputeFFTFoam(float3 positionWS)
-{
-    return SampleWaveFoam(positionWS);
-}
-
-// ════════════════════════════════════════════════════════════
 //  ComputeInteractionWave — 交互高度场 → 垂直位移
 // ════════════════════════════════════════════════════════════
 float3 ComputeInteractionWave(float3 positionWS)
@@ -213,27 +205,20 @@ float4 ComparePositionSS(float3 positionWS, float4 positionSSDetail, float4 posi
 }
 
 // ════════════════════════════════════════════════════════════
-//  ComputeEdgeFoam — 深度边缘泡沫
+//  ComputeFoam — 深度边缘泡沫
 // ════════════════════════════════════════════════════════════
-float ComputeEdgeFoam(float edge, float3 positionWS, float normalDiff)
+float ComputeFoam(float edge, float3 positionWS, float normalDiff)
 {
-    edge = saturate(exp(- edge * _FoamIntensity * 10));
+    edge = saturate(exp(- edge * 10 * _FoamScale));
     float offset = normalDiff;
-    float3 coord = float3(positionWS.y - offset, 1, (edge + offset) * 2);
-    float  foam  = ComputeFFTFoam(coord).x;
-    float  edgeFoam = lerp(edge, foam, 0.75) * edge;
-    edgeFoam = smoothstep(0.15, 0.16, edgeFoam);
-    return edgeFoam;
-}
-
-// ════════════════════════════════════════════════════════════
-//  ComputeWaveFoam — Jacobian 波峰泡沫
-// ════════════════════════════════════════════════════════════
-float ComputeWaveFoam(float3 positionWS)
-{
-    float foam = ComputeFFTFoam(positionWS).y;
-    foam = smoothstep(_FoamIntensity, 1.0, foam);
-    return foam;
+    float3 coord = float3(positionWS.y + offset, 1, edge + offset);
+    float  edgeFoam = lerp(edge, SampleWaveFoam(coord), edge);
+    float  waveFoam = SampleWaveFoam(positionWS);
+    edgeFoam = saturate(edgeFoam);
+    waveFoam = saturate(waveFoam);
+    float  foam = lerp(edgeFoam, waveFoam, edge);
+    foam = smoothstep(0.15, 0.16, foam);
+    return foam * _FoamIntensity;
 }
 
 // ════════════════════════════════════════════════════════════
@@ -254,7 +239,7 @@ float ComputeCaustics(float3 positionWS, float3 mainLitDir,
     float3 correctNor = ComputeFFTNormal(correctHit, float3(0, 1, 0));
     correctNor = ComputeInteractionNormal(correctHit, correctNor);
 
-    float eps = 0.001 * (1.0 + sceneDepDf);
+    float eps = _CausticsScale * (1.0 + sceneDepDf);
 
     float3 surfaceResidualVector = correctHit - surfaceHit;
     float  surfaceResidualRadius = eps * 2.0;

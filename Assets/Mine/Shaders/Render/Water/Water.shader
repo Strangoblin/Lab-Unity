@@ -29,7 +29,9 @@ Shader "Render/Water"
 
         [Header(Custom)]
         _FoamIntensity("Foam Intensity", Range(0, 2)) = 1.0
+        _FoamScale("Foam Scale", Range(0, 2)) = 1.0
         _CausticsIntensity("Caustics Intensity", Range(0, 2)) = 1.0
+        _CausticsScale("Caustics Scale", Range(0, 0.01)) = 0.001
         _RefractionIntensity("Refraction Intensity", Range(0, 2)) = 1.0
 
         [Header(Interaction)]
@@ -71,7 +73,9 @@ Shader "Render/Water"
         float _Tessellation;
 
         float _FoamIntensity;
+        float _FoamScale;
         float _CausticsIntensity;
+        float _CausticsScale;
         float _RefractionIntensity;
 
         float _InteractionHeightScale;
@@ -249,6 +253,7 @@ Shader "Render/Water"
                                                   mainLitShadowAtten);
 
         float normalDiff = dot(normalWS, defaultNormalWS);
+
         float caustics   = 0.0;
         if (sceneDepDf > 0.0 && sceneDepDf < _ScatterDepth)
         {
@@ -263,10 +268,10 @@ Shader "Render/Water"
         float3 color = reflection + (1.0 - F) * waterColor;
 
         // ── 泡沫覆盖层 ──
-        float edge = ComputeEdgeFoam(sceneDepDf, positionWS, normalDiff);
-        float foam = saturate(edge);
+        float foam = ComputeFoam(sceneDepDf, positionWS, normalDiff);
         float3 foamLit = mainLitColor * mainLitShadowAtten * saturate(dot(normalWS, mainLitDir)) + SampleSH(normalWS);
         color = lerp(color, foamLit, foam);
+        // return foam;
 
         return half4(color, 1);
     }

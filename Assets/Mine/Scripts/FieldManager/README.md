@@ -139,6 +139,8 @@ GPU Rain kernel with uniform base wind 4 m/s, gains 0.25/1.25, height range 20 m
 
 ## Wave contract
 
+> 管线、数学、参数与调律的完整说明见 [Wave/README.md](Wave/README.md)。
+
 Include `Assets/Mine/Scripts/FieldManager/Wave/WaveField.hlsl` after the pipeline includes.
 
 - SampleWaveDisplacementWS(positionWS): world-space XYZ displacement in metres.

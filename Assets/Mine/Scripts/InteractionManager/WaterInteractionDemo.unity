@@ -467,21 +467,21 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Mine.Fields.WaveFieldProvider
   _fftCS: {fileID: 7200000, guid: 3eac42d9e489f4c3cbb17d9f696f189b, type: 3}
   _cascadeScales:
-  - 200
-  - 100
-  - 50
+  - 60
+  - 30
+  - 10
   _cascadeAmplitudes:
+  - 0.6
   - 0.3
-  - 0.15
-  - 0.05
+  - 0.1
   _cascadeDirectionality:
   - 3
   - 1.6
   - 0.7
   _windSpeed: 10
-  _windDirection: {x: 1, y: 0.3}
-  _choppyScale: 0.3
-  _heightScale: 0.5
+  _windDirection: {x: 1, y: 1}
+  _choppyScale: 0
+  _heightScale: 1
   _gravity: 9.81
 --- !u!4 &333534049
 Transform:
@@ -897,7 +897,7 @@ Camera:
     serializedVersion: 2
     m_Bits: 192
   m_RenderingPath: -1
-  m_TargetTexture: {fileID: 1373939736}
+  m_TargetTexture: {fileID: 1641272718}
   m_TargetDisplay: 0
   m_TargetEye: 3
   m_HDR: 0
@@ -966,43 +966,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 793600717}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!84 &1373939736
-RenderTexture:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_Name: _InteractionOriginTex
-  m_ImageContentsHash:
-    serializedVersion: 2
-    Hash: 00000000000000000000000000000000
-  m_IsAlphaChannelOptional: 0
-  serializedVersion: 6
-  m_Width: 256
-  m_Height: 256
-  m_AntiAliasing: 1
-  m_MipCount: -1
-  m_DepthStencilFormat: 94
-  m_ColorFormat: 49
-  m_MipMap: 0
-  m_GenerateMips: 0
-  m_SRGB: 0
-  m_UseDynamicScale: 0
-  m_UseDynamicScaleExplicit: 0
-  m_BindMS: 0
-  m_EnableCompatibleFormat: 1
-  m_EnableRandomWrite: 0
-  m_TextureSettings:
-    serializedVersion: 2
-    m_FilterMode: 1
-    m_Aniso: 1
-    m_MipBias: 0
-    m_WrapU: 1
-    m_WrapV: 1
-    m_WrapW: 1
-  m_Dimension: 2
-  m_VolumeDepth: 1
-  m_ShadowSamplingMode: 2
 --- !u!1 &1440539634
 GameObject:
   m_ObjectHideFlags: 0
@@ -1218,6 +1181,43 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1517845389}
   m_Mesh: {fileID: 10209, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!84 &1641272718
+RenderTexture:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: _InteractionOriginTex
+  m_ImageContentsHash:
+    serializedVersion: 2
+    Hash: 00000000000000000000000000000000
+  m_IsAlphaChannelOptional: 0
+  serializedVersion: 6
+  m_Width: 256
+  m_Height: 256
+  m_AntiAliasing: 1
+  m_MipCount: -1
+  m_DepthStencilFormat: 94
+  m_ColorFormat: 49
+  m_MipMap: 0
+  m_GenerateMips: 0
+  m_SRGB: 0
+  m_UseDynamicScale: 0
+  m_UseDynamicScaleExplicit: 0
+  m_BindMS: 0
+  m_EnableCompatibleFormat: 1
+  m_EnableRandomWrite: 0
+  m_TextureSettings:
+    serializedVersion: 2
+    m_FilterMode: 1
+    m_Aniso: 1
+    m_MipBias: 0
+    m_WrapU: 1
+    m_WrapV: 1
+    m_WrapW: 1
+  m_Dimension: 2
+  m_VolumeDepth: 1
+  m_ShadowSamplingMode: 2
 --- !u!1 &1676693759
 GameObject:
   m_ObjectHideFlags: 0
