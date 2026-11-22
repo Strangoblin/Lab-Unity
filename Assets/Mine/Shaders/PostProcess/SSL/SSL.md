@@ -106,7 +106,7 @@ SSL 的射线终点来自 `SampleSceneDepth(uv)`，**不做逐点场景深度遮
 - `TransparentShadowFeature`（BeforeRenderingOpaques）+ `SSLFeature`（BeforeRenderingPostProcessing）；
 - 玻璃在 Layer 8（`TransparentWithShadow`），`PC_Renderer` 的 Feature `layerMask = 256`；玻璃材质 `Render/ColoredGlass`，`Plane (8)` 使用 `ColorfulWindowPane.mat`；
 - 主光 `cookie = null`；
-- 测试地面 Shader `ColorfulWindowGround.shader` 仍保留 `TransparentShadow_Transmission` 接收实现，当前演示不再使用；
+- 地面接收端 `Plane (9)` 使用 `ColorfulGroundPane.mat`（`ColoredGround.shader`，仅主光）；旧 `ColorfulWindowGround.shader` 已删除；
 - 静态/动态验证见 [ColorfulWindow.md](../../Render/ColorfulWindow/ColorfulWindow.md)。原独立测试场景 `ColorfulWindowTest.unity` 与 `ColorfulWindowTestRenderer` 已于 2026-11-20 删除。
 
 ## 历史

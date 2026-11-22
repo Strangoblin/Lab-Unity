@@ -13,7 +13,7 @@
 | `ColoredGlass.shader` | 玻璃材质：普通透明 Forward（Blend + `ZWrite Off`，正常距离排序，双面）；`TransparentShadow` Pass 输出透射色 + 归一化光空间深度 |
 | `StainedGlassPane.asset` | 512² 窗面图案（5×7 色块 + 黑铅条） |
 | `ColorfulWindowPane.mat` | 玻璃材质（`Render/ColoredGlass` + Pane 纹理） |
-| `ColorfulWindowGround.shader` | 测试地面/墙体接收端：主光阴影 × `TransparentShadow_Transmission`；带 ShadowCaster。当前演示不再使用，保留作接收函数参考 |
+| `ColoredGround.shader` | 地面接收端：`_BaseMap` × SH 环境光 × 主光阴影 × `TransparentShadow_Transmission`；Forward / DepthOnly / DepthNormals / ShadowCaster 四 Pass，仅主光 |
 
 旧 Cookie 方案的 `StainedGlassCookie.asset` 与 `ColorfulWindowLight.cs` 已于 2026-11-19 删除。
 独立测试场景 `ColorfulWindowTest.unity`、测试 Renderer `ColorfulWindowTestRenderer.asset` 与地面/墙体材质已于 2026-11-20 删除；
@@ -96,6 +96,6 @@ transmission = d > glass.a + bias ? glass.rgb : 1
 - **包围盒来自层内 Renderer 的 world bounds 并集**，每帧 `FindObjectsByType`；适合少量动态玻璃。
 - **RendererList 使用相机 culling**：相机看不到的玻璃不会进入该相机透射图。
 - 光空间 RT 分辨率 1024；玻璃自身屏幕像素不受影响，但地面/体积里的透射细节受该分辨率限制。
-- 生产地面（PBRToon / `LightFunction.hlsl`）尚未接入 `TransparentShadow_Transmission`；当前接收端只有 `ColorfulWindowGround.shader`（测试参考）与 SSL。
+- 生产地面（PBRToon / `LightFunction.hlsl`）尚未接入 `TransparentShadow_Transmission`；可用 `ColoredGround.shader` 作为独立地面接收端（仅主光）；旧 `ColorfulWindowGround.shader` 已删除；SSL 已接入。
 - 普通玻璃要进入透射图仍需提供 `TransparentShadow` Pass；仅靠层无法凭空产生透射色与深度。
 - 旧 Cookie/平面方案资产已删除（2026-11-19），实现仍在 Git 历史；当前 Shader 不再读取 `_LIGHT_COOKIES` / `_ColorfulWindowPlane`。

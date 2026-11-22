@@ -22,11 +22,14 @@ RGB = 玻璃透射色，A = 归一化光空间深度。接收者用“自身光�
 | 文件 | 作用 |
 |---|---|
 | `TransparentShadowFeature.cs` | RendererFeature + Raster Pass：收集 `layerMask` 内的 Renderer、计算光空间包围盒、渲染 RT、发布全局 |
-| `TransparentShadowFunction.hlsl` | 接收端函数 `TransparentShadow_Transmission(positionWS)`；SSL 与测试地面共用 |
+| `TransparentShadowFunction.hlsl` | 接收端函数 `TransparentShadow_Transmission(positionWS)`；SSL 与 `ColoredGround` 共用 |
 
 玻璃材质需要提供一个 `LightMode = "TransparentShadow"` 的 Pass（参考
 `Assets/Mine/Shaders/Render/ColorfulWindow/ColoredGlass.shader`），输出
 `float4(transmission.rgb, normalizedDepth)`。
+
+地面等不透明接收端可参考 `Assets/Mine/Shaders/Render/ColorfulWindow/ColoredGround.shader`
+（Forward / DepthOnly / DepthNormals / ShadowCaster，当前只处理主光）。
 
 ## 数据与全局
 
