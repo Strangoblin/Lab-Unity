@@ -85,7 +85,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 124eab495a91643f4be081a51e35e833, type: 3}
   m_Name: MaskRBRFeature
   m_EditorClassIdentifier: Assembly-CSharp::MaskRBRFeature
-  m_Active: 1
+  m_Active: 0
   settings:
     shader: {fileID: 4800000, guid: 991eb88dafa5c47ff89b3b017e06ab10, type: 3}
     maskShader: {fileID: 4800000, guid: d64bff969cf53424e93ee915a781ff1a, type: 3}
@@ -212,13 +212,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8d25a75151302214f882203abea38714, type: 3}
   m_Name: SSLFeature
   m_EditorClassIdentifier: Assembly-CSharp::SSLFeature
-  m_Active: 1
+  m_Active: 0
   settings:
     sslShader: {fileID: 4800000, guid: 9181acf22f4db7d43be92990d435f68b, type: 3}
     quality: 1
     maxDistance: 20
     intensity: 1
-    sslScale: 0.5
+    sslScale: 0.7
     jitterScale: 0.5
     blurScale: 0.5
     passEvent: 550
@@ -235,7 +235,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 576fa3a7d3660458caa985fd7105602a, type: 3}
   m_Name: MaskBlur
   m_EditorClassIdentifier: Assembly-CSharp::MaskBlurFeature
-  m_Active: 1
+  m_Active: 0
   settings:
     shader: {fileID: 4800000, guid: 49706e69a6fbf43d79cdd1e56a36ea4f, type: 3}
     kernel: 1
