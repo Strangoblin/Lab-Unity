@@ -25,6 +25,7 @@
       "Bash(head *)",
       "Bash(sed *)",
       "Bash(python3 *)",
+      "Bash(python *)",
       "Bash(jq *)",
       "Read",
       "Write",
