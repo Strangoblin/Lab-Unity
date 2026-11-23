@@ -7,3 +7,11 @@
 ## 验证
 
 Unity 6000.3.14f1、Apple M2 / Metal。资产刷新编译通过。`PipelineChecks` 在改动前后均通过 45 项，44 次请求，完整数值报告相同，四张 PNG 逐字节相同。Shader 通过 47 项，SSC 云遮光通过 10 项。证据在 `tmp/sessions/2026-11-23-transparent-color-ASsH7X/output/`。验证覆盖 RBR 的隔离 URP 管线和 SSC 联动，未测 Windows、XR 或 GPU 耗时。
+
+## PC_Renderer 实景接入
+
+`TransparentColorFeature` 已启用并放在 `MaskRBRFeature` 之前，覆盖默认 PC Renderer 的 Base Game 和 Scene View 相机。RBR 自己入队的快照仍服务未挂载新 Feature 的 Renderer，同一相机的 RenderGraph 复用首份。资产写入仅增加新 Feature 的子资产、列表引用和映射，Editor 内原有未保存的 RBR 启用状态已保留。
+
+`RenderScene` 上用临时相机拍摄 `Plane (8)` 的侧视和沿太阳方向的透窗视角，使用真实 `PC_Renderer` 和现有 Feature 参数。RBR 单开、SSL 单开和同开均产生可见贡献。六组对应画面在新 Feature 开关之间逐像素且 PNG 文件逐字节一致。探针确认独立挂载、RBR 回退、两者同开均有同帧快照，两者关闭时没有快照。Unity 编译通过，实景捕获无渲染错误，场景保持未修改。透窗视角仍可见 SSL 原有偏白光。
+
+证据在 `tmp/sessions/2026-11-23-transparent-color-render-scene-KsmkB0/output/`，包含 640×360 完整画面、像素差统计和独立生产者探针。实景测试覆盖 Metal 离屏请求。

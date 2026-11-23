@@ -1,10 +1,10 @@
 # TransparentColor
 
-相机空间的透明渲染公共模块，提供透明绘制前的 HDR 场景颜色和透明覆盖的 RendererList。目前由 MaskRBR 接入。
+相机空间的透明渲染公共模块，提供透明绘制前的 HDR 场景颜色和透明覆盖的 RendererList。`PC_Renderer` 启用 `TransparentColorFeature`，为 Base Game 与 Scene View 相机安排快照。
 
 ## HDR 颜色
 
-- 消费者通过 `CreateBeforeTransparentsPass()` 创建并按需入队。Pass 在 `BeforeRenderingTransparents` 保存天空和不透明场景颜色。快照保留颜色格式、尺寸与 XR 布局，使用单采样纹理。
+- Pass 在 `BeforeRenderingTransparents` 保存天空和不透明场景颜色。快照保留颜色格式、尺寸与 XR 布局，使用单采样纹理。MaskRBR 在其他 Renderer 上也可通过 `CreateBeforeTransparentsPass()` 安排同一快照。
 - 同一相机的 RenderGraph 通过 `ContextItem` 复用首个快照。消费者用 `GetBeforeTransparentsColor(frameData)` 取得本次渲染的句柄，检查有效性并声明 `UseTexture(handle, AccessFlags.Read)`。Shader 通过 `_TransparentColorBeforeTexture` 采样。
 - 需要透明混合结果的消费者，在透明绘制完毕后读取该阶段的相机颜色。MaskRBR 通过自己的 Pass 事件选择此时点。
 

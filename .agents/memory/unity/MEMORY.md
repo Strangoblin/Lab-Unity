@@ -14,7 +14,7 @@
 
 ## 关键架构决策
 
-- **TransparentColor 相机空间透明输入（2026-11-23）**：MaskRBR 的透明前 HDR 快照和透明覆盖 RendererList 由 `Special/Renderer/TransparentColor` 提供。以相机帧 `ContextItem` 复用快照，RBR 保留选层和取色策略。Apple M2 / Metal 的 45 项 URP 对照报告与四张 PNG 均逐字节一致，47 项 Shader、10 项 SSC 联动也均通过。见 [记录](2026-11-23-transparent-color.md)。
+- **TransparentColor 相机空间透明输入（2026-11-23）**：MaskRBR 的透明前 HDR 快照和透明覆盖 RendererList 由 `Special/Renderer/TransparentColor` 提供。以相机帧 `ContextItem` 复用快照，RBR 保留选层和取色策略。Apple M2 / Metal 的 45 项 URP 对照报告与四张 PNG 均逐字节一致，47 项 Shader、10 项 SSC 联动也均通过。`TransparentColorFeature` 已挂到 `PC_Renderer`，RenderScene 双视角的 RBR/SSL 单开和同开均有贡献，启停该公共 Feature 的 6 组画面逐像素一致。见 [记录](2026-11-23-transparent-color.md)。
 
 - **草 billboard（2026-11-22）**：`GrassWind.shader` 在顶点阶段用 `BillboardBasisWS`（`Special/HLSL/TBN.hlsl`）按实例根部构建世界空间轴向 billboard，up 取地形法线，`_Billboard` 混合固定朝向与正对相机；实例矩阵不再烘焙地形对齐，逐实例包围盒改为旋转不变量。4 Pass 编译通过；demo 场景已重建并补回 `PC_Renderer` 丢失的 `GrassRenderFeature`，A/B 渲染 489,461 像素变化；FBX 暂保留十字面片，抖动 / 钳制 / 俯视适配未做。见 [记录](2026-11-22-grass-billboard.md)。
 
