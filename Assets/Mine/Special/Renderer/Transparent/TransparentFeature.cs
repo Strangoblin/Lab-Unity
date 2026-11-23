@@ -2,48 +2,64 @@
 //  Transparent Feature — schedules independent transparent resources.
 // ════════════════════════════════════════════════════════════════
 using UnityEngine;
-using UnityEngine.Rendering;
-using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 
 namespace Mine.Rendering
 {
     [DisallowMultipleRendererFeature("Transparent")]
-    public sealed partial class TransparentFeature : ScriptableRendererFeature
+    public sealed class TransparentFeature : ScriptableRendererFeature
     {
+        [System.Serializable]
+        public sealed class ShadowSettings
+        {
+            [Header("Technical")]
+            [Tooltip("Pass tag used by glass materials.")]
+            public string shaderTag = "TransparentShadow";
+
+            [Range(256, 4096)]
+            [Tooltip("Square light-space map resolution.")]
+            public int resolution = 1024;
+
+            [Range(1f, 2f)]
+            [Tooltip("Extra light-space XY padding around the layer bounds.")]
+            public float padding = 1.25f;
+
+            [Range(0f, 50f)]
+            [Tooltip("Extra light-space depth padding around the layer bounds.")]
+            public float depthPadding = 10f;
+
+            [Range(0f, 0.05f)]
+            [Tooltip("Normalized depth bias when comparing receiver against glass depth.")]
+            public float depthBias = 0.003f;
+
+            // Event groups the effect's frame scope: which visible objects feed
+            // the map (space) and when the pass runs (time), read as one pair.
+            [Header("Event")]
+            [Tooltip("Objects on these layers are additionally rendered into the transparent shadow map; " +
+                     "align it with the TransparentWithShadow layer.")]
+            public LayerMask layerMask = 0;
+            [Tooltip("Must run before opaque receivers sample the transparent map.")]
+            public RenderPassEvent passEvent = RenderPassEvent.BeforeRenderingOpaques;
+        }
+
+        [Header("HDR Snapshot")]
         public bool captureColor = true;
-        public bool captureShadow;
-        public ShadowSettings shadow = new();
+
+        [Header("Camera Glass")]
         public bool captureView;
         public LayerMask viewLayerMask;
 
-        /// <summary>Textures recorded by this feature for the current camera graph.</summary>
-        public sealed class FrameResources : ContextItem
-        {
-            public TextureHandle ColorBeforeTransparents { get; internal set; }
-            public TextureHandle ViewTransmission { get; internal set; }
-            public TextureHandle LightTransmission { get; internal set; }
+        [Header("Main-Light Transmission")]
+        public bool captureShadow;
+        public ShadowSettings shadow = new();
 
-            public override void Reset()
-            {
-                ColorBeforeTransparents = TextureHandle.nullHandle;
-                ViewTransmission = TextureHandle.nullHandle;
-                LightTransmission = TextureHandle.nullHandle;
-            }
-        }
-
-        public static FrameResources GetResources(ContextContainer frameData)
-            => frameData.GetOrCreate<FrameResources>();
-
-        private CameraResourcesPass _cameraPass;
-        private LightTransmissionPass _lightPass;
-        private LightTransmissionCleanupPass _lightCleanup;
+        private TransparentCameraPass _cameraPass;
+        private TransparentLightPass _lightPass;
 
         public override void Create()
         {
-            _cameraPass = new CameraResourcesPass();
-            _lightPass = new LightTransmissionPass(shadow);
-            _lightCleanup = new LightTransmissionCleanupPass();
+            _cameraPass = new TransparentCameraPass();
+            _lightPass = new TransparentLightPass(shadow);
         }
 
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
@@ -51,11 +67,7 @@ namespace Mine.Rendering
             if (!SupportsCamera(renderingData.cameraData)) return;
 
             if (captureShadow)
-            {
-                _lightPass.renderPassEvent = shadow.passEvent;
-                renderer.EnqueuePass(_lightPass);
-                renderer.EnqueuePass(_lightCleanup);
-            }
+                _lightPass.Enqueue(renderer, shadow.passEvent);
 
             int viewLayers = captureView ? viewLayerMask.value : 0;
             if (captureColor || viewLayers != 0)

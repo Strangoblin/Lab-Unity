@@ -29,3 +29,9 @@ Metal 实景侧视与沿太阳方向透窗均通过。RBR 单开在玻璃资源�
 生产代码平铺到 `Assets/Mine/Special/Renderer/Transparent`。`TransparentFeature` 自己管理相机阶段和光空间阶段，透明前 HDR 和相机玻璃资源的录制共享相机阶段。三份输出归一个 `FrameResources`，RBR 和 SSL 调用 `TransparentFeature.GetResources(frameData)`。覆盖列表回到 `ScreenMaskRenderer`，按调用方的选层和覆盖材质绘制。旧 Color 与 Shadow 的独立 Feature 入口退出，`PC_Renderer` 清理未挂载的 Shadow 子资产。IA 的交互深度合并仍独立挂载，脚本、调试 Shader 和 HLSL 移动时保留 GUID。
 
 Apple M2 / Metal 上重构前后 18 张实景图逐字节相同，45 项 RBR URP 回归通过。场景深度、最近玻璃和不透明遮挡的 GPU 回读通过。Editor 确认 PC 和 IA Renderer 的 Feature 引用均有效。验证产物在 `tmp/sessions/2026-11-23-transparent-single-pipeline-Xl4O28/output/`，旧文件和重复文档归档在 `20261123-153721-ee7b8f`，旧目录元数据归档在 `20261123-153944-5bdc8c`。
+
+## 按职责平铺
+
+拆除 `partial`，`TransparentFeature.cs` 集中配置、相机筛选与调度。`TransparentCameraPass` 录制透明前快照与玻璃数据，`TransparentLightPass` 管理光空间产出与全局清理，消费端统一改用 `TransparentFrameResources.Get(frameData)`。Inspector 按 HDR 快照、相机玻璃和主光透射分组，序列化字段名及 Renderer 资产沿用。
+
+Unity 编译通过。Apple M2 / Metal 上将上一提交的生产 Pass 放到同一 Editor 会话，以逐字段匹配的设置对照新实现，18 张 PNG 逐字节相同且渲染无报错。45 项 RBR URP 回归通过，230,400 个场景深度像素未改变，最近玻璃及不透明遮挡的回读通过。证据在 `tmp/sessions/2026-11-23-transparent-flat-7OXtbV/output/` 的 `matched-ab.log`、`depth.log` 和 `rbr.json`。

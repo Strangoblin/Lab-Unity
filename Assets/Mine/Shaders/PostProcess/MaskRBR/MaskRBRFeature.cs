@@ -151,7 +151,7 @@ public sealed class MaskRBRFeature : ScriptableRendererFeature
             ValidateSourceLayers();
             ValidateCloudOrder();
             UniversalResourceData resources = frameData.Get<UniversalResourceData>();
-            TextureHandle preTransparentColor = TransparentFeature.GetResources(frameData).ColorBeforeTransparents;
+            TextureHandle preTransparentColor = TransparentFrameResources.Get(frameData).ColorBeforeTransparents;
             if (resources.isActiveTargetBackBuffer || !resources.activeColorTexture.IsValid()
                 || !resources.cameraDepthTexture.IsValid() || !preTransparentColor.IsValid())
                 return;

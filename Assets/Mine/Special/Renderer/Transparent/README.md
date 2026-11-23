@@ -2,13 +2,20 @@
 
 `PC_Renderer` 的透明资源入口。`TransparentFeature` 为 Base Game 和 Scene View 相机调度捕获。相机侧的颜色和玻璃资源在同一阶段录制为独立的 RenderGraph Pass。正常的透明颜色绘制由 URP 完成。
 
-| 开关 | 渲染时机 | `FrameResources` 属性 | 资源 |
+| 开关 | 渲染时机 | `TransparentFrameResources` 属性 | 资源 |
 |---|---|---|---|
 | `Capture Color` | `BeforeRenderingTransparents` | `ColorBeforeTransparents` | 天空和不透明画面的 HDR 快照 |
 | `Capture View` | `BeforeRenderingTransparents` | `ViewTransmission` | 最近可见玻璃的 RGB 透射率和正眼空间深度 |
 | `Capture Shadow` | 默认 `BeforeRenderingOpaques` | `LightTransmission` | 主光空间的 RGB 透射率和归一化深度 |
 
-消费 Pass 用 `TransparentFeature.GetResources(frameData)` 获取句柄，检查所需产物是否有效，并声明 `UseTexture(..., AccessFlags.Read)`。这些句柄只对本次相机 RenderGraph 有效。生产 Pass 写入私有纹理，场景颜色和深度由各自的管线阶段维护。
+消费 Pass 用 `TransparentFrameResources.Get(frameData)` 获取句柄，检查所需产物是否有效，并声明 `UseTexture(..., AccessFlags.Read)`。这些句柄只对本次相机 RenderGraph 有效。生产 Pass 写入私有纹理，场景颜色和深度由各自的管线阶段维护。
+
+| 文件 | 职责 |
+|---|---|
+| `TransparentFeature.cs` | Renderer 入口、Inspector 配置和相机筛选 |
+| `TransparentCameraPass.cs` | 透明绘制前的 HDR 快照与玻璃捕获 |
+| `TransparentLightPass.cs` | 光空间透射的录制与相机结束时的全局状态清理 |
+| `TransparentFrameResources.cs` | RenderGraph 帧资源接口 |
 
 ## 相机空间资源
 
