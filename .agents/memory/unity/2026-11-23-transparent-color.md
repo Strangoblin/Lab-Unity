@@ -35,3 +35,5 @@ Apple M2 / Metal 上重构前后 18 张实景图逐字节相同，45 项 RBR URP
 拆除 `partial`，`TransparentFeature.cs` 集中配置、相机筛选与调度。`TransparentCameraPass` 录制透明前快照与玻璃数据，`TransparentLightPass` 管理光空间产出与全局清理，消费端统一改用 `TransparentFrameResources.Get(frameData)`。Inspector 按 HDR 快照、相机玻璃和主光透射分组，序列化字段名及 Renderer 资产沿用。
 
 Unity 编译通过。Apple M2 / Metal 上将上一提交的生产 Pass 放到同一 Editor 会话，以逐字段匹配的设置对照新实现，18 张 PNG 逐字节相同且渲染无报错。45 项 RBR URP 回归通过，230,400 个场景深度像素未改变，最近玻璃及不透明遮挡的回读通过。证据在 `tmp/sessions/2026-11-23-transparent-flat-7OXtbV/output/` 的 `matched-ab.log`、`depth.log` 和 `rbr.json`。
+
+Transparent Inspector 将相机玻璃和主光透射的 `Layer Mask` 各放在对应的 Capture 开关后面，主光 `Pass Event` 独立归入 `Pass Timing`。HDR 快照复制整张相机颜色。显示位置由编辑器脚本控制，序列化属性路径沿用。Unity 编译通过，Editor 确认实际加载自定义 Inspector，两张掩码均为 Layer 8，事件仍为 `BeforeRenderingOpaques`。记录在 `tmp/sessions/2026-11-23-transparent-inspector-Rl8Gdh/inspector.log`。

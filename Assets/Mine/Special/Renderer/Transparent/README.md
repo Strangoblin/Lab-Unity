@@ -10,6 +10,8 @@
 
 消费 Pass 用 `TransparentFrameResources.Get(frameData)` 获取句柄，检查所需产物是否有效，并声明 `UseTexture(..., AccessFlags.Read)`。这些句柄只对本次相机 RenderGraph 有效。生产 Pass 写入私有纹理，场景颜色和深度由各自的管线阶段维护。
 
+Inspector 将 `Layer Mask` 紧跟 `Capture View` 和 `Capture Shadow`。光空间的 `Pass Event` 单独放在 `Pass Timing`，HDR 快照覆盖整张相机颜色。
+
 | 文件 | 职责 |
 |---|---|
 | `TransparentFeature.cs` | Renderer 入口、Inspector 配置和相机筛选 |

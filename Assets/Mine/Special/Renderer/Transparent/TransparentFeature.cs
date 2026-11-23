@@ -32,21 +32,22 @@ namespace Mine.Rendering
             [Tooltip("Normalized depth bias when comparing receiver against glass depth.")]
             public float depthBias = 0.003f;
 
-            // Event groups the effect's frame scope: which visible objects feed
-            // the map (space) and when the pass runs (time), read as one pair.
-            [Header("Event")]
             [Tooltip("Objects on these layers are additionally rendered into the transparent shadow map; " +
                      "align it with the TransparentWithShadow layer.")]
             public LayerMask layerMask = 0;
+
+            [Header("Pass Timing")]
             [Tooltip("Must run before opaque receivers sample the transparent map.")]
             public RenderPassEvent passEvent = RenderPassEvent.BeforeRenderingOpaques;
         }
 
         [Header("HDR Snapshot")]
+        [Tooltip("Copies the full HDR camera color before drawing transparent objects.")]
         public bool captureColor = true;
 
         [Header("Camera Glass")]
         public bool captureView;
+        [Tooltip("Transparent glass layers included in the camera-space capture.")]
         public LayerMask viewLayerMask;
 
         [Header("Main-Light Transmission")]
