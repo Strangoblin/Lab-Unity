@@ -31,10 +31,12 @@ Shader "PostProcess/SSL"
         float _SSLScale;
         float _BlurScale;
         float _JitterScale;
+        int   _SSLHasViewTransmission;
     CBUFFER_END
 
     // ── 中间纹理（Feature 端 cmd.SetGlobalTexture 发布） ──
     TEXTURE2D_X(_SSLTex);
+    TEXTURE2D_X(_TransparentViewTransmission);
 
     // ════════════════════════════════════════════════════════════
     //  ReconstructWorldPos — 由深度重建世界坐标
@@ -81,8 +83,22 @@ Shader "PostProcess/SSL"
 
         float  stepSize   = rayLen / maxSteps;
         float3 jitter     = Hash_Sine21(uv);
-        float3 currentPos = cameraPos + rayDir * (stepSize * jitter.x * _JitterScale);
+        float  sampleDistance = stepSize * jitter.x * _JitterScale;
+        float3 currentPos = cameraPos + rayDir * sampleDistance;
         float3 density    = 0.0;
+        float3 viewTransmission = 1.0;
+        float glassDistance = rayLen;
+        if (_SSLHasViewTransmission != 0)
+        {
+            float2 glassUV = ClampAndScaleUVForBilinear(
+                UnityStereoTransformScreenSpaceTex(uv), _CameraDepthTexture_TexelSize.xy);
+            float4 glass = SAMPLE_TEXTURE2D_X_LOD(_TransparentViewTransmission, sampler_PointClamp, glassUV, 0);
+            if (glass.a > 0.0)
+            {
+                glassDistance = glass.a / max(-TransformWorldToViewDir(rayDir).z, 0.0001);
+                viewTransmission = glass.rgb;
+            }
+        }
 
         // 与 MaskRBR 一致：Core HG 自带 1/(4π)，用峰值归一化消去该常量；
         // g 由 SSL 自己钳制，避免 g=1 的奇点。
@@ -101,6 +117,8 @@ Shader "PostProcess/SSL"
 
             float3 samplePos = currentPos;
             currentPos += rayDir * stepSize;
+            float3 viewFilter = sampleDistance > glassDistance ? viewTransmission : 1.0;
+            sampleDistance += stepSize;
 
             float shadow = SampleShadow(samplePos);
             if (shadow <= 0.0)
@@ -108,7 +126,7 @@ Shader "PostProcess/SSL"
                 continue;                 // 阴影区跳过透射采样
             }
 
-            density += stepSize * shadow * TransparentShadow_Transmission(samplePos);
+            density += stepSize * shadow * TransparentShadow_Transmission(samplePos) * viewFilter;
         }
 
         return density * (phase / SSL_REFERENCE_STEPS);
@@ -119,6 +137,7 @@ Shader "PostProcess/SSL"
     // ════════════════════════════════════════════════════════════
     half4 Frag(Varyings input) : SV_Target
     {
+        UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
         float2 uv = input.texcoord;
         Light mainLight = GetMainLight();
         float3 lightDirWS  = mainLight.direction;

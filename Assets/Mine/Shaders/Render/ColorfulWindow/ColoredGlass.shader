@@ -18,6 +18,23 @@ Shader "Render/ColoredGlass"
     {
         Tags { "RenderType" = "Transparent" "RenderPipeline" = "UniversalPipeline" "Queue" = "Transparent" }
 
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+        CBUFFER_START(UnityPerMaterial)
+            float4 _BaseMap_ST;
+            float4 _BaseColor;
+        CBUFFER_END
+
+        TEXTURE2D(_BaseMap);
+        SAMPLER(sampler_BaseMap);
+
+        half4 SampleGlass(float2 uv)
+        {
+            return SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, TRANSFORM_TEX(uv, _BaseMap)) * _BaseColor;
+        }
+        ENDHLSL
+
         Pass
         {
             Name "Forward"
@@ -32,16 +49,6 @@ Shader "Render/ColoredGlass"
             #pragma target 3.0
             #pragma vertex Vert
             #pragma fragment Frag
-
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-
-            CBUFFER_START(UnityPerMaterial)
-                float4 _BaseMap_ST;
-                float4 _BaseColor;
-            CBUFFER_END
-
-            TEXTURE2D(_BaseMap);
-            SAMPLER(sampler_BaseMap);
 
             struct Attributes
             {
@@ -65,9 +72,7 @@ Shader "Render/ColoredGlass"
 
             half4 Frag(Varyings input) : SV_Target
             {
-                half4 color = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap,
-                    TRANSFORM_TEX(input.uv, _BaseMap)) * _BaseColor;
-                return color;
+                return SampleGlass(input.uv);
             }
             ENDHLSL
         }
@@ -85,16 +90,6 @@ Shader "Render/ColoredGlass"
             #pragma target 3.0
             #pragma vertex VertTransparentShadow
             #pragma fragment FragTransparentShadow
-
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-
-            CBUFFER_START(UnityPerMaterial)
-                float4 _BaseMap_ST;
-                float4 _BaseColor;
-            CBUFFER_END
-
-            TEXTURE2D(_BaseMap);
-            SAMPLER(sampler_BaseMap);
 
             float4x4 _TransparentShadowWorldToLight;
             float4 _TransparentShadowParams;   // xy = center, zw = size
@@ -128,14 +123,69 @@ Shader "Render/ColoredGlass"
 
             half4 FragTransparentShadow(Varyings input) : SV_Target
             {
-                float3 color = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap,
-                    TRANSFORM_TEX(input.uv, _BaseMap)).rgb * _BaseColor.rgb;
+                float3 color = SampleGlass(input.uv).rgb;
 
                 float depth = saturate(
                     (input.positionLS.z - _TransparentShadowDepth.x)
                     / (_TransparentShadowDepth.y - _TransparentShadowDepth.x));
 
                 return half4(color, depth);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "TransparentView"
+            Tags { "LightMode" = "TransparentView" }
+
+            Cull Off
+            ZWrite On
+            ZTest LEqual
+
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex VertView
+            #pragma fragment FragView
+            #pragma multi_compile_instancing
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+            #include "Assets/Mine/Special/HLSL/MaskFunction.hlsl"
+
+            struct ViewAttributes
+            {
+                float4 positionOS : POSITION;
+                float2 uv : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct ViewVaryings
+            {
+                float4 positionCS : SV_POSITION;
+                float2 uv : TEXCOORD0;
+                float eyeDepth : TEXCOORD1;
+                UNITY_VERTEX_OUTPUT_STEREO
+            };
+
+            ViewVaryings VertView(ViewAttributes input)
+            {
+                ViewVaryings output = (ViewVaryings)0;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
+                VertexPositionInputs pos = GetVertexPositionInputs(input.positionOS.xyz);
+                output.positionCS = pos.positionCS;
+                output.eyeDepth = -pos.positionVS.z;
+                output.uv = input.uv;
+                return output;
+            }
+
+            float4 FragView(ViewVaryings input) : SV_Target
+            {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                float2 uv = GetNormalizedScreenSpaceUV(input.positionCS);
+                float opaqueDepth = SampleSceneDepth(uv);
+                clip(Mask_VisibleRawDepth(input.positionCS.z, opaqueDepth, 0.0000001) - 0.5);
+                return float4(SampleGlass(input.uv).rgb, input.eyeDepth);
             }
             ENDHLSL
         }

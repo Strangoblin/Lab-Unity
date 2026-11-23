@@ -12,10 +12,13 @@ namespace Mine.Rendering
         public bool captureColor = true;
         public bool captureShadow;
         public TransparentShadowFeature.Settings shadow = new();
+        public bool captureView;
+        public LayerMask viewLayerMask;
 
         private ScriptableRenderPass _colorPass;
         private ScriptableRenderPass _shadowPass;
         private ScriptableRenderPass _shadowCleanup;
+        private TransparentViewPass _viewPass;
 
         public override void Create()
         {
@@ -24,6 +27,7 @@ namespace Mine.Rendering
             _colorPass.ConfigureInput(ScriptableRenderPassInput.Depth);
             _shadowPass = TransparentShadowFeature.CreateCapturePass(shadow);
             _shadowCleanup = TransparentShadowFeature.CreateCleanupPass();
+            _viewPass = new TransparentViewPass();
         }
 
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
@@ -37,6 +41,11 @@ namespace Mine.Rendering
                 _shadowPass.renderPassEvent = shadow.passEvent;
                 renderer.EnqueuePass(_shadowPass);
                 renderer.EnqueuePass(_shadowCleanup);
+            }
+            if (captureView && viewLayerMask.value != 0)
+            {
+                _viewPass.layerMask = viewLayerMask;
+                renderer.EnqueuePass(_viewPass);
             }
         }
 

@@ -12,4 +12,4 @@
 
 `CreateCoverageRendererList` 对指定层与 Renderer 的透明层取交集，使用当前相机的剔除结果与透明排序。调用方提供覆盖材质的 Pass、读取的相机深度和最终通道布局。`ScreenMaskRenderer` 把选中透明与全部透明覆盖写进已有遮罩，MaskRBR 接着按 `Sky`、`Objects` 或 `SkyAndObjects` 解读这些通道。
 
-相机空间独立玻璃深度和 RGB 透射率属于后续消费需求。光空间透明透射见 [TransparentShadow](../TransparentShadow/README.md)。
+相机空间玻璃深度和透射率由 [TransparentDepth](../TransparentDepth/README.md) 提供。光空间透明透射见 [TransparentShadow](../TransparentShadow/README.md)。

@@ -6,9 +6,10 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.Serialization;
+using Mine.Rendering;
 
 /// <summary>
-/// 屏幕空间 HG 体积光：沿视线步进累积阴影光照 × 主光彩色 Cookie。
+/// 屏幕空间 HG 体积光，累积主光到散射点、散射点到相机两段的透射。
 /// 管线为 生成 → 多级模糊链 → 合成，中间结果按 <c>_SSLTex</c> 发布给其他 Shader。
 /// </summary>
 public sealed class SSLFeature : ScriptableRendererFeature
@@ -60,6 +61,7 @@ public sealed class SSLFeature : ScriptableRendererFeature
         internal static readonly int BlurScaleID     = Shader.PropertyToID("_BlurScale");
         internal static readonly int JitterScaleID   = Shader.PropertyToID("_JitterScale");
         internal static readonly int SSLTexID        = Shader.PropertyToID("_SSLTex");
+        internal static readonly int HasViewTransmissionID = Shader.PropertyToID("_SSLHasViewTransmission");
 
         // ════════════════════════════════════════════════════════════
         //  档位表 — 纯函数展开，无共享可变状态
@@ -93,6 +95,7 @@ public sealed class SSLFeature : ScriptableRendererFeature
             public TextureHandle[] blurPong;
             public int blurLevels;
             public int blurIterations;
+            public bool hasViewTransmission;
             public DebugMode debug;
         }
 
@@ -124,6 +127,9 @@ public sealed class SSLFeature : ScriptableRendererFeature
             TextureHandle source = resourceData.activeColorTexture;
             TextureHandle cameraDepth = resourceData.cameraDepthTexture;
             if (!source.IsValid() || !cameraDepth.IsValid() || _material == null) return;
+            TextureHandle mainShadows = resourceData.mainShadowsTexture;
+            TextureHandle lightTransmission = TransparentShadowFeature.GetTexture(frameData);
+            TextureHandle viewTransmission = TransparentViewPass.GetTransmission(frameData);
 
             // ── 质量档展开（纯函数，不缓存状态） ──
             Settings.ResolveQuality(_settings.quality,
@@ -170,10 +176,14 @@ public sealed class SSLFeature : ScriptableRendererFeature
                 passData.blurPong = blurPong;
                 passData.blurLevels = blurLevels;
                 passData.blurIterations = blurIterations;
+                passData.hasViewTransmission = viewTransmission.IsValid();
                 passData.debug = _settings.debug;
 
                 builder.UseTexture(source, AccessFlags.ReadWrite);
                 builder.UseTexture(cameraDepth, AccessFlags.Read);
+                if (mainShadows.IsValid()) builder.UseTexture(mainShadows, AccessFlags.Read);
+                if (lightTransmission.IsValid()) builder.UseTexture(lightTransmission, AccessFlags.Read);
+                if (viewTransmission.IsValid()) builder.UseTexture(viewTransmission, AccessFlags.Read);
                 builder.UseTexture(tempMainRT, AccessFlags.ReadWrite);
                 for (int i = 0; i <= maxLevel; i++)
                 {
@@ -185,6 +195,7 @@ public sealed class SSLFeature : ScriptableRendererFeature
                 builder.SetRenderFunc((PassData data, UnsafeGraphContext context) =>
                 {
                     CommandBuffer cmd = CommandBufferHelpers.GetNativeCommandBuffer(context.cmd);
+                    data.material.SetInt(Settings.HasViewTransmissionID, data.hasViewTransmission ? 1 : 0);
 
                     // 原图留档，供最终合成使用
                     Blitter.BlitCameraTexture(cmd, data.source, data.tempMainRT);

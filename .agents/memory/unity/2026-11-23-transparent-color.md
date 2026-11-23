@@ -15,3 +15,11 @@ Unity 6000.3.14f1、Apple M2 / Metal。资产刷新编译通过。`PipelineCheck
 `RenderScene` 上用临时相机拍摄 `Plane (8)` 的侧视和沿太阳方向的透窗视角，使用真实 `PC_Renderer` 和现有 Feature 参数。RBR 单开、SSL 单开和同开均产生可见贡献。六组对应画面在新 Feature 开关之间逐像素且 PNG 文件逐字节一致。探针确认独立挂载、RBR 回退、两者同开均有同帧快照，两者关闭时没有快照。Unity 编译通过，实景捕获无渲染错误，场景保持未修改。透窗视角仍可见 SSL 原有偏白光。
 
 证据在 `tmp/sessions/2026-11-23-transparent-color-render-scene-KsmkB0/output/`，包含 640×360 完整画面、像素差统计和独立生产者探针。实景测试覆盖 Metal 离屏请求。
+
+## 统一透明资源入口与 SSL 相机侧透射
+
+`PC_Renderer` 的独立 Color 与 Shadow 调度合并为 `TransparentFeature`。RBR 改为显式读取统一生产者的 HDR 快照，旧 Renderer 若也启用 RBR，需配置 `Capture Color`。第一阶段编译通过，8 张实景图逐字节一致，关闭 HDR 后 RBR 单开与无 RBR 图相同；45 项 URP RBR 控制通过。
+
+`Capture View` 读取场景深度做不透明遮挡，将最近玻璃的线性透射放在 RGB，正眼空间深度放在 A。私有深度附件与相机深度分离。SSL 一次采样得到玻璃信息，只过滤视线穿过玻璃后的散射。覆盖单个最近玻璃层，太阳盘的材质／背景合成保持正常 URP 路径。IA Renderer 的旧合并配置独立保留。
+
+Metal 实景侧视与沿太阳方向透窗均通过。RBR 单开在玻璃资源开关前后逐像素相同。透窗 SSL Debug 从偏白变成按窗格染色。RGBAFloat 探针对照的 230,400 个场景深度像素全部相同；玻璃中心约 1.498 m，两层测试取近红色层约 0.749 m，不透明遮挡返回 RGBA 全零，渲染无报错。证据在 `tmp/sessions/2026-11-23-unified-transparent-GZbRsX/output/`。

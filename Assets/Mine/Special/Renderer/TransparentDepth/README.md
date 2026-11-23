@@ -1,4 +1,12 @@
-# TransparentDepth — 半透明几何写入总深度图
+# TransparentDepth
+
+## 独立玻璃资源
+
+`TransparentFeature` 的 `Capture View` 在 `BeforeRenderingTransparents` 调度 `TransparentViewPass`。它读取不透明场景深度来排除被遮挡的玻璃，用私有深度附件选出最近一层，再写入 `_TransparentViewTransmission`。RGB 是该片玻璃的线性透射率，A 是正眼空间深度，A 为零表示该像素无可见玻璃。玻璃提供 `LightMode = "TransparentView"` Pass。
+
+消费者通过 `TransparentViewPass.GetTransmission(frameData)` 获取当前相机的句柄并声明读依赖。SSL 继续用场景深度结束步进，用玻璃深度划分哪一段散射需要透射过滤。
+
+## IA Renderer 深度合并
 
 `TransparentDepthMergeFeature` 把透明队列的几何**再画一遍**（只带深度附件、强制 ZWrite），合并进 URP 已经解析好的 `_CameraDepthTexture` 拷贝。之后所有读深度纹理的后处理（SSGI、景深、MaskBlur、MaskRBR……）都会把半透明表面当成真实表面处理，不需要各自再走一遍透明绘制。
 
@@ -9,7 +17,7 @@
 | `TransparentDepthMergeFeature.cs` | Feature 本体：`TransparentDepthPass`（合并）+ 可选 `DebugPass`（灰度视图） |
 | `TransparentDepthDebug.shader` | `Hidden/Mine/TransparentDepthDebug`，把合并后的深度线性化后映射成灰度 |
 
-已挂到 `Assets/Settings/PC_Renderer.asset`（index 6）。`settings.debug` 默认 `Off`，`debugShader` 已指到上面的 shader。
+已有合并 Feature 挂在 `Assets/Settings/IA_Renderer.asset`。`settings.debug` 默认 `Off`。
 
 ## 工作方式
 

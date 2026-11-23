@@ -5,6 +5,7 @@ RGB = 玻璃透射色，A = 归一化光空间深度。接收者用“自身光�
 玻璃前后：玻璃前回白（普通阳光），玻璃后取玻璃颜色。
 
 2026-11-20 由 `ColoredShadow` 改名；类、全局、Shader Tag 统一为 `TransparentShadow`。
+`PC_Renderer` 通过 [TransparentFeature](../Transparent/README.md) 调度光空间资源。
 
 ## 层级约定
 

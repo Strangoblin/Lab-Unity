@@ -417,3 +417,7 @@ MonoBehaviour:
       serializedVersion: 2
       m_Bits: 256
     passEvent: 250
+  captureView: 1
+  viewLayerMask:
+    serializedVersion: 2
+    m_Bits: 256

@@ -76,7 +76,7 @@ return density * (phase / SSL_REFERENCE_STEPS);
 ```hlsl
 float shadow = SampleShadow(samplePos);
 if (shadow <= 0.0) continue;
-density += stepSize * shadow * TransparentShadow_Transmission(samplePos);
+density += stepSize * shadow * TransparentShadow_Transmission(samplePos) * viewFilter;
 ```
 
 相位每像素计算一次，循环外乘到累积密度。
@@ -89,6 +89,8 @@ density += stepSize * shadow * TransparentShadow_Transmission(samplePos);
 - UV 越界 → 白色。
 - 比较点深度与玻璃深度；玻璃后取 `.rgb`，玻璃前回白。
 - 循环内用 `SAMPLE_TEXTURE2D_LOD(..., 0)`，避免隐式导数在变长循环中的未定义值。
+
+`TransparentFeature` 还可提供相机空间透射纹理。SSL 每条射线读取一次最近玻璃的透射率和眼空间深度，并换算为沿视线的距离。只有玻璃另一侧的散射使用玻璃 RGB 作为 `viewFilter`，其余采样使用白色。场景颜色照常由 URP 合成，玻璃资源只影响 SSL 的散射输出。
 
 **不再使用主光 Cookie / `_LIGHT_COOKIES` / `_ColorfulWindowPlane`**。旧实现与文档思路保留在 Git 历史；
 `StainedGlassCookie.asset` 与 `ColorfulWindowLight.cs` 已于 2026-11-19 删除（可从未跟踪的 `.mcp/trash` 恢复）。
@@ -103,8 +105,8 @@ SSL 的射线终点来自 `SampleSceneDepth(uv)`，**不做逐点场景深度遮
 
 `Assets/Scenes/RenderScene.unity`（主管线 `PC_Renderer`）：
 
-- `TransparentShadowFeature`（BeforeRenderingOpaques）+ `SSLFeature`（BeforeRenderingPostProcessing）；
-- 玻璃在 Layer 8（`TransparentWithShadow`），`PC_Renderer` 的 Feature `layerMask = 256`；玻璃材质 `Render/ColoredGlass`，`Plane (8)` 使用 `ColorfulWindowPane.mat`；
+- `TransparentFeature` 提供光空间和相机空间透射，`SSLFeature` 默认在 `BeforeRenderingPostProcessing` 消费；
+- 玻璃在 Layer 8（`TransparentWithShadow`），`PC_Renderer` 的 `shadow.layerMask` 和 `viewLayerMask` 均为 256；`Plane (8)` 使用 `ColorfulWindowPane.mat`；
 - 主光 `cookie = null`；
 - 地面接收端 `Plane (9)` 使用 `ColorfulGroundPane.mat`（`ColoredGround.shader`，仅主光）；旧 `ColorfulWindowGround.shader` 已删除；
 - 静态/动态验证见 [ColorfulWindow.md](../../Render/ColorfulWindow/ColorfulWindow.md)。原独立测试场景 `ColorfulWindowTest.unity` 与 `ColorfulWindowTestRenderer` 已于 2026-11-20 删除。
