@@ -3,7 +3,7 @@
 //
 //  Forward：普通透明玻璃。Blend + ZWrite Off，由 URP 按距离正常排序；
 //          放在 TransparentWithShadow 层即可被主管线画出来。
-//  TransparentShadow（LightMode）：被 TransparentShadowFeature 从主光视角
+//  TransparentShadow（LightMode）：由 TransparentFeature 从主光视角
 //  绘制到光空间透射图，RGB = 透射色，A = 归一化光空间深度。
 // ════════════════════════════════════════════════════════════
 Shader "Render/ColoredGlass"

@@ -32,7 +32,7 @@ date: 2026-11-01
 
 ## 限制
 
-软边 alpha 在深度上变成硬边遮挡（需要按层掩码筛对象）；透明几何多画一遍；透明 shader 自采样 `_CameraDepthTexture` 有自遮挡风险；MSAA>1、XR、Deferred 未验。详见模块 [README](../../../Assets/Mine/Special/Renderer/TransparentDepth/README.md)，验证记录在 `tmp/sessions/2026-11-01-transparent-depth/VERIFY.md`。
+软边 alpha 在深度上变成硬边遮挡（需要按层掩码筛对象）；透明几何多画一遍；透明 shader 自采样 `_CameraDepthTexture` 有自遮挡风险；MSAA>1、XR、Deferred 未验。详见模块 [README](../../../Assets/Mine/Special/Renderer/Transparent/README.md)，验证记录在 `tmp/sessions/2026-11-01-transparent-depth/VERIFY.md`。
 
 ## SSGI 事件位置（2026-11-01 定稿）
 

@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════
-//  Transparent Shadow Feature — light-space colored transmission map.
+//  Transparent Feature — light-space colored transmission map.
 //
 //  Renders the glass layer (TransparentWithShadow layer) from the main
 //  light's view into an RGB transmission + normalized light-space depth
@@ -15,16 +15,10 @@ using UnityEngine.Rendering.Universal;
 
 namespace Mine.Rendering
 {
-    /// <summary>
-    /// Pipeline-level transparent transmission map: one light-space pass for
-    /// all renderers selected by <see cref="Settings.layerMask"/>.
-    /// Align that mask with the <c>TransparentWithShadow</c> layer; glass on it
-    /// provides a <c>LightMode = "TransparentShadow"</c> pass.
-    /// </summary>
-    public sealed class TransparentShadowFeature : ScriptableRendererFeature
+    public sealed partial class TransparentFeature
     {
         [System.Serializable]
-        public sealed class Settings
+        public sealed class ShadowSettings
         {
             [Header("Technical")]
             [Tooltip("Pass tag used by glass materials.")]
@@ -56,93 +50,35 @@ namespace Mine.Rendering
             public RenderPassEvent passEvent = RenderPassEvent.BeforeRenderingOpaques;
         }
 
-        public Settings settings = new Settings();
+        private static readonly int ShadowDepthId = Shader.PropertyToID("_TransparentShadowDepth");
 
-        TransparentShadowPass _pass;
-        ScriptableRenderPass _cleanup;
-        static bool s_warnedEmptyLayers;
-
-        static readonly int DepthId = Shader.PropertyToID("_TransparentShadowDepth");
-
-        sealed class FrameShadow : ContextItem
-        {
-            public TextureHandle texture;
-            public FrameShadow() { }
-            public override void Reset() => texture = TextureHandle.nullHandle;
-        }
-
-        public static TextureHandle GetTexture(ContextContainer frameData)
-            => frameData.GetOrCreate<FrameShadow>().texture;
-
-        internal static ScriptableRenderPass CreateCapturePass(Settings settings) => new TransparentShadowPass(settings);
-        internal static ScriptableRenderPass CreateCleanupPass() => new CleanupPass();
-
-        public override void Create()
-        {
-            _pass = new TransparentShadowPass(settings);
-            _cleanup = CreateCleanupPass();
-        }
-
-        public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
-        {
-            if (_pass == null)
-                return;
-
-            CameraData camera = renderingData.cameraData;
-            if (camera.renderType == CameraRenderType.Overlay
-                || (camera.cameraType != CameraType.Game && camera.cameraType != CameraType.SceneView))
-                return;
-
-            _pass.renderPassEvent = settings.passEvent;
-            ValidateLayers();
-            renderer.EnqueuePass(_pass);
-            renderer.EnqueuePass(_cleanup);
-        }
-
-        void ValidateLayers()
-        {
-            bool emptyLayers = settings.layerMask.value == 0;
-            if (emptyLayers == s_warnedEmptyLayers)
-                return;
-            s_warnedEmptyLayers = emptyLayers;
-            if (emptyLayers)
-                Debug.LogWarning("[TransparentShadow] Layer Mask is Nothing, so no glass feeds the map. " +
-                                 "Align it with the TransparentWithShadow layer.");
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            _pass = null;
-            _cleanup = null;
-        }
-
-        sealed class CleanupPass : ScriptableRenderPass
+        private sealed class LightTransmissionCleanupPass : ScriptableRenderPass
         {
             sealed class PassData { }
 
-            public CleanupPass() => renderPassEvent = RenderPassEvent.AfterRendering;
+            public LightTransmissionCleanupPass() => renderPassEvent = RenderPassEvent.AfterRendering;
 
             public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
             {
-                if (!GetTexture(frameData).IsValid()) return;
+                if (!GetResources(frameData).LightTransmission.IsValid()) return;
 
                 using var builder = graph.AddUnsafePass<PassData>("Clear Transparent Shadow Globals", out _);
                 builder.AllowGlobalStateModification(true);
                 builder.SetRenderFunc(static (PassData _, UnsafeGraphContext context) =>
-                    context.cmd.SetGlobalVector(DepthId, Vector4.zero));
+                    context.cmd.SetGlobalVector(ShadowDepthId, Vector4.zero));
             }
         }
 
         // ════════════════════════════════════════════════════════════
         //  Transparent shadow pass — layer bounds → light-space RT → global.
         // ════════════════════════════════════════════════════════════
-        sealed class TransparentShadowPass : ScriptableRenderPass
+        private sealed class LightTransmissionPass : ScriptableRenderPass
         {
             static readonly int TexId = Shader.PropertyToID("_TransparentShadowTex");
             static readonly int WorldToLightId = Shader.PropertyToID("_TransparentShadowWorldToLight");
             static readonly int ParamsId = Shader.PropertyToID("_TransparentShadowParams");
 
-            readonly Settings _settings;
+            readonly ShadowSettings _settings;
 
             sealed class PassData
             {
@@ -152,7 +88,7 @@ namespace Mine.Rendering
                 public Vector4 depth;
             }
 
-            public TransparentShadowPass(Settings settings)
+            public LightTransmissionPass(ShadowSettings settings)
             {
                 _settings = settings;
                 profilingSampler = new ProfilingSampler("Transparent Shadow Map");
@@ -209,7 +145,7 @@ namespace Mine.Rendering
                     name = "_TransparentShadowMap"
                 };
                 TextureHandle color = graph.CreateTexture(desc);
-                frameData.GetOrCreate<FrameShadow>().texture = color;
+                GetResources(frameData).LightTransmission = color;
 
                 using var builder = graph.AddRasterRenderPass<PassData>(
                     "Transparent Shadow Map", out PassData passData, profilingSampler);
@@ -227,7 +163,7 @@ namespace Mine.Rendering
                 {
                     context.cmd.SetGlobalMatrix(WorldToLightId, data.worldToLight);
                     context.cmd.SetGlobalVector(ParamsId, data.bounds);
-                    context.cmd.SetGlobalVector(DepthId, data.depth);
+                    context.cmd.SetGlobalVector(ShadowDepthId, data.depth);
                     context.cmd.ClearRenderTarget(false, true, Color.white);
                     context.cmd.DrawRendererList(data.list);
                 });

@@ -11,7 +11,7 @@
 
 注意区分：**参照面深度本身不是平的**。雪 / 沙的 `DepthOnly` Pass 输出未施加压痕位移的真实
 网格深度（`Snow/SnowGround.shader` 的 `DepthOnly`），再由
-`../Special/Renderer/TransparentDepth/TransparentDepthMergeFeature.cs` 合进 `_CameraDepthTexture`。
+`Assets/Mine/Special/Renderer/Transparent/TransparentDepthMergeFeature.cs` 合进 `_CameraDepthTexture`。
 所以深度是斜的；被压平的是**坐标系**，不是深度。
 
 ### 现状的五处平面假设

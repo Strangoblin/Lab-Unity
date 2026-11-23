@@ -21,7 +21,7 @@ Shader "Render/ColoredGround"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
-    #include "Assets/Mine/Special/Renderer/TransparentShadow/TransparentShadowFunction.hlsl"
+    #include "Assets/Mine/Special/Renderer/Transparent/TransparentShadowFunction.hlsl"
 
     TEXTURE2D(_BaseMap);
     SAMPLER(sampler_BaseMap);

@@ -18,7 +18,7 @@ SSL 是全屏屏幕空间体积光：沿视线从相机步进到深度重建点�
 
 最终 `density × _Intensity × mainLight.color` 加法合成到场景。
 
-透射图由 [TransparentShadowFeature](../../../Special/Renderer/TransparentShadow/README.md)
+透射图由 [TransparentFeature](../../../Special/Renderer/Transparent/README.md)
 产生，与 opaque shadow map 共存：shadow map 决定“哪里能见光”，透射图决定“光是什么颜色、是否在玻璃后”。
 
 ## 管线结构

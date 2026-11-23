@@ -128,8 +128,9 @@ public sealed class SSLFeature : ScriptableRendererFeature
             TextureHandle cameraDepth = resourceData.cameraDepthTexture;
             if (!source.IsValid() || !cameraDepth.IsValid() || _material == null) return;
             TextureHandle mainShadows = resourceData.mainShadowsTexture;
-            TextureHandle lightTransmission = TransparentShadowFeature.GetTexture(frameData);
-            TextureHandle viewTransmission = TransparentViewPass.GetTransmission(frameData);
+            var transparent = TransparentFeature.GetResources(frameData);
+            TextureHandle lightTransmission = transparent.LightTransmission;
+            TextureHandle viewTransmission = transparent.ViewTransmission;
 
             // ── 质量档展开（纯函数，不缓存状态） ──
             Settings.ResolveQuality(_settings.quality,

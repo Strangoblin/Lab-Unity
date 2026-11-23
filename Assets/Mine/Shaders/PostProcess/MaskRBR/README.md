@@ -4,7 +4,7 @@
 
 ## 共享遮罩
 
-对象遮罩复用 [ScreenMaskRenderer](../../../Special/Renderer/Mask/README.md) 的 RenderGraph 流程。透明前 HDR 快照和透明覆盖列表由 [TransparentColor](../../../Special/Renderer/TransparentColor/README.md) 提供。深度可见性与标量组合复用 [MaskFunction](../../../Special/HLSL/MaskFunction.md)，`MaskRBRMask` 负责写入三类几何覆盖。
+对象遮罩与透明覆盖列表复用 [ScreenMaskRenderer](../../../Special/Renderer/Mask/README.md)。透明前 HDR 快照由 [TransparentFeature](../../../Special/Renderer/Transparent/README.md) 提供。深度可见性与标量组合复用 [MaskFunction](../../../Special/HLSL/MaskFunction.md)，`MaskRBRMask` 负责写入三类几何覆盖。
 
 2026-10-13 公共 Mask 迁移：真实 URP 的 22 项旧版／新版全图 RGBA 对照全部通过、最大误差为 0；MaskRBR 既有 47 项 GPU／32 项真实 URP 控制复跑通过。归档输入与复跑入口见公共模块 README。
 
@@ -27,7 +27,7 @@
 
 颜色快照在 `BeforeRenderingTransparents`，遮罩与合成最早在 `AfterRenderingTransparents`。旧资产中更早的 `passEvent` 会在运行时提升至这一阶段。
 
-1. `TransparentColor.BeforeTransparents` 保存天空和不透明画面的 HDR RGB。
+1. `Transparent.BeforeTransparents` 保存天空和不透明画面的 HDR RGB。
 2. `MaskRBR.ObjectMask` 用 RGBA8 纹理记录选中的不透明轮廓（R）、选中的透明轮廓（G）和遮挡天空的透明轮廓（B）。透明网格按双面轮廓绘制，并由相机深度判断可见性。`Objects` 模式省略 B 通道绘制。
 3. `Mask` 将所选覆盖与颜色相乘。选中的透明像素用透明混合后的相机色，天空和选中的不透明像素用快照 RGB。RGBA16F 的 A 保存覆盖率。
 4. `Radial` 对已乘遮罩的 RGB 做归一化径向采样，`Composite` 用主方向光角度响应和效果强度缩放 RGB，再加回相机颜色。

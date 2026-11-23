@@ -3,8 +3,7 @@
 从主光视角渲染玻璃层的 RGB 透射 + 光空间深度，地面与 SSL 通过深度比较判断玻璃前后：
 玻璃前/无玻璃 = 普通阳光，玻璃后 = 彩窗颜色。主光 Cookie 与单窗平面 mask 方案已退役。
 
-模块在 `Assets/Mine/Special/Renderer/TransparentShadow/`（2026-11-20 由 `ColoredShadow` 改名），
-契约见其 README。
+透明资源契约见 [Transparent](../../../Special/Renderer/Transparent/README.md)。
 
 ## 文件
 
@@ -36,7 +35,7 @@
 ## 数据流
 
 ```text
-TransparentShadowFeature（BeforeRenderingOpaques）
+TransparentFeature 的 Capture Shadow（BeforeRenderingOpaques）
   layerMask = TransparentWithShadow
   → 收集该层 Renderer（当前为 `RenderScene` 里的 `Plane (8)`）
   → 并集 world bounds 投到主光光空间
@@ -76,7 +75,7 @@ transmission = d > glass.a + bias ? glass.rgb : 1
 
 演示已并入 `Assets/Scenes/RenderScene.unity`：
 
-- Layer 8 的 `Plane (8)` 使用 `ColorfulWindowPane.mat`；`PC_Renderer` 挂 `TransparentShadowFeature`（`layerMask` = Layer 8）与 `SSLFeature`。
+- Layer 8 的 `Plane (8)` 使用 `ColorfulWindowPane.mat`。`PC_Renderer` 的 `TransparentFeature` 将光空间和相机空间捕获配置为 Layer 8，`SSLFeature` 读取两份透射数据。
 - 主光 `cookie = null`；玻璃颜色只进透射图，不投 opaque 阴影。
 - 原密闭房间测试场景 `ColorfulWindowTest.unity`（背墙 z = 6、窗洞 [-1.5,1.5]×[1.5,4.5]、室内 `Main Camera` / 室外 `Outside Camera`）与 `ColorfulWindowTestRenderer` 已于 2026-11-20 删除，数据保留在 Git 历史与下方验证输出中。
 

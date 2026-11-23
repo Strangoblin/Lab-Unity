@@ -8,7 +8,7 @@
 
 `depth` 必须对应同帧 `_CameraDepthTexture`：helper 声明两者的读取依赖，实际采样由调用方 Shader 完成。helper 不替换全局深度绑定，也不自动为任意材质补齐可见性、裁剪或混合。对象 Mask Pass 应按所需契约设置 `ZWrite Off / ZTest Always / ColorMask R / BlendOp Max / Blend One One`；当前两个消费者均如此。
 
-原材质 Pass 可沿用材质自己的顶点变形、裁剪与权重。当前 PBRToon 的 MaskBlur Pass 用于实体不透明表面。MaskRBR 的覆盖材质读取不透明深度，并通过 [TransparentColor](../TransparentColor/README.md) 取得透明队列的覆盖列表。
+原材质 Pass 可沿用材质自己的顶点变形、裁剪与权重。当前 PBRToon 的 MaskBlur Pass 用于实体不透明表面。MaskRBR 的覆盖材质读取不透明深度，`ScreenMaskRenderer` 按调用方的选层和 Pass 索引生成透明覆盖列表。
 
 ## API
 

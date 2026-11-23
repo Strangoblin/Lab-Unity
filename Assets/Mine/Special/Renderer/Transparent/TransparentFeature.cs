@@ -2,54 +2,70 @@
 //  Transparent Feature — schedules independent transparent resources.
 // ════════════════════════════════════════════════════════════════
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 
 namespace Mine.Rendering
 {
     [DisallowMultipleRendererFeature("Transparent")]
-    public sealed class TransparentFeature : ScriptableRendererFeature
+    public sealed partial class TransparentFeature : ScriptableRendererFeature
     {
         public bool captureColor = true;
         public bool captureShadow;
-        public TransparentShadowFeature.Settings shadow = new();
+        public ShadowSettings shadow = new();
         public bool captureView;
         public LayerMask viewLayerMask;
 
-        private ScriptableRenderPass _colorPass;
-        private ScriptableRenderPass _shadowPass;
-        private ScriptableRenderPass _shadowCleanup;
-        private TransparentViewPass _viewPass;
+        /// <summary>Textures recorded by this feature for the current camera graph.</summary>
+        public sealed class FrameResources : ContextItem
+        {
+            public TextureHandle ColorBeforeTransparents { get; internal set; }
+            public TextureHandle ViewTransmission { get; internal set; }
+            public TextureHandle LightTransmission { get; internal set; }
+
+            public override void Reset()
+            {
+                ColorBeforeTransparents = TextureHandle.nullHandle;
+                ViewTransmission = TextureHandle.nullHandle;
+                LightTransmission = TextureHandle.nullHandle;
+            }
+        }
+
+        public static FrameResources GetResources(ContextContainer frameData)
+            => frameData.GetOrCreate<FrameResources>();
+
+        private CameraResourcesPass _cameraPass;
+        private LightTransmissionPass _lightPass;
+        private LightTransmissionCleanupPass _lightCleanup;
 
         public override void Create()
         {
-            _colorPass = TransparentColor.CreateBeforeTransparentsPass();
-            // Preserve the opaque depth copy timing for consumers that inspect transparent coverage.
-            _colorPass.ConfigureInput(ScriptableRenderPassInput.Depth);
-            _shadowPass = TransparentShadowFeature.CreateCapturePass(shadow);
-            _shadowCleanup = TransparentShadowFeature.CreateCleanupPass();
-            _viewPass = new TransparentViewPass();
+            _cameraPass = new CameraResourcesPass();
+            _lightPass = new LightTransmissionPass(shadow);
+            _lightCleanup = new LightTransmissionCleanupPass();
         }
 
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
         {
             if (!SupportsCamera(renderingData.cameraData)) return;
 
-            if (captureColor)
-                renderer.EnqueuePass(_colorPass);
             if (captureShadow)
             {
-                _shadowPass.renderPassEvent = shadow.passEvent;
-                renderer.EnqueuePass(_shadowPass);
-                renderer.EnqueuePass(_shadowCleanup);
+                _lightPass.renderPassEvent = shadow.passEvent;
+                renderer.EnqueuePass(_lightPass);
+                renderer.EnqueuePass(_lightCleanup);
             }
-            if (captureView && viewLayerMask.value != 0)
+
+            int viewLayers = captureView ? viewLayerMask.value : 0;
+            if (captureColor || viewLayers != 0)
             {
-                _viewPass.layerMask = viewLayerMask;
-                renderer.EnqueuePass(_viewPass);
+                _cameraPass.Setup(captureColor, viewLayers);
+                renderer.EnqueuePass(_cameraPass);
             }
         }
 
-        internal static bool SupportsCamera(CameraData camera)
+        private static bool SupportsCamera(CameraData camera)
             => camera.renderType == CameraRenderType.Base
                 && (camera.cameraType == CameraType.Game || camera.cameraType == CameraType.SceneView);
     }

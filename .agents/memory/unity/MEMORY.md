@@ -14,7 +14,7 @@
 
 ## 关键架构决策
 
-- **TransparentFeature 统一资源入口（2026-11-23）**：`PC_Renderer` 由一个 Feature 分阶段发布透明前 HDR、光空间透射、最近可见玻璃 RGB 与眼空间深度。RBR 读取显式依赖，SSL 按相机侧玻璃深度过滤另一侧的散射。Metal 上场景深度 230,400 像素逐值相同，最近玻璃和不透明遮挡验证通过。见 [记录](2026-11-23-transparent-color.md)。
+- **TransparentFeature 单管线（2026-11-23）**：透明生产代码平铺在 `Special/Renderer/Transparent`，`TransparentFeature` 自己调度相机资源和光空间透射，通过一个逐相机 `FrameResources` 提供句柄。RBR 与 SSL 显式消费，`ScreenMaskRenderer` 按效果选择绘制覆盖。IA 的交互深度合并是独立行为。Metal 重构前后 18 张实景图逐字节相同，230,400 个场景深度像素逐值相同。见 [记录](2026-11-23-transparent-color.md)。
 
 - **TransparentColor 相机空间透明输入（2026-11-23）**：MaskRBR 的透明前 HDR 快照和透明覆盖 RendererList 由 `Special/Renderer/TransparentColor` 提供。以相机帧 `ContextItem` 复用快照，RBR 保留选层和取色策略。Apple M2 / Metal 的 45 项 URP 对照报告与四张 PNG 均逐字节一致，47 项 Shader、10 项 SSC 联动也均通过。`TransparentColorFeature` 已挂到 `PC_Renderer`，RenderScene 双视角的 RBR/SSL 单开和同开均有贡献，启停该公共 Feature 的 6 组画面逐像素一致。见 [记录](2026-11-23-transparent-color.md)。
 

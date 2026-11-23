@@ -23,3 +23,9 @@ Unity 6000.3.14f1、Apple M2 / Metal。资产刷新编译通过。`PipelineCheck
 `Capture View` 读取场景深度做不透明遮挡，将最近玻璃的线性透射放在 RGB，正眼空间深度放在 A。私有深度附件与相机深度分离。SSL 一次采样得到玻璃信息，只过滤视线穿过玻璃后的散射。覆盖单个最近玻璃层，太阳盘的材质／背景合成保持正常 URP 路径。IA Renderer 的旧合并配置独立保留。
 
 Metal 实景侧视与沿太阳方向透窗均通过。RBR 单开在玻璃资源开关前后逐像素相同。透窗 SSL Debug 从偏白变成按窗格染色。RGBAFloat 探针对照的 230,400 个场景深度像素全部相同；玻璃中心约 1.498 m，两层测试取近红色层约 0.749 m，不透明遮挡返回 RGBA 全零，渲染无报错。证据在 `tmp/sessions/2026-11-23-unified-transparent-GZbRsX/output/`。
+
+## 单管线重构与目录归并
+
+生产代码平铺到 `Assets/Mine/Special/Renderer/Transparent`。`TransparentFeature` 自己管理相机阶段和光空间阶段，透明前 HDR 和相机玻璃资源的录制共享相机阶段。三份输出归一个 `FrameResources`，RBR 和 SSL 调用 `TransparentFeature.GetResources(frameData)`。覆盖列表回到 `ScreenMaskRenderer`，按调用方的选层和覆盖材质绘制。旧 Color 与 Shadow 的独立 Feature 入口退出，`PC_Renderer` 清理未挂载的 Shadow 子资产。IA 的交互深度合并仍独立挂载，脚本、调试 Shader 和 HLSL 移动时保留 GUID。
+
+Apple M2 / Metal 上重构前后 18 张实景图逐字节相同，45 项 RBR URP 回归通过。场景深度、最近玻璃和不透明遮挡的 GPU 回读通过。Editor 确认 PC 和 IA Renderer 的 Feature 引用均有效。验证产物在 `tmp/sessions/2026-11-23-transparent-single-pipeline-Xl4O28/output/`，旧文件和重复文档归档在 `20261123-153721-ee7b8f`，旧目录元数据归档在 `20261123-153944-5bdc8c`。
