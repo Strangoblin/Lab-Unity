@@ -7,6 +7,7 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using Mine.Rendering;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -176,6 +177,9 @@ public class Script
             rbr.settings.intensity = 0.4f;
             rbr.Create();
             rbr.SetActive(false);
+            var transparent = ScriptableObject.CreateInstance<TransparentFeature>();
+            owned.Add(transparent);
+            renderer.rendererFeatures.Add(transparent);
             renderer.rendererFeatures.Add(rbr);
             renderer.SetDirty();
 

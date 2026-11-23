@@ -11,6 +11,7 @@
 ## 接入
 
 1. 在目标 Universal Renderer Data 添加 `MaskRBRFeature`。
+   同一 Renderer 的 `TransparentFeature` 需要启用 HDR 快照（`Capture Color`）。
 2. `shader` 引用同目录 `MaskRBR.shader`（`PostProcess/MaskRBR`），`maskShader` 引用 `MaskRBRMask.shader`（`PostProcess/MaskRBRMask`）。两者采用序列化引用，保证构建包含 Shader。
 3. `source` 选择 Sky、Objects 或 SkyAndObjects；物体来源由 `layerMask` 选择，默认 Nothing。两者是主从关系而非并列关系，见下节。
 4. 主方向光在相机前方时启用主体效果；缺少主光、主光位于相机背后或正交相机输出零光束。需要自由中心或手动焦点的旧 `focusMode`／`manualFocus` 已移除。

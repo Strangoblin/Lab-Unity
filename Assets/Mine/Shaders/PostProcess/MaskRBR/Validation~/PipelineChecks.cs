@@ -4,6 +4,7 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using Mine.Rendering;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -104,6 +105,9 @@ public class Script
             renderer.opaqueLayerMask = (1 << SelectedLayer) | (1 << OtherLayer);
             renderer.transparentLayerMask = (1 << TransparentLayer) | (1 << OtherLayer);
             renderer.intermediateTextureMode = IntermediateTextureMode.Always;
+            var transparent = ScriptableObject.CreateInstance<TransparentFeature>();
+            owned.Add(transparent);
+            renderer.rendererFeatures.Add(transparent);
             feature = ScriptableObject.CreateInstance<MaskRBRFeature>();
             feature.name = "MaskRBR disposable validation feature";
             feature.hideFlags = HideFlags.HideAndDontSave;
@@ -137,7 +141,7 @@ public class Script
             FieldInfo mainLightMode = typeof(UniversalRenderPipelineAsset).GetField("m_MainLightRenderingMode", PrivateInstance);
             Require(mainLightMode != null, "URP main-light mode field is unavailable.");
             mainLightMode.SetValue(pipeline, LightRenderingMode.PerPixel);
-            report.renderer = sourceRenderer.name + " (temporary clone; only MaskRBR feature)";
+            report.renderer = sourceRenderer.name + " (temporary clone; TransparentFeature and MaskRBR)";
 
             preview = EditorSceneManager.NewPreviewScene();
             Camera camera = MakeCamera(preview, owned);

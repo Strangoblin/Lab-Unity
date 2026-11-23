@@ -379,7 +379,6 @@ public sealed class MaskRBRFeature : ScriptableRendererFeature
     }
 
     public Settings settings = new();
-    ScriptableRenderPass _preTransparentColorPass;
     MaskRBRPass _pass;
 
     // ════════════════════════════════════════════════════════════
@@ -389,16 +388,12 @@ public sealed class MaskRBRFeature : ScriptableRendererFeature
     {
         _pass?.Release();
         _pass = settings.shader != null && settings.maskShader != null ? new MaskRBRPass(settings) : null;
-        _preTransparentColorPass = _pass != null ? TransparentColor.CreateBeforeTransparentsPass() : null;
-        // Keep the sky and visibility tests based on opaque depth.
-        _preTransparentColorPass?.ConfigureInput(ScriptableRenderPassInput.Depth);
     }
 
     protected override void Dispose(bool disposing)
     {
         _pass?.Release();
         _pass = null;
-        _preTransparentColorPass = null;
     }
 
     public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
@@ -410,7 +405,6 @@ public sealed class MaskRBRFeature : ScriptableRendererFeature
             return;
         _pass.renderPassEvent = settings.passEvent < RenderPassEvent.AfterRenderingTransparents
             ? RenderPassEvent.AfterRenderingTransparents : settings.passEvent;
-        renderer.EnqueuePass(_preTransparentColorPass);
         renderer.EnqueuePass(_pass);
     }
 }

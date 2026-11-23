@@ -170,9 +170,8 @@ MonoBehaviour:
   - {fileID: 7979418361354919465}
   - {fileID: 3243830817614936851}
   - {fileID: -7483881911666177618}
-  - {fileID: 2622773484053843323}
   - {fileID: 858877574813507088}
-  m_RendererFeatureMap: 57e030a2b9e54b825cb9f3e33361c5a0159c79cf4b17bc19b88b004eab49e9195cd82b1cabab21aa291eca0eb996bc6e133b672bf166042dae892a7a0de923987bcd577396f6652410de4e909a58eb0b
+  m_RendererFeatureMap: 57e030a2b9e54b825cb9f3e33361c5a0159c79cf4b17bc19b88b004eab49e9195cd82b1cabab21aa291eca0eb996bc6e133b672bf166042dae892a7a0de9239810de4e909a58eb0b
   m_UseNativeRenderPass: 1
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
@@ -402,7 +401,19 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4159915d87a9644f08f34f05d6cc7c92, type: 3}
-  m_Name: TransparentColorFeature
-  m_EditorClassIdentifier: Assembly-CSharp::Mine.Rendering.TransparentColorFeature
+  m_Script: {fileID: 11500000, guid: a87192c7653984cdc91162ca73cee782, type: 3}
+  m_Name: TransparentFeature
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.Rendering.TransparentFeature
   m_Active: 1
+  captureColor: 1
+  captureShadow: 1
+  shadow:
+    shaderTag: TransparentShadow
+    resolution: 256
+    padding: 1.25
+    depthPadding: 10
+    depthBias: 0.003
+    layerMask:
+      serializedVersion: 2
+      m_Bits: 256
+    passEvent: 250

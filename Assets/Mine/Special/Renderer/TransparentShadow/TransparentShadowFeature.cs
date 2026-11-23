@@ -59,11 +59,28 @@ namespace Mine.Rendering
         public Settings settings = new Settings();
 
         TransparentShadowPass _pass;
+        ScriptableRenderPass _cleanup;
         static bool s_warnedEmptyLayers;
+
+        static readonly int DepthId = Shader.PropertyToID("_TransparentShadowDepth");
+
+        sealed class FrameShadow : ContextItem
+        {
+            public TextureHandle texture;
+            public FrameShadow() { }
+            public override void Reset() => texture = TextureHandle.nullHandle;
+        }
+
+        public static TextureHandle GetTexture(ContextContainer frameData)
+            => frameData.GetOrCreate<FrameShadow>().texture;
+
+        internal static ScriptableRenderPass CreateCapturePass(Settings settings) => new TransparentShadowPass(settings);
+        internal static ScriptableRenderPass CreateCleanupPass() => new CleanupPass();
 
         public override void Create()
         {
             _pass = new TransparentShadowPass(settings);
+            _cleanup = CreateCleanupPass();
         }
 
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
@@ -79,6 +96,7 @@ namespace Mine.Rendering
             _pass.renderPassEvent = settings.passEvent;
             ValidateLayers();
             renderer.EnqueuePass(_pass);
+            renderer.EnqueuePass(_cleanup);
         }
 
         void ValidateLayers()
@@ -95,6 +113,24 @@ namespace Mine.Rendering
         protected override void Dispose(bool disposing)
         {
             _pass = null;
+            _cleanup = null;
+        }
+
+        sealed class CleanupPass : ScriptableRenderPass
+        {
+            sealed class PassData { }
+
+            public CleanupPass() => renderPassEvent = RenderPassEvent.AfterRendering;
+
+            public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
+            {
+                if (!GetTexture(frameData).IsValid()) return;
+
+                using var builder = graph.AddUnsafePass<PassData>("Clear Transparent Shadow Globals", out _);
+                builder.AllowGlobalStateModification(true);
+                builder.SetRenderFunc(static (PassData _, UnsafeGraphContext context) =>
+                    context.cmd.SetGlobalVector(DepthId, Vector4.zero));
+            }
         }
 
         // ════════════════════════════════════════════════════════════
@@ -105,13 +141,15 @@ namespace Mine.Rendering
             static readonly int TexId = Shader.PropertyToID("_TransparentShadowTex");
             static readonly int WorldToLightId = Shader.PropertyToID("_TransparentShadowWorldToLight");
             static readonly int ParamsId = Shader.PropertyToID("_TransparentShadowParams");
-            static readonly int DepthId = Shader.PropertyToID("_TransparentShadowDepth");
 
             readonly Settings _settings;
 
             sealed class PassData
             {
                 public RendererListHandle list;
+                public Matrix4x4 worldToLight;
+                public Vector4 bounds;
+                public Vector4 depth;
             }
 
             public TransparentShadowPass(Settings settings)
@@ -132,14 +170,12 @@ namespace Mine.Rendering
                     || lightData.mainLightIndex < 0
                     || lightData.mainLightIndex >= lightData.visibleLights.Length)
                 {
-                    Disable();
                     return;
                 }
 
                 Light mainLight = lightData.visibleLights[lightData.mainLightIndex].light;
                 if (mainLight == null || mainLight.type != LightType.Directional)
                 {
-                    Disable();
                     return;
                 }
 
@@ -147,14 +183,8 @@ namespace Mine.Rendering
                 if (!TryComputeBounds(worldToLight, layerMask, out Vector2 center, out Vector2 size,
                         out float minZ, out float maxZ))
                 {
-                    Disable();
                     return;
                 }
-
-                Shader.SetGlobalMatrix(WorldToLightId, worldToLight);
-                Shader.SetGlobalVector(ParamsId, new Vector4(center.x, center.y, size.x, size.y));
-                Shader.SetGlobalVector(DepthId,
-                    new Vector4(minZ, maxZ, 1f, _settings.depthBias));
 
                 DrawingSettings drawing = RenderingUtils.CreateDrawingSettings(
                     new ShaderTagId(_settings.shaderTag),
@@ -179,18 +209,25 @@ namespace Mine.Rendering
                     name = "_TransparentShadowMap"
                 };
                 TextureHandle color = graph.CreateTexture(desc);
+                frameData.GetOrCreate<FrameShadow>().texture = color;
 
                 using var builder = graph.AddRasterRenderPass<PassData>(
                     "Transparent Shadow Map", out PassData passData, profilingSampler);
 
                 passData.list = list;
+                passData.worldToLight = worldToLight;
+                passData.bounds = new Vector4(center.x, center.y, size.x, size.y);
+                passData.depth = new Vector4(minZ, maxZ, 1f, _settings.depthBias);
                 builder.UseRendererList(list);
                 builder.SetRenderAttachment(color, 0, AccessFlags.Write);
                 builder.AllowGlobalStateModification(true);
                 builder.SetGlobalTextureAfterPass(color, TexId);
                 builder.AllowPassCulling(false);
-                builder.SetRenderFunc((PassData data, RasterGraphContext context) =>
+                builder.SetRenderFunc(static (PassData data, RasterGraphContext context) =>
                 {
+                    context.cmd.SetGlobalMatrix(WorldToLightId, data.worldToLight);
+                    context.cmd.SetGlobalVector(ParamsId, data.bounds);
+                    context.cmd.SetGlobalVector(DepthId, data.depth);
                     context.cmd.ClearRenderTarget(false, true, Color.white);
                     context.cmd.DrawRendererList(data.list);
                 });
@@ -252,10 +289,6 @@ namespace Mine.Rendering
                 return true;
             }
 
-            void Disable()
-            {
-                Shader.SetGlobalVector(DepthId, new Vector4(0f, 1f, 0f, 0f));
-            }
         }
     }
 }
