@@ -21,7 +21,7 @@ Shader "PostProcess/MaskRBR"
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/VolumeRendering.hlsl"
 
     TEXTURE2D_X(_MaskRBRObjectMaskTexture);
-    TEXTURE2D_X(_MaskRBRPreTransparentColor);
+    TEXTURE2D_X(_TransparentColorBeforeTexture);
     TEXTURE2D_X(_MaskRBRMaskTexture);
     TEXTURE2D_X(_MaskRBRRayTexture);
     // 由 SSCFeature 的 ray march 导出，A 通道是云覆盖率。
@@ -176,7 +176,7 @@ Shader "PostProcess/MaskRBR"
         }
 
         float coverage = saturate(mask);
-        float3 scene = SAMPLE_TEXTURE2D_X(_MaskRBRPreTransparentColor, sampler_PointClamp, input.texcoord).rgb;
+        float3 scene = SAMPLE_TEXTURE2D_X(_TransparentColorBeforeTexture, sampler_PointClamp, input.texcoord).rgb;
         if (_MaskRBRSourceMode > 0.5 && objectCoverage.g > 0.0)
             scene = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_PointClamp, input.texcoord).rgb;
         return float4(max(scene, 0.0) * coverage, coverage);

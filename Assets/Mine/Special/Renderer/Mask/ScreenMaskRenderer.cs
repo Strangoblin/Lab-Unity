@@ -77,11 +77,10 @@ namespace Mine.Rendering
             RendererListHandle rendererList = graph.CreateRendererList(
                 new RendererListParams(rendering.cullResults, drawing, filtering));
 
-            int transparentLayers = rendering.transparentLayerMask.value;
-            RendererListHandle transparentList = CreateTransparentList(graph, rendering, drawing,
-                transparentLayers & layerMask, transparentOverridePassIndex);
-            RendererListHandle transparentOccluders = CreateTransparentList(graph, rendering, drawing,
-                transparentLayers, transparentOccluderPassIndex);
+            RendererListHandle transparentList = TransparentColor.CreateCoverageRendererList(
+                graph, rendering, drawing, layerMask, transparentOverridePassIndex);
+            RendererListHandle transparentOccluders = TransparentColor.CreateCoverageRendererList(
+                graph, rendering, drawing, -1, transparentOccluderPassIndex);
 
             TextureDesc descriptor = CreateDescriptor(graph, sizeReference, name);
             descriptor.colorFormat = colorFormat;
@@ -112,20 +111,6 @@ namespace Mine.Rendering
                 });
             }
             return mask;
-        }
-
-        static RendererListHandle CreateTransparentList(RenderGraph graph, UniversalRenderingData rendering,
-            DrawingSettings drawing, int layerMask, int overridePassIndex)
-        {
-            if (overridePassIndex < 0 || layerMask == 0)
-                return default;
-
-            SortingSettings sorting = drawing.sortingSettings;
-            sorting.criteria = SortingCriteria.CommonTransparent;
-            drawing.sortingSettings = sorting;
-            drawing.overrideMaterialPassIndex = overridePassIndex;
-            FilteringSettings filtering = new(RenderQueueRange.transparent, layerMask);
-            return graph.CreateRendererList(new RendererListParams(rendering.cullResults, drawing, filtering));
         }
     }
 }

@@ -70,7 +70,7 @@ public class Script
         int[] originalFeatureIds = null;
         Scene preview = default(Scene);
         var owned = new List<UnityEngine.Object>();
-        string[] maskGlobals = { "_CameraDepthTexture", "_MaskRBRPreTransparentColor", "_MaskRBRObjectMaskTexture", "_MaskRBRMaskTexture", "_MaskRBRRayTexture" };
+        string[] maskGlobals = { "_CameraDepthTexture", "_TransparentColorBeforeTexture", "_MaskRBRObjectMaskTexture", "_MaskRBRMaskTexture", "_MaskRBRRayTexture" };
         var originalMaskGlobals = new Texture[maskGlobals.Length];
         for (int i = 0; i < maskGlobals.Length; i++) originalMaskGlobals[i] = Shader.GetGlobalTexture(maskGlobals[i]);
         Vector4 originalLightPosition = Shader.GetGlobalVector("_MainLightPosition");

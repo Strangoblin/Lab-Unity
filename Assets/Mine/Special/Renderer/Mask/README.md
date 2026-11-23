@@ -8,7 +8,7 @@
 
 `depth` 必须对应同帧 `_CameraDepthTexture`：helper 声明两者的读取依赖，实际采样由调用方 Shader 完成。helper 不替换全局深度绑定，也不自动为任意材质补齐可见性、裁剪或混合。对象 Mask Pass 应按所需契约设置 `ZWrite Off / ZTest Always / ColorMask R / BlendOp Max / Blend One One`；当前两个消费者均如此。
 
-原材质 Pass 可沿用材质自己的顶点变形、裁剪与权重；当前 PBRToon 的 MaskBlur Pass 为实体不透明表面。覆盖材质策略只支持所给 Shader 实现的几何与裁剪，现有 MaskRBRMask 不复制原材质 alpha clipping、顶点位移或特殊剔除。两条现有路径均限制在 opaque queue。
+原材质 Pass 可沿用材质自己的顶点变形、裁剪与权重。当前 PBRToon 的 MaskBlur Pass 用于实体不透明表面。MaskRBR 的覆盖材质读取不透明深度，并通过 [TransparentColor](../TransparentColor/README.md) 取得透明队列的覆盖列表。
 
 ## API
 
@@ -23,7 +23,9 @@ TextureHandle ScreenMaskRenderer.RecordObjects(
     TextureHandle sizeReference, TextureHandle depth,
     int layerMask, ShaderTagId[] shaderTags,
     Material overrideMaterial, int overridePassIndex,
-    string name, int outputGlobalID = -1);
+    string name, int outputGlobalID = -1,
+    int transparentOverridePassIndex = -1, int transparentOccluderPassIndex = -1,
+    GraphicsFormat colorFormat = GraphicsFormat.R8_UNorm);
 ```
 
 `shaderTags` 为非空的有序 Pass 搜索列表；`layerMask` 与当前 Renderer 的 opaqueLayerMask 相交。`overrideMaterial=null` 时调用原材质 Pass，否则使用覆盖材质及其 Pass 索引。调用方持有材质并负责创建／释放，helper 没有运行时 Material 或长期纹理状态。

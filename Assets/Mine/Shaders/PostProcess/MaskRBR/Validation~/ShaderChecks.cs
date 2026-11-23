@@ -383,7 +383,7 @@ public class Script
                     : Matrix4x4.Perspective(60f, (float)Width / Height, 0.3f, 250f);
                 Matrix4x4 gpuP = GL.GetGPUProjectionMatrix(cpuP, true);
                 command.SetGlobalTexture("_CameraDepthTexture", Depth);
-                command.SetGlobalTexture("_MaskRBRPreTransparentColor", PreTransparentScene);
+                command.SetGlobalTexture("_TransparentColorBeforeTexture", PreTransparentScene);
                 command.SetGlobalTexture("_MaskRBRObjectMaskTexture", Objects);
                 command.SetGlobalTexture("_MaskRBRMaskTexture", Mask);
                 command.SetGlobalTexture("_MaskRBRRayTexture", Rays);
@@ -412,7 +412,7 @@ public class Script
     {
         readonly string[] vectors = { "_Time", "_TimeParameters", "_RTHandleScale", "unity_OrthoParams", "_MainLightPosition", "_MainLightColor", "_WorldSpaceCameraPos", "_ProjectionParams", "_CameraDepthTexture_TexelSize" };
         readonly string[] matrices = { "unity_MatrixV", "unity_MatrixVP", "glstate_matrix_projection", "unity_MatrixInvVP", "unity_MatrixInvV" };
-        readonly string[] textures = { "_CameraDepthTexture", "_MaskRBRPreTransparentColor", "_MaskRBRObjectMaskTexture", "_MaskRBRMaskTexture", "_MaskRBRRayTexture" };
+        readonly string[] textures = { "_CameraDepthTexture", "_TransparentColorBeforeTexture", "_MaskRBRObjectMaskTexture", "_MaskRBRMaskTexture", "_MaskRBRRayTexture" };
         readonly Vector4[] v; readonly Matrix4x4[] m; readonly Texture[] t;
         public SavedGlobals()
         {

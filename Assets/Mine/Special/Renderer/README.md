@@ -10,6 +10,7 @@
 | `InteractionCapture/` | 互动管线：正交交互相机按层捕获 Color（含 `InteractionCapture` pass）与可选 Depth / Normal，输出到相机 `targetTexture` | `Mine.Rendering.InteractionCaptureFeature`（挂在 `Assets/Settings/IA_Renderer.asset`），契约见 [README](InteractionCapture/README.md) |
 | `Mask/` | 屏幕空间标量遮罩的共用 RenderGraph 描述符与对象录制 helper | `Mine.Rendering.ScreenMaskRenderer`，契约见 [README](Mask/README.md) |
 | `ScreenSpaceTrace/` | 按需构建的惰性深度金字塔服务与正眼深归约 Compute | `Mine.ScreenSpaceTrace.ScreenSpaceDepthPyramid`，契约见 [README](ScreenSpaceTrace/README.md) |
+| `TransparentColor/` | 共享透明前 HDR 快照与相机空间透明覆盖列表 | `Mine.Rendering.TransparentColor`，契约见 [README](TransparentColor/README.md) |
 | `TransparentDepth/` | 把透明队列几何的深度合并进 `_CameraDepthTexture`，供后处理统一消费 | `Mine.Rendering.TransparentDepthMergeFeature`（挂在 `Assets/Settings/IA_Renderer.asset`），契约见 [README](TransparentDepth/README.md) |
 | `TransparentShadow/` | 从主光视角把 `TransparentWithShadow` 层的玻璃渲染成光空间透射 + 深度图，供地面与 SSL 做前后判断 | `Mine.Rendering.TransparentShadowFeature`（挂在 `Assets/Settings/PC_Renderer.asset`），契约见 [README](TransparentShadow/README.md) |
 | `Debug/` | 通用画面诊断工具：用临时 RT 执行调用方材质并输出到相机颜色目标 | `Mine.Rendering.DebugOutputFeature`，契约见 [README](Debug/README.md) |

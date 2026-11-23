@@ -61,7 +61,6 @@ public sealed class MaskRBRFeature : ScriptableRendererFeature
         public DebugMode debug = DebugMode.Off;
 
         internal static readonly int ObjectMaskTextureID = Shader.PropertyToID("_MaskRBRObjectMaskTexture");
-        internal static readonly int PreTransparentColorID = Shader.PropertyToID("_MaskRBRPreTransparentColor");
         internal static readonly int MaskTextureID = Shader.PropertyToID("_MaskRBRMaskTexture");
         internal static readonly int RayTextureID = Shader.PropertyToID("_MaskRBRRayTexture");
         internal static readonly int CameraDepthTextureID = Shader.PropertyToID("_CameraDepthTexture");
@@ -75,53 +74,6 @@ public sealed class MaskRBRFeature : ScriptableRendererFeature
     }
 
     static readonly Vector4 BlitScaleBias = new(1f, 1f, 0f, 0f);
-
-    sealed class FrameSources : ContextItem
-    {
-        public TextureHandle preTransparentColor;
-        public FrameSources() { }
-        public override void Reset() => preTransparentColor = TextureHandle.nullHandle;
-    }
-
-    sealed class PreTransparentColorPass : ScriptableRenderPass
-    {
-        sealed class CopyData
-        {
-            public TextureHandle source;
-        }
-
-        public PreTransparentColorPass()
-        {
-            renderPassEvent = RenderPassEvent.BeforeRenderingTransparents;
-            requiresIntermediateTexture = true;
-            // Keep the sky and visibility tests based on opaque depth.
-            ConfigureInput(ScriptableRenderPassInput.Depth);
-        }
-
-        public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
-        {
-            var resources = frameData.Get<UniversalResourceData>();
-            var sources = frameData.GetOrCreate<FrameSources>();
-            TextureHandle scene = resources.activeColorTexture;
-            if (resources.isActiveTargetBackBuffer || !scene.IsValid())
-                return;
-
-            TextureDesc descriptor = graph.GetTextureDesc(scene);
-            descriptor.name = "MaskRBR.PreTransparentColor";
-            descriptor.msaaSamples = MSAASamples.None;
-            descriptor.bindTextureMS = false;
-            descriptor.clearBuffer = false;
-            sources.preTransparentColor = graph.CreateTexture(descriptor);
-
-            using var builder = graph.AddRasterRenderPass<CopyData>(descriptor.name, out var data);
-            data.source = scene;
-            builder.UseTexture(scene, AccessFlags.Read);
-            builder.SetRenderAttachment(sources.preTransparentColor, 0, AccessFlags.WriteAll);
-            builder.SetGlobalTextureAfterPass(sources.preTransparentColor, Settings.PreTransparentColorID);
-            builder.SetRenderFunc(static (CopyData pass, RasterGraphContext context) =>
-                Blitter.BlitTexture(context.cmd, pass.source, BlitScaleBias, 0f, false));
-        }
-    }
 
     sealed class MaskRBRPass : ScriptableRenderPass
     {
@@ -199,7 +151,7 @@ public sealed class MaskRBRFeature : ScriptableRendererFeature
             ValidateSourceLayers();
             ValidateCloudOrder();
             UniversalResourceData resources = frameData.Get<UniversalResourceData>();
-            TextureHandle preTransparentColor = frameData.GetOrCreate<FrameSources>().preTransparentColor;
+            TextureHandle preTransparentColor = TransparentColor.GetBeforeTransparentsColor(frameData);
             if (resources.isActiveTargetBackBuffer || !resources.activeColorTexture.IsValid()
                 || !resources.cameraDepthTexture.IsValid() || !preTransparentColor.IsValid())
                 return;
@@ -215,7 +167,7 @@ public sealed class MaskRBRFeature : ScriptableRendererFeature
                 layerMask, ObjectShaderTags, _maskMaterial, OpaqueObjectMaskPass, "MaskRBR.ObjectMask",
                 Settings.ObjectMaskTextureID, TransparentObjectMaskPass, skyOccluderPass,
                 GraphicsFormat.R8G8B8A8_UNorm);
-            TextureHandle mask = RecordMask(graph, scene, objectMask, depth, sourceMode);
+            TextureHandle mask = RecordMask(graph, scene, preTransparentColor, objectMask, depth, sourceMode);
 
             QualityMode quality = _settings.quality;
             int downsample = quality == QualityMode.Low ? 2 : 1;
@@ -287,7 +239,7 @@ public sealed class MaskRBRFeature : ScriptableRendererFeature
             }
         }
 
-        TextureHandle RecordMask(RenderGraph graph, TextureHandle scene,
+        TextureHandle RecordMask(RenderGraph graph, TextureHandle scene, TextureHandle preTransparentColor,
             TextureHandle objectMask, TextureHandle depth, SourceMode sourceMode)
         {
             // 只有 SSC 本帧确实记录了 ray march 才能声明该全局纹理，否则 UseGlobalTexture 会抛异常。
@@ -302,10 +254,10 @@ public sealed class MaskRBRFeature : ScriptableRendererFeature
                 data.sourceMode = (float)sourceMode;
                 data.occludeClouds = occludeClouds ? 1f : 0f;
                 builder.UseTexture(scene, AccessFlags.Read);
+                builder.UseTexture(preTransparentColor, AccessFlags.Read);
                 builder.UseTexture(objectMask, AccessFlags.Read);
                 builder.UseTexture(depth, AccessFlags.Read);
                 builder.UseGlobalTexture(Settings.ObjectMaskTextureID, AccessFlags.Read);
-                builder.UseGlobalTexture(Settings.PreTransparentColorID, AccessFlags.Read);
                 builder.UseGlobalTexture(Settings.CameraDepthTextureID, AccessFlags.Read);
                 if (occludeClouds)
                     builder.UseGlobalTexture(SSCFeature.CloudTextureID, AccessFlags.Read);
@@ -427,7 +379,7 @@ public sealed class MaskRBRFeature : ScriptableRendererFeature
     }
 
     public Settings settings = new();
-    PreTransparentColorPass _preTransparentColorPass;
+    ScriptableRenderPass _preTransparentColorPass;
     MaskRBRPass _pass;
 
     // ════════════════════════════════════════════════════════════
@@ -437,7 +389,9 @@ public sealed class MaskRBRFeature : ScriptableRendererFeature
     {
         _pass?.Release();
         _pass = settings.shader != null && settings.maskShader != null ? new MaskRBRPass(settings) : null;
-        _preTransparentColorPass = _pass != null ? new PreTransparentColorPass() : null;
+        _preTransparentColorPass = _pass != null ? TransparentColor.CreateBeforeTransparentsPass() : null;
+        // Keep the sky and visibility tests based on opaque depth.
+        _preTransparentColorPass?.ConfigureInput(ScriptableRenderPassInput.Depth);
     }
 
     protected override void Dispose(bool disposing)
