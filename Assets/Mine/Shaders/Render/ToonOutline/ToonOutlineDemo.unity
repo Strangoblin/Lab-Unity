@@ -154,7 +154,7 @@ MonoBehaviour:
   m_RequiresOpaqueTextureOption: 2
   m_CameraType: 0
   m_Cameras: []
-  m_RendererIndex: -1
+  m_RendererIndex: 2
   m_VolumeLayerMask:
     serializedVersion: 2
     m_Bits: 1
@@ -355,8 +355,6 @@ GameObject:
   - component: {fileID: 1953182996}
   - component: {fileID: 1953182995}
   - component: {fileID: 1953182994}
-  - component: {fileID: 1953182993}
-  - component: {fileID: 1953182992}
   m_Layer: 0
   m_Name: ToonOutline Sphere
   m_TagString: Untagged
@@ -364,35 +362,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!111 &1953182992
-Animation:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1953182991}
-  m_Enabled: 1
-  serializedVersion: 4
-  m_Animation: {fileID: 7400000, guid: 01df2324604724a5b8f645d645cfc599, type: 2}
-  m_Animations:
-  - {fileID: 7400000, guid: 01df2324604724a5b8f645d645cfc599, type: 2}
-  m_WrapMode: 2
-  m_PlayAutomatically: 1
-  m_AnimatePhysics: 0
-  m_UpdateMode: 0
-  m_CullingType: 0
---- !u!114 &1953182993
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1953182991}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4e0045a0e57154521ad45e2e5ca0bae8, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Mine.ToonOutline.ToonOutlineMotion
 --- !u!23 &1953182994
 MeshRenderer:
   m_ObjectHideFlags: 0

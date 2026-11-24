@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════
-//  ToonOutline — 主体与单层外扩轮廓，速度线随根节点位移排列。
+//  ToonOutline — 主体与单层外扩轮廓，Fresnel 和 URP 运动矢量驱动速度线。
 // ════════════════════════════════════════════════════════════
 Shader "Render/ToonOutline"
 {
@@ -8,15 +8,14 @@ Shader "Render/ToonOutline"
         [MainColor] _BaseColor ("Body Color", Color) = (0.2, 0.57, 0.68, 1)
 
         [Header(Outline)]
-        _OutlineColor ("Outline Color", Color) = (0.035, 0.067, 0.12, 1)
         _OutlineWidth ("Outline Width (World Units)", Range(0, 0.2)) = 0.085
+        _RimStart ("Fresnel Start", Range(0, 0.95)) = 0.58
 
         [Header(Speed Lines)]
-        _StripeColor ("Line Color", Color) = (0.24, 0.93, 1, 1)
-        _StripeSpacingPx ("Line Spacing (Pixels)", Range(6, 40)) = 14
-        _StripeWidth ("Line Width Fraction", Range(0.05, 0.6)) = 0.32
-        _FullSpeedPx ("Full Strength Speed (Pixels per Second)", Range(40, 800)) = 220
-        [HideInInspector] _PreviousPivotWS ("Previous Pivot / Inverse Frame Time", Vector) = (0, 0, 0, 0)
+        [NoScaleOffset] _LineMap ("Speed Line Texture", 2D) = "black" {}
+        _LineRepeatPx ("Texture Repeat (Pixels)", Range(8, 80)) = 38
+        _Cutoff ("Alpha Clip Threshold", Range(0.01, 1)) = 0.5
+        _MinMotionPx ("Minimum Motion (Pixels per Frame)", Range(0.01, 2)) = 0.08
     }
 
     HLSLINCLUDE
@@ -24,18 +23,20 @@ Shader "Render/ToonOutline"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "Assets/Mine/Special/HLSL/OutlineFunction.hlsl"
 
+    TEXTURE2D(_LineMap);
+    SAMPLER(sampler_LineMap);
+    TEXTURE2D_X(_MotionVectorTexture);
+
     CBUFFER_START(UnityPerMaterial)
         float4 _BaseColor;
-        float4 _OutlineColor;
-        float4 _StripeColor;
-        float4 _PreviousPivotWS;
         float _OutlineWidth;
-        float _StripeSpacingPx;
-        float _StripeWidth;
-        float _FullSpeedPx;
+        float _RimStart;
+        float _LineRepeatPx;
+        float _Cutoff;
+        float _MinMotionPx;
     CBUFFER_END
 
-    struct Attributes
+    struct ToonAttributes
     {
         float3 positionOS : POSITION;
         float3 normalOS : NORMAL;
@@ -54,15 +55,13 @@ Shader "Render/ToonOutline"
         float4 positionCS : SV_POSITION;
         float3 positionWS : TEXCOORD0;
         float3 normalWS : TEXCOORD1;
-        nointerpolation float2 pivotPx : TEXCOORD2;
-        nointerpolation float2 velocityPx : TEXCOORD3;
         UNITY_VERTEX_OUTPUT_STEREO
     };
 
     // ════════════════════════════════════════════════════════════
     //  Vert_Body — 投影未外扩的原网格。
     // ════════════════════════════════════════════════════════════
-    BodyVaryings Vert_Body(Attributes input)
+    BodyVaryings Vert_Body(ToonAttributes input)
     {
         BodyVaryings output = (BodyVaryings)0;
         UNITY_SETUP_INSTANCE_ID(input);
@@ -85,21 +84,17 @@ Shader "Render/ToonOutline"
     }
 
     // ════════════════════════════════════════════════════════════
-    //  ClipToPixel — 转到与片元 SV_POSITION 同向的像素坐标。
+    //  Frag_Depth — 预通道仅记录原网格深度。
     // ════════════════════════════════════════════════════════════
-    float2 ClipToPixel(float4 positionCS, float2 screenSize)
+    float Frag_Depth(BodyVaryings input) : SV_Target
     {
-        float2 ndc = positionCS.xy / positionCS.w;
-        #if UNITY_UV_STARTS_AT_TOP
-            ndc.y = -ndc.y;
-        #endif
-        return (ndc * 0.5 + 0.5) * screenSize;
+        return input.positionCS.z;
     }
 
     // ════════════════════════════════════════════════════════════
-    //  Vert_Outline — 外扩背面并以当前相机投影两帧的根节点位置。
+    //  Vert_Outline — 外扩正面，同时保留原网格位置用于运动纹理查询。
     // ════════════════════════════════════════════════════════════
-    OutlineVaryings Vert_Outline(Attributes input)
+    OutlineVaryings Vert_Outline(ToonAttributes input)
     {
         OutlineVaryings output = (OutlineVaryings)0;
         UNITY_SETUP_INSTANCE_ID(input);
@@ -107,48 +102,34 @@ Shader "Render/ToonOutline"
         output.positionWS = TransformObjectToWorld(input.positionOS);
         output.normalWS = TransformObjectToWorldNormal(input.normalOS);
         output.positionCS = TransformWorldToHClip(output.positionWS + ComputeOutlineWS(output.normalWS, _OutlineWidth));
-
-        if (_PreviousPivotWS.w > 0.0)
-        {
-            float4 pivotCS = TransformObjectToHClip(float3(0, 0, 0));
-            float4 previousCS = TransformWorldToHClip(_PreviousPivotWS.xyz);
-            if (min(pivotCS.w, previousCS.w) > 1e-4)
-            {
-                float2 screenSize = GetScaledScreenParams().xy;
-                output.pivotPx = ClipToPixel(pivotCS, screenSize);
-                float2 previousPx = ClipToPixel(previousCS, screenSize);
-                output.velocityPx = (output.pivotPx - previousPx) * _PreviousPivotWS.w;
-            }
-        }
         return output;
     }
 
     // ════════════════════════════════════════════════════════════
-    //  Frag_Outline — 跨运动方向采样条纹，用背面 Fresnel 控制强度。
+    //  Frag_Outline — Fresnel 定位 U，屏幕运动方向确定 V，Alpha 控制覆盖。
     // ════════════════════════════════════════════════════════════
     half4 Frag_Outline(OutlineVaryings input) : SV_Target
     {
         UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-        float speed = length(input.velocityPx);
-        float speedFade = smoothstep(_FullSpeedPx * 0.08, _FullSpeedPx, speed);
-        if (speedFade <= 0.0)
-            return half4(_OutlineColor.rgb, 1);
-
-        float2 direction = input.velocityPx / speed;
-        float2 perpendicular = float2(-direction.y, direction.x);
-        float2 pixelOffset = input.positionCS.xy - input.pivotPx;
-        float phase = dot(pixelOffset, perpendicular) / _StripeSpacingPx;
-        float distanceToLine = abs(frac(phase + 0.5) - 0.5);
-        float feather = max(fwidth(phase) * 0.5, 1e-4);
-        float halfWidth = _StripeWidth * 0.5;
-        float stripe = 1.0 - smoothstep(halfWidth - feather, halfWidth + feather, distanceToLine);
-
+        float3 normalWS = normalize(input.normalWS);
         float3 viewWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
-        float rim = 1.0 - saturate(abs(dot(normalize(input.normalWS), viewWS)));
-        float rimFade = smoothstep(0.28, 0.98, rim);
-        float leading = smoothstep(-_StripeSpacingPx, _StripeSpacingPx, dot(pixelOffset, direction));
-        float strength = stripe * speedFade * rimFade * lerp(1.0, 0.25, leading);
-        return half4(lerp(_OutlineColor.rgb, _StripeColor.rgb, strength), 1);
+        float fresnel = 1.0 - saturate(dot(normalWS, viewWS));
+        float u = saturate((fresnel - _RimStart) / (1.0 - _RimStart));
+
+        // Inset the lookup within the original silhouette to avoid background at grazing angles.
+        float3 sourceWS = input.positionWS - ComputeOutlineWS(normalWS, _OutlineWidth * 0.125);
+        float2 sourceUV = ComputeNormalizedDeviceCoordinates(sourceWS, UNITY_MATRIX_VP);
+        float2 motion = SAMPLE_TEXTURE2D_X(_MotionVectorTexture, sampler_PointClamp,
+            UnityStereoTransformScreenSpaceTex(sourceUV)).rg;
+        float2 motionPx = motion * GetScaledScreenParams().xy;
+        float speed = length(motionPx);
+        float2 acrossMotion = float2(-motionPx.y, motionPx.x) / max(speed, 1e-5);
+        float v = dot(input.positionCS.xy, acrossMotion) / _LineRepeatPx;
+        half alpha = SAMPLE_TEXTURE2D(_LineMap, sampler_LineMap, float2(u, v)).a;
+
+        float coverage = min(min(fresnel - _RimStart, _OutlineWidth - 1e-5), speed - _MinMotionPx);
+        clip(min(coverage, alpha - _Cutoff));
+        return half4(0, 0, 0, 1);
     }
     ENDHLSL
 
@@ -174,15 +155,42 @@ Shader "Render/ToonOutline"
         Pass
         {
             Name "Outline"
-            Tags { "LightMode" = "SRPDefaultUnlit" }
-            Cull Front
-            ZWrite On
+            Tags { "LightMode" = "ToonOutline" }
+            Cull Back
+            ZWrite Off
             ZTest LEqual
 
             HLSLPROGRAM
             #pragma target 3.0
             #pragma vertex Vert_Outline
             #pragma fragment Frag_Outline
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            Cull Back
+            ZWrite On
+            ColorMask R
+
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex Vert_Body
+            #pragma fragment Frag_Depth
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "MotionVectors"
+            Tags { "LightMode" = "MotionVectors" }
+            Cull Back
+            ColorMask RG
+
+            HLSLPROGRAM
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl"
             ENDHLSL
         }
     }

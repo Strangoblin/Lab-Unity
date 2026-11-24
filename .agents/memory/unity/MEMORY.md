@@ -178,6 +178,7 @@
 
 | 文件 | 日期 | 摘要 |
 |------|------|------|
+| [2026-11-24-toon-outline-motion-texture.md](2026-11-24-toon-outline-motion-texture.md) | 2026-11-24 | **ToonOutline 原生运动贴图**：背面剔除 + Alpha Clip，Fresnel 做 U，URP Motion Vector 给 V 定向。独立 Renderer 绘制轮廓几何，旧驱动和动画已移除。Metal 四 Pass 零消息，Play 验证黑色白 Alpha、横竖方向、静止和透明裁剪。 |
 | [2026-11-24-toon-outline.md](2026-11-24-toon-outline.md) | 2026-11-24 | **ToonOutline 原型**：主体与单层外扩壳两个几何 Pass，根节点屏幕速度驱动程序化条纹。Metal 两 Pass 零消息，离屏对照确认条纹变化局限于轮廓，Play Mode 覆盖静止与四向运动。 |
 | [2026-11-22-grass-billboard.md](2026-11-22-grass-billboard.md) | 2026-11-22 | **草 billboard + 场景重配**：`BillboardBasisWS` 世界空间轴向 billboard（up = 地形法线，`_Billboard` 混合固定/相机朝向）；实例矩阵去 alignment、逐实例包围盒改旋转不变量、`_Billboard` 经 MPB 下发。4 Pass 编译通过；demo 重建并补回 `PC_Renderer` 丢失的 `GrassRenderFeature`，A/B 489,461 像素变化；FBX 暂保留十字面片，抖动/钳制/俯视适配未做。 |
 | [2026-11-22-water-foam-redesign.md](2026-11-22-water-foam-redesign.md) | 2026-11-22 | **Water ComputeFoam 重做**：去掉 fake coord 与 `_Time`，改为 waveHeight 推边界、waveFoam/坡度调层幅、gap 随波高的三层边缘泡沫；`_FoamScale`=空间尺度，`_FoamIntensity`=总强度（0=关闭）。两材质各 2 Pass 0 消息；视觉未验。 |

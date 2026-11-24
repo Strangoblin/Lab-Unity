@@ -22,17 +22,19 @@ Material:
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs: []
+    m_TexEnvs:
+    - _LineMap:
+        m_Texture: {fileID: 2800000, guid: cdbfb4478ef624b00ac16aeff1de56d1, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _FullSpeedPx: 220
+    - _Cutoff: 0.5
+    - _LineRepeatPx: 38
+    - _MinMotionPx: 0.08
     - _OutlineWidth: 0.085
-    - _StripeSpacingPx: 14
-    - _StripeWidth: 0.32
+    - _RimStart: 0.58
     m_Colors:
     - _BaseColor: {r: 0.19999996, g: 0.56999993, b: 0.68, a: 1}
-    - _OutlineColor: {r: 0.035, g: 0.06699998, b: 0.11999995, a: 1}
-    - _PreviousPivotWS: {r: 0, g: 0, b: 0, a: 0}
-    - _StripeColor: {r: 0.23999995, g: 0.93, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
