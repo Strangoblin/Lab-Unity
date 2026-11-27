@@ -85,7 +85,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 124eab495a91643f4be081a51e35e833, type: 3}
   m_Name: MaskRBRFeature
   m_EditorClassIdentifier: Assembly-CSharp::MaskRBRFeature
-  m_Active: 0
+  m_Active: 1
   settings:
     shader: {fileID: 4800000, guid: 991eb88dafa5c47ff89b3b017e06ab10, type: 3}
     maskShader: {fileID: 4800000, guid: d64bff969cf53424e93ee915a781ff1a, type: 3}
@@ -279,6 +279,35 @@ MonoBehaviour:
       m_Bits: 4294967295
     passEvent: 400
     debug: 0
+--- !u!114 &1867104520618675128
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a87192c7653984cdc91162ca73cee782, type: 3}
+  m_Name: TransparentFeature
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.Rendering.TransparentColorFeature
+  m_Active: 1
+  captureColor: 1
+  captureView: 1
+  viewLayerMask:
+    serializedVersion: 2
+    m_Bits: 256
+  captureShadow: 1
+  shadow:
+    shaderTag: TransparentShadow
+    resolution: 256
+    padding: 1.25
+    depthPadding: 10
+    depthBias: 0.003
+    layerMask:
+      serializedVersion: 2
+      m_Bits: 256
+    passEvent: 250
 --- !u!114 &2669520963029075480
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -398,32 +427,3 @@ MonoBehaviour:
       specularGI: 0.5
     passEvent: 550
     debug: 0
---- !u!114 &1867104520618675128
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a87192c7653984cdc91162ca73cee782, type: 3}
-  m_Name: TransparentFeature
-  m_EditorClassIdentifier: Assembly-CSharp::Mine.Rendering.TransparentFeature
-  m_Active: 1
-  captureColor: 1
-  captureShadow: 1
-  shadow:
-    shaderTag: TransparentShadow
-    resolution: 256
-    padding: 1.25
-    depthPadding: 10
-    depthBias: 0.003
-    layerMask:
-      serializedVersion: 2
-      m_Bits: 256
-    passEvent: 250
-  captureView: 1
-  viewLayerMask:
-    serializedVersion: 2
-    m_Bits: 256
