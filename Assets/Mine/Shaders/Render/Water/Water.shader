@@ -24,7 +24,6 @@ Shader "Render/Water"
 
         [Header(Geometry)]
         _HeightIntensity("Height Intensity", Range(0, 2)) = 0.1
-        _NormalIntensity("Normal Intensity", Range(0, 2)) = 1.0
         _Tessellation("Tessellation", Range(1, 32)) = 8
 
         [Header(Custom)]
@@ -33,6 +32,7 @@ Shader "Render/Water"
         _CausticsIntensity("Caustics Intensity", Range(0, 2)) = 1.0
         _CausticsScale("Caustics Scale", Range(0, 0.01)) = 0.001
         _RefractionIntensity("Refraction Intensity", Range(0, 2)) = 1.0
+        _NormalIntensity("Normal Intensity", Range(0, 2)) = 1.0
 
         [Header(Interaction)]
         _InteractionHeightScale("Interaction Height Scale", Range(0, 4)) = 1.0
@@ -69,7 +69,6 @@ Shader "Render/Water"
         float _Roughness;
 
         float _HeightIntensity;
-        float _NormalIntensity;
         float _Tessellation;
 
         float _FoamIntensity;
@@ -77,6 +76,7 @@ Shader "Render/Water"
         float _CausticsIntensity;
         float _CausticsScale;
         float _RefractionIntensity;
+        float _NormalIntensity;
 
         float _InteractionHeightScale;
         float _InteractionNormalStrength;

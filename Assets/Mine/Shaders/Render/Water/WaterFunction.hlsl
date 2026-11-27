@@ -128,7 +128,7 @@ float3 Water_LightDirectionUnderwater(float3 lightDirWS)
 // ════════════════════════════════════════════════════════════
 float3 Water_RefractionOffsetWS(float3 refrDir, float verticalDepth)
 {
-    float scale = max(verticalDepth, 0.0) * _RefractionIntensity * 0.05;
+    float scale = max(verticalDepth, 0.0) * _RefractionIntensity;
     return float3(refrDir.x, 0.0, refrDir.z) * scale;
 }
 
