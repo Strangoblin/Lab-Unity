@@ -10,8 +10,22 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: bb1155685d6ba4ecead2c505e01c5791, type: 3}
-  m_Name: Toon Outline
-  m_EditorClassIdentifier: Assembly-CSharp::Mine.ToonOutline.ToonOutlineFeature
+  m_Name: MotionFeature
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.Rendering.MotionFeature
+  m_Active: 1
+  _shader: {fileID: 4800000, guid: 2ad7d6aca12f44858b8d2e4f0eba89c8, type: 3}
+--- !u!114 &-2575128841582125514
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a27b1152cd1f46608bf68490ed109fb2, type: 3}
+  m_Name: Toon Outline Draw
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.ToonOutline.ToonOutlineDrawFeature
   m_Active: 1
 --- !u!114 &11400000
 MonoBehaviour:
@@ -39,7 +53,8 @@ MonoBehaviour:
     probeVolumeBlendStatesCS: {fileID: 7200000, guid: b9a23f869c4fd45f19c5ada54dd82176, type: 3}
   m_RendererFeatures:
   - {fileID: -1638335355658231669}
-  m_RendererFeatureMap: 8b20079fac7643e9
+  - {fileID: -2575128841582125514}
+  m_RendererFeatureMap: 8b20079fac7643e9365ea252f64d43dc
   m_UseNativeRenderPass: 1
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}

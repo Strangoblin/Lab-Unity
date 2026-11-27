@@ -25,7 +25,7 @@ Shader "Render/ToonOutline"
 
     TEXTURE2D(_LineMap);
     SAMPLER(sampler_LineMap);
-    TEXTURE2D_X(_MotionVectorTexture);
+    TEXTURE2D_X(_StableMotionTexture);
 
     CBUFFER_START(UnityPerMaterial)
         float4 _BaseColor;
@@ -119,7 +119,7 @@ Shader "Render/ToonOutline"
         // Inset the lookup within the original silhouette to avoid background at grazing angles.
         float3 sourceWS = input.positionWS - ComputeOutlineWS(normalWS, _OutlineWidth * 0.125);
         float2 sourceUV = ComputeNormalizedDeviceCoordinates(sourceWS, UNITY_MATRIX_VP);
-        float2 motion = SAMPLE_TEXTURE2D_X(_MotionVectorTexture, sampler_PointClamp,
+        float2 motion = SAMPLE_TEXTURE2D_X(_StableMotionTexture, sampler_PointClamp,
             UnityStereoTransformScreenSpaceTex(sourceUV)).rg;
         float2 motionPx = motion * GetScaledScreenParams().xy;
         float speed = length(motionPx);
