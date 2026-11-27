@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **Plant 逐 quad Billboard（2026-11-24）**：UV1 为中心、UV2 为几何面法线、NORMAL 为资产平滑受光法线。材质可切换 TBN 刚体旋转与原 UV 屏幕拉伸，默认 Half Lambert，可选 Quad Edges。平滑法线能降低 TBN 在相机移动时的亮度跳变，UV 大偏移下仍有跳变。见 [记录](2026-11-24-plant-billboard-lighting.md)。
+
 - **TransparentFeature 单管线（2026-11-23）**：`Special/Renderer/Transparent` 平铺独立入口、相机 Pass、光空间 Pass 和 `TransparentFrameResources`。入口集中 Inspector 配置和调度，RBR 与 SSL 显式消费帧资源。IA 的交互深度合并是独立行为。同一 Metal 会话的旧新版 18 张实景图逐字节相同，230,400 个场景深度像素逐值相同。见 [记录](2026-11-23-transparent-color.md)。
 
 - **TransparentColor 相机空间透明输入（2026-11-23）**：MaskRBR 的透明前 HDR 快照和透明覆盖 RendererList 由 `Special/Renderer/TransparentColor` 提供。以相机帧 `ContextItem` 复用快照，RBR 保留选层和取色策略。Apple M2 / Metal 的 45 项 URP 对照报告与四张 PNG 均逐字节一致，47 项 Shader、10 项 SSC 联动也均通过。`TransparentColorFeature` 已挂到 `PC_Renderer`，RenderScene 双视角的 RBR/SSL 单开和同开均有贡献，启停该公共 Feature 的 6 组画面逐像素一致。见 [记录](2026-11-23-transparent-color.md)。
