@@ -18,7 +18,18 @@ namespace Mine.Rendering
     [MovedFrom(true, "Mine.ToonOutline", "Assembly-CSharp", "ToonOutlineFeature")]
     public sealed class MotionFeature : ScriptableRendererFeature
     {
+        private const int k_MaxHoldFrames = 16;
+
         [SerializeField] private Shader _shader;
+
+        [Header("Stabilization")]
+        [SerializeField, Range(0, k_MaxHoldFrames)]
+        [Tooltip("Maximum number of consecutive zero-motion frames that can reuse the last valid vector. Zero disables history.")]
+        private int _holdFrames = 1;
+
+        [SerializeField, Min(0f)]
+        [Tooltip("Allowed relative difference in linear depth when reusing motion history. 0.01 is 1%.")]
+        private float _relativeDepthTolerance = 0.01f;
 
         private Material _material;
         private MotionPass _pass;
@@ -28,7 +39,7 @@ namespace Mine.Rendering
             CoreUtils.Destroy(_material);
             Shader shader = _shader != null ? _shader : Shader.Find("Hidden/PostProcess/Motion");
             _material = shader != null ? CoreUtils.CreateEngineMaterial(shader) : null;
-            _pass = _material != null ? new MotionPass(_material) : null;
+            _pass = _material != null ? new MotionPass(_material, this) : null;
         }
 
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
@@ -119,9 +130,11 @@ namespace Mine.Rendering
             private static readonly int k_StableMotionId = Shader.PropertyToID("_StableMotionTexture");
             private static readonly int k_MotionDepthId = Shader.PropertyToID("_MotionInputDepth");
             private static readonly int k_MotionHistoryId = Shader.PropertyToID("_MotionHistoryTexture");
-            private static readonly int k_HistoryValidId = Shader.PropertyToID("_MotionHistoryValid");
+            private static readonly int k_HoldFramesId = Shader.PropertyToID("_MotionHoldFrames");
+            private static readonly int k_DepthToleranceId = Shader.PropertyToID("_MotionDepthTolerance");
             private static readonly Vector4 k_BlitScaleBias = new Vector4(1f, 1f, 0f, 0f);
             private readonly Material _material;
+            private readonly MotionFeature _feature;
 
             private sealed class MotionPassData
             {
@@ -129,6 +142,8 @@ namespace Mine.Rendering
                 public TextureHandle motion;
                 public TextureHandle depth;
                 public TextureHandle history;
+                public int holdFrames;
+                public float depthTolerance;
                 public MotionHistory.Eye eye;
                 public RTHandle target;
                 public int frame;
@@ -136,9 +151,10 @@ namespace Mine.Rendering
                 public Vector2 resolutionScale;
             }
 
-            public MotionPass(Material material)
+            public MotionPass(Material material, MotionFeature feature)
             {
                 _material = material;
+                _feature = feature;
                 // Publish before consumers at BeforeRenderingTransparents, independent of feature list order.
                 renderPassEvent = RenderPassEvent.BeforeRenderingTransparents - 1;
 
@@ -165,10 +181,11 @@ namespace Mine.Rendering
                 descriptor.format = GraphicsFormat.R16G16B16A16_SFloat;
                 descriptor.clearBuffer = false;
 
+                int holdFrames = Mathf.Clamp(_feature._holdFrames, 0, k_MaxHoldFrames);
                 var historyManager = cameraData.historyManager;
                 int eyeIndex = cameraData.xr.enabled && !cameraData.xr.singlePassEnabled ? cameraData.xr.multipassId : 0;
                 MotionHistory motionHistory = null;
-                if (historyManager != null && (uint)eyeIndex < 2)
+                if (holdFrames > 0 && historyManager != null && (uint)eyeIndex < 2)
                 {
                     historyManager.RequestAccess<MotionHistory>();
                     motionHistory = historyManager.GetHistoryForWrite<MotionHistory>();
@@ -179,6 +196,8 @@ namespace Mine.Rendering
                 passData.motion = motion;
                 passData.depth = depth;
                 passData.history = default;
+                passData.holdFrames = holdFrames;
+                passData.depthTolerance = Mathf.Max(0f, _feature._relativeDepthTolerance);
                 passData.eye = null;
 
                 TextureHandle output;
@@ -225,7 +244,8 @@ namespace Mine.Rendering
                     bool hasHistory = data.history.IsValid();
                     context.cmd.SetGlobalTexture(k_MotionDepthId, data.depth);
                     context.cmd.SetGlobalTexture(k_MotionHistoryId, hasHistory ? data.history : data.motion);
-                    context.cmd.SetGlobalFloat(k_HistoryValidId, hasHistory ? 1f : 0f);
+                    context.cmd.SetGlobalFloat(k_HoldFramesId, hasHistory ? data.holdFrames : 0f);
+                    context.cmd.SetGlobalFloat(k_DepthToleranceId, data.depthTolerance);
                     Blitter.BlitTexture(context.cmd, data.motion, k_BlitScaleBias, data.material, 0);
 
                     if (data.eye != null)

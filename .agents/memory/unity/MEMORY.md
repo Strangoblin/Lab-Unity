@@ -180,7 +180,7 @@
 
 | 文件 | 日期 | 摘要 |
 |------|------|------|
-| [2026-11-27-motion-feature.md](2026-11-27-motion-feature.md) | 2026-11-27 | **独立 MotionFeature**：专用 Shader 统一稳定速度图，轮廓独立消费。保留原 Feature GUID，Metal 两个 Renderer 和两档分辨率验证补帧及清空。 |
+| [2026-11-27-motion-feature.md](2026-11-27-motion-feature.md) | 2026-11-27 | **独立 MotionFeature**：专用 Shader 统一稳定速度图，轮廓独立消费。Inspector 开放 0–16 帧与相对深度容差，Metal 验证补帧数及深度拒绝。 |
 | [2026-11-26-toon-outline-speed-line.md](2026-11-26-toon-outline-speed-line.md) | 2026-11-26 | **ToonOutline 线纹对照**：Hash 噪点与 13 点 LIC 在旋转时呈弧纹，`SampleSpeedLine` 按局部速度滚动。轮廓 Pass 用 `coverage * saturate(speed)` 混合线色，Metal 两档验证。 |
 | [2026-11-25-toon-outline-stable-motion.md](2026-11-25-toon-outline-stable-motion.md) | 2026-11-25 | **ToonOutline 速度图补一帧**：按相机保留深度连续的上一帧原生速度，LIC 步距与噪声用屏高比例。Metal 两档分辨率验证断一帧画面一致，连续零速第二帧清空，旋转保留弧纹。 |
 | [2026-11-25-toon-outline-lic.md](2026-11-25-toon-outline-lic.md) | 2026-11-25 | **ToonOutline LIC 原型**：沿当帧屏幕速度场双向步进平均噪声。Metal 实拍确认横移成水平条纹、旋转成弧纹、静止无覆盖。 |

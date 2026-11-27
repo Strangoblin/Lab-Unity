@@ -6,10 +6,11 @@ Shader "Hidden/PostProcess/Motion"
 
     TEXTURE2D_X_FLOAT(_MotionInputDepth);
     TEXTURE2D_X(_MotionHistoryTexture);
-    float _MotionHistoryValid;
+    float _MotionHoldFrames;
+    float _MotionDepthTolerance;
 
     // ════════════════════════════════════════════════════════════
-    //  Frag_StableMotion — 深度连续时填补一帧停顿。RG 为 UV 位移，B 为原生运动标记，A 为线性深度。
+    //  Frag_StableMotion — 在补帧上限内复用运动。RG 为 UV 位移，B 为历史年龄加一，A 为有效运动时的线性深度。
     // ════════════════════════════════════════════════════════════
     float4 Frag_StableMotion(Varyings input) : SV_Target
     {
@@ -30,11 +31,12 @@ Shader "Hidden/PostProcess/Motion"
         if (any(motion != 0.0))
             return float4(motion, 1, depth);
 
-        if (_MotionHistoryValid > 0.5)
+        if (_MotionHoldFrames > 0.0)
         {
             float4 previous = SAMPLE_TEXTURE2D_X_LOD(_MotionHistoryTexture, sampler_PointClamp, uv, 0);
-            if (previous.z > 0.5 && abs(previous.w - depth) <= max(depth * 0.01, 1e-5))
-                return float4(previous.xy, 0, depth);
+            float tolerance = max(depth * _MotionDepthTolerance, 1e-5);
+            if (previous.z >= 1.0 && previous.z <= _MotionHoldFrames && abs(previous.w - depth) <= tolerance)
+                return float4(previous.xy, previous.z + 1.0, previous.w);
         }
         return float4(0, 0, 0, depth);
     }
