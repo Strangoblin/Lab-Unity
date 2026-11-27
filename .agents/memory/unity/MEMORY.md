@@ -181,6 +181,9 @@
 | 文件 | 日期 | 摘要 |
 |------|------|------|
 | [2026-11-27-motion-feature.md](2026-11-27-motion-feature.md) | 2026-11-27 | **独立 MotionFeature**：专用 Shader 统一稳定速度图，轮廓独立消费。保留原 Feature GUID，Metal 两个 Renderer 和两档分辨率验证补帧及清空。 |
+| [2026-11-26-toon-outline-speed-line.md](2026-11-26-toon-outline-speed-line.md) | 2026-11-26 | **ToonOutline 线纹对照**：Hash 噪点与 13 点 LIC 在旋转时呈弧纹，`SampleSpeedLine` 按局部速度滚动。轮廓 Pass 用 `coverage * saturate(speed)` 混合线色，Metal 两档验证。 |
+| [2026-11-25-toon-outline-stable-motion.md](2026-11-25-toon-outline-stable-motion.md) | 2026-11-25 | **ToonOutline 速度图补一帧**：按相机保留深度连续的上一帧原生速度，LIC 步距与噪声用屏高比例。Metal 两档分辨率验证断一帧画面一致，连续零速第二帧清空，旋转保留弧纹。 |
+| [2026-11-25-toon-outline-lic.md](2026-11-25-toon-outline-lic.md) | 2026-11-25 | **ToonOutline LIC 原型**：沿当帧屏幕速度场双向步进平均噪声。Metal 实拍确认横移成水平条纹、旋转成弧纹、静止无覆盖。 |
 | [2026-11-24-toon-outline-motion-texture.md](2026-11-24-toon-outline-motion-texture.md) | 2026-11-24 | **ToonOutline 原生运动贴图**：背面剔除 + Alpha Clip，Fresnel 做 U，URP Motion Vector 给 V 定向。独立 Renderer 绘制轮廓几何，旧驱动和动画已移除。Metal 四 Pass 零消息，Play 验证黑色白 Alpha、横竖方向、静止和透明裁剪。 |
 | [2026-11-24-toon-outline.md](2026-11-24-toon-outline.md) | 2026-11-24 | **ToonOutline 原型**：主体与单层外扩壳两个几何 Pass，根节点屏幕速度驱动程序化条纹。Metal 两 Pass 零消息，离屏对照确认条纹变化局限于轮廓，Play Mode 覆盖静止与四向运动。 |
 | [2026-11-22-grass-billboard.md](2026-11-22-grass-billboard.md) | 2026-11-22 | **草 billboard + 场景重配**：`BillboardBasisWS` 世界空间轴向 billboard（up = 地形法线，`_Billboard` 混合固定/相机朝向）；实例矩阵去 alignment、逐实例包围盒改旋转不变量、`_Billboard` 经 MPB 下发。4 Pass 编译通过；demo 重建并补回 `PC_Renderer` 丢失的 `GrassRenderFeature`，A/B 489,461 像素变化；FBX 暂保留十字面片，抖动/钳制/俯视适配未做。 |

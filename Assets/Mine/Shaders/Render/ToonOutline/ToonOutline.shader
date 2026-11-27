@@ -1,39 +1,31 @@
 // ════════════════════════════════════════════════════════════
-//  ToonOutline — 主体与单层外扩轮廓，Fresnel 和 URP 运动矢量驱动速度线。
+//  ToonOutline — 主体与外扩壳，用 LIC 在运动区域绘制半透明线条。
 // ════════════════════════════════════════════════════════════
 Shader "Render/ToonOutline"
 {
     Properties
     {
-        [MainColor] _BaseColor ("Body Color", Color) = (0.2, 0.57, 0.68, 1)
-
-        [Header(Outline)]
+        _BaseColor ("Body Color", Color) = (0.2, 0.57, 0.68, 1)
+        _LineColor ("Line Color", Color) = (0, 0, 0, 1)
         _OutlineWidth ("Outline Width (World Units)", Range(0, 0.2)) = 0.085
-        _RimStart ("Fresnel Start", Range(0, 0.95)) = 0.58
-
-        [Header(Speed Lines)]
-        [NoScaleOffset] _LineMap ("Speed Line Texture", 2D) = "black" {}
-        _LineRepeatPx ("Texture Repeat (Pixels)", Range(8, 80)) = 38
-        _Cutoff ("Alpha Clip Threshold", Range(0.01, 1)) = 0.5
-        _MinMotionPx ("Minimum Motion (Pixels per Frame)", Range(0.01, 2)) = 0.08
+        _SpeedlineDensity ("Speedline Density", Range(0, 1)) = 0.5
     }
 
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "Assets/Mine/Special/HLSL/OutlineFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/HashFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/TRS.hlsl"
 
-    TEXTURE2D(_LineMap);
-    SAMPLER(sampler_LineMap);
     TEXTURE2D_X(_StableMotionTexture);
+    static const float k_MinMotionInScreenHeights = 0.0 / 6000.0;
 
     CBUFFER_START(UnityPerMaterial)
         float4 _BaseColor;
+        float4 _LineColor;
         float _OutlineWidth;
-        float _RimStart;
-        float _LineRepeatPx;
-        float _Cutoff;
-        float _MinMotionPx;
+        float _SpeedlineDensity;
     CBUFFER_END
 
     struct ToonAttributes
@@ -92,6 +84,78 @@ Shader "Render/ToonOutline"
     }
 
     // ════════════════════════════════════════════════════════════
+    //  MotionAspect — 以屏幕高度统一两轴的长度单位。
+    // ════════════════════════════════════════════════════════════
+    float MotionAspect()
+    {
+        float2 size = GetScaledScreenParams().xy;
+        return size.x / max(size.y, 1.0);
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  SampleStableMotion — UV 位移转为归一化的等比位移。
+    // ════════════════════════════════════════════════════════════
+    float2 SampleStableMotion(float2 uv, float aspect)
+    {
+        float2 motion = SAMPLE_TEXTURE2D_X_LOD(_StableMotionTexture, sampler_PointClamp,
+            UnityStereoTransformScreenSpaceTex(uv), 0).rg;
+        return TRS2D_UVToIsotropic(motion, aspect);
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  SampleSpeedLine — 用局部速度滚动 Hash 噪声，两相交错淡化回绕。
+    // ════════════════════════════════════════════════════════════
+    float SampleSpeedLine(float2 uv, float aspect, float2 velocity)
+    {
+        const float cellsPerScreenHeight = 240.0;
+        const float period = 0.25;
+        const float flowSpeedScale = 0.5;
+        float2 noiseScale = TRS2D_UVToIsotropic(cellsPerScreenHeight, aspect);
+        float2 position = uv * noiseScale;
+        float2 travel = velocity * (cellsPerScreenHeight * flowSpeedScale * period);
+        float phase = frac(_Time.y / period);
+        float secondPhase = frac(phase + 0.5);
+        float first = Hash_FracGrid22(floor(position - travel * (phase - 0.5))).x;
+        float second = Hash_FracGrid22(floor(position - travel * (secondPhase - 0.5))).x;
+        float blend = smoothstep(0.35, 0.65, abs(phase * 2.0 - 1.0));
+        return lerp(first, second, blend);
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  SampleLIC — 沿屏幕运动场双向步进，求线纹样本的均值。
+    // ════════════════════════════════════════════════════════════
+    float SampleLIC(float2 seedUV, float aspect, float2 seedMotion, float seedSpeed)
+    {
+        float2 stepScale = TRS2D_IsotropicToUV(1.0 / 240.0, aspect);
+        float2 seedDirection = seedMotion / seedSpeed;
+        float inverseFrameTime = unity_DeltaTime.x > 0.0 ? unity_DeltaTime.y : 0.0;
+        float sum = SampleSpeedLine(seedUV, aspect, seedMotion * inverseFrameTime);
+        float count = 1.0;
+
+        [unroll]
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float2 uv = seedUV + side * seedDirection * stepScale;
+            [loop]
+            for (int i = 0; i < 6; ++i)
+            {
+                if (any(uv < 0.0) || any(uv > 1.0))
+                    break;
+                float2 motion = SampleStableMotion(uv, aspect);
+                float speed = length(motion);
+                if (speed <= k_MinMotionInScreenHeights)
+                    break;
+
+                sum += SampleSpeedLine(uv, aspect, motion * inverseFrameTime);
+                count += 1.0;
+                uv += side * (motion / speed) * stepScale;
+            }
+        }
+
+        return sum / count;
+    }
+
+    // ════════════════════════════════════════════════════════════
     //  Vert_Outline — 外扩正面，同时保留原网格位置用于运动纹理查询。
     // ════════════════════════════════════════════════════════════
     OutlineVaryings Vert_Outline(ToonAttributes input)
@@ -106,30 +170,24 @@ Shader "Render/ToonOutline"
     }
 
     // ════════════════════════════════════════════════════════════
-    //  Frag_Outline — Fresnel 定位 U，屏幕运动方向确定 V，Alpha 控制覆盖。
+    //  Frag_Outline — 用 LIC 覆盖率和运动速度控制线条透明度。
     // ════════════════════════════════════════════════════════════
     half4 Frag_Outline(OutlineVaryings input) : SV_Target
     {
         UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-        float3 normalWS = normalize(input.normalWS);
-        float3 viewWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
-        float fresnel = 1.0 - saturate(dot(normalWS, viewWS));
-        float u = saturate((fresnel - _RimStart) / (1.0 - _RimStart));
-
         // Inset the lookup within the original silhouette to avoid background at grazing angles.
+        float3 normalWS = normalize(input.normalWS);
         float3 sourceWS = input.positionWS - ComputeOutlineWS(normalWS, _OutlineWidth * 0.125);
         float2 sourceUV = ComputeNormalizedDeviceCoordinates(sourceWS, UNITY_MATRIX_VP);
-        float2 motion = SAMPLE_TEXTURE2D_X(_StableMotionTexture, sampler_PointClamp,
-            UnityStereoTransformScreenSpaceTex(sourceUV)).rg;
-        float2 motionPx = motion * GetScaledScreenParams().xy;
-        float speed = length(motionPx);
-        float2 acrossMotion = float2(-motionPx.y, motionPx.x) / max(speed, 1e-5);
-        float v = dot(input.positionCS.xy, acrossMotion) / _LineRepeatPx;
-        half alpha = SAMPLE_TEXTURE2D(_LineMap, sampler_LineMap, float2(u, v)).a;
+        float aspect = MotionAspect();
+        float2 motion = SampleStableMotion(sourceUV, aspect);
+        float speed = length(motion);
 
-        float coverage = min(min(fresnel - _RimStart, _OutlineWidth - 1e-5), speed - _MinMotionPx);
-        clip(min(coverage, alpha - _Cutoff));
-        return half4(0, 0, 0, 1);
+        if (speed <= k_MinMotionInScreenHeights)
+            discard;
+        float coverage = SampleLIC(sourceUV, aspect, motion, speed);
+        float alpha = smoothstep(0.6, 0.75, coverage) * saturate(speed * 100);
+        return half4(_LineColor.rgb, alpha);
     }
     ENDHLSL
 
@@ -157,6 +215,7 @@ Shader "Render/ToonOutline"
             Name "Outline"
             Tags { "LightMode" = "ToonOutline" }
             Cull Back
+            Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
             ZWrite Off
             ZTest LEqual
 
@@ -193,6 +252,7 @@ Shader "Render/ToonOutline"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl"
             ENDHLSL
         }
+
     }
     Fallback Off
 }

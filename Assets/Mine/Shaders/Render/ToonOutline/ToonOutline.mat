@@ -29,12 +29,14 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Cutoff: 0.5
-    - _LineRepeatPx: 38
-    - _MinMotionPx: 0.08
-    - _OutlineWidth: 0.085
-    - _RimStart: 0.58
+    - _Cutoff: 0.711
+    - _LineRepeatPx: 80
+    - _MinMotionPx: 0.01
+    - _OutlineWidth: 0.187
+    - _RimStart: 0
+    - _SpeedlineDensity: 1
     m_Colors:
     - _BaseColor: {r: 0.19999996, g: 0.56999993, b: 0.68, a: 1}
+    - _LineColor: {r: 0, g: 0, b: 0, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
