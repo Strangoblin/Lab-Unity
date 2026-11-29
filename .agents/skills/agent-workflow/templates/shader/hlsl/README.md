@@ -35,14 +35,14 @@ standard-shader.shader 的 HLSLINCLUDE 内已留 ⚠️ include 行等待调用�
 
 **选档裁决**：纯数学能参数化 → A。由调用方提供管线函数或场景纹理声明 → B，在头部写明依赖及 include 顺序。由库引入管线声明或声明全局资源 → C。主光和阴影变体由使用它们的 Shader Pass 声明。
 
-手写 Shader 通过 `LightFunction_GetMainLight(positionWS)` 获取带距离淡出的主光。Shader Graph 的主光节点通过 `CustomLighting.hlsl` 使用同一实现。
+手写 Shader 通过 `Light_GetMainLight(positionWS)` 获取带距离淡出的主光。Shader Graph 的主光节点通过 `CustomLighting.hlsl` 使用同一实现。
 
 ## 家族标准契约
 
-- **include guard 统一**:`#ifndef <文件名去连字符全大写>_HLSL_INCLUDED`(Special 15/18 主风格;实源 ADDITIONALLIGHTFUNCTION_HLSL_INCLUDED);⚠️ guard 与文件名绑定,重命名文件必须同步
+- **include guard 统一**采用 `#ifndef <文件名去连字符全大写>_HLSL_INCLUDED`。文件改名时同步 guard。
 - **文件头必须 ═ 横幅**(中文职责 + ⚠️ 用法 + 依赖说明)—— 实源 13/18 缺横幅是 2026-05-29 外部导入旧账,存量不改,新库一律按模板
 - **函数前缀语义模块化**(`BlendNormal_` / `SDF_` / `BRDF_` / `Diff_Lambert` 先例);避免无前缀通用名(`MainLight` / `GetHeight` / `TBN` 冲突史)
-- **叶子库保持独立、共享库零 CBUFFER**。根目录聚合入口和 `PBRFunction.hlsl` 按依赖顺序纳入成员。Shader Graph 的适配文件直接引入它所转发的公共实现。子库的 include guard 支持聚合与单项引用共存。
+- **叶子库保持独立、共享库零 CBUFFER**。根目录聚合入口按依赖顺序纳入成员。Shader Graph 的适配文件直接引入它所转发的公共实现。通用 PBR 散射函数与 Hair、Fabric、Sheen 等材质模型都是 RenderProcessor 的成员。
 - **依赖前置 / 调用先于定义**(rules/shader-development.md 铁律;Hash 等工具置文件顶部)
 - **SG Custom Function 形态**(`Xxx_float`/`_half` 双包装 + `SHADERGRAPH_PREVIEW` 保护,实源 CustomLighting/VSUV)→ 不落模板,照实源改
 - 私有库允许自持 CBUFFER/static const,共享库不允许 —— 边界即本 README 分工表
@@ -51,15 +51,16 @@ standard-shader.shader 的 HLSLINCLUDE 内已留 ⚠️ include 行等待调用�
 
 | 根目录入口 | 功能目录 |
 |---|---|
-| `UniversalRendering.hlsl` | 灯光查询、风格化光照、法线、描边及材质 |
-| `ImageProcessing.hlsl` | 滤波、色彩、HDR 方向采样、时域与覆盖度 |
-| `ScreenSpace.hlsl` | 屏幕纹理、场景深度与射线追踪 |
-| `Math.hlsl` | 坐标变换、投影、形状覆盖度及 Hash |
+| `RenderProcessor.hlsl` | 灯光、风格化光照、描边、通用散射和材质模型 |
+| `ImageProcessor.hlsl` | 滤波、HDR 方向采样、时域与覆盖度 |
+| `RayProcessor.hlsl` | 射线投影、步进与屏幕空间追踪 |
+| `MathProcessor.hlsl` | 坐标变换、形状覆盖度及 Hash |
+| `CustomProcessor.hlsl` | 自定义屏幕采样、深度差、色彩、法线、视差、投影和色带 |
 | `ShaderGraph.hlsl` | Shader Graph 自定义函数适配 |
 
 每个入口默认引入同名目录内的全部 HLSL。添加成员时同步入口。具体 target、变体和纹理绑定遵循实际调用的函数契约。独立 Compute 按入口注明的宏使用时域或自定义深度追踪，保留自己的资源声明。
 
-- A 档:HashFunction(通用浮点/整数 Hash，按用途与输入域选接口；合同见 `<已解析库根>/Math/HashFunction.md`)/ HSV(色彩互转)/ SDF(球盒+平滑布尔)/ NormalFunction(压缩量化)/ BlendFunction(6 种法线混合)/ PBRFunction(自研 GGX + 代表性漫射/高光/可见性模型)/ HairFunction(毛发 R/TRT 双瓣)/ ProjectionFunction(三平面)/ TransformFunction(朝向基、UV 与 3D TRS；角度为弧度)
+- A 档:HashFunction(按用途与输入域选用浮点或整数 Hash)/ HSVFunction(色彩互转)/ SDFFunction(球盒与平滑布尔)/ NormalFunction(压缩量化)/ PBRFunction(通用漫射、微表面反射、透射与可见性)/ SheenFunction(Charlie 与 Neubelt 绒面瓣)/ HairFunction(毛发 R/TRT 双瓣)/ ProjectionFunction(三平面)/ TransformFunction(朝向基、UV 与 3D TRS)
 - B 档:LightFunction(带距离淡出的主光及额外光补光)/ DepthDiffFunction / NPRFunction(纯光照函数可直接用，RimOffset 需要先引入 Core 和 DeclareDepthTexture)/ CustomLighting、VSUV(SG Custom Function)
 - C 档:BlurFunction(高斯+双边,自带 Declare*；调用方先 include Core → HashFunction → BlurFunction，库内不 include 兄弟库)/ ENVFunction(FGD LUT 路径)/ ParallaxFunction(自带 `_HeightMap` 声明)/ DeclareCustomTexture
 - 代表消费方:Water.shader(6 库)、PBRToon.shader(5)、GrassInstance.shader(4)、RimToon/RimToonScreen、SSL/DDOF/SSSM/SSR/Kuwahara、BoidInstance.shader、SSC/SSO

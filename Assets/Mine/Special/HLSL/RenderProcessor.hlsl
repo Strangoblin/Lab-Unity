@@ -15,6 +15,7 @@
 #include "Assets/Mine/Special/HLSL/RenderProcessor/PBRFunction.hlsl"
 #include "Assets/Mine/Special/HLSL/RenderProcessor/FabricFunction.hlsl"
 #include "Assets/Mine/Special/HLSL/RenderProcessor/HairFunction.hlsl"
+#include "Assets/Mine/Special/HLSL/RenderProcessor/SheenFunction.hlsl"
 #include "Assets/Mine/Special/HLSL/RenderProcessor/SSSFunction.hlsl"
 
 #endif // RENDERPROCESSOR_HLSL_INCLUDED

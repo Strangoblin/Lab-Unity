@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **Processor 重接（2026-11-29）**：共享入口跟随用户的新目录布局。LightFunction 接收额外光，PBRFunction 保持通用公式并独立编译，Charlie / Neubelt 绒面瓣归 SheenFunction。见 [记录](2026-11-29-hlsl-processor-reconnect.md)。
+
 - **HLSL 调用入口（2026-11-29）**：当前 Shader、Compute 和 Shader Graph 收口到五个目录聚合入口。独立 PCSS 与追踪验证经聚合入口启用相机资源独立模式。见 [记录](2026-11-29-hlsl-category-consumers.md)。
 
 - **共享 HLSL 分组（2026-11-29）**：28 个成员分入五个目录，根目录同名 HLSL 聚合各组。28 个成员的 meta 保留原 GUID。组入口合用和既有调用方在 Direct3D 12 下通过编译检查，追踪与 ScreenWarp GPU 回归通过。见 [记录](2026-11-29-shared-hlsl-layout.md)。

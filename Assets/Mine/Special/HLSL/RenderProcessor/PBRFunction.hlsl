@@ -2,22 +2,14 @@
 // 出射光 = 自发光 + 入射半球上所有方向的（BRDF × 入射光 × 投影余弦）积分。
 
 // ════════════════════════════════════════════════════════════
-//  PBRFunction.hlsl — PBR 家族入口：BRDF、BTDF、BSDF、毛发与织物共享模型
+//  PBRFunction.hlsl — 通用 BRDF、BTDF、BSDF 与微表面散射函数
 //  用法：调用方引入 Assets/Mine/Special/HLSL/RenderProcessor.hlsl。
 //  依赖：调用方先 include Core.hlsl，提供 real 类型与 PI；本库零 CBUFFER。
-//  聚合：本库聚合同族子库 HairFunction / FabricFunction，只引本库即可用全部 PBR 模型。
 //  输出：材质散射响应，光照、阴影与余弦项由调用方组合。
 // ════════════════════════════════════════════════════════════
 
 #ifndef PBRFUNCTION_HLSL_INCLUDED
 #define PBRFUNCTION_HLSL_INCLUDED
-
-// ════════════════════════════════════════════════════════════
-//  家族聚合 — 毛发与织物子库，靠各自 guard 避免重复展开
-// ════════════════════════════════════════════════════════════
-
-#include "Assets/Mine/Special/HLSL/RenderProcessor/HairFunction.hlsl"
-#include "Assets/Mine/Special/HLSL/RenderProcessor/FabricFunction.hlsl"
 
 // ════════════════════════════════════════════════════════════
 //  共享项 — 微表面分布、遮蔽与菲涅耳
@@ -79,14 +71,6 @@ real Spec_D_GTR1(real NdotH, real alpha)
     return (alpha2 - 1.0) / (PI * log(alpha2) * (1.0 + (alpha2 - 1.0) * NdotH2) + 1e-6);
 }
 
-/// <summary>Charlie 布料光泽分布；roughness 为感知粗糙度，与原式一致，不再平方。</summary>
-real Spec_D_Charlie(real NdotH, real roughness)
-{
-    real invAlpha = 1.0 / max(roughness, 1e-4);
-    real sinTH2   = max(1.0 - NdotH * NdotH, 0.0078125);
-    return (2.0 + invAlpha) * pow(sinTH2, invAlpha * 0.5) / (2.0 * PI);
-}
-
 /// <summary>Schlick-GGX 遮蔽与阴影近似；roughness 为感知粗糙度，k = (roughness + 1)² / 8 与其定义一致。</summary>
 real Spec_G_Smith(real NdotV, real NdotL, real roughness)
 {
@@ -122,12 +106,6 @@ real Spec_V_SmithCorrelated(real NdotV, real NdotL, real alpha)
 real Spec_V_Kelemen(real LdotH)
 {
     return 1.0 / max(4.0 * LdotH * LdotH, 1e-5);
-}
-
-/// <summary>Neubelt 布料可见性，分母形式天然抑制掠射角的高光过曝。</summary>
-real Spec_V_Neubelt(real NdotL, real NdotV)
-{
-    return 1.0 / max(4.0 * (NdotL + NdotV - NdotL * NdotV), 1e-5);
 }
 
 /// <summary>Schlick 五次幂菲涅耳近似。</summary>
@@ -290,13 +268,6 @@ real3 BRDF_OrenNayar(real3 baseColor, real NdotL, real NdotV, real NdotH, real V
     real3 specular = Spec_CK(NdotH, NdotV, NdotL, VdotH, roughness) * F;
     real3 diffuse  = Diff_OrenNayar(baseColor, NdotL, NdotV, VdotL, sigma) * (1.0 - metallic) * (1.0 - F);
     return specular + diffuse;
-}
-
-/// <summary>Charlie 布料光泽瓣：分布 × 可见性 × 绒面色，漫射由调用方另行提供。</summary>
-real3 BRDF_Sheen(real3 sheenColor, real NdotL, real NdotV, real NdotH, real LdotH, real roughness)
-{
-    real3 F = sheenColor + (1.0 - sheenColor) * pow(saturate(1.0 - LdotH), 5.0);
-    return F * (Spec_D_Charlie(NdotH, roughness) * Spec_V_Neubelt(NdotL, NdotV));
 }
 
 // ════════════════════════════════════════════════════════════
