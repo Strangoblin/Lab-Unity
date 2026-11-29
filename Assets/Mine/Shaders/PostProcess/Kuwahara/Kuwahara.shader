@@ -30,7 +30,7 @@ Shader "PostProcess/Kuwahara"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
     #include "Assets/Mine/Special/HLSL/HashFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/BlurFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/ImageProcessing/BlurFunction.hlsl"
 
     // ── 参数 ──
     CBUFFER_START(UnityPerMaterial)

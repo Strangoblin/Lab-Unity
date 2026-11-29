@@ -1,6 +1,6 @@
 # HDRMapFunction
 
-Shared direction-to-image mapping and radiance sampling. Include URP `Core.hlsl` before `Assets/Mine/Special/HLSL/HDRMapFunction.hlsl`; use shader target 4.5. The library declares no textures or CBUFFER and includes no sibling library. It uses Core Packing for standard octahedral encode/decode.
+Shared direction-to-image mapping and radiance sampling. Include URP `Core.hlsl` before `Assets/Mine/Special/HLSL/ImageProcessing/HDRMapFunction.hlsl`; use shader target 4.5. The library declares no textures or CBUFFER and includes no sibling library. It uses Core Packing for standard octahedral encode/decode.
 
 ## Contract
 
@@ -45,4 +45,4 @@ Internally it computes `reflect(-viewWS, normalWS)` and calls `HDRMapSample`. Wi
 
 The same sampler serves panorama and interior coverage. A plane needs UV, camera position and room geometry to construct a parallax direction before calling it. UV mapping alone cannot reproduce view-dependent room parallax.
 
-Usage, tools and reproducible tests: [HDR Map Converter](../../Scripts/HDRMapConverter/HDRMapConverter.md), [validation](../../Scripts/HDRMapConverter/Validation~/README.md).
+Usage, tools and reproducible tests: [HDR Map Converter](../../../Scripts/HDRMapConverter/HDRMapConverter.md), [validation](../../../Scripts/HDRMapConverter/Validation~/README.md).

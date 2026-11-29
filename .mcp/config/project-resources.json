@@ -12,7 +12,7 @@
     "benchmark.ssgi.adapter": "Assets/Mine/Shaders/PostProcess/SSGI/Validation~/run_timing.sh",
     "benchmark.ssgi.contract": "Assets/Mine/Shaders/PostProcess/SSGI/Timing.md",
     "hash.function": "Assets/Mine/Special/HLSL/HashFunction.hlsl",
-    "hash.blur": "Assets/Mine/Special/HLSL/BlurFunction.hlsl",
+    "hash.blur": "Assets/Mine/Special/HLSL/ImageProcessing/BlurFunction.hlsl",
     "hash.weather": "Assets/Mine/Shaders/PostProcess/Weather/WeatherCommon.hlsl",
     "hash.sso": "Assets/Mine/Shaders/PostProcess/SSO/SSO.shader",
     "hash.fur": "Assets/Mine/Shaders/Render/Fur/FinInstanced.shader",

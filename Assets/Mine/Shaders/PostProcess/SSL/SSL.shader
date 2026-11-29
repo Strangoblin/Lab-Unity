@@ -20,7 +20,7 @@ Shader "PostProcess/SSL"
     #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/VolumeRendering.hlsl"
     #include "Assets/Mine/Special/HLSL/HashFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/BlurFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/ImageProcessing/BlurFunction.hlsl"
     #include "Assets/Mine/Special/Renderer/Transparent/TransparentShadowFunction.hlsl"
 
     // ── 参数 ──

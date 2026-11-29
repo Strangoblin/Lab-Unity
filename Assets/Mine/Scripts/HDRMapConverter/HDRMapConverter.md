@@ -17,7 +17,7 @@ Convert creates a temporary output; Load/Save share `Asset Path` (default `Asset
 
 ## Unified sampling
 
-The shared library is `Assets/Mine/Special/HLSL/HDRMapFunction.hlsl`. Callers first include URP `Core.hlsl`; the current implementation requires shader target 4.5. It has no global texture or material CBUFFER.
+The shared library is `Assets/Mine/Special/HLSL/ImageProcessing/HDRMapFunction.hlsl`. Callers first include URP `Core.hlsl`; the current implementation requires shader target 4.5. It has no global texture or material CBUFFER.
 
 ```hlsl
 float4 c = HDRMapSample(TEXTURE2D_ARGS(_Map, sampler_Map),

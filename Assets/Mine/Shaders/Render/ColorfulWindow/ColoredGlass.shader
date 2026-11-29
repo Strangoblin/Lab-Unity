@@ -150,7 +150,7 @@ Shader "Render/ColoredGlass"
             #pragma multi_compile_instancing
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-            #include "Assets/Mine/Special/HLSL/MaskFunction.hlsl"
+            #include "Assets/Mine/Special/HLSL/ImageProcessing/MaskFunction.hlsl"
 
             struct ViewAttributes
             {

@@ -69,7 +69,7 @@ Shader "Render/PBRToon"
     #include "Assets/Mine/Special/HLSL/UniversalRendering/PBRFunction.hlsl"
     #include "Assets/Mine/Special/HLSL/UniversalRendering/SSSFunction.hlsl"
     #include "Assets/Mine/Special/HLSL/UniversalRendering/NormalFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/MaskFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/ImageProcessing/MaskFunction.hlsl"
 
     TEXTURE2D(_MainTex);
     SAMPLER(sampler_MainTex);

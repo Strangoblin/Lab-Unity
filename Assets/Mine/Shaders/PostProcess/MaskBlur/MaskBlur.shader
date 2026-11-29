@@ -28,7 +28,7 @@ Shader "PostProcess/MaskBlur"
     CBUFFER_END
 
     #include "Assets/Mine/Special/HLSL/HashFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/BlurFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/ImageProcessing/BlurFunction.hlsl"
 
     // ════════════════════════════════════════════════════════════
     //  Gaussian — shared fixed or spatially jittered separable kernel.

@@ -38,7 +38,7 @@ Shader "PostProcess/MaskRBR"
     CBUFFER_END
 
     #include "Assets/Mine/Special/HLSL/HashFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/MaskFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/ImageProcessing/MaskFunction.hlsl"
 
     #if defined(_MASKRBR_QUALITY_LOW)
         #define MASKRBR_SAMPLE_COUNT 16

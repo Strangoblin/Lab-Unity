@@ -2,7 +2,7 @@ Shader "Hidden/Mine/HDRMapConvert"
 {
     HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-        #include "Assets/Mine/Special/HLSL/HDRMapFunction.hlsl"
+        #include "Assets/Mine/Special/HLSL/ImageProcessing/HDRMapFunction.hlsl"
 
         TEXTURE2D(_Source2D);
         SAMPLER(sampler_Source2D);

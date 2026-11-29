@@ -22,8 +22,11 @@ FIXTURES = HERE / "fixtures"
 HASH_BASELINE = "Assets/Mine/Special/HLSL/HashFunction.hlsl"
 BLUR_BASELINE = "Assets/Mine/Special/HLSL/BlurFunction.hlsl"
 HASH = HASH_BASELINE
-BLUR = BLUR_BASELINE
+BLUR = "Assets/Mine/Special/HLSL/ImageProcessing/BlurFunction.hlsl"
 INCLUDE_MOVES = {
+    BLUR_BASELINE: BLUR,
+    "Assets/Mine/Special/HLSL/TemporalFunction.hlsl":
+        "Assets/Mine/Special/HLSL/ImageProcessing/TemporalFunction.hlsl",
     "Assets/Mine/Special/HLSL/NPRFunction.hlsl":
         "Assets/Mine/Special/HLSL/UniversalRendering/NPRFunction.hlsl",
 }

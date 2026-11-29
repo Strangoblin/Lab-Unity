@@ -32,7 +32,7 @@ Shader "Render/ShiningCard"
 
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-    #include "Assets/Mine/Special/HLSL/HSV.hlsl"
+    #include "Assets/Mine/Special/HLSL/ImageProcessing/HSV.hlsl"
 
     // ── 纹理与采样器 ──
     TEXTURE2D(_BaseMap);

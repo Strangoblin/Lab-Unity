@@ -31,7 +31,7 @@ Shader "Render/ColorfulSphere"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-    #include "Assets/Mine/Special/HLSL/HSV.hlsl"
+    #include "Assets/Mine/Special/HLSL/ImageProcessing/HSV.hlsl"
     #include "Assets/Mine/Special/HLSL/UniversalRendering/RampFunction.hlsl"
 
     CBUFFER_START(UnityPerMaterial)

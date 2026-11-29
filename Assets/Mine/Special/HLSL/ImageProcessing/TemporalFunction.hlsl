@@ -7,7 +7,7 @@
 //        标量/向量，避免 compute 侧 include Core.hlsl 的顺序地雷。
 //
 //  调用方 include（Assets 全路径）:
-//    #include "Assets/Mine/Special/HLSL/TemporalFunction.hlsl"
+//    #include "Assets/Mine/Special/HLSL/ImageProcessing/TemporalFunction.hlsl"
 //
 //  调用序列（历史 RT 的 ping-pong 与有效性标记由调用方负责）:
 //    1. Temporal_ReprojectUV(P, prevViewProj, histUV)   → 上一帧 UV

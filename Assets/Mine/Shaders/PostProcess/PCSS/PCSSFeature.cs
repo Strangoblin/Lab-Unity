@@ -11,7 +11,7 @@ using UnityEngine.Rendering.RenderGraphModule;
 /// </summary>
 ///
 /// <remarks>
-/// 时域累积（重投影/clamp/混合）由 Assets/Mine/Special/HLSL/TemporalFunction.hlsl 提供，
+/// 时域累积（重投影/clamp/混合）由 Assets/Mine/Special/HLSL/ImageProcessing/TemporalFunction.hlsl 提供，
 /// 本脚本负责每相机历史 RT 的 ping-pong、上一帧 VP 矩阵与失效判定。
 /// 仅相机重投影（深度 + 上一帧 VP），不依赖 ScriptableRenderPassInput.Motion。
 ///
