@@ -80,7 +80,7 @@ half4 ramp = SAMPLE_TEXTURE2D_LOD(_RampMap, sampler_RampMap, float2(saturate(t),
 
 ## Shader 接入
 
-`Assets/Mine/Special/HLSL/RampFunction.hlsl`（C 档，自带 `_RampMap` 声明）：
+`Assets/Mine/Special/HLSL/UniversalRendering/RampFunction.hlsl`（C 档，自带 `_RampMap` 声明）：
 
 ```hlsl
 // 调用方需在 Properties 声明 [NoScaleOffset] _RampMap ("Ramp Map", 2D)

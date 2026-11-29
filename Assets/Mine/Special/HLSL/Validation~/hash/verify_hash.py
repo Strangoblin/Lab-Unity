@@ -19,8 +19,14 @@ import sys
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 FIXTURES = HERE / "fixtures"
-HASH = "Assets/Mine/Special/HLSL/HashFunction.hlsl"
-BLUR = "Assets/Mine/Special/HLSL/BlurFunction.hlsl"
+HASH_BASELINE = "Assets/Mine/Special/HLSL/HashFunction.hlsl"
+BLUR_BASELINE = "Assets/Mine/Special/HLSL/BlurFunction.hlsl"
+HASH = HASH_BASELINE
+BLUR = BLUR_BASELINE
+INCLUDE_MOVES = {
+    "Assets/Mine/Special/HLSL/NPRFunction.hlsl":
+        "Assets/Mine/Special/HLSL/UniversalRendering/NPRFunction.hlsl",
+}
 WEATHER = "Assets/Mine/Shaders/PostProcess/Weather/WeatherCommon.hlsl"
 SSO = "Assets/Mine/Shaders/PostProcess/SSO/SSO.shader"
 FUR = "Assets/Mine/Shaders/Render/Fur/FinInstanced.shader"
@@ -117,7 +123,8 @@ def tokens(source):
     # Compare all code tokens, not titles/formatting/comments. New include is
     # audited separately for availability before use in actual Assets sources.
     source = no_comments(source)
-    source = re.sub(r'#\s*include\s+"Assets/Mine/Special/HLSL/HashFunction\.hlsl"', "", source)
+    for path in {HASH_BASELINE, HASH}:
+        source = re.sub(r'#\s*include\s+"' + re.escape(path) + '"', "", source)
     return re.findall(r'"(?:\\.|[^"\\])*"|0[xX][0-9a-fA-F]+[uU]?|(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?[fFuU]?|[A-Za-z_]\w*|>>|<<|\^=|\*=|\+=|-=|==|!=|<=|>=|&&|\|\||[^\s]', source)
 
 def replace_tokens(source_tokens, old, new, expected_count=1):

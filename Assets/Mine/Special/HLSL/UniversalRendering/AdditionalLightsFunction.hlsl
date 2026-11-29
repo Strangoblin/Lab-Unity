@@ -9,7 +9,7 @@
 #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
 #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS_VERTEX
 
-void MainLight(float3 positionWS, out float3 direction, out float3 color, out float distanceAtten, out float shadowAtten)
+void AdditionalLights_MainLight(float3 positionWS, out float3 direction, out float3 color, out float distanceAtten, out float shadowAtten)
 {
     Light mainLight = GetMainLight();
 

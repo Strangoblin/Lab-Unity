@@ -14,7 +14,7 @@ Shader "Render/ToonOutline"
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-    #include "Assets/Mine/Special/HLSL/OutlineFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/UniversalRendering/OutlineFunction.hlsl"
     #include "Assets/Mine/Special/HLSL/HashFunction.hlsl"
     #include "Assets/Mine/Special/HLSL/TransformFunction.hlsl"
 

@@ -10,8 +10,8 @@ Shader "Boid/BoidInstance"
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-    #include "Assets/Mine/Special/HLSL/NPRFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/AdditionalLightsFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/UniversalRendering/NPRFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/UniversalRendering/AdditionalLightsFunction.hlsl"
 
     struct InstanceBuffer
     {
@@ -106,7 +106,7 @@ Shader "Boid/BoidInstance"
         float3 LightColor;
         float DistanceAtten, ShadowAtten;
 
-        MainLight(i.positionWS.xyz, LightDirection, LightColor, DistanceAtten, ShadowAtten);
+        AdditionalLights_MainLight(i.positionWS.xyz, LightDirection, LightColor, DistanceAtten, ShadowAtten);
 
         float3 N = normalize(i.normal);
         float3 L = normalize(LightDirection);

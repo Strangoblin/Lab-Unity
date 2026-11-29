@@ -43,8 +43,8 @@ Shader "Render/GrassWind"
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-    #include "Assets/Mine/Special/HLSL/NPRFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/AdditionalLightsFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/UniversalRendering/NPRFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/UniversalRendering/AdditionalLightsFunction.hlsl"
     #include "Assets/Mine/Special/HLSL/TransformFunction.hlsl"
     #include "Assets/Mine/Scripts/FieldManager/Wind/WindField.hlsl"
     #include "Assets/Mine/Scripts/InteractionManager/Grass/GrassInteraction.hlsl"
@@ -231,7 +231,7 @@ Shader "Render/GrassWind"
         float3 LightColor;
         float DistanceAtten, ShadowAtten;
 
-        MainLight(i.positionWS.xyz, LightDirection, LightColor, DistanceAtten, ShadowAtten);
+        AdditionalLights_MainLight(i.positionWS.xyz, LightDirection, LightColor, DistanceAtten, ShadowAtten);
 
         float3 N = normalize(i.normalWS.xyz);
         float3 L = normalize(LightDirection);
@@ -343,7 +343,7 @@ Shader "Render/GrassWind"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
-            // 接收主光阴影：MainLight() 走 GetMainLight(shadowCoord)，没有这些变体
+            // 接收主光阴影：AdditionalLights_MainLight() 走 GetMainLight(shadowCoord)，没有这些变体
             // 就退化成 shadowAtten=1 —— 草会画进阴影图，却永远收不到影子。
             // 故意不含 _MAIN_LIGHT_SHADOWS_SCREEN：AdditionalLightsFunction 的
             // SHADOWS_SCREEN 分支是 Built-in 管线遗留、从不生效，开启屏幕空间

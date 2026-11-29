@@ -114,7 +114,7 @@ def source_preservation(before, current, *, strict=False):
                         "Assets/Mine/Shaders/PostProcess/Kuwahara/Kuwahara.shader",
                         "Assets/Mine/Shaders/PostProcess/DDOF/DDOF.shader"}
     allowed = {
-        common.HASH: [],
+        common.HASH_BASELINE: [],
         RAIN: [("Hash2D", "float2 Hash2D(float2 p) { return Hash_FracGrid22(p); }")],
         SPEC: [("SpecularGI_Hash22", "float2 SpecularGI_Hash22(float2 value) { return Hash_FracGrid22(value); }")],
         SSL: [("hash21", "float hash21(float2 p) { return Hash_Sine21(p); }")],
@@ -156,7 +156,7 @@ def source_preservation(before, current, *, strict=False):
                     raise AssertionError(f"Unexpected public API signature change: {path} {name}")
             expected = common.replace_tokens(expected, old_function, target)
         actual = common.tokens(current[path])
-        if path == common.HASH:
+        if path == common.HASH_BASELINE:
             grid = common.function(current[path], "Hash_FracGrid22")
             if common.tokens(grid.split("{",1)[0]) != common.tokens("float2 Hash_FracGrid22(float2 key)"):
                 raise AssertionError("Unexpected Grid22 signature")
@@ -166,6 +166,9 @@ def source_preservation(before, current, *, strict=False):
             expected = common.replace_tokens(expected,
                 '#include "Assets/Mine/Special/HLSL/TRS.hlsl"',
                 '#include "Assets/Mine/Special/HLSL/TransformFunction.hlsl"')
+        moved_paths = {f'"{old}"': f'"{live}"' for old, live in common.INCLUDE_MOVES.items()}
+        expected = [moved_paths.get(token, token) for token in expected]
+        include_migration_matches = expected != historical_expected and expected == actual
         if path == common.SSO:
             unused = "float jitter = Hash21(uv).x;"
             old_entry = common.tokens(common.function(old, "Frag_SSO"))
@@ -175,7 +178,7 @@ def source_preservation(before, current, *, strict=False):
                 retired.append({"file": path, "function": "Frag_SSO", "statement": unused,
                                 "reason": "Only occurrence of local jitter in the historical entry function was its declaration; current entry contains none. Remaining active Hash callers are checked exactly."})
         expected_contract, actual_contract = hash_statements(expected), hash_statements(actual)
-        if path == common.HASH and expected != actual:
+        if path == common.HASH_BASELINE and expected != actual:
             raise AssertionError("Current canonical Hash library differs from the frozen algorithms beyond the listed Grid22 addition")
         if expected_contract != actual_contract:
             raise AssertionError(f"Hash-bearing statements/caller math changed beyond listed mappings: {path}")
@@ -183,8 +186,7 @@ def source_preservation(before, current, *, strict=False):
             contracts.append({"file": path, "hash_statement_count": len(expected_contract),
                               "sha256": hashlib.sha256(json.dumps(expected_contract).encode()).hexdigest()})
         if historical_expected != actual:
-            weather_include_migrated = path == WEATHER_SHADER and expected == actual
-            if path not in known_later_drift and not weather_include_migrated:
+            if path not in known_later_drift and not include_migration_matches:
                 raise AssertionError(f"Unreviewed historical whole-file drift; review current Hash scope before accepting: {path}")
             item = {"file": path,
                     "historical_source_sha256": hashlib.sha256(old.encode()).hexdigest(),
@@ -192,8 +194,8 @@ def source_preservation(before, current, *, strict=False):
                     "reason": "Reviewed later source edits; historical whole-file preservation no longer applies. Current Hash-bearing statements, when present, remain exact after listed mappings."}
             if direct_ssl:
                 item["current_contract"] = "Complete Frag_RBR2D tokens match the frozen baseline after hash21 -> Hash_Sine21: UV + frac(time), signed remap, dTuv amplitude, 24 samples and all radial math remain unchanged."
-            if weather_include_migrated:
-                item["current_contract"] = "Weather.shader matches the frozen baseline after substituting the TransformFunction include path."
+            if include_migration_matches:
+                item["current_contract"] = "All source tokens match after applying the reviewed include moves."
             drift.append(item)
         else:
             checked.append(path)
@@ -242,7 +244,7 @@ def source(original, before, current, library):
         if include_old:
             bodies.append(common.renamed(common.function(mapping[path], name), name, "old_" + label))
         bodies.append(common.renamed(common.function(current[path], name), name, "new_" + label))
-    for path, name, label in [(common.PCSS, "Random1D", "pcss"), (common.WEATHER, "Weather_Random", "weather"), (common.BLUR, "Blur_Hash01", "blur")]:
+    for path, name, label in [(common.PCSS, "Random1D", "pcss"), (common.WEATHER, "Weather_Random", "weather"), (common.BLUR_BASELINE, "Blur_Hash01", "blur")]:
         pair(original, path, name, label)
     # Existing Frac22/Fin/SSO keep their old sequences. Original Rain/SSL/Gogh
     # bodies are used for observed-change counts, not correctness expectations.
@@ -381,7 +383,10 @@ def main(argv=None):
         "clang": common.run([common.CLANG, "--version"]).stdout.splitlines()[0],
         "glslang": common.run([common.GLSLANG, "--version"]).stdout.splitlines()[0],
     }
-    current={path:(ROOT/path).read_text() for path in set(before)|set(original)}
+    live_paths = {common.HASH_BASELINE: common.HASH, common.BLUR_BASELINE: common.BLUR,
+                  str(Path(common.BLUR_BASELINE).with_suffix(".md").as_posix()):
+                      Path(common.BLUR).with_suffix(".md").as_posix()}
+    current = {path: (ROOT / live_paths.get(path, path)).read_text() for path in set(before) | set(original)}
     library=(ROOT/common.HASH).read_text()
     source_preservation(before,current,strict=args.strict_migration_snapshot)
     include_order()
