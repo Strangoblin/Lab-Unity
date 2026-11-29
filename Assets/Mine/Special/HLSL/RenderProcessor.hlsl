@@ -10,7 +10,6 @@
 
 #include "Assets/Mine/Special/HLSL/RenderProcessor/NPRFunction.hlsl"
 #include "Assets/Mine/Special/HLSL/RenderProcessor/LightFunction.hlsl"
-#include "Assets/Mine/Special/HLSL/RenderProcessor/AdditionalLightsFunction.hlsl"
 #include "Assets/Mine/Special/HLSL/RenderProcessor/OutlineFunction.hlsl"
 #include "Assets/Mine/Special/HLSL/RenderProcessor/ENVFunction.hlsl"
 #include "Assets/Mine/Special/HLSL/RenderProcessor/PBRFunction.hlsl"

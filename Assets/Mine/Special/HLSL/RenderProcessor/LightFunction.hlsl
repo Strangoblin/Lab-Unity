@@ -1,6 +1,6 @@
 // ════════════════════════════════════════════════════════════
-//  LightFunction — URP 主光获取与无阴影额外光补光汇总
-//  调用方先引入 URP Lighting.hlsl。
+//  LightFunction — URP 主光、额外光与无阴影补光
+//  依赖 URP Lighting.hlsl。额外光材质响应由 NPRFunction.hlsl 提供。
 // ════════════════════════════════════════════════════════════
 #ifndef LIGHTFUNCTION_HLSL_INCLUDED
 #define LIGHTFUNCTION_HLSL_INCLUDED
@@ -85,6 +85,28 @@ float3 Light_FillColor(float3 positionWS, float2 normalizedScreenSpaceUV,
     #endif
 
     return fillColor;
+}
+
+// 带阴影的额外光漫反射和 Blinn-Phong 高光。
+float3 Light_AdditionalLights(float3 positionWS, float3 normalWS, float3 viewDirWS, float smoothness)
+{
+    float3 addColor = 0.0;
+    #if defined(_ADDITIONAL_LIGHTS) || defined(_ADDITIONAL_LIGHTS_VERTEX)
+        uint lightCount = GetAdditionalLightsCount();
+        for (uint lightIndex = 0; lightIndex < lightCount; ++lightIndex)
+        {
+            Light light = GetAdditionalLight(lightIndex, positionWS, unity_ProbesOcclusion);
+            float3 lightDir   = light.direction;
+            float3 lightColor = light.color;
+            float  lightAtten = light.distanceAttenuation * light.shadowAttenuation;
+
+            float diffuse  = saturate(DiffuseLambert(normalWS, lightDir));
+            float specular = SpecularBlinnPhong(normalWS, lightDir, viewDirWS, smoothness);
+
+            addColor += lightAtten * (diffuse + specular) * lightColor;
+        }
+    #endif
+    return addColor;
 }
 
 #endif
