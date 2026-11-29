@@ -46,7 +46,7 @@ Shader "PostProcess/Weather"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-    #include "Assets/Mine/Special/HLSL/TRS.hlsl"
+    #include "Assets/Mine/Special/HLSL/TransformFunction.hlsl"
     #include "Assets/Mine/Special/HLSL/HashFunction.hlsl"
 
     TEXTURE2D(_WeatherNoiseTex);

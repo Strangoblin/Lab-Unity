@@ -15,7 +15,7 @@ Shader "Render/Plant"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RealtimeLights.hlsl"
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
-    #include "Assets/Mine/Special/HLSL/TBN.hlsl"
+    #include "Assets/Mine/Special/HLSL/TransformFunction.hlsl"
 
     CBUFFER_START(UnityPerMaterial)
         half4 _BaseColor;
@@ -47,29 +47,16 @@ Shader "Render/Plant"
     // ════════════════════════════════════════════════════════════
     float3 PlantTBNOffsetWS(float3 cornerWS, float3 normalOS, float3 sourceNormalWS, float3 facingWS)
     {
-        float3 sourceTangentOS;
-        float3 sourceBitangentOS;
-        TBN(normalOS, sourceTangentOS, sourceBitangentOS);
-        float3 sourceTangentWS = TransformObjectToWorldDir(sourceTangentOS);
+        TransformBasis sourceBasis = Transform_BuildBasis(normalOS);
+        float3 sourceTangentWS = TransformObjectToWorldDir(sourceBasis.tangent);
         float3 sourceBitangentWS = cross(sourceNormalWS, sourceTangentWS);
 
         float3 cameraUpWS = TransformViewToWorldDir(float3(0, 1, 0));
-        float3 facingTangentWS = cross(cameraUpWS, facingWS);
-        float3 facingBitangentWS;
-        float tangentLengthSq = dot(facingTangentWS, facingTangentWS);
-        if (tangentLengthSq > 1e-8)
-        {
-            facingTangentWS *= rsqrt(tangentLengthSq);
-            facingBitangentWS = cross(facingWS, facingTangentWS);
-        }
-        else
-        {
-            TBN(facingWS, facingTangentWS, facingBitangentWS);
-        }
+        TransformBasis facingBasis = Transform_BuildBasis(facingWS, cameraUpWS);
 
-        return facingTangentWS * dot(cornerWS, sourceTangentWS)
-             + facingBitangentWS * dot(cornerWS, sourceBitangentWS)
-             + facingWS * dot(cornerWS, sourceNormalWS);
+        return facingBasis.tangent * dot(cornerWS, sourceTangentWS)
+             + facingBasis.bitangent * dot(cornerWS, sourceBitangentWS)
+             + facingBasis.normal * dot(cornerWS, sourceNormalWS);
     }
 
     // ════════════════════════════════════════════════════════════

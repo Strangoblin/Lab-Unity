@@ -45,7 +45,7 @@ Shader "Render/GrassWind"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "Assets/Mine/Special/HLSL/NPRFunction.hlsl"
     #include "Assets/Mine/Special/HLSL/AdditionalLightsFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/TBN.hlsl"
+    #include "Assets/Mine/Special/HLSL/TransformFunction.hlsl"
     #include "Assets/Mine/Scripts/FieldManager/Wind/WindField.hlsl"
     #include "Assets/Mine/Scripts/InteractionManager/Grass/GrassInteraction.hlsl"
 
@@ -171,13 +171,10 @@ Shader "Render/GrassWind"
         // 实例矩阵只保留缩放与网格基础旋转，朝向完全由轴向 billboard 基给出。
         float3 localPos = mul((float3x3)meshProp, v.positionOS.xyz);
         float3 grassNormal = grassProp.normal;
-        float3 billboardTangent;
-        float3 billboardBitangent;
-        float3 billboardNormal;
-        BillboardBasisWS(instancePos, grassNormal, _WorldSpaceCameraPos, _Billboard,
-            billboardTangent, billboardBitangent, billboardNormal);
-        float3 grassPos = instancePos + billboardTangent * localPos.x
-            + billboardBitangent * localPos.y + billboardNormal * localPos.z;
+        float3 targetDirectionWS = _WorldSpaceCameraPos - instancePos;
+        TransformBasis billboardBasis = Transform_BuildBasis(targetDirectionWS, grassNormal, _Billboard);
+        float3 grassPos = instancePos + billboardBasis.tangent * localPos.x
+            + billboardBasis.bitangent * localPos.y + billboardBasis.normal * localPos.z;
 
         float3 windOffset;
         float3 interactionOffset;
@@ -186,12 +183,8 @@ Shader "Render/GrassWind"
         InteractionEffect(grassPos, interactionOffset, CameraUV);
         float3 grassOffset = (windOffset + interactionOffset) * v.uv.y;
 
-        float3 N = grassNormal;
-        float3 T;
-        float3 B;
-        TBN(N, T, B);
-
-        float3x3 TNB = float3x3(T, N, B);
+        TransformBasis groundBasis = Transform_BuildBasis(grassNormal);
+        float3x3 TNB = float3x3(groundBasis.tangent, grassNormal, groundBasis.bitangent);
         float4 positionOffsetNS = float4(mul(grassOffset, TNB), 0);
 
         // Field wind is a world-space velocity, so it bypasses the TBN mapping.

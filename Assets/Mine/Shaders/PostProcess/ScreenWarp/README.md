@@ -58,7 +58,7 @@ URP 17.3 实际顺序是主后处理/TAA -> ScreenWarp -> FinalPost（FXAA/部�
 ## 实源关联
 
 - RenderGraph 调度、源视口处理基线：`../Weather/WeatherFeature.cs`，改为单颜色 Pass，不复用其粒子/雾/深度逻辑。
-- 等比坐标：`../../../Special/HLSL/TRS.hlsl` 的 `TRS2D_UVToIsotropic` / `TRS2D_IsotropicToUV`，只调用、不修改共享库。
+- 等比坐标：`../../../Special/HLSL/TransformFunction.hlsl` 的 `TRS2D_UVToIsotropic` / `TRS2D_IsotropicToUV`，只调用、不修改共享库。
 - Panini：已安装 URP 17.3 的 `Shaders/PostProcessing/PaniniProjection.shader` 中 `Panini_UnitDistance` 的解析简式。没有把 HDRMap 或材质三平面投影当作相机投影。
 - 映射策略保持在 `ScreenWarpFunction.hlsl`；没有为尚未实现的深度重投影或世界弯曲建立处理器框架。
 

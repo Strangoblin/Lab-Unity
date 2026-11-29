@@ -16,7 +16,7 @@ Shader "PostProcess/Sandy"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-    #include "Assets/Mine/Special/HLSL/TRS.hlsl"
+    #include "Assets/Mine/Special/HLSL/TransformFunction.hlsl"
 
     TEXTURE2D_X(_SandTex);
 

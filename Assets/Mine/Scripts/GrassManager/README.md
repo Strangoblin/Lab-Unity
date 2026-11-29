@@ -23,7 +23,7 @@
 
 ## Billboard
 
-朝向在 `GrassWind.shader` 的顶点阶段由 `BillboardBasisWS`（`Special/HLSL/TBN.hlsl`）给出，CPU 不再把 `FromToRotation(up, normal)` 烘焙进实例矩阵：
+朝向在 `GrassWind.shader` 的顶点阶段使用 `Special/HLSL/TransformFunction.hlsl` 的 `Transform_BuildBasis(targetDirection, upAxis, weight)`。调用方提供从实例根部指向相机的世界空间方向，CPU 实例矩阵只保留缩放和网格基础旋转。
 
 | 输入 | 来源 | 含义 |
 |---|---|---|

@@ -37,7 +37,7 @@
 ## 非功能约束
 
 - 开发基线：Unity 6000.3.14f1、URP 17.3.0、当前 macOS Metal；使用 RecordRenderGraph 和 Blitter，不引入旧 Execute / cmd.Blit 路径。
-- 保留 TRS.hlsl 的等比空间契约；特征函数在 Weather 家族内共享，先不提升为全项目 Special/HLSL 库。
+- 保留 TransformFunction.hlsl 的等比空间契约；特征函数在 Weather 家族内共享，先不提升为全项目 Special/HLSL 库。
 - 参数资产与管线资源各有一个权威入口；资源和计算状态不能通过隐式全局变量互相覆盖。
 - 切换 Shader keyword 或 Profile 后不能残留上一预设的参数、纹理或关键词。
 - 缺失 Profile／Shader／噪声或不可采样的相机颜色时应安全跳过并给出可定位诊断；不得静默使用白噪声材质假装已完成兼容。

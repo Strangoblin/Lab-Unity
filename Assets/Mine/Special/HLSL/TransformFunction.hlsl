@@ -1,13 +1,98 @@
 // ════════════════════════════════════════════════════════════
-//  TRS — 2D UV 空间 TRS 与 3D 纯数学变换。
-//  零 URP include、零 CBUFFER、零纹理；aspect 由调用方传入，库不持有全局。
-//  2D 接口一律内建 aspect —— UV 空间在非方形屏幕上各向异性，直接做 R/S 会剪切。
-//  面片约定为单位正方形 [0,1]^2（中心 0.5），与 Sprite / 粒子贴图一致。
-//  点变换顺序 T * R * S：先绕 pivot 缩放，再旋转，最后平移。
+//  TransformFunction — 3D 朝向基、等比 UV 与 3D TRS。
+//  纯数学库，零 URP 依赖与全局资源。坐标空间由调用方决定。
 // ════════════════════════════════════════════════════════════
+#ifndef TRANSFORMFUNCTION_HLSL_INCLUDED
+#define TRANSFORMFUNCTION_HLSL_INCLUDED
 
-#ifndef TRS_HLSL_INCLUDED
-#define TRS_HLSL_INCLUDED
+// ════════════════════════════════════════════════════════════
+//  朝向基 — tangent / bitangent / normal 对应局部 +X / +Y / +Z。
+//  输入为同一空间的有限方向向量；若目标是点，先计算 target - center。
+// ════════════════════════════════════════════════════════════
+struct TransformBasis
+{
+    float3 tangent;
+    float3 bitangent;
+    float3 normal;
+};
+
+float3 Transform_NormalizeDirectionOr(float3 direction, float3 fallback)
+{
+    float lengthSquared = dot(direction, direction);
+    return lengthSquared > 0.0 ? direction * rsqrt(lengthSquared) : fallback;
+}
+
+TransformBasis Transform_AssembleBasis(float3 forward, float3 up, bool lockUp)
+{
+    TransformBasis basis;
+    basis.tangent = normalize(cross(up, forward));
+    basis.bitangent = lockUp ? up : cross(forward, basis.tangent);
+    basis.normal = forward;
+    return basis;
+}
+
+// 固定 +Z 指向目标。upHint 用于选择绕 +Z 的转角，可以传零采用默认上轴。
+TransformBasis Transform_BuildBasis(float3 targetDirection, float3 upHint)
+{
+    float3 forward = Transform_NormalizeDirectionOr(targetDirection, float3(0, 0, 1));
+
+    float3 tangentHint = cross(upHint, forward);
+    if (dot(tangentHint, tangentHint) <= 1e-8)
+    {
+        // 默认参考上轴为 +Y。保留原 TBN 在接近 ±Y 时切换到 +Z 的范围。
+        upHint = abs(forward.y) > 0.999 ? float3(0, 0, 1) : float3(0, 1, 0);
+    }
+
+    return Transform_AssembleBasis(forward, upHint, false);
+}
+
+TransformBasis Transform_BuildBasis(float3 targetDirection)
+{
+    return Transform_BuildBasis(targetDirection, float3(0, 0, 0));
+}
+
+// 固定 +Y 为 upAxis。weight 从平面内的固定参考朝向混合到目标投影。
+TransformBasis Transform_BuildBasis(float3 targetDirection, float3 upAxis, float weight)
+{
+    float3 up = Transform_NormalizeDirectionOr(upAxis, float3(0, 1, 0));
+
+    // 将 +Z 投影到垂直上轴的平面；近平行时改用 +X。
+    float3 referenceForward = float3(0, 0, 1) - up * up.z;
+    if (dot(referenceForward, referenceForward) < 1e-8)
+    {
+        referenceForward = float3(1, 0, 0) - up * up.x;
+    }
+    referenceForward = normalize(referenceForward);
+
+    // 目标落在上轴上或与原点重合时沿用参考朝向。
+    float3 targetForward = targetDirection - up * dot(targetDirection, up);
+    float targetLengthSquared = dot(targetForward, targetForward);
+    if (targetLengthSquared > 1e-8)
+    {
+        targetForward *= rsqrt(targetLengthSquared);
+    }
+    else
+    {
+        targetForward = referenceForward;
+    }
+
+    // 反向朝向在混合中点会相消，此时选目标投影。
+    float3 forward = referenceForward + (targetForward - referenceForward) * saturate(weight);
+    float forwardLengthSquared = dot(forward, forward);
+    if (forwardLengthSquared > 1e-8)
+    {
+        forward *= rsqrt(forwardLengthSquared);
+    }
+    else
+    {
+        forward = targetForward;
+    }
+
+    return Transform_AssembleBasis(forward, up, true);
+}
+
+// UV 面片为中心在 0.5 的单位正方形。所有角度为弧度。
+// 点变换顺序 T * R * S：先绕 pivot 缩放，再旋转，最后平移。
 
 // ════════════════════════════════════════════════════════════
 //  等比空间基元 — 旋转是正交变换，只在等比空间成立
@@ -137,4 +222,4 @@ float3 TRS3D_UnprojectCameraUV(float2 uv, float depth, float focalLength,
                   depth);
 }
 
-#endif // TRS_HLSL_INCLUDED
+#endif // TRANSFORMFUNCTION_HLSL_INCLUDED

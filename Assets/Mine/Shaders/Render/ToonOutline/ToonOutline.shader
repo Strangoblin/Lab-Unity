@@ -16,7 +16,7 @@ Shader "Render/ToonOutline"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "Assets/Mine/Special/HLSL/OutlineFunction.hlsl"
     #include "Assets/Mine/Special/HLSL/HashFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/TRS.hlsl"
+    #include "Assets/Mine/Special/HLSL/TransformFunction.hlsl"
 
     TEXTURE2D_X(_StableMotionTexture);
     static const float k_MinMotionInScreenHeights = 0.0 / 6000.0;

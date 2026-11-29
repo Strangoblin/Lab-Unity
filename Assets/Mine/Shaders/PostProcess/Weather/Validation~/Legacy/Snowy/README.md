@@ -1,6 +1,6 @@
 # Snowy — 屏幕雪斑与雪天气氛原型
 
-Shader：`PostProcess/Snowy`。所有效果逻辑保留在 Snowy.shader，面片变换复用共享 TRS.hlsl。
+Shader：`PostProcess/Snowy`。所有效果逻辑保留在 Snowy.shader，面片变换复用共享 TransformFunction.hlsl。
 
 ## 文件与依赖
 

@@ -29,8 +29,8 @@ standard-shader.shader 的 HLSLINCLUDE 内已留 ⚠️ include 行等待调用�
 
 | 档 | 形态 | 写法 | 实源例 |
 |---|---|---|---|
-| **A 纯函数** | 零 URP 依赖、零全局声明,输入输出参数化 | 拷贝 function-lib.hlsl 即用,只写函数 | HashFunction / HSV / SDF / LightFunction / NormalFunction / BlendFunction / PBRFunction / ProjectionFunction / TRS |
-| **B 依赖调用方上下文** | 函数体调 `GetMainLight()` / `TransformWorldToObject` 等管线函数 | **不自行 include**;头部写「调用方需先 include: Core / Lighting / DeclareDepthTexture」合同注释;要求调用 shader 按序先 include(Water.shader L25-35 即实例) | AdditionalLightsFunction / TBN / DepthDiffFunction / CustomLighting / VSUV |
+| **A 纯函数** | 零 URP 依赖、零全局声明,输入输出参数化 | 拷贝 function-lib.hlsl 即用,只写函数 | HashFunction / HSV / SDF / LightFunction / NormalFunction / BlendFunction / PBRFunction / ProjectionFunction / TransformFunction |
+| **B 依赖调用方上下文** | 函数体调 `GetMainLight()` / `TransformWorldToObject` 等管线函数 | **不自行 include**;头部写「调用方需先 include: Core / Lighting / DeclareDepthTexture」合同注释;要求调用 shader 按序先 include(Water.shader L25-35 即实例) | AdditionalLightsFunction / DepthDiffFunction / CustomLighting / VSUV |
 | **C 自带依赖/自声明** | 自带 URP include,或自声明全局贴图 + 与 Properties/C# 的全局命名契约 | 文件内 include Declare* 等;全局资源名 = 契约(`_FGDLut` 由 FGDLutManager C# 注入) | BlurFunction / ENVFunction / ParallaxFunction / RimLightFunction / DeclareCustomTexture(5) |
 
 **选档裁决**:纯数学能参数化 → A;必须访问场景纹理(深度/法线/自备 RT)→ C 自带声明;必须访问管线光照结构 → B 合同注释交调用方。`#pragma multi_compile` 关键字块进库文件是 AdditionalLightsFunction/ShadowFunction 的特殊先例,慎用。
@@ -49,8 +49,8 @@ standard-shader.shader 的 HLSLINCLUDE 内已留 ⚠️ include 行等待调用�
 
 ## 代表实源（由 library.hlsl.shared 解析，契约以当前实源为准）
 
-- A 档:HashFunction(通用浮点/整数 Hash，按用途与输入域选接口；合同见 `<已解析库根>/HashFunction.md`)/ HSV(色彩互转)/ SDF(球盒+平滑布尔)/ LightFunction(非 URP 基础光)/ NormalFunction(压缩量化)/ BlendFunction(6 种法线混合)/ PBRFunction(自研 GGX + 代表性漫射/高光/可见性模型)/ HairFunction(毛发 R/TRT 双瓣)/ ProjectionFunction(三平面)/ TRS(UV 与等比空间、正逆变换；角度为弧度)
-- B 档:AdditionalLightsFunction(光照收集,含 pragma)/ TBN / DepthDiffFunction / CustomLighting、VSUV(SG Custom Function)
+- A 档:HashFunction(通用浮点/整数 Hash，按用途与输入域选接口；合同见 `<已解析库根>/HashFunction.md`)/ HSV(色彩互转)/ SDF(球盒+平滑布尔)/ LightFunction(非 URP 基础光)/ NormalFunction(压缩量化)/ BlendFunction(6 种法线混合)/ PBRFunction(自研 GGX + 代表性漫射/高光/可见性模型)/ HairFunction(毛发 R/TRT 双瓣)/ ProjectionFunction(三平面)/ TransformFunction(朝向基、UV 与 3D TRS；角度为弧度)
+- B 档:AdditionalLightsFunction(光照收集,含 pragma)/ DepthDiffFunction / CustomLighting、VSUV(SG Custom Function)
 - C 档:BlurFunction(高斯+双边,自带 Declare*；调用方先 include Core → HashFunction → BlurFunction，库内不 include 兄弟库)/ ENVFunction(FGD LUT 路径)/ ParallaxFunction(自带 `_HeightMap` 声明)/ RimLightFunction / DeclareCustomTexture
 - 代表消费方:Water.shader(6 库)、PBRToon.shader(5)、GrassInstance.shader(4)、RimToon/RimToonScreen、SSL/DDOF/SSSM/SSR/Kuwahara、BoidInstance.shader、SSC/SSO
 
