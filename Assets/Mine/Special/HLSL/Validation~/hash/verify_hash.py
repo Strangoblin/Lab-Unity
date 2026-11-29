@@ -24,6 +24,8 @@ BLUR_BASELINE = "Assets/Mine/Special/HLSL/BlurFunction.hlsl"
 HASH = HASH_BASELINE
 BLUR = "Assets/Mine/Special/HLSL/ImageProcessing/BlurFunction.hlsl"
 INCLUDE_MOVES = {
+    "Assets/Mine/Special/HLSL/DeclareCustomTexture.hlsl":
+        "Assets/Mine/Special/HLSL/ScreenSpace/DeclareCustomTexture.hlsl",
     BLUR_BASELINE: BLUR,
     "Assets/Mine/Special/HLSL/TemporalFunction.hlsl":
         "Assets/Mine/Special/HLSL/ImageProcessing/TemporalFunction.hlsl",

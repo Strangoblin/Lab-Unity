@@ -53,7 +53,7 @@ Trace 的 Alpha 保存 `screenConfidence`，供 Screen/Sky Source 调试；时�
 
 Trace 宽高按各档除数向上取整；High 的 Diffuse 使用 1/3，Specular 和 AO 使用 1/2。
 
-几何复用 `Special/HLSL/RayStepFunction.hlsl` / `ScreenSpaceTraceFunction.hlsl`，经 SST 壳调用。DDA 按固定投影样本查询有效相机深度，不逐格；HiZ 复用同帧共享深度金字塔与像素步幅追踪。原 GGX/镜面生成、法线/边缘置信度、Cubemap、滤波与 Fresnel 保留。未命中继续用环境回退，不重跑 RAY。不同后端的采样位置不同，均可能漏掉薄前景；合同见 [统一说明](../SSGI.md#几何追踪后端)。
+几何复用 `Special/HLSL/ScreenSpace/RayStepFunction.hlsl` / `ScreenSpaceTraceFunction.hlsl`，经 SST 壳调用。DDA 按固定投影样本查询有效相机深度，不逐格；HiZ 复用同帧共享深度金字塔与像素步幅追踪。原 GGX/镜面生成、法线/边缘置信度、Cubemap、滤波与 Fresnel 保留。未命中继续用环境回退，不重跑 RAY。不同后端的采样位置不同，均可能漏掉薄前景；合同见 [统一说明](../SSGI.md#几何追踪后端)。
 
 ## 历史与调试
 

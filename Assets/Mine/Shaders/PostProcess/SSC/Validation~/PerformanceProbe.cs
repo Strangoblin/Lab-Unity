@@ -32,10 +32,12 @@ public class Script
         string source=File.ReadAllText("Assets/Mine/Shaders/PostProcess/SSC/Validation~/Fixtures/SSC-before-optimization.shader.txt");
         string marker="if (tCurrent >= tFar || tCurrent >= tScene)";
         if(!source.Contains(marker))throw new Exception("Early-exit patch marker missing");
-        string earlySource=source.Replace("Shader \"PostProcess/SSC\"","Shader \"Hidden/SSC/EarlyExitProfile\"")
+        string compiledSource = source.Replace("Assets/Mine/Special/HLSL/DeclareCustomTexture.hlsl",
+            "Assets/Mine/Special/HLSL/ScreenSpace/DeclareCustomTexture.hlsl");
+        string earlySource=compiledSource.Replace("Shader \"PostProcess/SSC\"","Shader \"Hidden/SSC/EarlyExitProfile\"")
             .Replace(marker,"if (tCurrent >= tFar || tCurrent >= tScene || Density >= 0.995)");
         var earlyShader=ShaderUtil.CreateShaderAsset(earlySource);
-        var baselineShader=ShaderUtil.CreateShaderAsset(source.Replace("Shader \"PostProcess/SSC\"","Shader \"Hidden/SSC/LegacyCostBaseline\""));
+        var baselineShader=ShaderUtil.CreateShaderAsset(compiledSource.Replace("Shader \"PostProcess/SSC\"","Shader \"Hidden/SSC/LegacyCostBaseline\""));
         var go=new GameObject("SSC profile camera"); var camera=go.AddComponent<Camera>();
         var rt=new RenderTexture(1920,1080,24,RenderTextureFormat.ARGBHalf);
         var pixel=new Texture2D(1,1,TextureFormat.RGBAFloat,false,true);

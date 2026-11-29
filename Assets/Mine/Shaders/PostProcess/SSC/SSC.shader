@@ -36,7 +36,7 @@ Shader "PostProcess/SSC"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/VolumeRendering.hlsl"
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Filtering.hlsl"
-    #include "Assets/Mine/Special/HLSL/DeclareCustomTexture.hlsl"
+    #include "Assets/Mine/Special/HLSL/ScreenSpace/DeclareCustomTexture.hlsl"
     #include "Assets/Mine/Special/HLSL/HashFunction.hlsl"
     #include "Assets/Mine/Special/HLSL/SDF.hlsl"
 

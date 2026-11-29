@@ -36,7 +36,7 @@ Feature 在 `AfterRenderingSkybox` 执行，要求 RenderGraph 开启。输入�
 | `../SSGISpatialFilter.hlsl` | 沿用 Specular 的共享空间重建核心，固定 25 样本 |
 | `../ScreenSpaceTrace.hlsl` | 通用库的 DDA/RAY 几何适配，以及原深度辅助 |
 
-几何算法复用 `Special/HLSL/RayStepFunction.hlsl` 与 `ScreenSpaceTraceFunction.hlsl`，不复用旧 SSR 颜色接口。默认 DDA 使用旧 SSR 框架的齐次增量、定步数穿越和二分精炼，RAY 保留原世界步进；可选的实验 HiZ 使用公共深度金字塔服务与像素步幅追踪（mip `m` 前进 `2^m` 像素，回退细分到 mip 0）。方向采样和贡献不变。空间阶段另按 Specular 已验证的宽核重建对齐。循环外复用 `SST_CreateTraceContext` / `SST_CreateTraceConfig`，射线仍逐条调用公共追踪并验证；历史 RAY 对照保留旧入口。合同见 [统一说明](../SSGI.md#几何追踪后端)。
+几何算法复用 `Special/HLSL/ScreenSpace/RayStepFunction.hlsl` 与 `ScreenSpaceTraceFunction.hlsl`，不复用旧 SSR 颜色接口。默认 DDA 使用旧 SSR 框架的齐次增量、定步数穿越和二分精炼，RAY 保留原世界步进；可选的实验 HiZ 使用公共深度金字塔服务与像素步幅追踪（mip `m` 前进 `2^m` 像素，回退细分到 mip 0）。方向采样和贡献不变。空间阶段另按 Specular 已验证的宽核重建对齐。循环外复用 `SST_CreateTraceContext` / `SST_CreateTraceConfig`，射线仍逐条调用公共追踪并验证；历史 RAY 对照保留旧入口。合同见 [统一说明](../SSGI.md#几何追踪后端)。
 
 2026-10-28 M2 / Metal 的隔离 Diffuse 克隆对照包含深度金字塔构建：1920×1080 High 三轮同步墙钟块中位数分别为 DDA 20.408 / 20.693 / 19.558 ms，HiZ 15.361 / 12.269 / 12.784 ms；该固定视角下 HiZ 较低约 25–41%。654×393 的 Medium/High 和 1080p Medium 轮间波动较大，未分辨稳定差异。该读数包含整个相机请求与单像素回读，不是纯 GPU / Trace Pass 耗时或全场景保证；HiZ 的跳跃可能改变命中与间接光细节，需人工比较运动画面。
 

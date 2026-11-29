@@ -70,7 +70,9 @@ public class Script
         Texture2D readback = null;
         try
         {
-            string beforeSource = File.ReadAllText(BaselinePath);
+            string beforeSource = File.ReadAllText(BaselinePath).Replace(
+                "Assets/Mine/Special/HLSL/DeclareCustomTexture.hlsl",
+                "Assets/Mine/Special/HLSL/ScreenSpace/DeclareCustomTexture.hlsl");
             const string declaration = "Shader \"PostProcess/SSC\"";
             if (!beforeSource.Contains(declaration)) throw new Exception("Baseline declaration missing");
             baseline = ShaderUtil.CreateShaderAsset(beforeSource.Replace(declaration, "Shader \"Hidden/SSC/HDR-Extreme-Baseline\""));

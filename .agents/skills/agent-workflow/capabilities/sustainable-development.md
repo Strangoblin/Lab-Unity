@@ -36,7 +36,7 @@
 - 当子步骤有独立输入输出、可单独核验或已有多个调用方时，提炼成具名函数。调用处保留算法的关键决策及状态更新顺序。按职责判断是否提炼，函数长度和格式由实际流程决定。
 - 重排已有实现时，对照旧主流程查输入输出、阈值、分支、采样次数和写回时机。对计算密集路径，用同一批输入比较改前和改后可观察的结果，包括调用方依赖的状态和计数。
 
-[受约束的朝向基](../../../../Assets/Mine/Special/HLSL/TransformFunction.hlsl)按参考方向、目标投影、朝向混合和基组装展开。[屏幕空间追踪](../../../../Assets/Mine/Special/HLSL/ScreenSpaceTraceFunction.hlsl)把 RAY 的穿越与二分精炼分开，HiZ 的采样、回退和游标推进保留在循环主线。
+[受约束的朝向基](../../../../Assets/Mine/Special/HLSL/TransformFunction.hlsl)按参考方向、目标投影、朝向混合和基组装展开。[屏幕空间追踪](../../../../Assets/Mine/Special/HLSL/ScreenSpace/ScreenSpaceTraceFunction.hlsl)把 RAY 的穿越与二分精炼分开，HiZ 的采样、回退和游标推进保留在循环主线。
 
 ## 开工说明示例
 

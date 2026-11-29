@@ -29,8 +29,8 @@ Shader "PostProcess/DiffuseGI"
     CBUFFER_END
 
     #define SCREEN_TRACE_LOAD_DEPTH(pixel) LOAD_TEXTURE2D_X(_CameraDepthTexture, pixel).r
-    #include "Assets/Mine/Special/HLSL/RayStepFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/ScreenSpaceTraceFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/ScreenSpace/RayStepFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/ScreenSpace/ScreenSpaceTraceFunction.hlsl"
     #undef SCREEN_TRACE_LOAD_DEPTH
     #include "Assets/Mine/Shaders/PostProcess/SSGI/ScreenSpaceTrace.hlsl"
     #include "Assets/Mine/Shaders/PostProcess/SSGI/DiffuseGI/DiffuseGIFunction.hlsl"
