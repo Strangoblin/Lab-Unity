@@ -10,7 +10,7 @@
 
 将 GGX BRDF 菲涅尔/几何遮蔽/法线分布项 + Disney Diffuse 的半球积分预烘焙到一张 2D LUT。
 
-运行时配合 [ENVFunction.hlsl](../../Special/HLSL/ENVFunction.hlsl) 的 `BRDF_Env` 使用：由场景中的 `FGDLutManager` 探测自身挂载的 LUT 并设置全局，自动启用 FGD 裂项近似；无 LUT 时回退 Karis 分析近似。
+运行时配合 [ENVFunction.hlsl](../../Special/HLSL/UniversalRendering/ENVFunction.hlsl) 的 `BRDF_Env` 使用：由场景中的 `FGDLutManager` 探测自身挂载的 LUT 并设置全局，自动启用 FGD 裂项近似；无 LUT 时回退 Karis 分析近似。
 
 > Baker 与 Manager 完全解耦：Baker 只负责生产纹理，Manager 只负责探测与下发，互不调用。
 
@@ -91,7 +91,7 @@ FGDLutBaker.LogDiagnostics(lut);
 
 ## ENVFunction 集成
 
-[ENVFunction.hlsl](../../Special/HLSL/ENVFunction.hlsl) 的 `BRDF_Env` 通过全局浮点数 `_UseFGDLut` 自动选择路径：
+[ENVFunction.hlsl](../../Special/HLSL/UniversalRendering/ENVFunction.hlsl) 的 `BRDF_Env` 通过全局浮点数 `_UseFGDLut` 自动选择路径：
 
 ```
 _UseFGDLut = 0（默认）→ Karis 2013 分析近似（移动端友好）

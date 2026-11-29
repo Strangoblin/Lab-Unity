@@ -14,7 +14,7 @@ Shader "SSSLutBaker/SSSLutPacker"
 
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-    #include "Assets/Mine/Special/HLSL/SSSFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/UniversalRendering/SSSFunction.hlsl"
 
     CBUFFER_START(UnityPerMaterial)
         float _SampleCount;

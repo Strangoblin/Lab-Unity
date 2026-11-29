@@ -14,7 +14,7 @@ Shader "FabricLutBaker/FabricLutPacker"
 
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-    #include "Assets/Mine/Special/HLSL/FabricFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/UniversalRendering/FabricFunction.hlsl"
 
     CBUFFER_START(UnityPerMaterial)
         float4 _LutResolution;

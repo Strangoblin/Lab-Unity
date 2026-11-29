@@ -3,7 +3,7 @@
 
 // ════════════════════════════════════════════════════════════
 //  PBRFunction.hlsl — PBR 家族入口：BRDF、BTDF、BSDF、毛发与织物共享模型
-//  用法：调用方使用 Assets/Mine/Special/HLSL/PBRFunction.hlsl 全路径 include。
+//  用法：调用方使用 Assets/Mine/Special/HLSL/UniversalRendering/PBRFunction.hlsl 全路径 include。
 //  依赖：调用方先 include Core.hlsl，提供 real 类型与 PI；本库零 CBUFFER。
 //  聚合：本库聚合同族子库 HairFunction / FabricFunction，只引本库即可用全部 PBR 模型。
 //  输出：材质散射响应，光照、阴影与余弦项由调用方组合。
@@ -16,8 +16,8 @@
 //  家族聚合 — 毛发与织物子库，靠各自 guard 避免重复展开
 // ════════════════════════════════════════════════════════════
 
-#include "Assets/Mine/Special/HLSL/HairFunction.hlsl"
-#include "Assets/Mine/Special/HLSL/FabricFunction.hlsl"
+#include "Assets/Mine/Special/HLSL/UniversalRendering/HairFunction.hlsl"
+#include "Assets/Mine/Special/HLSL/UniversalRendering/FabricFunction.hlsl"
 
 // ════════════════════════════════════════════════════════════
 //  共享项 — 微表面分布、遮蔽与菲涅耳

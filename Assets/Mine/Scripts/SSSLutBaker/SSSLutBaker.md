@@ -11,7 +11,7 @@
 4. `Scattering Distance`（0–1，世界单位）控制散射距离；内部自动估计几何曲率，以 `spread = distance * curvature` 查询 LUT，0 关闭散射贡献。
 
 测试材质仅暴露强度和散射距离两个调节参数，保留 LUT 资源槽。曲率由归一化几何法线与世界位置的屏幕导数自动估计，不再暴露手动曲率或开关。
-共享库 `Assets/Mine/Special/HLSL/SSSFunction.hlsl` 内声明 `_SSSLut` 与采样器；
+共享库 `Assets/Mine/Special/HLSL/UniversalRendering/SSSFunction.hlsl` 内声明 `_SSSLut` 与采样器；
 `_SSSLut_TexelSize` 留在调用 Shader 的 `UnityPerMaterial` 中，传给 `SSS_SampleLut(NdotL, positionWS, normalWS, scatteringDistance, texelSize)`，避免材质常量移出 CBUFFER。
 函数内部计算曲率和散射范围；输入归一化几何法线，在片元阶段调用。函数返回原始查表结果（未赋 LUT 或范围为零返回零贡献），强度与 Half-Lambert 组合由材质处理；`SSS_Response` 已移除。
 
