@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **NPR 边缘光（2026-11-29）**：深度偏移入口迁入 `NPRFunction.hlsl`，调用方先引入 URP 深度声明再使用 `RimOffset`。Direct3D 12 上五个 Shader 共 21 次 Pass 编译零错误。见 [记录](2026-11-29-npr-rim-offset.md)。
+
 - **TransformFunction 与屏幕追踪重排（2026-11-29）**：朝向基与 TRS 共库。输入空间由调用方决定，两类约束分别固定 +Z / +Y。Direct3D 12 上 512 组朝向基对照通过，RAY / DDA / HiZ 共 11,859 条改前改后 GPU 记录逐值一致。见 [记录](2026-11-29-transform-and-screen-trace.md)。
 
 - **Plant 逐 quad Billboard（2026-11-24）**：UV1 为中心、UV2 为几何面法线、NORMAL 为资产平滑受光法线。材质可切换 TBN 刚体旋转与原 UV 屏幕拉伸，默认 Half Lambert，可选 Quad Edges。平滑法线能降低 TBN 在相机移动时的亮度跳变，UV 大偏移下仍有跳变。见 [记录](2026-11-24-plant-billboard-lighting.md)。

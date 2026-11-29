@@ -61,12 +61,12 @@ float3 YourDomainTriplanarWeight(float3 normalWS, float sharpness)
 // ════════════════════════════════════════════════════════════
 
 // ⚠️ B 档 · 依赖调用方上下文（AdditionalLightsFunction / ShadowFunction /
-//     TBN 先例）: 函数体调 GetMainLight() 等管线函数 —— 不自行 include,
+//     NPRFunction 的 RimOffset 先例）: 函数体调 GetMainLight() 等管线函数 —— 不自行 include,
 //     头部补「依赖调用方」合同注释, 例:
 //   // 依赖调用方先 include: Core.hlsl + Lighting.hlsl
 //   //   （调用 shader 的 include 顺序: URP 内置 → 本库）
 // ⚠️ C 档 · 自带依赖/自声明（BlurFunction / ENVFunction /
-//     ParallaxFunction / RimLightFunction 先例）: 文件内自带 URP include
+//     ParallaxFunction 先例）: 文件内自带 URP include
 //     （DeclareDepthTexture / DeclareNormalsTexture / Lighting）或自声明
 //     全局贴图 —— 资源名与调用 shader Properties / C# 管理器同名契约:
 //     ENVFunction: TEXTURE2D(_FGDLut) + _UseFGDLut（FGDLutManager 注入）

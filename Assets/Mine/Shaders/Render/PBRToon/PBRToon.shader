@@ -63,7 +63,7 @@ Shader "Render/PBRToon"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ShaderVariablesFunctions.hlsl"
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
-    #include "Assets/Mine/Special/HLSL/RimLightFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/NPRFunction.hlsl"
     #include "Assets/Mine/Special/HLSL/LightFunction.hlsl"
     #include "Assets/Mine/Special/HLSL/ENVFunction.hlsl"
     #include "Assets/Mine/Special/HLSL/PBRFunction.hlsl"
@@ -317,7 +317,7 @@ Shader "Render/PBRToon"
             * PI * radiance2 * F;
         float3 ambient  = BRDF_Env(baseColor.rgb, NdotV, normalWS, viewDirWS, roughness, _Metallic, unity_SpecCube0, samplerunity_SpecCube0, unity_SpecCube0_HDR);
 
-        float  rimLight    = RimLightDepth(normalWS, screenUV, _RimRange * 10);
+        float  rimLight    = RimOffset(normalWS, screenUV, _RimRange * 10);
         float  rimFresnel  = pow(1.0 - NdotV, 4);
         float  rimVertical = normalWS.y * 0.5 + 0.5;
         float3 rim         = rimLight * rimFresnel * rimVertical * radiance2 * baseColor.rgb * _RimIntensity * 10;
