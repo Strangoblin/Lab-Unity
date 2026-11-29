@@ -242,20 +242,7 @@ Shader "Render/PBRToon"
         UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
         float2 screenUV = GetNormalizedScreenSpaceUV(input.positionCS);
 
-        float3 mainLitDir;
-        float3 mainLitColor;
-        float  mainLitDistanceAtten;
-        float  mainLitShadowAtten;
-        #if defined(_MAIN_LIGHT_SHADOWS_SCREEN)
-            float4 shadowCoord = ComputeScreenPos(TransformWorldToHClip(input.positionWS));
-        #else
-            float4 shadowCoord = TransformWorldToShadowCoord(input.positionWS);
-        #endif
-        Light mainLight = GetMainLight(shadowCoord);
-        mainLitDir = mainLight.direction;
-        mainLitColor = mainLight.color;
-        mainLitDistanceAtten = mainLight.distanceAttenuation;
-        mainLitShadowAtten = mainLight.shadowAttenuation;
+        Light mainLight = LightFunction_GetMainLight(input.positionWS);
 
         float3 fillDirection;
         float  fillDistanceAtten;
@@ -263,7 +250,7 @@ Shader "Render/PBRToon"
             fillDirection, fillDistanceAtten);
 
         float  lightWeight = saturate(fillDistanceAtten * _FillLightWeight);
-        float3 lightDirWS = lerp(mainLitDir, fillDirection, lightWeight);
+        float3 lightDirWS = lerp(mainLight.direction, fillDirection, lightWeight);
         lightDirWS = normalize(lightDirWS);
 
         float3 camPos = GetCameraPositionWS();
@@ -302,12 +289,12 @@ Shader "Render/PBRToon"
         float3 SSS = SSS_SampleLut(sssNdotL, input.positionWS, input.normalWS,
             _SSSScatter, _SSSLut_TexelSize);
         float  shadowAO   = SAMPLE_TEXTURE2D(_AOTex, sampler_AOTex, TRANSFORM_TEX(input.uv, _AOTex)).r;
-        float  shadowMain = lerp(1, mainLitShadowAtten, saturate(dot(normalWS, mainLitDir)));
+        float  shadowMain = lerp(1, mainLight.shadowAttenuation, saturate(dot(normalWS, mainLight.direction)));
         float3 shadowSSS  = lerp(shadowNdotL, SSS, _SSSWeight);
         float3 shadowArea = shadowMain * shadowSSS * shadowAO;
 
-        float3 radiance1 = mainLitColor * mainLitDistanceAtten * shadowArea + fillColor * _FillLightIntensity;
-        float3 radiance2 = mainLitColor * mainLitDistanceAtten * mainLitShadowAtten * NdotL;
+        float3 radiance1 = mainLight.color * mainLight.distanceAttenuation * shadowArea + fillColor * _FillLightIntensity;
+        float3 radiance2 = mainLight.color * mainLight.distanceAttenuation * mainLight.shadowAttenuation * NdotL;
         float3 F0 = lerp(0.04, baseColor.rgb, _Metallic);
         float3 F  = F_Fast(F0, VdotH);
 

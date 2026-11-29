@@ -1,13 +1,15 @@
 // ════════════════════════════════════════════════════════════
-//  CustomLighting — DEPRECATED：仅保留旧 Shader Graph 的 Forward 光照兼容接口
+//  CustomLighting — DEPRECATED：现有 Shader Graph 的主光节点适配
 // ════════════════════════════════════════════════════════════
-// 新手写 Shader 使用 LightFunction.hlsl 获取主光、NPRFunction.hlsl 计算风格化光照。
-// 两者不直接替代 Shader Graph 的 _float / _half 接口；旧图迁移前保留本文件与 GUID。
+// 主光转发到 LightFunction，并提供现有节点所用的 _float / _half 接口。
 #ifndef CUSTOM_LIGHTING_INCLUDED
 #define CUSTOM_LIGHTING_INCLUDED
 
+#if !defined(SHADERGRAPH_PREVIEW)
+#include "Assets/Mine/Special/HLSL/UniversalRendering/LightFunction.hlsl"
+#endif
+
 #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-#pragma multi_compile _ _ADDITIONAL_LIGHT_SHADOWS
 #pragma multi_compile _ _SHADOWS_SOFT
 
 // Main Light Functions
@@ -19,13 +21,7 @@ void MainLight_float(float3 WorldPos, out float3 Direction, out float3 Color, ou
     DistanceAtten = 1;
     ShadowAtten = 1;
 #else
-#if SHADOWS_SCREEN
-    float4 clipPos = TransformWorldToHClip(WorldPos);
-    float4 shadowCoord = ComputeScreenPos(clipPos);
-#else
-    float4 shadowCoord = TransformWorldToShadowCoord(WorldPos);
-#endif
-    Light mainLight = GetMainLight(shadowCoord);
+    Light mainLight = LightFunction_GetMainLight(WorldPos);
     Direction = mainLight.direction;
     Color = mainLight.color;
     DistanceAtten = mainLight.distanceAttenuation;
@@ -36,97 +32,15 @@ void MainLight_float(float3 WorldPos, out float3 Direction, out float3 Color, ou
 
 void MainLight_half(float3 WorldPos, out half3 Direction, out half3 Color, out half DistanceAtten, out half ShadowAtten)
 {
-#if SHADERGRAPH_PREVIEW
-    Direction = half3(0.5, 0.5, 0);
-    Color = 1;
-    DistanceAtten = 1;
-    ShadowAtten = 1;
-#else
-#if SHADOWS_SCREEN
-    half4 clipPos = TransformWorldToHClip(WorldPos);
-    half4 shadowCoord = ComputeScreenPos(clipPos);
-#else
-    half4 shadowCoord = TransformWorldToShadowCoord(WorldPos);
-#endif
-    Light mainLight = GetMainLight(shadowCoord);
-    Direction = mainLight.direction;
-    Color = mainLight.color;
-    DistanceAtten = mainLight.distanceAttenuation;
-    ShadowAtten = mainLight.shadowAttenuation;
-
-#endif
-}
-
-// Direct Specular Functions
-void DirectSpecular_float(float3 Specular, float Smoothness, float3 Direction, float3 Color, float3 WorldNormal, float3 WorldView, out float3 Out)
-{
-#if SHADERGRAPH_PREVIEW
-    Out = 0;
-#else
-    Smoothness = exp2(10 * Smoothness + 1);
-    WorldNormal = normalize(WorldNormal);
-    WorldView = SafeNormalize(WorldView);
-    Out = LightingSpecular(Color, Direction, WorldNormal, WorldView, float4(Specular, 0), Smoothness);
-#endif
-}
-
-void DirectSpecular_half(half3 Specular, half Smoothness, half3 Direction, half3 Color, half3 WorldNormal, half3 WorldView, out half3 Out)
-{
-#if SHADERGRAPH_PREVIEW
-    Out = 0;
-#else
-    Smoothness = exp2(10 * Smoothness + 1);
-    WorldNormal = normalize(WorldNormal);
-    WorldView = SafeNormalize(WorldView);
-    Out = LightingSpecular(Color, Direction, WorldNormal, WorldView,half4(Specular, 0), Smoothness);
-#endif
-}
-
-// Additional Lights Functions
-void AdditionalLights_float(float3 SpecColor, float Smoothness, float3 WorldPosition, float3 WorldNormal, float3 WorldView, out float3 Diffuse, out float3 Specular)
-{
-    float3 diffuseColor = 0;
-    float3 specularColor = 0;
-
-#ifndef SHADERGRAPH_PREVIEW
-    Smoothness = exp2(10 * Smoothness + 1);
-    WorldNormal = normalize(WorldNormal);
-    WorldView = SafeNormalize(WorldView);
-    int pixelLightCount = GetAdditionalLightsCount();
-    for (int i = 0; i < pixelLightCount; ++i)
-    {
-        Light light = GetAdditionalLight(i, WorldPosition);
-        half3 attenuatedLightColor = light.color * (light.distanceAttenuation * light.shadowAttenuation);
-        diffuseColor += LightingLambert(attenuatedLightColor, light.direction, WorldNormal);
-        specularColor += LightingSpecular(attenuatedLightColor, light.direction, WorldNormal, WorldView, float4(SpecColor, 0), Smoothness);
-    }
-#endif
-
-    Diffuse = diffuseColor;
-    Specular = specularColor;
-}
-
-void AdditionalLights_half(half3 SpecColor, half Smoothness, half3 WorldPosition, half3 WorldNormal, half3 WorldView, out half3 Diffuse, out half3 Specular)
-{
-    half3 diffuseColor = 0;
-    half3 specularColor = 0;
-
-#ifndef SHADERGRAPH_PREVIEW
-    Smoothness = exp2(10 * Smoothness + 1);
-    WorldNormal = normalize(WorldNormal);
-    WorldView = SafeNormalize(WorldView);
-    int pixelLightCount = GetAdditionalLightsCount();
-    for (int i = 0; i < pixelLightCount; ++i)
-    {
-        Light light = GetAdditionalLight(i, WorldPosition);
-        half3 attenuatedLightColor = light.color * (light.distanceAttenuation * light.shadowAttenuation);
-        diffuseColor += LightingLambert(attenuatedLightColor, light.direction, WorldNormal);
-        specularColor += LightingSpecular(attenuatedLightColor, light.direction, WorldNormal, WorldView, half4(SpecColor, 0), Smoothness);
-    }
-#endif
-
-    Diffuse = diffuseColor;
-    Specular = specularColor;
+    float3 direction;
+    float3 color;
+    float distanceAtten;
+    float shadowAtten;
+    MainLight_float(WorldPos, direction, color, distanceAtten, shadowAtten);
+    Direction = half3(direction);
+    Color = half3(color);
+    DistanceAtten = half(distanceAtten);
+    ShadowAtten = half(shadowAtten);
 }
 
 #endif

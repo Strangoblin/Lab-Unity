@@ -206,11 +206,7 @@ Shader "Render/Water"
         normalWS           = ComputeInteractionNormal(positionWS, normalWS);
         float3 viewDirWS   = normalize(camPos - positionWS);
 
-        float3 mainLitDir;
-        float3 mainLitColor;
-        float  mainLitDistanceAtten;
-        float  mainLitShadowAtten;
-        MainLight(positionWS, mainLitDir, mainLitColor, mainLitDistanceAtten, mainLitShadowAtten);
+        Light mainLight = LightFunction_GetMainLight(positionWS);
 
         // ── 折射路径：基础屏幕坐标估计水柱厚度 ──
         float4 positionSSBasic = ComputeScreenPos(TransformWorldToHClip(positionWS));
@@ -237,31 +233,31 @@ Shader "Render/Water"
         float  NdotV       = saturate(dot(normalWS, viewDirWS));
         float  F           = Water_InterfaceFresnel(NdotV);
         float3 envRadiance = Water_EnvReflection(normalWS, viewDirWS, _Roughness);
-        float3 sunSpecular = Water_SunSpecular(normalWS, viewDirWS, mainLitDir,
-                                               mainLitColor * mainLitDistanceAtten,
-                                               mainLitShadowAtten, _Roughness);
+        float3 sunSpecular = Water_SunSpecular(normalWS, viewDirWS, mainLight.direction,
+                                               mainLight.color * mainLight.distanceAttenuation,
+                                               mainLight.shadowAttenuation, _Roughness);
         float3 reflection  = envRadiance * F + sunSpecular;
 
         // ── 体积：吸收 + 单步 in-scattering ──
         //  覆盖率 C 与背景做混合而非相加：薄水（0.2 m）加性散射只有几个百分点，
         //  亮水底上完全看不出水色；混合后薄水即有明显水体色，深水 C→1 退化为纯水体色。
-        float3 lightDirWater = Water_LightDirectionUnderwater(mainLitDir);
+        float3 lightDirWater = Water_LightDirectionUnderwater(mainLight.direction);
         float3 transmittance = exp(-_Extinction.xyz * pathLen);
         float  coverage      = Water_BodyCoverage(pathLen);
         float3 bodyRadiance  = Water_BodyRadiance(pathLen, refrDir, lightDirWater,
-                                                  mainLitColor * mainLitDistanceAtten,
-                                                  mainLitShadowAtten);
+                                                  mainLight.color * mainLight.distanceAttenuation,
+                                                  mainLight.shadowAttenuation);
 
         float normalDiff = dot(normalWS, defaultNormalWS);
 
         float caustics   = 0.0;
         if (sceneDepDf > 0.0 && sceneDepDf < _ScatterDepth)
         {
-            caustics = ComputeCaustics(positionWS, mainLitDir, scenePosWS, sceneDepDf, sceneNorWS);
+            caustics = ComputeCaustics(positionWS, mainLight.direction, scenePosWS, sceneDepDf, sceneNorWS);
         }
 
         float3 background = SampleSceneColor(screenUV);
-        background += caustics.xxx * mainLitColor;
+        background += caustics.xxx * mainLight.color;
         float3 waterColor = background * transmittance * (1.0 - coverage) + bodyRadiance * coverage;
 
         // ── 合成 ──
@@ -269,7 +265,7 @@ Shader "Render/Water"
 
         // ── 泡沫覆盖层 ──
         float foam = ComputeFoam(sceneDepDf, positionWS, normalDiff);
-        float3 foamLit = mainLitColor * mainLitShadowAtten * saturate(dot(normalWS, mainLitDir)) + SampleSH(normalWS);
+        float3 foamLit = mainLight.color * mainLight.shadowAttenuation * saturate(dot(normalWS, mainLight.direction)) + SampleSH(normalWS);
         color = lerp(color, foamLit, foam);
         // return foam;
 

@@ -44,7 +44,7 @@ Shader "Render/GrassWind"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "Assets/Mine/Special/HLSL/UniversalRendering/NPRFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering/AdditionalLightsFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/UniversalRendering/LightFunction.hlsl"
     #include "Assets/Mine/Special/HLSL/Math/TransformFunction.hlsl"
     #include "Assets/Mine/Scripts/FieldManager/Wind/WindField.hlsl"
     #include "Assets/Mine/Scripts/InteractionManager/Grass/GrassInteraction.hlsl"
@@ -227,23 +227,19 @@ Shader "Render/GrassWind"
         half4 basecolor = groundColor * (i.height + 1.0) * grassTex;
 
         // Lighting Functions
-        float3 LightDirection;
-        float3 LightColor;
-        float DistanceAtten, ShadowAtten;
-
-        AdditionalLights_MainLight(i.positionWS.xyz, LightDirection, LightColor, DistanceAtten, ShadowAtten);
+        Light mainLight = LightFunction_GetMainLight(i.positionWS.xyz);
 
         float3 N = normalize(i.normalWS.xyz);
-        float3 L = normalize(LightDirection);
+        float3 L = normalize(mainLight.direction);
         float3 V = normalize(_WorldSpaceCameraPos - i.positionWS.xyz);
 
         float3 Diffuse = DiffuseLambert(N, L) * 0.5 + 0.5;
         float3 Specular = SpecularBlinnPhong(N, L, V, _Smoothness);
-        float3 direct = (Diffuse + Specular) * LightColor;
+        float3 direct = (Diffuse + Specular) * mainLight.color;
         float3 ambient = SampleSH(N);
         float3 Light = direct + ambient;
 
-        half4 finalColor = float4(lerp(0.6, 1, ShadowAtten) * Light, 1.0) * basecolor;
+        half4 finalColor = float4(lerp(0.6, 1, mainLight.shadowAttenuation) * Light, 1.0) * basecolor;
         return finalColor;
     }
 
@@ -343,11 +339,7 @@ Shader "Render/GrassWind"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
-            // 接收主光阴影：AdditionalLights_MainLight() 走 GetMainLight(shadowCoord)，没有这些变体
-            // 就退化成 shadowAtten=1 —— 草会画进阴影图，却永远收不到影子。
-            // 故意不含 _MAIN_LIGHT_SHADOWS_SCREEN：AdditionalLightsFunction 的
-            // SHADOWS_SCREEN 分支是 Built-in 管线遗留、从不生效，开启屏幕空间
-            // 阴影时草会退化成「不投影也不接收」，而不是画错。
+            // 草的 Forward Pass 声明常规与级联主光阴影变体。
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile_fragment _ _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH

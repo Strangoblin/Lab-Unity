@@ -1,23 +1,19 @@
 // ════════════════════════════════════════════════════════════
 //  LightFunction — URP 主光获取与无阴影额外光补光汇总
+//  调用方先引入 URP Lighting.hlsl。
 // ════════════════════════════════════════════════════════════
 #ifndef LIGHTFUNCTION_HLSL_INCLUDED
 #define LIGHTFUNCTION_HLSL_INCLUDED
 
-void MainLight(float3 positionWS, out float3 direction, out float3 color, out float distanceAtten, out float shadowAtten)
+Light LightFunction_GetMainLight(float3 positionWS)
 {
-    #if SHADOWS_SCREEN
-        float4 positionCS  = TransformWorldToHClip(positionWS);
-        float4 shadowCoord = ComputeScreenPos(positionCS);
-    #else
-        float4 shadowCoord = TransformWorldToShadowCoord(positionWS);
-    #endif
-    Light mainLight = GetMainLight(shadowCoord);
+    Light light = GetMainLight();
+    float4 shadowCoord = TransformWorldToShadowCoord(positionWS);
 
-    direction       = mainLight.direction;
-    color           = mainLight.color;
-    distanceAtten   = mainLight.distanceAttenuation;
-    shadowAtten     = mainLight.shadowAttenuation;
+    // 使用中性的烘焙遮罩，让实时阴影在最大阴影距离处淡出到全亮。
+    light.shadowAttenuation = MainLightShadow(shadowCoord, positionWS,
+        half4(1, 1, 1, 1), half4(0, 0, 0, 0));
+    return light;
 }
 
 

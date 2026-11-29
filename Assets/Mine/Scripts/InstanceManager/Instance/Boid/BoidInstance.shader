@@ -11,7 +11,7 @@ Shader "Boid/BoidInstance"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "Assets/Mine/Special/HLSL/UniversalRendering/NPRFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering/AdditionalLightsFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/UniversalRendering/LightFunction.hlsl"
 
     struct InstanceBuffer
     {
@@ -102,23 +102,19 @@ Shader "Boid/BoidInstance"
         half4 texColor = SAMPLE_TEXTURE2D(_BoidTexture, sampler_BoidTexture, i.uv);
         half4 baseColor = texColor * _BoidColor;
 
-        float3 LightDirection;
-        float3 LightColor;
-        float DistanceAtten, ShadowAtten;
-
-        AdditionalLights_MainLight(i.positionWS.xyz, LightDirection, LightColor, DistanceAtten, ShadowAtten);
+        Light mainLight = LightFunction_GetMainLight(i.positionWS.xyz);
 
         float3 N = normalize(i.normal);
-        float3 L = normalize(LightDirection);
+        float3 L = normalize(mainLight.direction);
         float3 V = normalize(_WorldSpaceCameraPos - i.positionWS.xyz);
 
         float3 Diffuse = DiffuseLambert(N, L) * 0.5 + 0.5;
         float3 Specular = SpecularBlinnPhong(N, L, V, _Smoothness);
-        float3 direct = (Diffuse + Specular) * LightColor;
+        float3 direct = (Diffuse + Specular) * mainLight.color;
         float3 ambient = SampleSH(N);
         float3 Light = direct + ambient;
 
-        half4 finalColor = float4((lerp(0.6, 1, ShadowAtten) * Light), 1.0) * baseColor;
+        half4 finalColor = float4((lerp(0.6, 1, mainLight.shadowAttenuation) * Light), 1.0) * baseColor;
         return finalColor;
     }
 

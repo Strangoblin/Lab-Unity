@@ -15,9 +15,8 @@ Shader "TerrainSurface/TerrainSurface"
 
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-    // 只为了 MainLightShadow / TransformWorldToShadowCoord 这几个符号；
-    // 地表不调用任何 BRDF，Lighting.hlsl 里的光照函数都不会被实例化。
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+    #include "Assets/Mine/Special/HLSL/UniversalRendering/LightFunction.hlsl"
 
     TEXTURE2D(_ColorMap);
     SAMPLER(sampler_ColorMap);
@@ -86,20 +85,14 @@ Shader "TerrainSurface/TerrainSurface"
     // ════════════════════════════════════════════════════════════
     //  Frag — 地表颜色直接来自区域与道路的统一数据图
     //
-    //  阴影只作为一层「变暗」乘在最终色上：地表依然不参与任何光照计算，
-    //  只是从阴影贴图里取一次遮挡率。没有阴影关键字时 MainLightShadow
-    //  返回 1，退化成原来那条纯色路径。
+    //  阴影只作为一层衰减乘在地表颜色上。无阴影变体时衰减为 1。
     // ════════════════════════════════════════════════════════════
     half4 Frag(TerrainVaryings input) : SV_Target
     {
         UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
         half4 color = SAMPLE_TEXTURE2D(_ColorMap, sampler_ColorMap, input.uv) * _Tint;
 
-        float4 shadowCoord = TransformWorldToShadowCoord(input.positionWS);
-        // 用 MainLightShadow 而不是 MainLightRealtimeShadow：后者不含阴影距离淡出，
-        // 超出 shadow distance 后坐标越界，clamp 采样会读到贴图边缘 —— 远处随机变暗。
-        half shadowAtten = MainLightShadow(shadowCoord, input.positionWS,
-            half4(1, 1, 1, 1), half4(0, 0, 0, 0));
+        half shadowAtten = LightFunction_GetMainLight(input.positionWS).shadowAttenuation;
         half shade = lerp(half(1.0) - _ShadowStrength, half(1.0), shadowAtten);
 
         return half4(color.rgb * shade, color.a);
