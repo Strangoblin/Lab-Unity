@@ -129,7 +129,7 @@ Assets/Mine/Special/HLSL/
 - `#include` 顺序：URP 内置库 → 自有功能库
 - 纹理声明紧随 `#include` 之后，与对应 `SAMPLER` 成对出现
 - struct 字段按语义排列（position → normal → tangent → uv）
-- 函数体内部变量声明遵循：先声明、后计算、变量名含义清晰
+- 多阶段计算、分支回退和循环按[复杂函数内部编排](../../../../skills/agent-workflow/capabilities/sustainable-development.md#复杂函数内部编排)组织。
 
 ### 7. 注释规范
 

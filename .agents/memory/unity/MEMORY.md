@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **TransformFunction 与屏幕追踪重排（2026-11-29）**：朝向基与 TRS 共库。输入空间由调用方决定，两类约束分别固定 +Z / +Y。Direct3D 12 上 512 组朝向基对照通过，RAY / DDA / HiZ 共 11,859 条改前改后 GPU 记录逐值一致。见 [记录](2026-11-29-transform-and-screen-trace.md)。
+
 - **Plant 逐 quad Billboard（2026-11-24）**：UV1 为中心、UV2 为几何面法线、NORMAL 为资产平滑受光法线。材质可切换 TBN 刚体旋转与原 UV 屏幕拉伸，默认 Half Lambert，可选 Quad Edges。平滑法线能降低 TBN 在相机移动时的亮度跳变，UV 大偏移下仍有跳变。见 [记录](2026-11-24-plant-billboard-lighting.md)。
 
 - **TransparentFeature 单管线（2026-11-23）**：`Special/Renderer/Transparent` 平铺独立入口、相机 Pass、光空间 Pass 和 `TransparentFrameResources`。入口集中 Inspector 配置和调度，RBR 与 SSL 显式消费帧资源。IA 的交互深度合并是独立行为。同一 Metal 会话的旧新版 18 张实景图逐字节相同，230,400 个场景深度像素逐值相同。见 [记录](2026-11-23-transparent-color.md)。

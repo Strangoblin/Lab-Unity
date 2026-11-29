@@ -146,7 +146,7 @@ agents/unity-developer/references/standard/script/
 
 - `using` 顺序：`UnityEngine` → `UnityEngine.*` 子系统 → 项目命名空间
 - 字段声明：对齐类型与变量名，提高可读性（`private Camera _cam;` / `private float  _yawAngle;`）
-- 局部变量遵循：先声明、后计算、变量名含义清晰
+- 多阶段计算、分支回退和循环按[复杂函数内部编排](../../../../skills/agent-workflow/capabilities/sustainable-development.md#复杂函数内部编排)组织。
 - 避免魔法数字：有意义的阈值抽为常量或 SerializeField
 - `[Range]` 标注角度、比例等有物理上下限的字段
 

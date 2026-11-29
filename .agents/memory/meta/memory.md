@@ -8,6 +8,7 @@
 
 | 文件 | 日期 | 摘要 |
 |------|------|------|
+| [2026-11-29-complex-function-layout.md](2026-11-29-complex-function-layout.md) | 2026-11-29 | 复杂函数按数据依赖编排，状态写回和退化策略在主流程可见。规范接入 Production 核验与 Shader / C# 结构参考。 |
 | [2026-11-05-retire-opencode-delegation-skills.md](2026-11-05-retire-opencode-delegation-skills.md) | 2026-11-05 | **退役 OpenCode 委派技能**：用户裁决当前流程为 Claude / Codex 单次跑完并自检，删除 `codex-bridge` / `codex-opencode-go` / `opencode-orchestrate` / 全局 `codex-orchestrate` 及三份全局薄路由（备份与垃圾桶可恢复）；同步移除角色、索引与全局入口引用，两份全局 `GLOBAL.md` 的 OpenCode 委派条目改为「Claude / Codex 单次跑完并自检」；`auto-manager` 目录与技能身份更名为 `agent-workflow`（22 个活动引用同步）；顺带移除已删除的 `verify.py` 失效引用，断链改为人工 `rg` 核验。 |
 | [2026-10-30-selfcheck-round2.md](2026-10-30-selfcheck-round2.md) | 2026-10-30 | **自检第二轮**：unity 域 7 条 living 子系统记录（PCSS / POSS / FGD / 交互 / SSR DDA / 屏幕调试 / 角场）退役，结论分入项目文档与 3 份新知识（`standard/shader/angle-field`、`screen-space-marching`、`standard/compute/gpu-simulation`）。**纠正**：`history.md` 不匹配 `_MEMORY_RECORD`，自检收尾的 `memory: MISS` 是预期 warn，不是缺陷；首轮通过的真正原因是那轮写了技能落地记录。**R3 证据区**：32 个证据目录经核对全被活记录引用、两份大目录有书面保留契约，只删 `.DS_Store`；实删 `ssc-opt-c1/output/*.rgba32f`（95M，记录声明可重建）与 198 个未登记老会话（59M），`tmp/sessions` 268M → 113M。 |
 | [2026-10-30-structure-selfcheck-skill.md](2026-10-30-structure-selfcheck-skill.md) | 2026-10-30 | **结构自检技能落地**：记忆按三把锁（≥60 天 + 零活文档入链 + 有归宿）归档、垃圾桶按四类分流，逐日 `history.md` 替代 dated 记录。`inventory.py` 只读盘点。首轮基线：22 条退役候选 / 21 桶 / 3 条孤儿。 |
