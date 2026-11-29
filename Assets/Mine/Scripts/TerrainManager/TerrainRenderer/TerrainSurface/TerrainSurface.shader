@@ -16,7 +16,7 @@ Shader "TerrainSurface/TerrainSurface"
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering.hlsl"
+    #include "Assets/Mine/Special/HLSL/RenderProcessor.hlsl"
 
     TEXTURE2D(_ColorMap);
     SAMPLER(sampler_ColorMap);
@@ -92,7 +92,7 @@ Shader "TerrainSurface/TerrainSurface"
         UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
         half4 color = SAMPLE_TEXTURE2D(_ColorMap, sampler_ColorMap, input.uv) * _Tint;
 
-        half shadowAtten = LightFunction_GetMainLight(input.positionWS).shadowAttenuation;
+        half shadowAtten = Light_GetMainLight(input.positionWS).shadowAttenuation;
         half shade = lerp(half(1.0) - _ShadowStrength, half(1.0), shadowAtten);
 
         return half4(color.rgb * shade, color.a);

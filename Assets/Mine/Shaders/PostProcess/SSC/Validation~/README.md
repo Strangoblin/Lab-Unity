@@ -68,8 +68,8 @@ The adaptive-height rework was measured and then reverted. `SSC.shader` is back 
 threshold applied to `noise × height`. The reworked version is kept out of the runtime path as a fixture:
 `Fixtures/SSC-adaptive-height-2026-10-27.shader.txt`. To test it, rename to `.shader`, give it a unique
 `Shader "..."` name (for example `PostProcess/SSC.AdaptiveHeight`), and point the SSC feature's shader field
-at the copy. In the copy, replace the `DeclareCustomTexture.hlsl` include with `Special/HLSL/ScreenSpace.hlsl` and
-the Hash and SDF includes with `Special/HLSL/Math.hlsl`.
+at the copy. In the copy, replace the `DeclareCustomTexture.hlsl` include with `Special/HLSL/CustomProcessor.hlsl` and
+the Hash and SDF includes with `Special/HLSL/MathProcessor.hlsl`.
 
 What the fixture changes: `Noise()` encodes the sample back to the 8-bit data value; `DensityLOD` normalizes
 the octaves by `1 - 2^-lod` and drops the `out` parameter; `DensityH` takes a global `heightT` plus `topScale`;

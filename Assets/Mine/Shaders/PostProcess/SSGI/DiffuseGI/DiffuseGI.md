@@ -36,7 +36,7 @@ Feature 在 `AfterRenderingSkybox` 执行，要求 RenderGraph 开启。输入�
 | `../SSGISpatialFilter.hlsl` | 沿用 Specular 的共享空间重建核心，固定 25 样本 |
 | `../ScreenSpaceTrace.hlsl` | 通用库的 DDA/RAY 几何适配，以及原深度辅助 |
 
-几何算法复用 `Special/HLSL/ScreenSpace/RayStepFunction.hlsl` 与 `ScreenSpaceTraceFunction.hlsl`，不复用旧 SSR 颜色接口。默认 DDA 使用旧 SSR 框架的齐次增量、定步数穿越和二分精炼，RAY 保留原世界步进；可选的实验 HiZ 使用公共深度金字塔服务与像素步幅追踪（mip `m` 前进 `2^m` 像素，回退细分到 mip 0）。方向采样和贡献不变。空间阶段另按 Specular 已验证的宽核重建对齐。循环外复用 `SST_CreateTraceContext` / `SST_CreateTraceConfig`，射线仍逐条调用公共追踪并验证；历史 RAY 对照保留旧入口。合同见 [统一说明](../SSGI.md#几何追踪后端)。
+几何算法复用 `Special/HLSL/RayProcessor/RayStepFunction.hlsl` 与 `ScreenSpaceTraceFunction.hlsl`，不复用旧 SSR 颜色接口。默认 DDA 使用旧 SSR 框架的齐次增量、定步数穿越和二分精炼，RAY 保留原世界步进；可选的实验 HiZ 使用公共深度金字塔服务与像素步幅追踪（mip `m` 前进 `2^m` 像素，回退细分到 mip 0）。方向采样和贡献不变。空间阶段另按 Specular 已验证的宽核重建对齐。循环外复用 `SST_CreateTraceContext` / `SST_CreateTraceConfig`，射线仍逐条调用公共追踪并验证；历史 RAY 对照保留旧入口。合同见 [统一说明](../SSGI.md#几何追踪后端)。
 
 2026-10-28 M2 / Metal 的隔离 Diffuse 克隆对照包含深度金字塔构建：1920×1080 High 三轮同步墙钟块中位数分别为 DDA 20.408 / 20.693 / 19.558 ms，HiZ 15.361 / 12.269 / 12.784 ms；该固定视角下 HiZ 较低约 25–41%。654×393 的 Medium/High 和 1080p Medium 轮间波动较大，未分辨稳定差异。该读数包含整个相机请求与单像素回读，不是纯 GPU / Trace Pass 耗时或全场景保证；HiZ 的跳跃可能改变命中与间接光细节，需人工比较运动画面。
 
@@ -63,7 +63,7 @@ Metal 相机/共享空间/消费者/历史矩阵 **66 组、1,152,803 断言**�
 旧版已使用径向分层/黄金角点集与逐帧二维旋转，并非独立纯随机；问题之一是像素 Hash 的白噪声偏移让过滤邻域内的方向覆盖容易成簇。本轮在保持预算与重建链不变的情况下，尝试面向空间重建的互补采样：
 
 - 每个 8×8 Trace 像素块，将像素的三位坐标按 Morton 次序映射到二维 Sobol 数字网的前 64 个点。未平移的对齐 2×2、4×4、8×8 子块分别具有对应二维格子的互补覆盖；连续旋转后不能再声称严格落在原固定格子内。
-- 块级平移复用通用 `Special/HLSL/Math/HashFunction.hlsl::Hash_FracGrid22`；不扩展共享 Hash API。采样/帧调度留在本功能私有 `DiffuseGI_Noise`，不把 GI 生命周期混入通用库。
+- 块级平移复用通用 `Special/HLSL/MathProcessor/HashFunction.hlsl::Hash_FracGrid22`；不扩展共享 Hash API。采样/帧调度留在本功能私有 `DiffuseGI_Noise`，不把 GI 生命周期混入通用库。
 - 继续逐帧添加原二维低差异旋转，既不冻结采样也不缩窄半球。每条射线在自身径向区间内抖动：`xi.x=(rayIndex+rotation.x)/rayCount`；方位仍为黄金角点集加 `rotation.y`。这避免射线数 4/8 与数字网径向位数叠加时，多个像素的有效径向相位重复。
 - `DiffuseGI_Direction` 的完整 cosine 加权半球、黑色 miss、总射线数分母、confidence 和贡献权重全部不变。Low/Medium/High 仍为 4/6/8 条射线、24/48/64 步及 1/8、1/4、1/2 Trace 分辨率。
 - 两级 1→2 空间核、上采样、时缓、Specular/AO、步进库均不变，无新增运行时纹理或 Pass。Diffuse 历史签名 `sampling.w=3` 表示实现版本而非空间级数，拒绝此前单遍与两级旧采样历史；只拒绝本通道本帧，不重分配历史。

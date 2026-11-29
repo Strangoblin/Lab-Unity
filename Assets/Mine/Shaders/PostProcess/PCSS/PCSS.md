@@ -33,7 +33,7 @@ PCSS/
 └── PCSS.md                   ← 本文档
 ```
 
-时域累积的重投影 / 钳制 / 混合函数来自跨效果共享库 `Assets/Mine/Special/HLSL/ImageProcessing/TemporalFunction.hlsl`（A 档纯函数，零 CBUFFER、零兄弟 include），由 `PCSSFunction.hlsl` 顶部 include。
+时域累积的重投影 / 钳制 / 混合函数来自跨效果共享库 `Assets/Mine/Special/HLSL/ImageProcessor/TemporalFunction.hlsl`（A 档纯函数，零 CBUFFER、零兄弟 include），由 `PCSSFunction.hlsl` 顶部 include。
 
 ---
 

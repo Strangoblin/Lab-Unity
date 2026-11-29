@@ -8,8 +8,8 @@ Unity 6 / URP 17。RAY、DDA、HiZ 共用几何结果；不包含 BRDF、颜色�
 
 | 文件 | 职责 |
 |---|---|
-| `../../HLSL/ScreenSpace/RayStepFunction.hlsl` | 纯几何：单位射线、世界距离取样、裁切、透视正确投影与 DDA 增量状态 |
-| `../../HLSL/ScreenSpace/ScreenSpaceTraceFunction.hlsl` | 深度资源适配与 `ScreenTrace_TraceRay` / `ScreenTrace_TraceDDA` / `ScreenTrace_TraceHiZ` |
+| `../../HLSL/RayProcessor/RayStepFunction.hlsl` | 纯几何：单位射线、世界距离取样、裁切、透视正确投影与 DDA 增量状态 |
+| `../../HLSL/RayProcessor/ScreenSpaceTraceFunction.hlsl` | 深度资源适配与 `ScreenTrace_TraceRay` / `ScreenTrace_TraceDDA` / `ScreenTrace_TraceHiZ` |
 | `ScreenSpaceDepthPyramid.cs` | 按需构建、录制周期内缓存的 RenderGraph 服务 |
 | `ScreenSpaceDepthPyramid.compute` | 正眼深转换与保守 min mip 归约 |
 | `Validation~/` | 独立世界坐标采样预期、GPU 回读、旧 RAY 基线及两种 fragment 消费者 |
@@ -21,7 +21,7 @@ Unity 6 / URP 17。RAY、DDA、HiZ 共用几何结果；不包含 BRDF、颜色�
 调用方先声明自定义深度宏（如有），再引入聚合入口：
 
 ```hlsl
-#include "Assets/Mine/Special/HLSL/ScreenSpace.hlsl"
+#include "Assets/Mine/Special/HLSL/RayProcessor.hlsl"
 ```
 
 使用整数 Texture Load，fragment 建议 `#pragma target 4.5`。独立 Compute 用双深度宏时，还可以先定义 `SCREENSPACE_TRACE_ONLY`，只引入投影和追踪部分。

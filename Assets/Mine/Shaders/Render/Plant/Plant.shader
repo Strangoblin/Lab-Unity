@@ -15,7 +15,7 @@ Shader "Render/Plant"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RealtimeLights.hlsl"
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
-    #include "Assets/Mine/Special/HLSL/Math.hlsl"
+    #include "Assets/Mine/Special/HLSL/MathProcessor.hlsl"
 
     CBUFFER_START(UnityPerMaterial)
         half4 _BaseColor;

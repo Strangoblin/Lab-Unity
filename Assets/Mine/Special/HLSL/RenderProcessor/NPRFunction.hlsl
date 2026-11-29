@@ -22,6 +22,15 @@ float SpecularBlinnPhong(float3 normalWS, float3 lightDirWS, float3 viewDirWS, f
     return pow(NdotH, smoothness * 64) * smoothness;
 }
 
+//fresnel rim lighting function
+float RimFresnel(float3 normalWS, float3 viewDirWS, float rimPower)
+{
+    if (rimPower <= 0.0)
+        return 0.0;
+    float NdotV = dot(normalWS, viewDirWS);
+    return pow(1.0 - saturate(NdotV), 4) * rimPower * 4;
+}
+
 float SpecularBlinnPhongPBR(float NdotH, float alpha)
 {
     return (1 / alpha) * pow(NdotH, max((2 / alpha - 2), 1e-5));
@@ -32,14 +41,6 @@ float SpecularKajiyaKayPBR(float BdotH, float alpha)
     return (1 / alpha) * pow(BdotH, max((2 / alpha - 2), 1e-5));
 }
 
-//fresnel rim lighting function
-float RimFresnel(float3 normalWS, float3 viewDirWS, float rimPower)
-{
-    if (rimPower <= 0.0)
-        return 0.0;
-    float NdotV = dot(normalWS, viewDirWS);
-    return pow(1.0 - saturate(NdotV), 4) * rimPower * 4;
-}
 
 #if defined(UNITY_DECLARE_DEPTH_TEXTURE_INCLUDED)
 float RimOffset(float3 offsetDirWS, float2 uvOrigin, float rimRange)

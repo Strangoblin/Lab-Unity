@@ -45,8 +45,8 @@ Shader "Render/Water"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
-    #include "Assets/Mine/Special/HLSL/ScreenSpace.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering.hlsl"
+    #include "Assets/Mine/Special/HLSL/CustomProcessor.hlsl"
+    #include "Assets/Mine/Special/HLSL/RenderProcessor.hlsl"
 
     #include "Assets/Mine/Scripts/FieldManager/Wave/WaveField.hlsl"
     #include "Assets/Mine/Scripts/InteractionManager/Shaders/InteractionField.hlsl"
@@ -202,7 +202,7 @@ Shader "Render/Water"
         normalWS           = ComputeInteractionNormal(positionWS, normalWS);
         float3 viewDirWS   = normalize(camPos - positionWS);
 
-        Light mainLight = LightFunction_GetMainLight(positionWS);
+        Light mainLight = Light_GetMainLight(positionWS);
 
         // ── 折射路径：基础屏幕坐标估计水柱厚度 ──
         float4 positionSSBasic = ComputeScreenPos(TransformWorldToHClip(positionWS));

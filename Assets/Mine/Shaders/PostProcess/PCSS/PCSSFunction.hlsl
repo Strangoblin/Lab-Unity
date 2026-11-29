@@ -5,9 +5,9 @@
 
 // 此 Compute 自行绑定相机纹理和参数，只引入时域数学。
 #define IMAGEPROCESSING_TEMPORAL_ONLY
-#include "Assets/Mine/Special/HLSL/ImageProcessing.hlsl"
+#include "Assets/Mine/Special/HLSL/ImageProcessor.hlsl"
 #undef IMAGEPROCESSING_TEMPORAL_ONLY
-#include "Assets/Mine/Special/HLSL/Math.hlsl"
+#include "Assets/Mine/Special/HLSL/MathProcessor.hlsl"
 
 // ── 质量档位（编译期固定采样数，编译器可展开循环）──
 // 未定义 = High: 32, PCSS_MEDIUM: 16, PCSS_LOW: 8

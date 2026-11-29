@@ -27,8 +27,8 @@ Shader "PostProcess/MaskBlur"
         float _DebugMode;
     CBUFFER_END
 
-    #include "Assets/Mine/Special/HLSL/Math.hlsl"
-    #include "Assets/Mine/Special/HLSL/ImageProcessing.hlsl"
+    #include "Assets/Mine/Special/HLSL/MathProcessor.hlsl"
+    #include "Assets/Mine/Special/HLSL/ImageProcessor.hlsl"
 
     // ════════════════════════════════════════════════════════════
     //  Gaussian — shared fixed or spatially jittered separable kernel.

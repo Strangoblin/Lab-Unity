@@ -4,7 +4,7 @@
 
 ## 共享遮罩
 
-对象遮罩的 R8 描述符与 RendererList／RenderGraph 流程复用 [ScreenMaskRenderer](../../../Special/Renderer/Mask/README.md)，深度可见性与标量组合复用 [MaskFunction](../../../Special/HLSL/ImageProcessing/MaskFunction.md)。本效果继续调用原材质的 `MaskBlur` Pass，保留 PBRToon 顶点处理与 `_MaskBlurWeight`；场景颜色提取、滤波和柔光合成仍由本效果负责。
+对象遮罩的 R8 描述符与 RendererList／RenderGraph 流程复用 [ScreenMaskRenderer](../../../Special/Renderer/Mask/README.md)，深度可见性与标量组合复用 [MaskFunction](../../../Special/HLSL/ImageProcessor/MaskFunction.hlsl)。本效果继续调用原材质的 `MaskBlur` Pass，保留 PBRToon 顶点处理与 `_MaskBlurWeight`；场景颜色提取、滤波和柔光合成仍由本效果负责。
 
 2026-10-13 公共 Mask 迁移：真实 URP 的 22 项旧版／新版全图 RGBA 对照全部通过、最大误差为 0；MaskRBR 既有 47 项 GPU／32 项真实 URP 控制复跑通过。归档输入与复跑入口见公共模块 README。
 
@@ -87,7 +87,7 @@ scene.rgb + 柔光.rgb × intensity → 新 cameraColor（保留 scene.a）
 
 全局纹理由 `SetGlobalTextureAfterPass` 发布，并在后续 Pass 声明 `UseGlobalTexture` / `UseTexture` 依赖。扩展消费者应在该 Feature 后执行并声明纹理读取；这些输出属于本帧、本相机，Feature 跳过时不能把上一相机的全局值当作当前有效结果。
 
-Fullscreen Shader 使用 `TEXTURE2D_X / SAMPLE_TEXTURE2D_X`，固定核、分层抖动核与尺寸换算统一复用 `Assets/Mine/Special/HLSL/ImageProcessing/BlurFunction.hlsl` 的 XR 接口。H/V 的 Shader target 为 3.5，使用本地 `multi_compile` 核与质量变体，保证运行时切换所需变体在构建中保留。共享库中 target 低于 3.5 时回到固定五采样 XR 核的回退路径保持不变；旧 Gaussian / Bilateral 接口仍保持原有采样语义，其他效果不随本次优化改变。
+Fullscreen Shader 使用 `TEXTURE2D_X / SAMPLE_TEXTURE2D_X`，固定核、分层抖动核与尺寸换算统一复用 `Assets/Mine/Special/HLSL/ImageProcessor/BlurFunction.hlsl` 的 XR 接口。H/V 的 Shader target 为 3.5，使用本地 `multi_compile` 核与质量变体，保证运行时切换所需变体在构建中保留。共享库中 target 低于 3.5 时回到固定五采样 XR 核的回退路径保持不变；旧 Gaussian / Bilateral 接口仍保持原有采样语义，其他效果不随本次优化改变。
 
 ## 验证
 

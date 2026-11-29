@@ -16,8 +16,8 @@ Shader "PostProcess/SSSM"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
-    #include "Assets/Mine/Special/HLSL/Math.hlsl"
-    #include "Assets/Mine/Special/HLSL/ImageProcessing.hlsl"
+    #include "Assets/Mine/Special/HLSL/MathProcessor.hlsl"
+    #include "Assets/Mine/Special/HLSL/ImageProcessor.hlsl"
 
     // ── 参数 ──
     CBUFFER_START(UnityPerMaterial)

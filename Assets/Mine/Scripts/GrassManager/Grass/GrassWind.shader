@@ -43,8 +43,8 @@ Shader "Render/GrassWind"
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering.hlsl"
-    #include "Assets/Mine/Special/HLSL/Math.hlsl"
+    #include "Assets/Mine/Special/HLSL/RenderProcessor.hlsl"
+    #include "Assets/Mine/Special/HLSL/MathProcessor.hlsl"
     #include "Assets/Mine/Scripts/FieldManager/Wind/WindField.hlsl"
     #include "Assets/Mine/Scripts/InteractionManager/Grass/GrassInteraction.hlsl"
 
@@ -226,7 +226,7 @@ Shader "Render/GrassWind"
         half4 basecolor = groundColor * (i.height + 1.0) * grassTex;
 
         // Lighting Functions
-        Light mainLight = LightFunction_GetMainLight(i.positionWS.xyz);
+        Light mainLight = Light_GetMainLight(i.positionWS.xyz);
 
         float3 N = normalize(i.normalWS.xyz);
         float3 L = normalize(mainLight.direction);

@@ -33,9 +33,9 @@ public class Script
         string marker="if (tCurrent >= tFar || tCurrent >= tScene)";
         if(!source.Contains(marker))throw new Exception("Early-exit patch marker missing");
         string compiledSource = source.Replace("Assets/Mine/Special/HLSL/DeclareCustomTexture.hlsl",
-            "Assets/Mine/Special/HLSL/ScreenSpace.hlsl")
+            "Assets/Mine/Special/HLSL/CustomProcessor.hlsl")
             .Replace("Assets/Mine/Special/HLSL/HashFunction.hlsl",
-                "Assets/Mine/Special/HLSL/Math.hlsl");
+                "Assets/Mine/Special/HLSL/MathProcessor.hlsl");
         string earlySource=compiledSource.Replace("Shader \"PostProcess/SSC\"","Shader \"Hidden/SSC/EarlyExitProfile\"")
             .Replace(marker,"if (tCurrent >= tFar || tCurrent >= tScene || Density >= 0.995)");
         var earlyShader=ShaderUtil.CreateShaderAsset(earlySource);

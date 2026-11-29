@@ -15,7 +15,7 @@ Shader "Skybox/HDRMap"
 
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-    #include "Assets/Mine/Special/HLSL/ImageProcessing.hlsl"
+    #include "Assets/Mine/Special/HLSL/ImageProcessor.hlsl"
 
     TEXTURE2D(_HDRMap);
     SAMPLER(sampler_HDRMap);

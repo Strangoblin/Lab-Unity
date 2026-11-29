@@ -10,7 +10,7 @@ Shader "RuntimeFixture/TraceConsumers"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
-        #include "Assets/Mine/Special/HLSL/ScreenSpace.hlsl"
+        #include "Assets/Mine/Special/HLSL/RayProcessor.hlsl"
         #include "Assets/Mine/Special/Renderer/ScreenSpaceTrace/Validation~/TraceTestContext.hlsl"
         float4 _TestOriginRange;
         float4 _TestDirectionRange;

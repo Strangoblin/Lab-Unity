@@ -4,7 +4,7 @@
 
 ## 共享遮罩
 
-对象遮罩与透明覆盖列表复用 [ScreenMaskRenderer](../../../Special/Renderer/Mask/README.md)。透明前 HDR 快照由 [TransparentFeature](../../../Special/Renderer/Transparent/README.md) 提供。深度可见性与标量组合复用 [MaskFunction](../../../Special/HLSL/ImageProcessing/MaskFunction.md)，`MaskRBRMask` 负责写入三类几何覆盖。
+对象遮罩与透明覆盖列表复用 [ScreenMaskRenderer](../../../Special/Renderer/Mask/README.md)。透明前 HDR 快照由 [TransparentFeature](../../../Special/Renderer/Transparent/README.md) 提供。深度可见性与标量组合复用 [MaskFunction](../../../Special/HLSL/ImageProcessor/MaskFunction.hlsl)，`MaskRBRMask` 负责写入三类几何覆盖。
 
 2026-10-13 公共 Mask 迁移：真实 URP 的 22 项旧版／新版全图 RGBA 对照全部通过、最大误差为 0；MaskRBR 既有 47 项 GPU／32 项真实 URP 控制复跑通过。归档输入与复跑入口见公共模块 README。
 
@@ -34,7 +34,7 @@
 
 常规透明材质可直接参与。天空遮挡按实体轮廓判断，半透明轮廓也会占据其像素。选中的透明像素保留画面混合色，包括背景和同一像素的透明叠层。轮廓精度受 alpha clipping、材质剔除和自定义顶点位移影响。
 
-稳定空间随机复用 `Assets/Mine/Special/HLSL/Math/HashFunction.hlsl`；HG 相函数复用 Core `VolumeRendering.hlsl` 的 `HenyeyGreensteinPhaseFunction`。
+稳定空间随机复用 `Assets/Mine/Special/HLSL/MathProcessor/HashFunction.hlsl`；HG 相函数复用 Core `VolumeRendering.hlsl` 的 `HenyeyGreensteinPhaseFunction`。
 
 ## 云遮光（SSC 联动）
 

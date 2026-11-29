@@ -5,7 +5,7 @@
 #ifndef LIGHTFUNCTION_HLSL_INCLUDED
 #define LIGHTFUNCTION_HLSL_INCLUDED
 
-Light LightFunction_GetMainLight(float3 positionWS)
+Light Light_GetMainLight(float3 positionWS)
 {
     Light light = GetMainLight();
     float4 shadowCoord = TransformWorldToShadowCoord(positionWS);
@@ -18,9 +18,9 @@ Light LightFunction_GetMainLight(float3 positionWS)
 
 
 // ════════════════════════════════════════════════════════════
-//  LightFunction_FillColor — 汇总无阴影补光颜色，输出贡献最强局部灯的方向与衰减
+//  Light_FillColor — 汇总无阴影补光颜色，输出贡献最强局部灯的方向与衰减
 // ════════════════════════════════════════════════════════════
-float3 LightFunction_FillColor(float3 positionWS, float2 normalizedScreenSpaceUV,
+float3 Light_FillColor(float3 positionWS, float2 normalizedScreenSpaceUV,
     out float3 direction, out float distanceAtten)
 {
     float3 fillColor = 0.0;

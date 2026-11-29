@@ -63,8 +63,8 @@ Shader "Render/PBRToon"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ShaderVariablesFunctions.hlsl"
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering.hlsl"
-    #include "Assets/Mine/Special/HLSL/ImageProcessing.hlsl"
+    #include "Assets/Mine/Special/HLSL/RenderProcessor.hlsl"
+    #include "Assets/Mine/Special/HLSL/ImageProcessor.hlsl"
 
     TEXTURE2D(_MainTex);
     SAMPLER(sampler_MainTex);
@@ -237,11 +237,11 @@ Shader "Render/PBRToon"
         UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
         float2 screenUV = GetNormalizedScreenSpaceUV(input.positionCS);
 
-        Light mainLight = LightFunction_GetMainLight(input.positionWS);
+        Light mainLight = Light_GetMainLight(input.positionWS);
 
         float3 fillDirection;
         float  fillDistanceAtten;
-        float3 fillColor = LightFunction_FillColor(input.positionWS, screenUV,
+        float3 fillColor = Light_FillColor(input.positionWS, screenUV,
             fillDirection, fillDistanceAtten);
 
         float  lightWeight = saturate(fillDistanceAtten * _FillLightWeight);

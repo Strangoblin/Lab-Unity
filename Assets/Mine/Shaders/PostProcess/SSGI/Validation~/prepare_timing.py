@@ -7,8 +7,8 @@ destination = Path(sys.argv[1])
 destination.mkdir(parents=True, exist_ok=False)
 module = Path("Assets/Mine/Shaders/PostProcess/SSGI")
 paths = [
-    Path("Assets/Mine/Special/HLSL/ScreenSpace/RayStepFunction.hlsl"),
-    Path("Assets/Mine/Special/HLSL/ScreenSpace/ScreenSpaceTraceFunction.hlsl"),
+    Path("Assets/Mine/Special/HLSL/RayProcessor/RayStepFunction.hlsl"),
+    Path("Assets/Mine/Special/HLSL/RayProcessor/ScreenSpaceTraceFunction.hlsl"),
     module / "ScreenSpaceTrace.hlsl",
     module / "SSGIDepthPyramid.cs",
     module / "SSGIControls.cs",

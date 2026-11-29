@@ -1,6 +1,6 @@
 //HSV.hlsl
-#ifndef HSV_HLSL_INCLUDED
-#define HSV_HLSL_INCLUDED
+#ifndef HSVFUNCTION_HLSL_INCLUDED
+#define HSVFUNCTION_HLSL_INCLUDED
 
 //RGB to HSV conversion
 float3 RGBtoHSV(float3 rgb)

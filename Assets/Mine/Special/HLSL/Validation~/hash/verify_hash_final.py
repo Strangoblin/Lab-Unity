@@ -112,7 +112,7 @@ def hash_statements(source_tokens):
 def group_include_tokens(tokens):
     """Normalize reviewed library include paths and collapse repeated category includes."""
     root = "Assets/Mine/Special/HLSL/"
-    groups = ("UniversalRendering", "ImageProcessing", "ScreenSpace", "Math", "ShaderGraph")
+    groups = ("RenderProcessor", "ImageProcessor", "RayProcessor", "MathProcessor", "CustomProcessor", "ShaderGraph")
     moved = {f'"{old}"': f'"{live}"' for old, live in common.INCLUDE_MOVES.items()}
     result, seen = [], set()
     index = 0
@@ -192,8 +192,8 @@ def source_preservation(before, current, *, strict=False):
                 '#include "Assets/Mine/Special/HLSL/TransformFunction.hlsl"')
         expected = group_include_tokens(expected)
         actual = group_include_tokens(actual)
-        math_include = '#include "Assets/Mine/Special/HLSL/Math.hlsl"'
-        math_path = '"Assets/Mine/Special/HLSL/Math.hlsl"'
+        math_include = '#include "Assets/Mine/Special/HLSL/MathProcessor.hlsl"'
+        math_path = '"Assets/Mine/Special/HLSL/MathProcessor.hlsl"'
         if math_path in actual and math_path not in expected:
             # Hash-only include placement is checked by the recursive include audit.
             actual = common.replace_tokens(actual, math_include, "")
@@ -415,10 +415,9 @@ def main(argv=None):
         "clang": common.run([common.CLANG, "--version"]).stdout.splitlines()[0],
         "glslang": common.run([common.GLSLANG, "--version"]).stdout.splitlines()[0],
     }
-    live_paths = {common.HASH_BASELINE: common.HASH, common.BLUR_BASELINE: common.BLUR,
-                  str(Path(common.BLUR_BASELINE).with_suffix(".md").as_posix()):
-                      Path(common.BLUR).with_suffix(".md").as_posix()}
-    current = {path: (ROOT / live_paths.get(path, path)).read_text() for path in set(before) | set(original)}
+    live_paths = {common.HASH_BASELINE: common.HASH, common.BLUR_BASELINE: common.BLUR}
+    current = {path: (ROOT / live_paths.get(path, path)).read_text()
+               for path in set(before) | set(original) if not path.endswith(".md")}
     library=(ROOT/common.HASH).read_text()
     source_preservation(before,current,strict=args.strict_migration_snapshot)
     include_order()

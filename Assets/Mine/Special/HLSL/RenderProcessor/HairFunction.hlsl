@@ -1,6 +1,6 @@
 // ════════════════════════════════════════════════════════════
 //  HairFunction.hlsl — 毛发 R 与 TRT 双高光瓣共享函数库
-//  用法：调用方引入 Assets/Mine/Special/HLSL/UniversalRendering.hlsl。
+//  用法：调用方引入 Assets/Mine/Special/HLSL/RenderProcessor.hlsl。
 //  依赖：调用方先 include Core.hlsl，提供 real 类型；本库零 CBUFFER、零兄弟 include。
 //  输出：切线偏移后的高光瓣响应；漫射、光照与阴影由调用方组合。
 // ════════════════════════════════════════════════════════════

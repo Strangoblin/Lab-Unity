@@ -5,7 +5,7 @@
 #ifndef SPECULAR_GI_SAMPLING_INCLUDED
 #define SPECULAR_GI_SAMPLING_INCLUDED
 
-#include "Assets/Mine/Special/HLSL/Math.hlsl"
+#include "Assets/Mine/Special/HLSL/MathProcessor.hlsl"
 
 float2 SpecularGI_Hash22(float2 value)
 {

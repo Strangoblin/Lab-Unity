@@ -23,7 +23,7 @@
 
 ## Billboard
 
-朝向在 `GrassWind.shader` 的顶点阶段使用 `Special/HLSL/Math/TransformFunction.hlsl` 的 `Transform_BuildBasis(targetDirection, upAxis, weight)`。调用方提供从实例根部指向相机的世界空间方向，CPU 实例矩阵只保留缩放和网格基础旋转。
+朝向在 `GrassWind.shader` 的顶点阶段使用 `Special/HLSL/MathProcessor/TransformFunction.hlsl` 的 `Transform_BuildBasis(targetDirection, upAxis, weight)`。调用方提供从实例根部指向相机的世界空间方向，CPU 实例矩阵只保留缩放和网格基础旋转。
 
 | 输入 | 来源 | 含义 |
 |---|---|---|

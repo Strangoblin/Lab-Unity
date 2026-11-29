@@ -10,7 +10,7 @@ Texture2D<float> _Pyramid;
 #define SCREEN_TRACE_LOAD_DEPTH(pixel) _Depth.Load(int3(pixel, 0))
 #define SCREEN_TRACE_LOAD_PYRAMID(pixel, mip) _Pyramid.Load(int3(pixel, mip))
 #define SCREENSPACE_TRACE_ONLY
-#include "Assets/Mine/Special/HLSL/ScreenSpace.hlsl"
+#include "Assets/Mine/Special/HLSL/RayProcessor.hlsl"
 #undef SCREENSPACE_TRACE_ONLY
 #include "Assets/Mine/Special/Renderer/ScreenSpaceTrace/Validation~/TraceTestContext.hlsl"
 

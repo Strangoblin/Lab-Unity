@@ -31,8 +31,7 @@ Shader "Render/ColorfulSphere"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-    #include "Assets/Mine/Special/HLSL/ImageProcessing.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering.hlsl"
+    #include "Assets/Mine/Special/HLSL/CustomProcessor.hlsl"
 
     CBUFFER_START(UnityPerMaterial)
         float4 _Color1;

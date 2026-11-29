@@ -18,7 +18,7 @@ Shader "PostProcess/Adapter"
     int _TestInjectFault;
     #define SCREEN_TRACE_LOAD_DEPTH(pixel) LOAD_TEXTURE2D_X(_CameraDepthTexture, pixel).r
     #define SCREEN_TRACE_LOAD_PYRAMID(pixel, mip) 0.0
-    #include "Assets/Mine/Special/HLSL/ScreenSpace.hlsl"
+    #include "Assets/Mine/Special/HLSL/RayProcessor.hlsl"
     #undef SCREEN_TRACE_LOAD_DEPTH
     #undef SCREEN_TRACE_LOAD_PYRAMID
     #include "Assets/Mine/Shaders/PostProcess/SSGI/ScreenSpaceTrace.hlsl"

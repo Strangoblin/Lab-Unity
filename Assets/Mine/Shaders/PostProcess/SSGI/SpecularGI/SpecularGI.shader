@@ -27,7 +27,7 @@ Shader "PostProcess/SpecularGI"
     CBUFFER_END
 
     #define SCREEN_TRACE_LOAD_DEPTH(pixel) LOAD_TEXTURE2D_X(_CameraDepthTexture, pixel).r
-    #include "Assets/Mine/Special/HLSL/ScreenSpace.hlsl"
+    #include "Assets/Mine/Special/HLSL/RayProcessor.hlsl"
     #undef SCREEN_TRACE_LOAD_DEPTH
     #include "Assets/Mine/Shaders/PostProcess/SSGI/ScreenSpaceTrace.hlsl"
     #include "Assets/Mine/Shaders/PostProcess/SSGI/SpecularGI/SpecularGISampling.hlsl"

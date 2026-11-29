@@ -1,7 +1,7 @@
 #ifndef RAINDROP_INCLUDED
 #define RAINDROP_INCLUDED
 
-#include "Assets/Mine/Special/HLSL/Math.hlsl"
+#include "Assets/Mine/Special/HLSL/MathProcessor.hlsl"
 
 // ============================================================================
 //  RainDrop.hlsl — 程序化雨滴工具库

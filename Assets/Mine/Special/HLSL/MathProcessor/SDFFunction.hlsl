@@ -5,8 +5,8 @@
 //  归一化，长短轴各自半程均为 0.5；不作为世界单位欧氏距离。
 //  极小半尺寸按 1e-6 处理。平滑运算的 k 使用 [0,1] 覆盖度单位。
 // ════════════════════════════════════════════════════════════
-#ifndef SDF_HLSL_INCLUDED
-#define SDF_HLSL_INCLUDED
+#ifndef SDFFUNCTION_HLSL_INCLUDED
+#define SDFFUNCTION_HLSL_INCLUDED
 
 // ════════════════════════════════════════════════════════════
 //  SDF_NormalizeCoverage — 有符号距离转中心 1、边界 0 的覆盖度
@@ -80,4 +80,4 @@ float opSmoothIntersection(float d1, float d2, float k)
     return saturate(lerp(d2, d1, h) - smoothK * h * (1.0 - h));
 }
 
-#endif // SDF_HLSL_INCLUDED
+#endif // SDFFUNCTION_HLSL_INCLUDED

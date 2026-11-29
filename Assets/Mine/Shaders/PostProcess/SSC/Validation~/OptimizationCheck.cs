@@ -43,11 +43,11 @@ public class Script
         string baselinePath = args.Length > 1 ? args[1] : BaselinePath;
         string beforeSource = File.ReadAllText(baselinePath).Replace(
             "Assets/Mine/Special/HLSL/DeclareCustomTexture.hlsl",
-            "Assets/Mine/Special/HLSL/ScreenSpace.hlsl")
+            "Assets/Mine/Special/HLSL/CustomProcessor.hlsl")
             .Replace("Assets/Mine/Special/HLSL/HashFunction.hlsl",
-                "Assets/Mine/Special/HLSL/Math.hlsl")
+                "Assets/Mine/Special/HLSL/MathProcessor.hlsl")
             .Replace("Assets/Mine/Special/HLSL/SDF.hlsl",
-                "Assets/Mine/Special/HLSL/Math.hlsl");
+                "Assets/Mine/Special/HLSL/MathProcessor.hlsl");
         string afterSource = File.ReadAllText(ShaderPath);
         var report = new Report {
             mode = mode, width = captureMode ? 960 : 1920, height = captureMode ? 540 : 1080,

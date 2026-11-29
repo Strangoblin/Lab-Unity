@@ -6,7 +6,7 @@
 //        深度线性化与世界坐标重建留在调用方，库只收已线性化的
 //        标量/向量，避免 compute 侧 include Core.hlsl 的顺序地雷。
 //
-//  调用方引用 Assets/Mine/Special/HLSL/ImageProcessing.hlsl。
+//  调用方引用 Assets/Mine/Special/HLSL/ImageProcessor.hlsl。
 //  自行绑定相机资源的 Compute 可在 include 前定义 IMAGEPROCESSING_TEMPORAL_ONLY。
 //
 //  调用序列（历史 RT 的 ping-pong 与有效性标记由调用方负责）:

@@ -44,4 +44,4 @@
 ## 维护约定
 
 - 命名空间保持原样（`Mine.Rendering`、`Mine.ScreenSpaceTrace`），文件夹重组不连带改名；移动目录时 `.meta` 必须成对搬移。
-- 代码与文档中以字符串写死的资产路径需要同步：SSGI 的三份 `Validation~/*.cs`、本目录两份 `Validation~`、`Special/HLSL/ScreenSpace/RayStepFunction.hlsl` 注释与相关 README 的链接。再次移动前先 `grep "Special/Renderer"` 全仓核对。
+- 代码与文档中以字符串写死的资产路径需要同步：SSGI 的三份 `Validation~/*.cs`、本目录两份 `Validation~`、`Special/HLSL/RayProcessor/RayStepFunction.hlsl` 注释与相关 README 的链接。再次移动前先 `grep "Special/Renderer"` 全仓核对。

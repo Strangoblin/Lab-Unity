@@ -1,6 +1,6 @@
 # Screen Mask
 
-共享屏幕空间标量遮罩生成模块。MaskBlur 的原材质 Pass 与 MaskRBR 的覆盖材质共用 RendererList／RenderGraph 流程；可见性、背景判断与标量组合复用 [MaskFunction](../../HLSL/ImageProcessing/MaskFunction.md)。
+共享屏幕空间标量遮罩生成模块。MaskBlur 的原材质 Pass 与 MaskRBR 的覆盖材质共用 RendererList／RenderGraph 流程；可见性、背景判断与标量组合复用 [MaskFunction](../../HLSL/ImageProcessor/MaskFunction.hlsl)。
 
 ## 输出与依赖
 

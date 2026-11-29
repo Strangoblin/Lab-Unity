@@ -21,20 +21,20 @@ HERE = Path(__file__).resolve().parent
 FIXTURES = HERE / "fixtures"
 HASH_BASELINE = "Assets/Mine/Special/HLSL/HashFunction.hlsl"
 BLUR_BASELINE = "Assets/Mine/Special/HLSL/BlurFunction.hlsl"
-HASH = "Assets/Mine/Special/HLSL/Math/HashFunction.hlsl"
-BLUR = "Assets/Mine/Special/HLSL/ImageProcessing/BlurFunction.hlsl"
+HASH = "Assets/Mine/Special/HLSL/MathProcessor/HashFunction.hlsl"
+BLUR = "Assets/Mine/Special/HLSL/ImageProcessor/BlurFunction.hlsl"
 INCLUDE_MOVES = {
     "Assets/Mine/Special/HLSL/DeclareCustomTexture.hlsl":
-        "Assets/Mine/Special/HLSL/ScreenSpace/DeclareCustomTexture.hlsl",
+        "Assets/Mine/Special/HLSL/CustomProcessor/DeclareCustomTexture.hlsl",
     "Assets/Mine/Special/HLSL/ProjectionFunction.hlsl":
-        "Assets/Mine/Special/HLSL/Math/ProjectionFunction.hlsl",
+        "Assets/Mine/Special/HLSL/CustomProcessor/ProjectionFunction.hlsl",
     "Assets/Mine/Special/HLSL/TransformFunction.hlsl":
-        "Assets/Mine/Special/HLSL/Math/TransformFunction.hlsl",
+        "Assets/Mine/Special/HLSL/MathProcessor/TransformFunction.hlsl",
     BLUR_BASELINE: BLUR,
     "Assets/Mine/Special/HLSL/TemporalFunction.hlsl":
-        "Assets/Mine/Special/HLSL/ImageProcessing/TemporalFunction.hlsl",
+        "Assets/Mine/Special/HLSL/ImageProcessor/TemporalFunction.hlsl",
     "Assets/Mine/Special/HLSL/NPRFunction.hlsl":
-        "Assets/Mine/Special/HLSL/UniversalRendering/NPRFunction.hlsl",
+        "Assets/Mine/Special/HLSL/RenderProcessor/NPRFunction.hlsl",
 }
 WEATHER = "Assets/Mine/Shaders/PostProcess/Weather/WeatherCommon.hlsl"
 SSO = "Assets/Mine/Shaders/PostProcess/SSO/SSO.shader"

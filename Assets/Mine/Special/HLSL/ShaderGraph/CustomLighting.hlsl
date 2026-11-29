@@ -6,7 +6,8 @@
 #define CUSTOM_LIGHTING_INCLUDED
 
 #if !defined(SHADERGRAPH_PREVIEW)
-#include "Assets/Mine/Special/HLSL/UniversalRendering/LightFunction.hlsl"
+#include "Assets/Mine/Special/HLSL/RenderProcessor/NPRFunction.hlsl"
+#include "Assets/Mine/Special/HLSL/RenderProcessor/LightFunction.hlsl"
 #endif
 
 #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
@@ -21,7 +22,7 @@ void MainLight_float(float3 WorldPos, out float3 Direction, out float3 Color, ou
     DistanceAtten = 1;
     ShadowAtten = 1;
 #else
-    Light mainLight = LightFunction_GetMainLight(WorldPos);
+    Light mainLight = Light_GetMainLight(WorldPos);
     Direction = mainLight.direction;
     Color = mainLight.color;
     DistanceAtten = mainLight.distanceAttenuation;
