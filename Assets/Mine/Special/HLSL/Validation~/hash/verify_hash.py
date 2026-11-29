@@ -26,6 +26,10 @@ BLUR = "Assets/Mine/Special/HLSL/ImageProcessing/BlurFunction.hlsl"
 INCLUDE_MOVES = {
     "Assets/Mine/Special/HLSL/DeclareCustomTexture.hlsl":
         "Assets/Mine/Special/HLSL/ScreenSpace/DeclareCustomTexture.hlsl",
+    "Assets/Mine/Special/HLSL/ProjectionFunction.hlsl":
+        "Assets/Mine/Special/HLSL/Math/ProjectionFunction.hlsl",
+    "Assets/Mine/Special/HLSL/TransformFunction.hlsl":
+        "Assets/Mine/Special/HLSL/Math/TransformFunction.hlsl",
     BLUR_BASELINE: BLUR,
     "Assets/Mine/Special/HLSL/TemporalFunction.hlsl":
         "Assets/Mine/Special/HLSL/ImageProcessing/TemporalFunction.hlsl",

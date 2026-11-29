@@ -71,7 +71,7 @@ paths:
 - **做法**：R/S 移入等比空间（`u * aspect`）执行，T 留在 UV 空间（`translation` 是位置而非距离，角到角位移语义不受 aspect 影响），出栈再除回来
 - **验收**：解析前向映射算面片四角，量边长比与相邻边点积。`L1/L2 = 1 且 cos(e1,e2) = 0` 才是刚体旋转的正方形；`cos ≠ 0` = 剪切，`L1/L2 ≠ 1` = 拉伸。**不要用二阶矩特征值判形状**——正方形与长方形的特征值简并，量出的边长比恒为 1.0，会掩盖错误
 - **逆映射语义**：采样是逐像素反查，可见物体 = 正变换作用在单位正方形上，故传入参数描述的是**物体**姿态；`(T·R·S)⁻¹ = S⁻¹·R⁻¹·T⁻¹` 顺序是反的，不能靠取负调用正变换
-- 复用入口：`Assets/Mine/Special/HLSL/TransformFunction.hlsl` 的 `TRS2D_TransformUV` / `TRS2D_InverseTransformUV`。该库的 UV TRS 接口**一律内建 aspect**，不保留无 aspect 版本——那是踩坑入口，不是选项
+- 复用入口：`Assets/Mine/Special/HLSL/Math/TransformFunction.hlsl` 的 `TRS2D_TransformUV` / `TRS2D_InverseTransformUV`。该库的 UV TRS 接口**一律内建 aspect**，不保留无 aspect 版本——那是踩坑入口，不是选项
 - 详情（症状/做法/验证数据）：[memory/2026-09-17-uv-aspect-anisotropy.md](../../memory/unity/2026-09-17-uv-aspect-anisotropy.md)
 
 ## 常见错误诊断

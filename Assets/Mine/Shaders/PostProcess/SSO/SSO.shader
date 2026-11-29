@@ -130,7 +130,7 @@ Shader "PostProcess/SSO"
     #define SAMPLE_CUSTOM(tex, sam, uv) \
         ShadowLine(uv, _ShadowDensity, _ShadowThickness * 0.1)
     #endif
-    #include "Assets/Mine/Special/HLSL/ProjectionFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/Math/ProjectionFunction.hlsl"
 
     // ════════════════════════════════════════════════════════════
     //  DepthDiffDDXY / Basic / Sobel — 三档深度差分
