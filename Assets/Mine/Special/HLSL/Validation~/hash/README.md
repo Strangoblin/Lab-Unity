@@ -41,7 +41,8 @@ Sine21、FracGrid22 故障副本分别检出 14,735、22,492 次不匹配。
 已在新报告列为历史漂移，不声称这些文件整文件未变。
 当前检查保留完整标准 Hash 库、精确 wrapper/Hash 调用语句，以及 SSL/SSO
 完整有效 Hash 消费函数。SSL 允许已核对的 wrapper 删除/direct call；SSO
-允许已证明未使用的局部 jitter 声明删除。新漂移路径仍会失败。
+允许已证明未使用的局部 jitter 声明删除。Weather.shader 的当前检查接受将旧 TRS include
+替换为 TransformFunction include，其余 token 仍逐项与基线对照。新漂移路径仍会失败。
 `--strict-migration-snapshot` 保留严格历史检查；当前树按预期拒绝上述漂移。
 
 历史最终验证报告与当前合同报告分别保存；原始基线不修改。

@@ -23,6 +23,7 @@ RAIN = "Assets/Mine/Shaders/Render/RainDrops/RainDrop.hlsl"
 SPEC = "Assets/Mine/Shaders/PostProcess/SSGI/SpecularGI/SpecularGISampling.hlsl"
 GOGH = "Assets/Mine/Shaders/Render/VanGogh/TheStarryNightSDF.hlsl"
 SSL = "Assets/Mine/Shaders/PostProcess/SSL/SSL.shader"
+WEATHER_SHADER = "Assets/Mine/Shaders/PostProcess/Weather/Weather.shader"
 REPORT: dict = {"scope": "Current canonical Hash algorithms and caller contracts, with historical whole-file preservation checked only where its frozen snapshot still applies. Intentional sequence changes are not old-output equality claims."}
 
 
@@ -161,6 +162,10 @@ def source_preservation(before, current, *, strict=False):
                 raise AssertionError("Unexpected Grid22 signature")
             actual = common.replace_tokens(actual, grid, "")
         historical_expected = expected
+        if path == WEATHER_SHADER:
+            expected = common.replace_tokens(expected,
+                '#include "Assets/Mine/Special/HLSL/TRS.hlsl"',
+                '#include "Assets/Mine/Special/HLSL/TransformFunction.hlsl"')
         if path == common.SSO:
             unused = "float jitter = Hash21(uv).x;"
             old_entry = common.tokens(common.function(old, "Frag_SSO"))
@@ -178,7 +183,8 @@ def source_preservation(before, current, *, strict=False):
             contracts.append({"file": path, "hash_statement_count": len(expected_contract),
                               "sha256": hashlib.sha256(json.dumps(expected_contract).encode()).hexdigest()})
         if historical_expected != actual:
-            if path not in known_later_drift:
+            weather_include_migrated = path == WEATHER_SHADER and expected == actual
+            if path not in known_later_drift and not weather_include_migrated:
                 raise AssertionError(f"Unreviewed historical whole-file drift; review current Hash scope before accepting: {path}")
             item = {"file": path,
                     "historical_source_sha256": hashlib.sha256(old.encode()).hexdigest(),
@@ -186,6 +192,8 @@ def source_preservation(before, current, *, strict=False):
                     "reason": "Reviewed later source edits; historical whole-file preservation no longer applies. Current Hash-bearing statements, when present, remain exact after listed mappings."}
             if direct_ssl:
                 item["current_contract"] = "Complete Frag_RBR2D tokens match the frozen baseline after hash21 -> Hash_Sine21: UV + frac(time), signed remap, dTuv amplitude, 24 samples and all radial math remain unchanged."
+            if weather_include_migrated:
+                item["current_contract"] = "Weather.shader matches the frozen baseline after substituting the TransformFunction include path."
             drift.append(item)
         else:
             checked.append(path)
