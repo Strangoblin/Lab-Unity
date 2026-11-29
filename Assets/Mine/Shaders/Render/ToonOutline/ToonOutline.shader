@@ -15,7 +15,7 @@ Shader "Render/ToonOutline"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "Assets/Mine/Special/HLSL/UniversalRendering/OutlineFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/HashFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/Math/HashFunction.hlsl"
     #include "Assets/Mine/Special/HLSL/Math/TransformFunction.hlsl"
 
     TEXTURE2D_X(_StableMotionTexture);

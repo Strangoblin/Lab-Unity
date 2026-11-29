@@ -49,7 +49,7 @@ standard-shader.shader 的 HLSLINCLUDE 内已留 ⚠️ include 行等待调用�
 
 ## 代表实源（由 library.hlsl.shared 解析，契约以当前实源为准）
 
-- A 档:HashFunction(通用浮点/整数 Hash，按用途与输入域选接口；合同见 `<已解析库根>/HashFunction.md`)/ HSV(色彩互转)/ SDF(球盒+平滑布尔)/ LightFunction(非 URP 基础光)/ NormalFunction(压缩量化)/ BlendFunction(6 种法线混合)/ PBRFunction(自研 GGX + 代表性漫射/高光/可见性模型)/ HairFunction(毛发 R/TRT 双瓣)/ ProjectionFunction(三平面)/ TransformFunction(朝向基、UV 与 3D TRS；角度为弧度)
+- A 档:HashFunction(通用浮点/整数 Hash，按用途与输入域选接口；合同见 `<已解析库根>/Math/HashFunction.md`)/ HSV(色彩互转)/ SDF(球盒+平滑布尔)/ LightFunction(非 URP 基础光)/ NormalFunction(压缩量化)/ BlendFunction(6 种法线混合)/ PBRFunction(自研 GGX + 代表性漫射/高光/可见性模型)/ HairFunction(毛发 R/TRT 双瓣)/ ProjectionFunction(三平面)/ TransformFunction(朝向基、UV 与 3D TRS；角度为弧度)
 - B 档:AdditionalLightsFunction(光照收集,含 pragma)/ DepthDiffFunction / NPRFunction(纯光照函数可直接用，RimOffset 需要先引入 Core 和 DeclareDepthTexture)/ CustomLighting、VSUV(SG Custom Function)
 - C 档:BlurFunction(高斯+双边,自带 Declare*；调用方先 include Core → HashFunction → BlurFunction，库内不 include 兄弟库)/ ENVFunction(FGD LUT 路径)/ ParallaxFunction(自带 `_HeightMap` 声明)/ DeclareCustomTexture
 - 代表消费方:Water.shader(6 库)、PBRToon.shader(5)、GrassInstance.shader(4)、RimToon/RimToonScreen、SSL/DDOF/SSSM/SSR/Kuwahara、BoidInstance.shader、SSC/SSO

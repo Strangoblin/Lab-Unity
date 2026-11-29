@@ -2,7 +2,7 @@
 
 跨效果 Gaussian 与双边滤波库，路径为 `Assets/Mine/Special/HLSL/ImageProcessing/BlurFunction.hlsl`。新增接口同时支持普通 2D 与 XR Array 纹理，所有参数由调用方传入；未新增材质 CBUFFER、纹理声明、帧时间或可变全局状态。
 
-调用方应先 include URP `Core.hlsl`，再以 Assets 完整路径依次 include `HashFunction.hlsl` 和本库。Hash 实现见 [HashFunction.md](../HashFunction.md)；`Blur_Hash01` 保留签名并转发通用整数映射，像素/seed 转换与层编号仍留在滤波侧。本机 URP 的 `TEXTURE2D_X_PARAM` / `TEXTURE2D_X_ARGS` 在普通模式展开为 Texture2D 与 SamplerState，在 XR 模式展开为 Texture2DArray 与 SamplerState。调用片元需先初始化 `UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX`。
+调用方应先 include URP `Core.hlsl`，再以 Assets 完整路径依次 include `HashFunction.hlsl` 和本库。Hash 实现见 [HashFunction.md](../Math/HashFunction.md)；`Blur_Hash01` 保留签名并转发通用整数映射，像素/seed 转换与层编号仍留在滤波侧。本机 URP 的 `TEXTURE2D_X_PARAM` / `TEXTURE2D_X_ARGS` 在普通模式展开为 Texture2D 与 SamplerState，在 XR 模式展开为 Texture2DArray 与 SamplerState。调用片元需先初始化 `UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX`。
 
 ## 保留接口
 

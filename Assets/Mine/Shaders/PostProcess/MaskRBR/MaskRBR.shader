@@ -37,7 +37,7 @@ Shader "PostProcess/MaskRBR"
         float _MaskRBROccludeClouds;
     CBUFFER_END
 
-    #include "Assets/Mine/Special/HLSL/HashFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/Math/HashFunction.hlsl"
     #include "Assets/Mine/Special/HLSL/ImageProcessing/MaskFunction.hlsl"
 
     #if defined(_MASKRBR_QUALITY_LOW)

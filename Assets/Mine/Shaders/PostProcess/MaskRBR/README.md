@@ -34,7 +34,7 @@
 
 常规透明材质可直接参与。天空遮挡按实体轮廓判断，半透明轮廓也会占据其像素。选中的透明像素保留画面混合色，包括背景和同一像素的透明叠层。轮廓精度受 alpha clipping、材质剔除和自定义顶点位移影响。
 
-稳定空间随机复用 `Assets/Mine/Special/HLSL/HashFunction.hlsl`；HG 相函数复用 Core `VolumeRendering.hlsl` 的 `HenyeyGreensteinPhaseFunction`。
+稳定空间随机复用 `Assets/Mine/Special/HLSL/Math/HashFunction.hlsl`；HG 相函数复用 Core `VolumeRendering.hlsl` 的 `HenyeyGreensteinPhaseFunction`。
 
 ## 云遮光（SSC 联动）
 

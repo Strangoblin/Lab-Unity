@@ -37,7 +37,7 @@ Shader "PostProcess/SSC"
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/VolumeRendering.hlsl"
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Filtering.hlsl"
     #include "Assets/Mine/Special/HLSL/ScreenSpace/DeclareCustomTexture.hlsl"
-    #include "Assets/Mine/Special/HLSL/HashFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/Math/HashFunction.hlsl"
     #include "Assets/Mine/Special/HLSL/Math/SDF.hlsl"
 
     TEXTURE2D_X(_MainTex2D);

@@ -22,7 +22,7 @@ Shader "PostProcess/SSO"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
     #include "Assets/Mine/Special/HLSL/ScreenSpace/DeclareCustomTexture.hlsl"
-    #include "Assets/Mine/Special/HLSL/HashFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/Math/HashFunction.hlsl"
 
     // ── 参数 ──
     CBUFFER_START(UnityPerMaterial)

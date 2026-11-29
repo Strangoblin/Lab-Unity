@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 FIXTURES = HERE / "fixtures"
 HASH_BASELINE = "Assets/Mine/Special/HLSL/HashFunction.hlsl"
 BLUR_BASELINE = "Assets/Mine/Special/HLSL/BlurFunction.hlsl"
-HASH = HASH_BASELINE
+HASH = "Assets/Mine/Special/HLSL/Math/HashFunction.hlsl"
 BLUR = "Assets/Mine/Special/HLSL/ImageProcessing/BlurFunction.hlsl"
 INCLUDE_MOVES = {
     "Assets/Mine/Special/HLSL/DeclareCustomTexture.hlsl":
@@ -52,7 +52,7 @@ def project_root(explicit=None):
     if configured:
         path = Path(configured).expanduser().resolve()
         if not valid(path):
-            raise ValueError("Project root must contain AGENTS.md and Assets/Mine/Special/HLSL/HashFunction.hlsl")
+        raise ValueError(f"Project root must contain AGENTS.md and {HASH}")
         return path
     for path in (HERE, *HERE.parents):
         if valid(path):

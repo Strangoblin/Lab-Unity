@@ -16,7 +16,7 @@ Shader "PostProcess/SSSM"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
-    #include "Assets/Mine/Special/HLSL/HashFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/Math/HashFunction.hlsl"
     #include "Assets/Mine/Special/HLSL/ImageProcessing/BlurFunction.hlsl"
 
     // ── 参数 ──

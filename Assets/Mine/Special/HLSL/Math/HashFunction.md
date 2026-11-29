@@ -1,6 +1,6 @@
 # Hash Function
 
-路径：`Assets/Mine/Special/HLSL/HashFunction.hlsl`。通用、无状态的数值 Hash；无 CBUFFER、纹理、URP include 或业务全局。根据随机用途与实际输入域选择入口，调用方负责种子编排和输出范围映射。
+路径：`Assets/Mine/Special/HLSL/Math/HashFunction.hlsl`。通用、无状态的数值 Hash；无 CBUFFER、纹理、URP include 或业务全局。根据随机用途与实际输入域选择入口，调用方负责种子编排和输出范围映射。
 
 ## 接口契约
 
@@ -45,7 +45,7 @@
 | RainDrop `Hash2D` | 合并到 FracGrid22；coverage、位置、寿命与列速度保留原范围和编排，具体布局及随机列速度重排 |
 | VanGogh `Hash/Hash2` | Sine21 加项目层 `-0.5`，保留 `[-0.5,0.5)`；标量以 `float2(x,0)` 等价适配，二维随机图案重排 |
 
-生成 Shader、隐藏备份与 Weather `Validation~/Legacy` 历史快照未迁移。不同随机效果的合并判断流程见 [unity-feature-reuse](../../../../.agents/skills/unity-feature-reuse/SKILL.md)。
+生成 Shader、隐藏备份与 Weather `Validation~/Legacy` 历史快照未迁移。不同随机效果的合并判断流程见 [unity-feature-reuse](../../../../../.agents/skills/unity-feature-reuse/SKILL.md)。
 
 ## 验证边界
 

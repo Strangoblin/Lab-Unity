@@ -4,7 +4,7 @@
 #ifndef DIFFUSE_GI_FUNCTION_INCLUDED
 #define DIFFUSE_GI_FUNCTION_INCLUDED
 
-#include "Assets/Mine/Special/HLSL/HashFunction.hlsl"
+#include "Assets/Mine/Special/HLSL/Math/HashFunction.hlsl"
 #include "Assets/Mine/Shaders/PostProcess/SSGI/SSGISpatialFilter.hlsl"
 
 // ════════════════════════════════════════════════════════════════

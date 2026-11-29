@@ -5,7 +5,7 @@
 
 // 时域累积共享库（跨效果横切，Assets 全路径）
 #include "Assets/Mine/Special/HLSL/ImageProcessing/TemporalFunction.hlsl"
-#include "Assets/Mine/Special/HLSL/HashFunction.hlsl"
+#include "Assets/Mine/Special/HLSL/Math/HashFunction.hlsl"
 
 // ── 质量档位（编译期固定采样数，编译器可展开循环）──
 // 未定义 = High: 32, PCSS_MEDIUM: 16, PCSS_LOW: 8

@@ -15,7 +15,7 @@
 #ifndef THE_STARRY_NIGHT_SDF_HLSL
 #define THE_STARRY_NIGHT_SDF_HLSL
 
-#include "Assets/Mine/Special/HLSL/HashFunction.hlsl"
+#include "Assets/Mine/Special/HLSL/Math/HashFunction.hlsl"
 
 // ════════════════════════════════════════════════════════════
 //  Hash / Hash2 — 1D/2D 哈希（±0.5）；置于最前（Metal 不支持下向引用）

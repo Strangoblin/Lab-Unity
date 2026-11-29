@@ -27,7 +27,7 @@ Shader "PostProcess/MaskBlur"
         float _DebugMode;
     CBUFFER_END
 
-    #include "Assets/Mine/Special/HLSL/HashFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/Math/HashFunction.hlsl"
     #include "Assets/Mine/Special/HLSL/ImageProcessing/BlurFunction.hlsl"
 
     // ════════════════════════════════════════════════════════════
