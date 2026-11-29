@@ -26,7 +26,13 @@ public class Script
         string baselinePath = args != null && args.Length > 0 ? args[0] : "/tmp/ssc_head.shader";
         if (!File.Exists(baselinePath)) throw new Exception("Baseline source missing: " + baselinePath);
         const string declaration = "Shader \"PostProcess/SSC\"";
-        string beforeSource = File.ReadAllText(baselinePath);
+        string beforeSource = File.ReadAllText(baselinePath)
+            .Replace("Assets/Mine/Special/HLSL/DeclareCustomTexture.hlsl",
+                "Assets/Mine/Special/HLSL/ScreenSpace/DeclareCustomTexture.hlsl")
+            .Replace("Assets/Mine/Special/HLSL/HashFunction.hlsl",
+                "Assets/Mine/Special/HLSL/Math/HashFunction.hlsl")
+            .Replace("Assets/Mine/Special/HLSL/SDF.hlsl",
+                "Assets/Mine/Special/HLSL/Math/SDF.hlsl");
         if (!beforeSource.Contains(declaration)) throw new Exception("Baseline declaration missing");
 
         var rendererData = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RendererPath);

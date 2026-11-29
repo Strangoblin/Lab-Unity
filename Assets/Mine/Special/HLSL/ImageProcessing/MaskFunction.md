@@ -15,4 +15,4 @@
 
 组合输入为 [0,1] 覆盖度，0 不参与、1 完全参与；支持软权重。并集和交集不自动钳制输入。这些算子是明确的软遮罩规则，不是概率独立性或颜色／ID 的合成规则。
 
-现有消费者：PBRToon 的 MaskBlur 材质 Pass、MaskRBRMask 覆盖材质及 MaskRBR 的背景／物体联合；三处均保留原方程和 `1e-7` 容差。公共生成与生命周期说明见 [Screen Mask](../Rendering/Mask/README.md)。Stencil、颜色提取与多通道输出属于独立输入／载荷策略，当前库不含其实现。
+现有消费者：PBRToon 的 MaskBlur 材质 Pass、MaskRBRMask 覆盖材质及 MaskRBR 的背景／物体联合；三处均保留原方程和 `1e-7` 容差。公共生成与生命周期说明见 [Screen Mask](../../Renderer/Mask/README.md)。Stencil、颜色提取与多通道输出属于独立输入／载荷策略，当前库不含其实现。

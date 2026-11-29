@@ -2,7 +2,7 @@
 
 Cross-effect **shared function libraries** — the templates target the configured `library.hlsl.shared` resource after authorization. The source entries below are representative; inspect live files for current contracts. This directory keeps only `README.md` as markdown; everything else is a compilable code template body.
 
-Shared-lib facts from the live source: consumers `#include` with the resolved full project asset path (never a bare relative name); libs never include sibling libs; libs hold **no CBUFFER** (URP generates it from the shader's Properties). Function ownership follows the semantic boundary below, not the number of consumers.
+Consumers `#include` shared HLSL by full project asset path. Shared files hold **no CBUFFER**. Directory entry points collect the functions of one domain and load their prerequisite headers in order. Leaf libraries can still be included where only one capability is needed.
 
 | Template | Actual role |
 |---|---|
@@ -42,12 +42,22 @@ standard-shader.shader 的 HLSLINCLUDE 内已留 ⚠️ include 行等待调用�
 - **include guard 统一**:`#ifndef <文件名去连字符全大写>_HLSL_INCLUDED`(Special 15/18 主风格;实源 ADDITIONALLIGHTFUNCTION_HLSL_INCLUDED);⚠️ guard 与文件名绑定,重命名文件必须同步
 - **文件头必须 ═ 横幅**(中文职责 + ⚠️ 用法 + 依赖说明)—— 实源 13/18 缺横幅是 2026-05-29 外部导入旧账,存量不改,新库一律按模板
 - **函数前缀语义模块化**(`BlendNormal_` / `SDF_` / `BRDF_` / `Diff_Lambert` 先例);避免无前缀通用名(`MainLight` / `GetHeight` / `TBN` 冲突史)
-- **零兄弟 include、零 CBUFFER**(家族铁律;URP cbuffer 由 shader Properties 生成,库只读参数 / 或 C 档全局契约)。唯一例外:PBR 家族入口 `PBRFunction.hlsl` 聚合 `HairFunction.hlsl` / `FabricFunction.hlsl`(2026-10-30),子库仍保持可独立 include,靠各自 guard 防重复展开
+- **叶子库零兄弟 include、共享库零 CBUFFER**。根目录聚合入口和 `PBRFunction.hlsl` 负责按依赖顺序纳入成员。子库的 include guard 支持聚合与单项引用共存。
 - **依赖前置 / 调用先于定义**(rules/shader-development.md 铁律;Hash 等工具置文件顶部)
 - **SG Custom Function 形态**(`Xxx_float`/`_half` 双包装 + `SHADERGRAPH_PREVIEW` 保护,实源 CustomLighting/VSUV)→ 不落模板,照实源改
 - 私有库允许自持 CBUFFER/static const,共享库不允许 —— 边界即本 README 分工表
 
 ## 代表实源（由 library.hlsl.shared 解析，契约以当前实源为准）
+
+| 根目录入口 | 功能目录 |
+|---|---|
+| `UniversalRendering.hlsl` | 灯光查询、风格化光照、法线、描边及材质 |
+| `ImageProcessing.hlsl` | 滤波、色彩、HDR 方向采样、时域与覆盖度 |
+| `ScreenSpace.hlsl` | 屏幕纹理、场景深度与射线追踪 |
+| `Math.hlsl` | 坐标变换、投影、形状覆盖度及 Hash |
+| `ShaderGraph.hlsl` | Shader Graph 自定义函数适配 |
+
+每个入口直接引入同名目录内的全部 HLSL。添加成员时同步入口。整组使用建议从 shader target 4.5 起步，具体变体和纹理绑定遵循实际调用的函数契约。用到单个模型或需要沿用较低 target 时，可以直接引入成员文件。
 
 - A 档:HashFunction(通用浮点/整数 Hash，按用途与输入域选接口；合同见 `<已解析库根>/Math/HashFunction.md`)/ HSV(色彩互转)/ SDF(球盒+平滑布尔)/ LightFunction(非 URP 基础光)/ NormalFunction(压缩量化)/ BlendFunction(6 种法线混合)/ PBRFunction(自研 GGX + 代表性漫射/高光/可见性模型)/ HairFunction(毛发 R/TRT 双瓣)/ ProjectionFunction(三平面)/ TransformFunction(朝向基、UV 与 3D TRS；角度为弧度)
 - B 档:AdditionalLightsFunction(光照收集,含 pragma)/ DepthDiffFunction / NPRFunction(纯光照函数可直接用，RimOffset 需要先引入 Core 和 DeclareDepthTexture)/ CustomLighting、VSUV(SG Custom Function)

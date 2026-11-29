@@ -45,7 +45,9 @@ public class Script
             "Assets/Mine/Special/HLSL/DeclareCustomTexture.hlsl",
             "Assets/Mine/Special/HLSL/ScreenSpace/DeclareCustomTexture.hlsl")
             .Replace("Assets/Mine/Special/HLSL/HashFunction.hlsl",
-                "Assets/Mine/Special/HLSL/Math/HashFunction.hlsl");
+                "Assets/Mine/Special/HLSL/Math/HashFunction.hlsl")
+            .Replace("Assets/Mine/Special/HLSL/SDF.hlsl",
+                "Assets/Mine/Special/HLSL/Math/SDF.hlsl");
         string afterSource = File.ReadAllText(ShaderPath);
         var report = new Report {
             mode = mode, width = captureMode ? 960 : 1920, height = captureMode ? 540 : 1080,

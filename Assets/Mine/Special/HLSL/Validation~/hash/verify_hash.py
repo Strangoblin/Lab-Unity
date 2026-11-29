@@ -52,7 +52,7 @@ def project_root(explicit=None):
     if configured:
         path = Path(configured).expanduser().resolve()
         if not valid(path):
-        raise ValueError(f"Project root must contain AGENTS.md and {HASH}")
+            raise ValueError(f"Project root must contain AGENTS.md and {HASH}")
         return path
     for path in (HERE, *HERE.parents):
         if valid(path):

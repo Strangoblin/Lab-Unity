@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **共享 HLSL 分组（2026-11-29）**：28 个成员分入五个目录，根目录同名 HLSL 聚合各组。28 个成员的 meta 保留原 GUID。组入口合用和既有调用方在 Direct3D 12 下通过编译检查，追踪与 ScreenWarp GPU 回归通过。见 [记录](2026-11-29-shared-hlsl-layout.md)。
+
 - **NPR 边缘光（2026-11-29）**：深度偏移入口迁入 `NPRFunction.hlsl`，调用方先引入 URP 深度声明再使用 `RimOffset`。Direct3D 12 上五个 Shader 共 21 次 Pass 编译零错误。见 [记录](2026-11-29-npr-rim-offset.md)。
 
 - **TransformFunction 与屏幕追踪重排（2026-11-29）**：朝向基与 TRS 共库。输入空间由调用方决定，两类约束分别固定 +Z / +Y。Direct3D 12 上 512 组朝向基对照通过，RAY / DDA / HiZ 共 11,859 条改前改后 GPU 记录逐值一致。见 [记录](2026-11-29-transform-and-screen-trace.md)。
