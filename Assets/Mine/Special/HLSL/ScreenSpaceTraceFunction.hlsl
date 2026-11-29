@@ -56,28 +56,32 @@ struct ScreenTraceHit
     uint depthQueries;
 };
 
+// Shared input and depth mapping
+
 bool ScreenTrace_Validate(RayStepRay ray, ScreenTraceContext context, ScreenTraceConfig config,
     out ScreenTraceHit hit)
 {
     hit = (ScreenTraceHit)0;
     hit.status = SCREEN_TRACE_INVALID;
-    return all(isfinite(ray.origin)) && all(isfinite(ray.direction)) && all(isfinite(ray.distanceRange))
+
+    bool validRay = all(isfinite(ray.origin)) && all(isfinite(ray.direction)) && all(isfinite(ray.distanceRange))
         && abs(dot(ray.direction, ray.direction) - 1.0) < 0.001
-        && ray.distanceRange.x >= 0.0 && ray.distanceRange.y > ray.distanceRange.x
-        && all(isfinite(context.worldToView[0])) && all(isfinite(context.worldToView[1]))
+        && ray.distanceRange.x >= 0.0 && ray.distanceRange.y > ray.distanceRange.x;
+    bool validView = all(isfinite(context.worldToView[0])) && all(isfinite(context.worldToView[1]))
         && all(isfinite(context.worldToView[2])) && all(isfinite(context.worldToView[3]))
         && all(isfinite(context.viewToClip[0])) && all(isfinite(context.viewToClip[1]))
-        && all(isfinite(context.viewToClip[2])) && all(isfinite(context.viewToClip[3]))
-        && all(isfinite(context.depthSize)) && all(isfinite(context.depthTextureSize))
+        && all(isfinite(context.viewToClip[2])) && all(isfinite(context.viewToClip[3]));
+    bool validDepthMapping = all(isfinite(context.depthSize)) && all(isfinite(context.depthTextureSize))
         && all(context.depthSize == floor(context.depthSize))
         && all(context.depthTextureSize == floor(context.depthTextureSize))
-        && all(isfinite(context.clipPlanes)) && all(isfinite(context.zBufferParams))
         && all(isfinite(context.uvScaleBias)) && all(isfinite(context.depthUvScaleBias))
         && all(abs(context.uvScaleBias.xy) > 0.0) && all(abs(context.depthUvScaleBias.xy) > 0.0)
-        && all(context.depthSize >= 1.0) && all(context.depthTextureSize >= 1.0)
-        && context.clipPlanes.x > 0.0 && context.clipPlanes.y > context.clipPlanes.x
-        && config.maxSteps > 0 && config.refinementSteps >= 0 && config.refinementSteps <= 16
+        && all(context.depthSize >= 1.0) && all(context.depthTextureSize >= 1.0);
+    bool validDepthRange = all(isfinite(context.clipPlanes)) && all(isfinite(context.zBufferParams))
+        && context.clipPlanes.x > 0.0 && context.clipPlanes.y > context.clipPlanes.x;
+    bool validConfig = config.maxSteps > 0 && config.refinementSteps >= 0 && config.refinementSteps <= 16
         && isfinite(config.thickness) && config.thickness >= 0.0;
+    return validRay && validView && validDepthMapping && validDepthRange && validConfig;
 }
 
 bool ScreenTrace_ProjectPoint(float3 positionWS, ScreenTraceContext context, out float2 uv, out float eyeDepth)
@@ -101,6 +105,7 @@ bool ScreenTrace_LoadDepth(int2 pixel, ScreenTraceContext context, out float eye
     eyeDepth = context.clipPlanes.y;
     if (any(sourcePixel < 0) || any(sourcePixel >= (int2)context.depthTextureSize))
         return false;
+
     float depth = SCREEN_TRACE_LOAD_DEPTH(sourcePixel);
     if (!isfinite(depth) || (context.depthIsLinear == 0 && (depth < 0.0 || depth > 1.0)))
         return false;
@@ -109,8 +114,9 @@ bool ScreenTrace_LoadDepth(int2 pixel, ScreenTraceContext context, out float eye
         eyeDepth = depth;
         return depth > 0.0 && depth < context.clipPlanes.y;
     }
-    bool valid = context.reversedZ != 0 ? depth > 0.000001 : depth < 0.999999;
-    if (!valid)
+
+    bool hasSurface = context.reversedZ != 0 ? depth > 0.000001 : depth < 0.999999;
+    if (!hasSurface)
         return false;
     eyeDepth = context.orthographic != 0
         ? lerp(context.clipPlanes.x, context.clipPlanes.y, context.reversedZ != 0 ? 1.0 - depth : depth)
@@ -124,6 +130,100 @@ bool ScreenTrace_LoadUV(float2 uv, ScreenTraceContext context, out float eyeDept
         (int2)context.depthSize - 1), context, eyeDepth);
 }
 
+// RAY — world-space steps, then refine the first front-to-back bracket.
+
+struct ScreenTraceRaySample
+{
+    float2 uv;
+    float rayEyeDepth;
+    float sceneEyeDepth;
+    bool hasSurface;
+};
+
+bool ScreenTrace_SampleRay(RayStepRay ray, float distance, ScreenTraceContext context,
+    out ScreenTraceRaySample sample, inout ScreenTraceHit hit)
+{
+    sample = (ScreenTraceRaySample)0;
+    if (!ScreenTrace_ProjectPoint(RayStep_Position(ray, distance), context, sample.uv, sample.rayEyeDepth))
+    {
+        hit.status = SCREEN_TRACE_LEFT_VIEW;
+        return false;
+    }
+
+    hit.depthQueries++;
+    sample.hasSurface = ScreenTrace_LoadUV(sample.uv, context, sample.sceneEyeDepth);
+    return true;
+}
+
+bool ScreenTrace_RefineRay(RayStepRay ray, float frontDistance, float backDistance,
+    ScreenTraceContext context, ScreenTraceConfig config, inout ScreenTraceHit hit)
+{
+    ScreenTraceRaySample sample;
+    [loop]
+    for (int refineIndex = 0; refineIndex < config.refinementSteps; ++refineIndex)
+    {
+        float middleDistance = (frontDistance + backDistance) * 0.5;
+        if (!ScreenTrace_SampleRay(ray, middleDistance, context, sample, hit))
+            return false;
+        if (sample.hasSurface && sample.rayEyeDepth >= sample.sceneEyeDepth)
+            backDistance = middleDistance;
+        else
+            frontDistance = middleDistance;
+    }
+
+    // Recheck the final back sample against the allowed thickness.
+    if (!ScreenTrace_SampleRay(ray, backDistance, context, sample, hit))
+        return false;
+    float delta = sample.rayEyeDepth - sample.sceneEyeDepth;
+    if (!sample.hasSurface || delta < 0.0 || delta > config.thickness)
+        return false;
+
+    hit.uv = sample.uv;
+    hit.distance = backDistance;
+    hit.eyeDepth = sample.rayEyeDepth;
+    hit.status = SCREEN_TRACE_HIT;
+    return true;
+}
+
+bool ScreenTrace_TraceRay(RayStepRay ray, ScreenTraceContext context, ScreenTraceConfig config,
+    out ScreenTraceHit hit)
+{
+    if (!ScreenTrace_Validate(ray, context, config, hit))
+        return false;
+
+    hit.status = SCREEN_TRACE_MISS;
+    float previousDistance = ray.distanceRange.x;
+    ScreenTraceRaySample sample;
+    if (!ScreenTrace_SampleRay(ray, previousDistance, context, sample, hit))
+        return false;
+    bool previousInFront = sample.hasSurface && sample.rayEyeDepth < sample.sceneEyeDepth;
+    if (sample.hasSurface && !previousInFront)
+        return false;
+
+    float stepLength = (ray.distanceRange.y - ray.distanceRange.x) / config.maxSteps;
+    [loop]
+    for (int stepIndex = 1; stepIndex <= config.maxSteps; ++stepIndex)
+    {
+        hit.steps++;
+        float distance = ray.distanceRange.x + stepLength * stepIndex;
+        if (!ScreenTrace_SampleRay(ray, distance, context, sample, hit))
+            return false;
+
+        float delta = sample.rayEyeDepth - sample.sceneEyeDepth;
+        if (sample.hasSurface && delta >= 0.0)
+        {
+            if (!previousInFront)
+                return false;
+            return ScreenTrace_RefineRay(ray, previousDistance, distance, context, config, hit);
+        }
+        previousInFront = sample.hasSurface && delta < 0.0;
+        previousDistance = distance;
+    }
+    return false;
+}
+
+// DDA and HiZ — shared projection, starting depth, and bracket refinement.
+
 bool ScreenTrace_OriginInFront(RayStepRay ray, ScreenTraceContext context, inout ScreenTraceHit hit)
 {
     float2 uv;
@@ -134,86 +234,6 @@ bool ScreenTrace_OriginInFront(RayStepRay ray, ScreenTraceContext context, inout
     hit.depthQueries++;
     return !ScreenTrace_LoadUV(uv, context, sceneDepth)
         || rayDepth < sceneDepth - max(1.0, sceneDepth) * 0.000001;
-}
-
-bool ScreenTrace_TraceRay(RayStepRay ray, ScreenTraceContext context, ScreenTraceConfig config,
-    out ScreenTraceHit hit)
-{
-    if (!ScreenTrace_Validate(ray, context, config, hit))
-        return false;
-    hit.status = SCREEN_TRACE_MISS;
-    float2 uv;
-    float rayDepth;
-    if (!ScreenTrace_ProjectPoint(RayStep_Position(ray, ray.distanceRange.x), context, uv, rayDepth))
-    {
-        hit.status = SCREEN_TRACE_LEFT_VIEW;
-        return false;
-    }
-    float sceneDepth;
-    hit.depthQueries++;
-    bool surface = ScreenTrace_LoadUV(uv, context, sceneDepth);
-    bool previousInFront = surface && rayDepth < sceneDepth;
-    if (surface && !previousInFront)
-        return false;
-    float previousDistance = ray.distanceRange.x;
-    float stepLength = (ray.distanceRange.y - ray.distanceRange.x) / config.maxSteps;
-    [loop]
-    for (int stepIndex = 1; stepIndex <= config.maxSteps; ++stepIndex)
-    {
-        hit.steps++;
-        float distance = ray.distanceRange.x + stepLength * stepIndex;
-        if (!ScreenTrace_ProjectPoint(RayStep_Position(ray, distance), context, uv, rayDepth))
-        {
-            hit.status = SCREEN_TRACE_LEFT_VIEW;
-            return false;
-        }
-        hit.depthQueries++;
-        surface = ScreenTrace_LoadUV(uv, context, sceneDepth);
-        float delta = rayDepth - sceneDepth;
-        if (surface && delta >= 0.0)
-        {
-            if (!previousInFront)
-                return false;
-            float lowDistance = previousDistance;
-            float highDistance = distance;
-            [loop]
-            for (int refineIndex = 0; refineIndex < config.refinementSteps; ++refineIndex)
-            {
-                float middleDistance = (lowDistance + highDistance) * 0.5;
-                float2 middleUV;
-                float middleDepth;
-                if (!ScreenTrace_ProjectPoint(RayStep_Position(ray, middleDistance), context, middleUV, middleDepth))
-                {
-                    hit.status = SCREEN_TRACE_LEFT_VIEW;
-                    return false;
-                }
-                hit.depthQueries++;
-                float middleSceneDepth;
-                if (ScreenTrace_LoadUV(middleUV, context, middleSceneDepth) && middleDepth >= middleSceneDepth)
-                    highDistance = middleDistance;
-                else
-                    lowDistance = middleDistance;
-            }
-            if (!ScreenTrace_ProjectPoint(RayStep_Position(ray, highDistance), context, uv, rayDepth))
-            {
-                hit.status = SCREEN_TRACE_LEFT_VIEW;
-                return false;
-            }
-            hit.depthQueries++;
-            surface = ScreenTrace_LoadUV(uv, context, sceneDepth);
-            delta = rayDepth - sceneDepth;
-            if (!surface || delta < 0.0 || delta > config.thickness)
-                return false;
-            hit.uv = uv;
-            hit.distance = highDistance;
-            hit.eyeDepth = rayDepth;
-            hit.status = SCREEN_TRACE_HIT;
-            return true;
-        }
-        previousInFront = surface && delta < 0.0;
-        previousDistance = distance;
-    }
-    return false;
 }
 
 bool ScreenTrace_SetHit(RayStepDDAState state,
@@ -248,60 +268,74 @@ bool ScreenTrace_PrepareDDA(RayStepRay ray, ScreenTraceContext context,
     return true;
 }
 
-bool ScreenTrace_RefineDDA(RayStepDDAState low, RayStepDDAState high,
+// Sky is a valid start but does not establish the front of a hit bracket.
+bool ScreenTrace_CheckDDAStart(RayStepDDAState state, ScreenTraceContext context,
+    out bool previousInFront, inout ScreenTraceHit hit)
+{
+    hit.depthQueries++;
+    float sceneDepth;
+    bool surface = ScreenTrace_LoadUV(state.pixel / context.depthSize, context, sceneDepth);
+    previousInFront = surface && state.weightedEyeDepth / state.reciprocalW < sceneDepth;
+    return !surface || previousInFront;
+}
+
+bool ScreenTrace_RefineDDA(RayStepDDAState front, RayStepDDAState back,
     ScreenTraceContext context, ScreenTraceConfig config, inout ScreenTraceHit hit)
 {
     [loop]
     for (int refineIndex = 0; refineIndex < config.refinementSteps; ++refineIndex)
     {
-        RayStepDDAState middle = RayStep_MidpointDDA(low, high);
+        RayStepDDAState middle = RayStep_MidpointDDA(front, back);
         float sceneDepth;
         hit.depthQueries++;
         if (ScreenTrace_LoadUV(middle.pixel / context.depthSize, context, sceneDepth)
             && middle.weightedEyeDepth / middle.reciprocalW >= sceneDepth)
-            high = middle;
+            back = middle;
         else
-            low = middle;
+            front = middle;
     }
-    RayStepDDAState candidate = high;
+
     float sceneDepth;
     hit.depthQueries++;
-    if (!ScreenTrace_LoadUV(candidate.pixel / context.depthSize, context, sceneDepth))
+    if (!ScreenTrace_LoadUV(back.pixel / context.depthSize, context, sceneDepth))
         return false;
-    float delta = candidate.weightedEyeDepth / candidate.reciprocalW - sceneDepth;
+    float delta = back.weightedEyeDepth / back.reciprocalW - sceneDepth;
     if (delta < 0.0 || delta > config.thickness)
         return false;
-    return ScreenTrace_SetHit(candidate, context, hit);
+    return ScreenTrace_SetHit(back, context, hit);
 }
+
+// DDA — step a fixed screen-space increment along the clipped ray.
 
 bool ScreenTrace_TraceDDA(RayStepRay ray, ScreenTraceContext context, ScreenTraceConfig config,
     out ScreenTraceHit hit)
 {
-    hit = (ScreenTraceHit)0;
     if (!ScreenTrace_Validate(ray, context, config, hit))
         return false;
+
     RayStepProjectedRay projected;
     if (!ScreenTrace_PrepareDDA(ray, context, projected, hit))
         return false;
     RayStepDDAState state;
     RayStepDDAState increment;
     RayStep_CreateDDA(projected, config.maxSteps, state, increment);
-    float sceneDepth;
-    hit.depthQueries++;
-    bool surface = ScreenTrace_LoadUV(state.pixel / context.depthSize, context, sceneDepth);
-    bool previousInFront = surface && state.weightedEyeDepth / state.reciprocalW < sceneDepth;
-    if (surface && !previousInFront)
+    bool previousInFront;
+    if (!ScreenTrace_CheckDDAStart(state, context, previousInFront, hit))
         return false;
+
     [loop]
     for (int stepIndex = 0; stepIndex < config.maxSteps; ++stepIndex)
     {
         RayStepDDAState previous = state;
         RayStep_AdvanceDDA(state, increment, 1.0);
+        // Sample the exact clipped endpoint on the final step.
         if (stepIndex == config.maxSteps - 1)
             state = RayStep_DDAAt(projected, projected.progressRange.y);
+
         hit.steps++;
         hit.depthQueries++;
-        surface = ScreenTrace_LoadUV(state.pixel / context.depthSize, context, sceneDepth);
+        float sceneDepth;
+        bool surface = ScreenTrace_LoadUV(state.pixel / context.depthSize, context, sceneDepth);
         float delta = state.weightedEyeDepth / state.reciprocalW - sceneDepth;
         if (surface && delta >= 0.0)
         {
@@ -315,95 +349,106 @@ bool ScreenTrace_TraceDDA(RayStepRay ray, ScreenTraceContext context, ScreenTrac
     return false;
 }
 
+// HiZ — begin at mip 0, grow the pixel stride, and rewind on coarse crossings.
+
+bool ScreenTrace_LoadPyramidDepth(float2 uv, int mip, ScreenTraceContext context, out float sceneDepth)
+{
+    int2 mipSize = max(int2(1, 1), (int2)context.depthSize >> mip);
+    int2 pixel = clamp((int2)floor(uv * mipSize), int2(0, 0), mipSize - 1);
+    sceneDepth = SCREEN_TRACE_LOAD_PYRAMID(pixel, mip);
+    return isfinite(sceneDepth) && sceneDepth > 0.0 && sceneDepth < context.clipPlanes.y;
+}
+
 bool ScreenTrace_TraceHiZ(RayStepRay ray, ScreenTraceContext context, ScreenTraceConfig config,
     out ScreenTraceHit hit)
 {
-    hit = (ScreenTraceHit)0;
     if (!ScreenTrace_Validate(ray, context, config, hit))
         return false;
-    if (context.pyramidMipCount <= 0 || context.pyramidMipCount > 1 + (int)floor(log2(max(context.depthSize.x, context.depthSize.y))))
+
+    int maxMipCount = 1 + (int)floor(log2(max(context.depthSize.x, context.depthSize.y)));
+    if (context.pyramidMipCount <= 0 || context.pyramidMipCount > maxMipCount)
     {
         hit.status = SCREEN_TRACE_UNAVAILABLE;
         return false;
     }
+
     RayStepProjectedRay projected;
     if (!ScreenTrace_PrepareDDA(ray, context, projected, hit))
         return false;
     RayStepDDAState state;
     RayStepDDAState increment;
     RayStep_CreateDDA(projected, config.maxSteps, state, increment);
-    // One DDA unit is (progressSpan / maxSteps), i.e. unitPixels screen pixels of the
-    // clipped chord. Advancing by mip m must cover 2^m pixels, not 2^m DDA units;
-    // the latter jumps 2^m * (L / maxSteps) px while querying a 2^m px cell.
-    float unitPixels = length(increment.pixel);
-    float rayPixels = unitPixels * (float)config.maxSteps;
-    if (!(unitPixels > 1e-6) || !isfinite(unitPixels) || !isfinite(rayPixels))
+
+    // A mip-m stride covers 2^m screen pixels. Convert it to DDA increments at each step.
+    float pixelsPerIncrement = length(increment.pixel);
+    float rayPixels = pixelsPerIncrement * (float)config.maxSteps;
+    if (!(pixelsPerIncrement > 1e-6) || !isfinite(pixelsPerIncrement) || !isfinite(rayPixels))
         return ScreenTrace_TraceDDA(ray, context, config, hit);
-    float sceneDepth;
-    hit.depthQueries++;
-    bool surface = ScreenTrace_LoadUV(state.pixel / context.depthSize, context, sceneDepth);
-    bool previousInFront = surface && state.weightedEyeDepth / state.reciprocalW < sceneDepth;
-    if (surface && !previousInFront)
+    bool previousInFront;
+    if (!ScreenTrace_CheckDDAStart(state, context, previousInFront, hit))
         return false;
-    // cursor / parentEnd are chord pixels; a coarse hit rewinds and subdivides the
-    // reported cell instead of skipping the rest of it. Two pixel-level passes per
-    // budgeted sample cover ascent, subdivision and the 1 px refine walk.
+
     int mip = 0;
-    float cursor = 0.0;
-    float parentEnd = -1.0;
+    float cursorPixels = 0.0;
+    float subdivisionEndPixels = -1.0;
+    // Account for both forward stepping and revisiting coarse spans at finer mips.
     int budget = max(config.maxSteps * 2, 1);
     [loop]
     for (int stepIndex = 0; stepIndex < budget; ++stepIndex)
     {
         RayStepDDAState previous = state;
-        float limit = parentEnd > 0.0 ? parentEnd : rayPixels;
-        float stepPixels = min(exp2((float)mip), min(limit - cursor, rayPixels - cursor));
+        float limitPixels = subdivisionEndPixels > 0.0 ? subdivisionEndPixels : rayPixels;
+        float stepPixels = min(exp2((float)mip), min(limitPixels - cursorPixels, rayPixels - cursorPixels));
         if (!(stepPixels > 0.0))
-            stepPixels = min(rayPixels - cursor, 1.0);
+            stepPixels = min(rayPixels - cursorPixels, 1.0);
         if (!(stepPixels > 0.0))
         {
             hit.status = ScreenTrace_EndStatus(projected, ray);
             return false;
         }
-        RayStep_AdvanceDDA(state, increment, stepPixels / unitPixels);
-        float nextCursor = cursor + stepPixels;
-        if (nextCursor >= rayPixels)
+        RayStep_AdvanceDDA(state, increment, stepPixels / pixelsPerIncrement);
+        float nextCursorPixels = cursorPixels + stepPixels;
+        if (nextCursorPixels >= rayPixels)
             state = RayStep_DDAAt(projected, projected.progressRange.y);
+
         hit.steps++;
         hit.depthQueries++;
+        float2 uv = state.pixel / context.depthSize;
+        float sceneDepth;
+        bool surface;
         if (mip == 0)
-            surface = ScreenTrace_LoadUV(state.pixel / context.depthSize, context, sceneDepth);
+            surface = ScreenTrace_LoadUV(uv, context, sceneDepth);
         else
-        {
-            int2 mipSize = max(int2(1, 1), (int2)context.depthSize >> mip);
-            int2 pixel = clamp((int2)floor(state.pixel / context.depthSize * mipSize), int2(0, 0), mipSize - 1);
-            sceneDepth = SCREEN_TRACE_LOAD_PYRAMID(pixel, mip);
-            surface = isfinite(sceneDepth) && sceneDepth > 0.0 && sceneDepth < context.clipPlanes.y;
-        }
+            surface = ScreenTrace_LoadPyramidDepth(uv, mip, context, sceneDepth);
+
         float delta = state.weightedEyeDepth / state.reciprocalW - sceneDepth;
-        if (surface && delta >= 0.0)
+        bool crossedSurface = surface && delta >= 0.0;
+        if (crossedSurface && mip > 0)
         {
-            if (mip > 0)
-            {
-                parentEnd = min(cursor + stepPixels, rayPixels);
-                state = previous;
-                mip--;
-                continue;
-            }
+            // Rewind the sample and keep the accepted cursor and front state for subdivision.
+            subdivisionEndPixels = min(nextCursorPixels, rayPixels);
+            state = previous;
+            mip--;
+            continue;
+        }
+        if (crossedSurface)
+        {
             if (!previousInFront)
                 return false;
             return ScreenTrace_RefineDDA(previous, state, context, config, hit);
         }
+
+        // Accept the step. Resume coarse stepping once we have covered the subdivision.
         previousInFront = surface && delta < 0.0;
-        cursor = nextCursor;
-        if (cursor >= rayPixels)
+        cursorPixels = nextCursorPixels;
+        if (cursorPixels >= rayPixels)
         {
             hit.status = ScreenTrace_EndStatus(projected, ray);
             return false;
         }
-        if (parentEnd > 0.0 && cursor >= parentEnd - 1e-4)
-            parentEnd = -1.0;
-        if (parentEnd <= 0.0)
+        if (subdivisionEndPixels > 0.0 && cursorPixels >= subdivisionEndPixels - 1e-4)
+            subdivisionEndPixels = -1.0;
+        if (subdivisionEndPixels <= 0.0)
             mip = min(mip + 1, context.pyramidMipCount - 1);
     }
     hit.status = SCREEN_TRACE_BUDGET;
