@@ -6,7 +6,7 @@ Shader "PostProcess/MaskRBRMask"
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-    #include "Assets/Mine/Special/HLSL/ImageProcessing/MaskFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/ImageProcessing.hlsl"
 
     struct MaskRBRAttributes
     {

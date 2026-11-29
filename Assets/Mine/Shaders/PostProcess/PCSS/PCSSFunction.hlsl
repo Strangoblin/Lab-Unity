@@ -3,9 +3,11 @@
 //  被 PCSS.compute #include 使用
 // ════════════════════════════════════════════════════════════
 
-// 时域累积共享库（跨效果横切，Assets 全路径）
-#include "Assets/Mine/Special/HLSL/ImageProcessing/TemporalFunction.hlsl"
-#include "Assets/Mine/Special/HLSL/Math/HashFunction.hlsl"
+// 此 Compute 自行绑定相机纹理和参数，只引入时域数学。
+#define IMAGEPROCESSING_TEMPORAL_ONLY
+#include "Assets/Mine/Special/HLSL/ImageProcessing.hlsl"
+#undef IMAGEPROCESSING_TEMPORAL_ONLY
+#include "Assets/Mine/Special/HLSL/Math.hlsl"
 
 // ── 质量档位（编译期固定采样数，编译器可展开循环）──
 // 未定义 = High: 32, PCSS_MEDIUM: 16, PCSS_LOW: 8

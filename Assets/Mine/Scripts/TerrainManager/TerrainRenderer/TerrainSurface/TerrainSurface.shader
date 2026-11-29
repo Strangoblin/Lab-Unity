@@ -16,7 +16,7 @@ Shader "TerrainSurface/TerrainSurface"
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering/LightFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/UniversalRendering.hlsl"
 
     TEXTURE2D(_ColorMap);
     SAMPLER(sampler_ColorMap);

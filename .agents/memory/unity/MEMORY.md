@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **HLSL 调用入口（2026-11-29）**：当前 Shader、Compute 和 Shader Graph 收口到五个目录聚合入口。独立 PCSS 与追踪验证经聚合入口启用相机资源独立模式。见 [记录](2026-11-29-hlsl-category-consumers.md)。
+
 - **共享 HLSL 分组（2026-11-29）**：28 个成员分入五个目录，根目录同名 HLSL 聚合各组。28 个成员的 meta 保留原 GUID。组入口合用和既有调用方在 Direct3D 12 下通过编译检查，追踪与 ScreenWarp GPU 回归通过。见 [记录](2026-11-29-shared-hlsl-layout.md)。
 
 - **NPR 边缘光（2026-11-29）**：深度偏移入口迁入 `NPRFunction.hlsl`，调用方先引入 URP 深度声明再使用 `RimOffset`。Direct3D 12 上五个 Shader 共 21 次 Pass 编译零错误。见 [记录](2026-11-29-npr-rim-offset.md)。

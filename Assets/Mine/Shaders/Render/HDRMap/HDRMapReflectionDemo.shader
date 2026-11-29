@@ -19,7 +19,7 @@ Shader "Render/HDRMapReflectionDemo"
 
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-    #include "Assets/Mine/Special/HLSL/ImageProcessing/HDRMapFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/ImageProcessing.hlsl"
 
     TEXTURE2D(_HDRMap);
     SAMPLER(sampler_HDRMap);

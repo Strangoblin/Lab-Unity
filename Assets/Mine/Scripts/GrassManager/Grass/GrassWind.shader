@@ -43,9 +43,8 @@ Shader "Render/GrassWind"
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering/NPRFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering/LightFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/Math/TransformFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/UniversalRendering.hlsl"
+    #include "Assets/Mine/Special/HLSL/Math.hlsl"
     #include "Assets/Mine/Scripts/FieldManager/Wind/WindField.hlsl"
     #include "Assets/Mine/Scripts/InteractionManager/Grass/GrassInteraction.hlsl"
 

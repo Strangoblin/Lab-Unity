@@ -1,6 +1,6 @@
 // ════════════════════════════════════════════════════════════
 //  ScreenWarpFunction — 功能私有的逆向屏幕映射；无相机、深度或纹理依赖。
-//  调用方先include TransformFunction.hlsl。参数已由Feature入口限定合法范围。
+//  调用方先引入 Math.hlsl。参数已由 Feature 入口限定合法范围。
 // ════════════════════════════════════════════════════════════
 #ifndef SCREENWARP_FUNCTION_INCLUDED
 #define SCREENWARP_FUNCTION_INCLUDED

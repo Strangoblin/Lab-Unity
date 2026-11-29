@@ -59,8 +59,7 @@ Shader "Render/RainEffect"
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering/ENVFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering/PBRFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/UniversalRendering.hlsl"
     #include "Assets/Mine/Shaders/Render/WeatherEffect/WeatherFunction.hlsl"
 
     TEXTURE2D(_MainTex);

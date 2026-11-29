@@ -63,13 +63,8 @@ Shader "Render/PBRToon"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ShaderVariablesFunctions.hlsl"
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering/NPRFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering/LightFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering/ENVFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering/PBRFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering/SSSFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering/NormalFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/ImageProcessing/MaskFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/UniversalRendering.hlsl"
+    #include "Assets/Mine/Special/HLSL/ImageProcessing.hlsl"
 
     TEXTURE2D(_MainTex);
     SAMPLER(sampler_MainTex);

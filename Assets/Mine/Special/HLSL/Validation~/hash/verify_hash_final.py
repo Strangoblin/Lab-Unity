@@ -109,6 +109,29 @@ def hash_statements(source_tokens):
     return result
 
 
+def group_include_tokens(tokens):
+    """Normalize reviewed library include paths and collapse repeated category includes."""
+    root = "Assets/Mine/Special/HLSL/"
+    groups = ("UniversalRendering", "ImageProcessing", "ScreenSpace", "Math", "ShaderGraph")
+    moved = {f'"{old}"': f'"{live}"' for old, live in common.INCLUDE_MOVES.items()}
+    result, seen = [], set()
+    index = 0
+    while index < len(tokens):
+        if tokens[index:index + 2] == ["#", "include"] and index + 2 < len(tokens):
+            path = moved.get(tokens[index + 2], tokens[index + 2])
+            category = next((group for group in groups
+                             if path.startswith(f'"{root}{group}/') or path == f'"{root}{group}.hlsl"'), None)
+            if category:
+                if category not in seen:
+                    result.extend(["#", "include", f'"{root}{category}.hlsl"'])
+                    seen.add(category)
+                index += 3
+                continue
+        result.append(tokens[index])
+        index += 1
+    return result
+
+
 def source_preservation(before, current, *, strict=False):
     known_later_drift = {SSL, common.SSO,
                         "Assets/Mine/Shaders/PostProcess/Kuwahara/Kuwahara.shader",
@@ -162,13 +185,22 @@ def source_preservation(before, current, *, strict=False):
                 raise AssertionError("Unexpected Grid22 signature")
             actual = common.replace_tokens(actual, grid, "")
         historical_expected = expected
+        historical_actual = actual
         if path == WEATHER_SHADER:
             expected = common.replace_tokens(expected,
                 '#include "Assets/Mine/Special/HLSL/TRS.hlsl"',
                 '#include "Assets/Mine/Special/HLSL/TransformFunction.hlsl"')
-        moved_paths = {f'"{old}"': f'"{live}"' for old, live in common.INCLUDE_MOVES.items()}
-        expected = [moved_paths.get(token, token) for token in expected]
-        include_migration_matches = expected != historical_expected and expected == actual
+        expected = group_include_tokens(expected)
+        actual = group_include_tokens(actual)
+        math_include = '#include "Assets/Mine/Special/HLSL/Math.hlsl"'
+        math_path = '"Assets/Mine/Special/HLSL/Math.hlsl"'
+        if math_path in actual and math_path not in expected:
+            # Hash-only include placement is checked by the recursive include audit.
+            actual = common.replace_tokens(actual, math_include, "")
+        if path == common.PCSS and "IMAGEPROCESSING_TEMPORAL_ONLY" in actual:
+            actual = common.replace_tokens(actual, "#define IMAGEPROCESSING_TEMPORAL_ONLY", "")
+            actual = common.replace_tokens(actual, "#undef IMAGEPROCESSING_TEMPORAL_ONLY", "")
+        include_migration_matches = historical_expected != historical_actual and expected == actual
         if path == common.SSO:
             unused = "float jitter = Hash21(uv).x;"
             old_entry = common.tokens(common.function(old, "Frag_SSO"))
@@ -185,7 +217,7 @@ def source_preservation(before, current, *, strict=False):
         if expected_contract:
             contracts.append({"file": path, "hash_statement_count": len(expected_contract),
                               "sha256": hashlib.sha256(json.dumps(expected_contract).encode()).hexdigest()})
-        if historical_expected != actual:
+        if historical_expected != historical_actual:
             if path not in known_later_drift and not include_migration_matches:
                 raise AssertionError(f"Unreviewed historical whole-file drift; review current Hash scope before accepting: {path}")
             item = {"file": path,

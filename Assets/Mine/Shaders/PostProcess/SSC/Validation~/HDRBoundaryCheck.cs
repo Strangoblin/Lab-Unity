@@ -72,9 +72,9 @@ public class Script
         {
             string beforeSource = File.ReadAllText(BaselinePath).Replace(
                 "Assets/Mine/Special/HLSL/DeclareCustomTexture.hlsl",
-                "Assets/Mine/Special/HLSL/ScreenSpace/DeclareCustomTexture.hlsl")
+                "Assets/Mine/Special/HLSL/ScreenSpace.hlsl")
                 .Replace("Assets/Mine/Special/HLSL/HashFunction.hlsl",
-                    "Assets/Mine/Special/HLSL/Math/HashFunction.hlsl");
+                    "Assets/Mine/Special/HLSL/Math.hlsl");
             const string declaration = "Shader \"PostProcess/SSC\"";
             if (!beforeSource.Contains(declaration)) throw new Exception("Baseline declaration missing");
             baseline = ShaderUtil.CreateShaderAsset(beforeSource.Replace(declaration, "Shader \"Hidden/SSC/HDR-Extreme-Baseline\""));

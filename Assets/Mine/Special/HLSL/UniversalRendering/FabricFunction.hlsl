@@ -1,6 +1,6 @@
 // ════════════════════════════════════════════════════════════
 //  FabricFunction.hlsl — 织物双流（KM）与 SGGX 微片共享函数库
-//  用法：调用方使用 Assets/Mine/Special/HLSL/UniversalRendering/FabricFunction.hlsl 全路径 include。
+//  用法：调用方引入 Assets/Mine/Special/HLSL/UniversalRendering.hlsl。
 //  依赖：调用方先 include Core.hlsl，提供 real 类型与 PI；本库零 CBUFFER、零兄弟 include。
 //  输出：织物薄层的反射率 / 透射率、LUT 采样坐标与纤维微片的角向分布；光照与阴影由调用方组合。
 //  合成：Fabric_ShadeLayer 以 TEXTURE2D_PARAM 接收 LUT，要求 SM4.5+ 独立采样器（桌面端，URP 17 已无 GLES2）。

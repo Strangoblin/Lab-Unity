@@ -2,7 +2,7 @@
 
 Cross-effect **shared function libraries** — the templates target the configured `library.hlsl.shared` resource after authorization. The source entries below are representative; inspect live files for current contracts. This directory keeps only `README.md` as markdown; everything else is a compilable code template body.
 
-Consumers `#include` shared HLSL by full project asset path. Shared files hold **no CBUFFER**. Directory entry points collect the functions of one domain and load their prerequisite headers in order. Leaf libraries can still be included where only one capability is needed.
+Consumers `#include` the category entry point by full project asset path. Shared files hold **no CBUFFER**. Directory entry points collect the functions of one domain and load prerequisite headers in order.
 
 | Template | Actual role |
 |---|---|
@@ -57,7 +57,7 @@ standard-shader.shader 的 HLSLINCLUDE 内已留 ⚠️ include 行等待调用�
 | `Math.hlsl` | 坐标变换、投影、形状覆盖度及 Hash |
 | `ShaderGraph.hlsl` | Shader Graph 自定义函数适配 |
 
-每个入口直接引入同名目录内的全部 HLSL。添加成员时同步入口。整组使用建议从 shader target 4.5 起步，具体变体和纹理绑定遵循实际调用的函数契约。用到单个模型或需要沿用较低 target 时，可以直接引入成员文件。
+每个入口默认引入同名目录内的全部 HLSL。添加成员时同步入口。具体 target、变体和纹理绑定遵循实际调用的函数契约。独立 Compute 按入口注明的宏使用时域或自定义深度追踪，保留自己的资源声明。
 
 - A 档:HashFunction(通用浮点/整数 Hash，按用途与输入域选接口；合同见 `<已解析库根>/Math/HashFunction.md`)/ HSV(色彩互转)/ SDF(球盒+平滑布尔)/ NormalFunction(压缩量化)/ BlendFunction(6 种法线混合)/ PBRFunction(自研 GGX + 代表性漫射/高光/可见性模型)/ HairFunction(毛发 R/TRT 双瓣)/ ProjectionFunction(三平面)/ TransformFunction(朝向基、UV 与 3D TRS；角度为弧度)
 - B 档:LightFunction(带距离淡出的主光及额外光补光)/ DepthDiffFunction / NPRFunction(纯光照函数可直接用，RimOffset 需要先引入 Core 和 DeclareDepthTexture)/ CustomLighting、VSUV(SG Custom Function)

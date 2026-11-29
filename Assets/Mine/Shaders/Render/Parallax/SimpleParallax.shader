@@ -41,7 +41,7 @@ Shader "Render/SimpleParallax"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-            #include "Assets/Mine/Special/HLSL/UniversalRendering/ParallaxFunction.hlsl"
+            #include "Assets/Mine/Special/HLSL/UniversalRendering.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor;

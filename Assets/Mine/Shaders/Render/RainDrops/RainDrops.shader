@@ -40,7 +40,7 @@ Shader "Render/RainDrops"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering/NPRFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/UniversalRendering.hlsl"
     #include "RainDrop.hlsl"
 
     CBUFFER_START(UnityPerMaterial)

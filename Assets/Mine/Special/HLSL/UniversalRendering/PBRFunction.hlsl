@@ -3,7 +3,7 @@
 
 // ════════════════════════════════════════════════════════════
 //  PBRFunction.hlsl — PBR 家族入口：BRDF、BTDF、BSDF、毛发与织物共享模型
-//  用法：调用方使用 Assets/Mine/Special/HLSL/UniversalRendering/PBRFunction.hlsl 全路径 include。
+//  用法：调用方引入 Assets/Mine/Special/HLSL/UniversalRendering.hlsl。
 //  依赖：调用方先 include Core.hlsl，提供 real 类型与 PI；本库零 CBUFFER。
 //  聚合：本库聚合同族子库 HairFunction / FabricFunction，只引本库即可用全部 PBR 模型。
 //  输出：材质散射响应，光照、阴影与余弦项由调用方组合。

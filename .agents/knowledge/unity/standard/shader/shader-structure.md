@@ -67,7 +67,7 @@ SubShader                       —— 仅包含 Pass 定义
 - 对于未来可能复用或涉及复杂计算的功能，单独拆分为函数管理。
 - **拆库裁决**：按 [公共函数归属表](../../../../skills/agent-workflow/templates/shader/hlsl/README.md#公共函数归属)区分项目公共与通用公共；调用次数不决定归属。
   - 单效果私有数学/形状、项目或功能族的公共流程 → 保留在功能目录（可自持 CBUFFER / static const）。
-  - 只有通用公共函数 → `Assets/Mine/Special/HLSL/`。使用 Assets 全路径 include 分类入口或成员文件。聚合入口和 PBR 家族入口组织成员依赖，例如:
+  - 只有通用公共函数 → `Assets/Mine/Special/HLSL/`。调用方使用 Assets 全路径 include 分类入口。聚合入口和 PBR 家族入口组织成员依赖，例如:
     - `NPRFunction.hlsl` — 风格化漫反射、高光与边缘光
     - `ShadowFunction.hlsl` — 阴影处理
     - `ENVFunction.hlsl` — 环境反射

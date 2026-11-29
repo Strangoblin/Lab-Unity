@@ -18,15 +18,13 @@ Unity 6 / URP 17。RAY、DDA、HiZ 共用几何结果；不包含 BRDF、颜色�
 
 ## HLSL 契约
 
-调用方先声明依赖，再按顺序 include：
+调用方先声明自定义深度宏（如有），再引入聚合入口：
 
 ```hlsl
-#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-#include "Assets/Mine/Special/HLSL/ScreenSpace/RayStepFunction.hlsl"
-#include "Assets/Mine/Special/HLSL/ScreenSpace/ScreenSpaceTraceFunction.hlsl"
+#include "Assets/Mine/Special/HLSL/ScreenSpace.hlsl"
 ```
 
-使用整数 Texture Load，fragment 建议 `#pragma target 4.5`。公共库无 CBUFFER、无兄弟 include。
+使用整数 Texture Load，fragment 建议 `#pragma target 4.5`。独立 Compute 用双深度宏时，还可以先定义 `SCREENSPACE_TRACE_ONLY`，只引入投影和追踪部分。
 
 默认资源为 `_ScreenTraceDepth` 与 `_ScreenTraceDepthPyramid`（`TEXTURE2D_X`）。调用方也可在 include 前定义 `SCREEN_TRACE_LOAD_DEPTH(pixel)` / `SCREEN_TRACE_LOAD_PYRAMID(pixel,mip)`；这允许 Compute、自定义深度资源与其他管线复用。宏必须返回单个浮点深度，不能用双线性采样。
 

@@ -10,8 +10,7 @@ Shader "Boid/BoidInstance"
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering/NPRFunction.hlsl"
-    #include "Assets/Mine/Special/HLSL/UniversalRendering/LightFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/UniversalRendering.hlsl"
 
     struct InstanceBuffer
     {

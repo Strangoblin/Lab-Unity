@@ -21,8 +21,8 @@ Shader "PostProcess/SSO"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
-    #include "Assets/Mine/Special/HLSL/ScreenSpace/DeclareCustomTexture.hlsl"
-    #include "Assets/Mine/Special/HLSL/Math/HashFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/ScreenSpace.hlsl"
+    #include "Assets/Mine/Special/HLSL/Math.hlsl"
 
     // ── 参数 ──
     CBUFFER_START(UnityPerMaterial)
@@ -130,7 +130,6 @@ Shader "PostProcess/SSO"
     #define SAMPLE_CUSTOM(tex, sam, uv) \
         ShadowLine(uv, _ShadowDensity, _ShadowThickness * 0.1)
     #endif
-    #include "Assets/Mine/Special/HLSL/Math/ProjectionFunction.hlsl"
 
     // ════════════════════════════════════════════════════════════
     //  DepthDiffDDXY / Basic / Sobel — 三档深度差分

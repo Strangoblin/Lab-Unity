@@ -56,7 +56,7 @@ Shader "Render/ShellInstanced"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ShaderVariablesFunctions.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-            #include "Assets/Mine/Special/HLSL/UniversalRendering/HairFunction.hlsl"
+            #include "Assets/Mine/Special/HLSL/UniversalRendering.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor;

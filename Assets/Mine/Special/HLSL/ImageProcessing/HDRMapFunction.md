@@ -1,6 +1,6 @@
 # HDRMapFunction
 
-Shared direction-to-image mapping and radiance sampling. Include URP `Core.hlsl` before `Assets/Mine/Special/HLSL/ImageProcessing/HDRMapFunction.hlsl`; use shader target 4.5. The library declares no textures or CBUFFER and includes no sibling library. It uses Core Packing for standard octahedral encode/decode.
+Shared direction-to-image mapping and radiance sampling. Include `Assets/Mine/Special/HLSL/ImageProcessing.hlsl` and use shader target 4.5. The entry point loads Core Packing for standard octahedral encoding and decoding. The caller supplies the texture and sampler.
 
 ## Contract
 

@@ -24,7 +24,7 @@ Shader "Render/InteriorMapping"
 
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-    #include "Assets/Mine/Special/HLSL/ImageProcessing/HDRMapFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/ImageProcessing.hlsl"
     #include "Assets/Mine/Shaders/Render/InteriorMapping/InteriorMappingFunction.hlsl"
 
     struct InteriorMappingAttributes

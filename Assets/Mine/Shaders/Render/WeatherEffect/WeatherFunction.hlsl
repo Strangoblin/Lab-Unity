@@ -8,7 +8,7 @@
 #ifndef WEATHERFUNCTION_HLSL_INCLUDED
 #define WEATHERFUNCTION_HLSL_INCLUDED
 
-#include "Assets/Mine/Special/HLSL/Math/HashFunction.hlsl"
+#include "Assets/Mine/Special/HLSL/Math.hlsl"
 
 #ifndef WEATHER_WATER_F0
 #define WEATHER_WATER_F0 0.02      // 水膜 F0，对应 IOR 1.33 的垂直反射率

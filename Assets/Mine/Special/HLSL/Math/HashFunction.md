@@ -28,7 +28,7 @@
 
 ## 接入与项目边界
 
-以 Assets 完整路径 include 本库，并在调用或依赖它的私有库之前声明。使用 BlurFunction 时，调用方顺序为 `Core.hlsl → HashFunction.hlsl → BlurFunction.hlsl`；共享库遵守零兄弟 include。
+在调用或依赖 Hash 的私有库之前引入 `Assets/Mine/Special/HLSL/Math.hlsl`。`ImageProcessing.hlsl` 会在引入 Blur 之前加载同一份 Hash 实现。
 
 项目或功能族公共流程仍留原目录：屏幕/像素坐标选择、帧号、天气周期与网格 seed、H/V 与轮次编号、生命周期、随机幅度和调色都不属于本库。
 

@@ -28,11 +28,11 @@ public class Script
         const string declaration = "Shader \"PostProcess/SSC\"";
         string beforeSource = File.ReadAllText(baselinePath)
             .Replace("Assets/Mine/Special/HLSL/DeclareCustomTexture.hlsl",
-                "Assets/Mine/Special/HLSL/ScreenSpace/DeclareCustomTexture.hlsl")
+                "Assets/Mine/Special/HLSL/ScreenSpace.hlsl")
             .Replace("Assets/Mine/Special/HLSL/HashFunction.hlsl",
-                "Assets/Mine/Special/HLSL/Math/HashFunction.hlsl")
+                "Assets/Mine/Special/HLSL/Math.hlsl")
             .Replace("Assets/Mine/Special/HLSL/SDF.hlsl",
-                "Assets/Mine/Special/HLSL/Math/SDF.hlsl");
+                "Assets/Mine/Special/HLSL/Math.hlsl");
         if (!beforeSource.Contains(declaration)) throw new Exception("Baseline declaration missing");
 
         var rendererData = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RendererPath);
