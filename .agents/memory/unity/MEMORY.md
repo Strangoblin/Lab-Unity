@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **PBRToon 私有 HLSL（2026-11-30）**：`PBRToonCommon.hlsl` 共用材质布局、顶点和法线，`PBRToonForward.hlsl` 维护微法线与风格化光照。Metal 下六 Pass 编译无消息，9 组离屏 A/B 完全一致。见 [记录](2026-11-30-pbrtoon-private-hlsl.md)。
+
 - **Processor 重接（2026-11-29）**：共享入口跟随用户的新目录布局。LightFunction 接收额外光，PBRFunction 保持通用公式并独立编译，Charlie / Neubelt 绒面瓣归 SheenFunction。见 [记录](2026-11-29-hlsl-processor-reconnect.md)。
 
 - **HLSL 调用入口（2026-11-29）**：当前 Shader、Compute 和 Shader Graph 收口到五个目录聚合入口。独立 PCSS 与追踪验证经聚合入口启用相机资源独立模式。见 [记录](2026-11-29-hlsl-category-consumers.md)。

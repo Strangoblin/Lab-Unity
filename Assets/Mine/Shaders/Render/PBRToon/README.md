@@ -2,6 +2,14 @@
 
 Shader 名称：`Render/PBRToon`。保留现有 Toon、SSS LUT、补光、各向异性、环境反射、边缘光和描边计算。
 
+## 代码入口
+
+- `PBRToon.shader` 声明材质面板、六个 Pass 的状态与变体，并保留描边、柔光遮罩、阴影和深度入口。
+- `PBRToonCommon.hlsl` 统一 `UnityPerMaterial`、顶点和切线基初始化、底色采样与法线变换。描边顶点使用同一初始化流程，在投影前沿世界法线外扩。
+- `PBRToonForward.hlsl` 组织材质输入、Toon / SSS 漫反射入射光、镜面和环境光、边缘光与织物合成。光照、PBR、SSS 和织物公式继续调用 `RenderProcessor`，微法线的白化混合共用 `NormalBlend_Whiteout`。微法线采样和 Toon / SSS 合成继续随 PBRToon 维护。
+
+2026-11-30 结构整理通过 Metal 下的六 Pass 编译。隔离球体的 Cel Toon、微法线、织物组合与描边开关共 9 组，整理前后的 512×512 相机输出逐像素一致。
+
 ## 管线能力
 
 - 六个 Pass：Forward（UniversalForwardOnly）、Outline、MaskBlur、ShadowCaster、DepthOnly、DepthNormals（DepthNormalsOnly）。
@@ -67,10 +75,10 @@ Frag 按语义分三段，织物层夹在中间，只看得到「反射率」和
 | 本体辐亮度 `Diffuse + Specular + Ambient + rim` | 整体乘 `eff = T²/(1−R·Rg) · veilTint`，即透过薄层 |
 | 自发光 `emission` | 产生在薄层之下、不受外部光照，只走单程 `T` |
 | 全局调色 `fresnel · _Brightness` | 在合成之后乘；织物路径下 emission 也会被乘（非织物路径保持原样） |
-| 织物自身反射 | `fabricColor·R·(radiance1 + ambient)`，`ambient` 为完整 `BRDF_Env`（环境镜面 + 漫射） |
-| 绒面 | `pow(1−NdotV, 3)` 的掠射项，只吃 `radiance1`，不吃环境光；强度乘 `saturate(coverage)` |
+| 织物自身反射 | `fabricColor·R·(diffuseRadiance + ambient)`，`ambient` 为完整 `BRDF_Env`（环境镜面 + 漫射） |
+| 绒面 | `pow(1−NdotV, 3)` 的掠射项，只吃 `diffuseRadiance`，不吃环境光；强度乘 `saturate(coverage)` |
 
-织物自身反射用 `radiance1`（含 cel 阶梯、SSS、AO、补光）而不是裸的 `NdotL`，
+织物自身反射用 `diffuseRadiance`（含 cel 阶梯、SSS、AO、补光），
 否则同一块 cel 面上织物会出现连续的明暗过渡，和本体风格割裂。
 
 - 参数：`_FabricColor`、`_FabricCoverage`、`_FabricSheen`，加 LUT `_FabricLut`。
