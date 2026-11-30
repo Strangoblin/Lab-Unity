@@ -6,7 +6,16 @@ Shader 名称：`Render/PBRToon`。保留现有 Toon、SSS LUT、补光、各向
 
 - `PBRToon.shader` 声明材质面板和七个 Pass，并保留描边、柔光遮罩、阴影和深度入口。
 - `PBRToonCommon.hlsl` 统一 `UnityPerMaterial`、顶点和切线基初始化、底色采样与法线变换。Outline 在共用顶点投影后调用共享的 `ComputeOutlineCS`，沿投影法线方向外扩。
-- `PBRToonForward.hlsl` 组织材质输入、Toon / SSS 漫反射入射光、镜面和环境光、边缘光与织物合成。光照、PBR、SSS 和织物公式继续调用 `RenderProcessor`，微法线的白化混合共用 `NormalBlend_Whiteout`。微法线采样和 Toon / SSS 合成继续随 PBRToon 维护。
+- `PBRToonForward.hlsl` 按材质着色流程组织功能函数。光照、PBR、SSS 和织物公式继续调用 `RenderProcessor`，微法线的白化混合使用 `NormalBlend_Whiteout`。
+
+| 功能 | 入口 | 职责 |
+|---|---|---|
+| 表面输入 | `PBRToonSampleSurface` | 底色、粗糙度、基础法线和微法线 |
+| 漫反射入射光 | `PBRToonEvaluateToon`、`PBRToonEvaluateSSS`、`PBRToonEvaluateLighting` | Toon 阶梯、散射响应、主光、补光和 AO |
+| PBR 本体 | `PBRToonEvaluatePBR` | 漫反射、各向异性镜面反射、环境光 |
+| 表面叠加 | `PBRToonEvaluateRim`、`PBRToonApplyFabric` | 深度边缘光与可选织物层 |
+
+`Frag` 负责按顺序组合这些模块，并处理自发光、Fresnel 调色和雾。材质面板的 **Enable SSS** 默认开启，已有材质直接继承默认值。关闭后跳过 SSS 曲率估计和 LUT 采样，漫反射响应与 `_SSSWeight = 0` 等价。开关使用材质参数 `_EnableSSS`。
 
 2026-11-30 结构整理通过 Metal 下的六 Pass 编译。隔离球体的 Cel Toon、微法线、织物组合与描边开关共 9 组，整理前后的 512×512 相机输出逐像素一致。
 

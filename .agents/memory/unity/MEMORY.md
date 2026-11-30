@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **PBRToon SSS 开关与着色函数（2026-11-30）**：`_EnableSSS` 默认开启，以材质分支跳过曲率与 LUT；Forward 将表面、Toon／SSS、PBR、Rim、Fabric 拆成函数。Metal 默认八组与旧材质逐像素一致。见 [记录](2026-11-30-pbrtoon-sss-modules.md)。
+
 - **透明总管线四分区（2026-11-30）**：HDR Color、Depth、Shadow Color、Shadow Depth 使用固定 LightMode 和独立开关。Metal 下拆分前后三组玻璃数据逐值一致，Water 描边对照与 MaskRBR 45 项回归通过。见 [记录](2026-11-30-transparent-four-stages.md)。
 
 - **透明前材质遮挡深度（2026-11-30）**：`TransparentFeature` 收集 `TransparentOcclusionDepth` Pass 到私有深度纹理，Water 只用它判定折射 UV 回退。Metal 下描边漏色 1,271→0，关闭注册重现原漏色，主相机深度掩码逐像素相同。见 [记录](2026-11-30-transparent-occlusion-depth.md)。

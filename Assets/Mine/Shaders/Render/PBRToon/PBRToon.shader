@@ -21,6 +21,7 @@ Shader "Render/PBRToon"
         _Anisotropy ("Anisotropy", Range(-1.0, 1.0)) = 0.0
 
         [Header(SSS Parameters)]
+        [ToggleUI] _EnableSSS ("Enable SSS", Float) = 1
         _SSSLut ("SSS Lut", 2D) = "black" {}
         _SSSScatter ("SSS Scatter", Range(0.0, 1.0)) = 0.15
         _SSSWeight ("SSS Weight", Range(0.0, 1.0)) = 0.5

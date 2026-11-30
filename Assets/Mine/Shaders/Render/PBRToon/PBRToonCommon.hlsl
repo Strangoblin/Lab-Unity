@@ -42,6 +42,7 @@ CBUFFER_START(UnityPerMaterial)
     float _MaskBlurWeight;
     float _FabricCoverage;
     float _FabricSheen;
+    float _EnableSSS;
     float4 _ShadowColor;
     float4 _FresnelColor;
     float4 _FabricColor;
