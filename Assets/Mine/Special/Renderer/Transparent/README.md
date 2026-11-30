@@ -24,6 +24,12 @@ Inspector 将 `Layer Mask` 紧跟 `Capture View` 和 `Capture Shadow`。光空�
 - 颜色快照保留场景 HDR 格式、尺寸和 XR 布局，使用单采样纹理 `_TransparentColorBeforeTexture`。RBR 用它给天空和不透明源取色，用透明绘制后的相机颜色给选中的透明物体取色。Water 通过 `_TransparentColorBeforeReady` 判断当前相机快照是否就绪，状态在相机结束时清零。透明源覆盖由 [ScreenMaskRenderer](../Mask/README.md) 按 RBR 的选层规则绘制。
 - `ViewTransmission` 发布 `_TransparentViewTransmission`。RGB 为线性透射率，A 为正眼空间深度，A 为零表示该像素无可见玻璃。`viewLayerMask` 与当前 Renderer 的透明层取交集。玻璃材质需提供 `LightMode = "TransparentView"` Pass，采样不透明深度排除遮挡，并用私有深度附件选出最近一层。SSL 用不透明深度结束步进，用玻璃深度划分需要透射过滤的散射段。
 
+### 材质声明的折射遮挡深度
+
+启用 `Capture Color` 的相机在 `BeforeRenderingTransparents` 同时生成 `_TransparentOcclusionDepthTexture`。接收 Pass 在 Renderer 的不透明层内按 `LightMode = "TransparentOcclusionDepth"` 收集材质，使用与颜色快照同尺寸的单采样深度附件。`_TransparentColorBeforeReady` 同时标识这两张纹理可用。深度附件清到远平面，同一像素由硬件深度测试保留最近的已注册表面。
+
+材质通过专用 Pass 声明参与，Pass 自己控制顶点位置、剔除、裁剪和深度状态。参与表面应已经进入透明前颜色快照。PBRToon 的描边深度 Pass 共用可见描边的屏幕空间顶点和开关。Water 把该纹理与场景深度的最近值用于折射回退，水柱与焦散继续读取几何深度及法线。
+
 ## 光空间资源
 
 `shadow.layerMask` 在 `PC_Renderer` 中选中 `TransparentWithShadow`（Layer 8）。相机剔除掩码应包含该层，可见窗面还受 Renderer 透明层掩码影响。玻璃材质需提供 `LightMode = "TransparentShadow"` Pass。`shadow` 同时配置 Shader Tag、分辨率、XY/Z 边界留量、深度偏差和 Pass 事件。该事件必须早于不透明接收端。

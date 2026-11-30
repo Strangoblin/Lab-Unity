@@ -207,6 +207,7 @@ HDR 全景多半是沙土色），于是浪尖会出现与环境无关的灰/土
 ## 屏幕折射与深度
 
 - `_CameraDepthTexture` 同时用于估算水柱厚度和拒绝偏移 UV 上的前景。`Water_SelectRefractionUV` 直接比较采样点与折射落点的投影深度，并把所选深度继续交给水柱厚度计算。
+- 快照就绪时，`Water_SelectRefractionUV` 也读取材质主动注册的 `_TransparentOcclusionDepthTexture`，用两份深度中较近的一份判断回退。输出给水柱与焦散的深度仍来自所选 UV 的 `_CameraDepthTexture`。
 - `TransparentFeature` 为当前相机完成全分辨率颜色快照时，Water 对 `_TransparentColorBeforeTexture` 用点采样，和深度使用相同的屏幕采样位置。其他相机回退到 URP 的 **Opaque Texture**，颜色边界仍取决于该相机的降采样设置。焦散读取 **Depth Normals**。
 - 水面处于 Transparent 队列，`ZWrite Off`、`ZTest LEqual`、`Blend One Zero`，靠自身 alpha 混合关闭。
 - `DepthOnly` Pass 不做位移、不细分，只被 `TransparentDepthMergeFeature`（layer 6 + `shaderTags: [DepthOnly]`）用来把水面写进交互相机自己的 `_CameraDepthTexture`，作为穿透深度的参照面。

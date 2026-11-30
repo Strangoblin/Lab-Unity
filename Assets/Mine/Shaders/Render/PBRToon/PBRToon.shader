@@ -83,16 +83,30 @@ Shader "Render/PBRToon"
         return output;
     }
 
+    void PBRToonClipOutline()
+    {
+        #if !defined(ENABLE_OUTLINE)
+        clip(-1);
+        #endif
+    }
+
     half4 Frag_Outline(PBRVaryings input) : SV_Target
     {
         UNITY_SETUP_INSTANCE_ID(input);
         UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-        #if !defined(ENABLE_OUTLINE)
-        clip(-1);
-        #endif
+        PBRToonClipOutline();
         half4 outline = _OutlineColor * PBRToonSampleBaseColor(input.uv);
         outline.rgb = MixFog(outline.rgb, input.fogFactor);
         return outline;
+    }
+
+    half4 Frag_OutlineDepth(PBRVaryings input) : SV_Target
+    {
+        UNITY_SETUP_INSTANCE_ID(input);
+        UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+        PBRToonClipOutline();
+        clip(abs(_OutlineScale) > 0.0 ? 1.0 : -1.0);
+        return 0;
     }
 
     // ════════════════════════════════════════════════════════════
@@ -280,6 +294,25 @@ Shader "Render/PBRToon"
             #pragma vertex Vert
             #pragma fragment Frag_DepthNormals
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "TransparentOcclusionDepth"
+            Tags { "LightMode" = "TransparentOcclusionDepth" }
+
+            Cull Front
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma multi_compile_instancing
+            #pragma vertex Vert_Outline
+            #pragma fragment Frag_OutlineDepth
+            #pragma shader_feature_local ENABLE_OUTLINE
             ENDHLSL
         }
     }

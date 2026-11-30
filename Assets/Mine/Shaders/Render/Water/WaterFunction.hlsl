@@ -12,6 +12,7 @@
 #define WATERFUNCTION_HLSL_INCLUDED
 
 TEXTURE2D_X(_TransparentColorBeforeTexture);
+TEXTURE2D_X_FLOAT(_TransparentOcclusionDepthTexture);
 float4 _TransparentColorBeforeTexture_TexelSize;
 float _TransparentColorBeforeReady;
 
@@ -211,14 +212,36 @@ float Water_DepthToNDC(float rawDepth)
 }
 
 // ════════════════════════════════════════════════════════════
+//  Water_BeforeTransparentsUV — 颜色快照与材质遮挡深度共用同一尺寸。
+// ════════════════════════════════════════════════════════════
+float2 Water_BeforeTransparentsUV(float2 uv)
+{
+    return ClampAndScaleUVForBilinear(UnityStereoTransformScreenSpaceTex(uv),
+        _TransparentColorBeforeTexture_TexelSize.xy);
+}
+
+// ════════════════════════════════════════════════════════════
 //  Water_SelectRefractionUV — 直接比较投影深度，偏移取到前景时回退
 // ════════════════════════════════════════════════════════════
 float2 Water_SelectRefractionUV(float4 refractedSS, float2 basicUV, float basicDepth, out float sceneDepth)
 {
     float2 refractedUV = refractedSS.xy / refractedSS.w;
     float refractedDepth = SampleSceneDepth(refractedUV);
+    float occlusionDepth = refractedDepth;
+    UNITY_BRANCH
+    if (_TransparentColorBeforeReady > 0.5)
+    {
+        float materialDepth = SAMPLE_TEXTURE2D_X_LOD(_TransparentOcclusionDepthTexture, sampler_PointClamp,
+            Water_BeforeTransparentsUV(refractedUV), 0).r;
+        #if UNITY_REVERSED_Z
+            occlusionDepth = max(occlusionDepth, materialDepth);
+        #else
+            occlusionDepth = min(occlusionDepth, materialDepth);
+        #endif
+    }
+
     float surfaceDepthNDC = refractedSS.z / refractedSS.w;
-    float sceneDepthNDC = Water_DepthToNDC(refractedDepth);
+    float sceneDepthNDC = Water_DepthToNDC(occlusionDepth);
     #if UNITY_REVERSED_Z
         bool behindSurface = sceneDepthNDC < surfaceDepthNDC;
     #else
@@ -237,8 +260,7 @@ float3 Water_SampleRefractionColor(float2 uv)
     UNITY_BRANCH
     if (_TransparentColorBeforeReady > 0.5)
     {
-        float2 snapshotUV = ClampAndScaleUVForBilinear(UnityStereoTransformScreenSpaceTex(uv),
-            _TransparentColorBeforeTexture_TexelSize.xy);
+        float2 snapshotUV = Water_BeforeTransparentsUV(uv);
         color = SAMPLE_TEXTURE2D_X_LOD(_TransparentColorBeforeTexture, sampler_PointClamp, snapshotUV, 0).rgb;
     }
     else

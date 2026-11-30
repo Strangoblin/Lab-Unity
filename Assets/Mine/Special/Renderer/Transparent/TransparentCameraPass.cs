@@ -13,7 +13,9 @@ namespace Mine.Rendering
     {
         private static readonly int ColorId = Shader.PropertyToID("_TransparentColorBeforeTexture");
         private static readonly int ColorReadyId = Shader.PropertyToID("_TransparentColorBeforeReady");
+        private static readonly int OcclusionDepthId = Shader.PropertyToID("_TransparentOcclusionDepthTexture");
         private static readonly int ViewTransmissionId = Shader.PropertyToID("_TransparentViewTransmission");
+        private static readonly ShaderTagId OcclusionDepthTag = new("TransparentOcclusionDepth");
         private static readonly ShaderTagId GlassTag = new("TransparentView");
         private static readonly Vector4 BlitScaleBias = new(1f, 1f, 0f, 0f);
 
@@ -28,6 +30,11 @@ namespace Mine.Rendering
         private sealed class ViewData
         {
             public RendererListHandle glass;
+        }
+
+        private sealed class OcclusionDepthData
+        {
+            public RendererListHandle contributors;
         }
 
         public TransparentCameraPass()
@@ -52,13 +59,49 @@ namespace Mine.Rendering
             var cameraResources = frameData.Get<UniversalResourceData>();
             var transparentResources = TransparentFrameResources.Get(frameData);
             if (_captureColor && !cameraResources.isActiveTargetBackBuffer && cameraResources.activeColorTexture.IsValid())
+            {
+                RecordOcclusionDepth(graph, frameData, cameraResources.activeColorTexture);
                 transparentResources.ColorBeforeTransparents = RecordColor(graph, cameraResources.activeColorTexture);
+            }
 
             var rendering = frameData.Get<UniversalRenderingData>();
             int visibleLayers = rendering.transparentLayerMask.value & _viewLayers;
             TextureHandle opaqueDepth = cameraResources.cameraDepthTexture;
             if (visibleLayers != 0 && opaqueDepth.IsValid())
                 transparentResources.ViewTransmission = RecordView(graph, frameData, opaqueDepth, visibleLayers);
+        }
+
+        private static void RecordOcclusionDepth(RenderGraph graph, ContextContainer frameData, TextureHandle colorReference)
+        {
+            var rendering = frameData.Get<UniversalRenderingData>();
+            var camera = frameData.Get<UniversalCameraData>();
+            var lights = frameData.Get<UniversalLightData>();
+            var drawing = RenderingUtils.CreateDrawingSettings(OcclusionDepthTag, rendering, camera, lights,
+                camera.defaultOpaqueSortFlags);
+            drawing.perObjectData = PerObjectData.None;
+            var filtering = new FilteringSettings(RenderQueueRange.opaque, rendering.opaqueLayerMask);
+
+            TextureDesc depth = graph.GetTextureDesc(colorReference);
+            depth.name = "Transparent.OcclusionDepth";
+            depth.depthBufferBits = DepthBits.Depth32;
+            depth.filterMode = FilterMode.Point;
+            depth.wrapMode = TextureWrapMode.Clamp;
+            depth.msaaSamples = MSAASamples.None;
+            depth.bindTextureMS = false;
+            depth.memoryless = RenderTextureMemoryless.None;
+            depth.discardBuffer = false;
+            depth.clearBuffer = true;
+            TextureHandle occlusionDepth = graph.CreateTexture(depth);
+
+            using var builder = graph.AddRasterRenderPass<OcclusionDepthData>(depth.name, out var data);
+            data.contributors = graph.CreateRendererList(new RendererListParams(rendering.cullResults, drawing, filtering));
+            builder.UseRendererList(data.contributors);
+            builder.SetRenderAttachmentDepth(occlusionDepth, AccessFlags.Write);
+            builder.SetGlobalTextureAfterPass(occlusionDepth, OcclusionDepthId);
+            // The paired color snapshot marks both resources ready even when this list is empty.
+            builder.AllowPassCulling(false);
+            builder.SetRenderFunc(static (OcclusionDepthData pass, RasterGraphContext context) =>
+                context.cmd.DrawRendererList(pass.contributors));
         }
 
         private static TextureHandle RecordColor(RenderGraph graph, TextureHandle source)

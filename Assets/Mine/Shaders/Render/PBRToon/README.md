@@ -4,7 +4,7 @@ Shader 名称：`Render/PBRToon`。保留现有 Toon、SSS LUT、补光、各向
 
 ## 代码入口
 
-- `PBRToon.shader` 声明材质面板、六个 Pass 的状态与变体，并保留描边、柔光遮罩、阴影和深度入口。
+- `PBRToon.shader` 声明材质面板和七个 Pass，并保留描边、柔光遮罩、阴影和深度入口。
 - `PBRToonCommon.hlsl` 统一 `UnityPerMaterial`、顶点和切线基初始化、底色采样与法线变换。Outline 在共用顶点投影后调用共享的 `ComputeOutlineCS`，沿投影法线方向外扩。
 - `PBRToonForward.hlsl` 组织材质输入、Toon / SSS 漫反射入射光、镜面和环境光、边缘光与织物合成。光照、PBR、SSS 和织物公式继续调用 `RenderProcessor`，微法线的白化混合共用 `NormalBlend_Whiteout`。微法线采样和 Toon / SSS 合成继续随 PBRToon 维护。
 
@@ -12,7 +12,7 @@ Shader 名称：`Render/PBRToon`。保留现有 Toon、SSS LUT、补光、各向
 
 ## 管线能力
 
-- 六个 Pass：Forward（UniversalForwardOnly）、Outline、MaskBlur、ShadowCaster、DepthOnly、DepthNormals（DepthNormalsOnly）。
+- 七个 Pass：Forward（UniversalForwardOnly）、Outline、MaskBlur、ShadowCaster、DepthOnly、DepthNormals（DepthNormalsOnly）、TransparentOcclusionDepth。
 - 全部 Pass 启用经典 GPU Instancing 变体，顶点变换前初始化实例 ID；片元恢复实例/眼睛索引。
 - Forward 的 renderinglayer 实例化选项与已有 Light Layers 光照逻辑配套。
 - 统一 UnityPerMaterial；Unity SRP Batcher 兼容检查返回 0。
@@ -20,6 +20,7 @@ Shader 名称：`Render/PBRToon`。保留现有 Toon、SSS LUT、补光、各向
 - Forward / Outline 支持场景雾；主光屏幕阴影、级联阴影、软阴影变体按 URP 17 接口处理。
 - 各 Pass 共用 `PBRToonBuildVertex`。Outline 单独外扩，阴影和深度继续使用基础几何。
 - `_OutlineScale` 的 0～1 对应渲染目标短边的 0～1%。同一分辨率下，描边宽度随相机距离保持稳定；1080p 下默认值 0.2 对应约 2.16 像素。
+- `TransparentOcclusionDepth` 在描边开启且宽度非零时把外轮廓写入透明总管线收集的折射遮挡纹理，供 Water 判断折射坐标回退。`DepthOnly` 和 `DepthNormals` 继续输出主体几何。
 - DepthNormals 按 URP 输出世界法线或八面体编码，alpha 不再写入自定义线性深度。
 - 当前材质保持 Opaque，没有新增 AlphaClip 或透明混合功能。
 
