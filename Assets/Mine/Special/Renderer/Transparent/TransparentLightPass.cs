@@ -1,11 +1,5 @@
 // ════════════════════════════════════════════════════════════════
-//  Transparent Feature — light-space colored transmission map.
-//
-//  Renders the glass layer (TransparentWithShadow layer) from the main
-//  light's view into an RGB transmission + normalized light-space depth
-//  target (A channel). Receivers compare their own light-space depth
-//  against the glass depth: before the glass = white daylight, behind it
-//  = glass color.
+//  Transparent Feature — light-space transmission color and depth.
 // ════════════════════════════════════════════════════════════════
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -17,58 +11,45 @@ namespace Mine.Rendering
 {
     internal sealed class TransparentLightPass : ScriptableRenderPass
     {
-        private static readonly int ShadowDepthId = Shader.PropertyToID("_TransparentShadowDepth");
-
-        private sealed class LightTransmissionCleanupPass : ScriptableRenderPass
-        {
-            sealed class PassData { }
-
-            public LightTransmissionCleanupPass() => renderPassEvent = RenderPassEvent.AfterRendering;
-
-            public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
-            {
-                if (!TransparentFrameResources.Get(frameData).LightTransmission.IsValid()) return;
-
-                using var builder = graph.AddUnsafePass<PassData>("Clear Transparent Shadow Globals", out _);
-                builder.AllowGlobalStateModification(true);
-                builder.SetRenderFunc(static (PassData _, UnsafeGraphContext context) =>
-                    context.cmd.SetGlobalVector(ShadowDepthId, Vector4.zero));
-            }
-        }
-
-        static readonly int TexId = Shader.PropertyToID("_TransparentShadowTex");
-        static readonly int WorldToLightId = Shader.PropertyToID("_TransparentShadowWorldToLight");
-        static readonly int ParamsId = Shader.PropertyToID("_TransparentShadowParams");
+        private static readonly ShaderTagId ShadowColorTag = new("TransparentShadowColor");
+        private static readonly ShaderTagId ShadowDepthTag = new("TransparentShadowDepth");
+        private static readonly int ShadowColorId = Shader.PropertyToID("_TransparentShadowColorTexture");
+        private static readonly int ShadowDepthId = Shader.PropertyToID("_TransparentShadowDepthTexture");
+        private static readonly int WorldToLightId = Shader.PropertyToID("_TransparentShadowWorldToLight");
+        private static readonly int BoundsId = Shader.PropertyToID("_TransparentShadowParams");
+        private static readonly int DepthParamsId = Shader.PropertyToID("_TransparentShadowDepth");
 
         private readonly TransparentFeature.ShadowSettings _settings;
-        private readonly ScriptableRenderPass _cleanup = new LightTransmissionCleanupPass();
+        private bool _captureColor;
+        private bool _captureDepth;
 
         sealed class PassData
         {
             public RendererListHandle list;
             public Matrix4x4 worldToLight;
             public Vector4 bounds;
-            public Vector4 depth;
+            public Vector4 depthParams;
         }
 
         public TransparentLightPass(TransparentFeature.ShadowSettings settings)
         {
             _settings = settings;
-            profilingSampler = new ProfilingSampler("Transparent Shadow Map");
             requiresIntermediateTexture = false;
         }
 
-        public void Enqueue(ScriptableRenderer renderer, RenderPassEvent passEvent)
+        public void Enqueue(ScriptableRenderer renderer, bool captureColor, bool captureDepth)
         {
-            renderPassEvent = passEvent;
+            _captureColor = captureColor;
+            _captureDepth = captureDepth;
+            renderPassEvent = _settings.passEvent;
             renderer.EnqueuePass(this);
-            renderer.EnqueuePass(_cleanup);
         }
+
+        public override void OnCameraCleanup(CommandBuffer cmd)
+            => cmd.SetGlobalVector(DepthParamsId, Vector4.zero);
 
         public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
         {
-            UniversalRenderingData renderingData = frameData.Get<UniversalRenderingData>();
-            UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
             UniversalLightData lightData = frameData.Get<UniversalLightData>();
 
             int layerMask = _settings.layerMask.value;
@@ -92,51 +73,55 @@ namespace Mine.Rendering
                 return;
             }
 
-            DrawingSettings drawing = RenderingUtils.CreateDrawingSettings(
-                new ShaderTagId(_settings.shaderTag),
-                renderingData, cameraData, lightData, SortingCriteria.CommonOpaque);
+            var resources = TransparentFrameResources.Get(frameData);
+            var bounds = new Vector4(center.x, center.y, size.x, size.y);
+            var depthParams = new Vector4(minZ, maxZ, _captureColor && _captureDepth ? 1f : 0f, _settings.depthBias);
+            if (_captureColor)
+                resources.ShadowColor = RecordShadow(graph, frameData, ShadowColorTag, ShadowColorId,
+                    GraphicsFormat.R16G16B16A16_SFloat, "Transparent.ShadowColor", worldToLight, bounds, depthParams);
+            if (_captureDepth)
+                resources.ShadowDepth = RecordShadow(graph, frameData, ShadowDepthTag, ShadowDepthId,
+                    GraphicsFormat.R16_SFloat, "Transparent.ShadowDepth", worldToLight, bounds, depthParams);
+        }
+
+        private TextureHandle RecordShadow(RenderGraph graph, ContextContainer frameData, ShaderTagId tag, int textureId,
+            GraphicsFormat format, string name, Matrix4x4 worldToLight, Vector4 bounds, Vector4 depthParams)
+        {
+            var rendering = frameData.Get<UniversalRenderingData>();
+            var camera = frameData.Get<UniversalCameraData>();
+            var lights = frameData.Get<UniversalLightData>();
+            var drawing = RenderingUtils.CreateDrawingSettings(tag, rendering, camera, lights, SortingCriteria.CommonOpaque);
             drawing.perObjectData = PerObjectData.None;
 
-            var filtering = new FilteringSettings(RenderQueueRange.all, layerMask);
-            RendererListHandle list = graph.CreateRendererList(
-                new RendererListParams(renderingData.cullResults, drawing, filtering));
-
-            // Color-only: no depth attachment. The alpha carries raw normalized
-            // light-space z, not a reversed-Z clip depth.
+            var filtering = new FilteringSettings(RenderQueueRange.all, _settings.layerMask);
             var desc = new TextureDesc(_settings.resolution, _settings.resolution)
             {
-                format = GraphicsFormat.R16G16B16A16_SFloat,
-                depthBufferBits = DepthBits.None,
+                format = format,
                 filterMode = FilterMode.Bilinear,
                 wrapMode = TextureWrapMode.Clamp,
                 clearBuffer = true,
                 clearColor = Color.white,
                 msaaSamples = MSAASamples.None,
-                name = "_TransparentShadowMap"
+                name = name
             };
-            TextureHandle color = graph.CreateTexture(desc);
-            TransparentFrameResources.Get(frameData).LightTransmission = color;
-
-            using var builder = graph.AddRasterRenderPass<PassData>(
-                "Transparent Shadow Map", out PassData passData, profilingSampler);
-
-            passData.list = list;
+            TextureHandle texture = graph.CreateTexture(desc);
+            using var builder = graph.AddRasterRenderPass<PassData>(name, out var passData);
+            passData.list = graph.CreateRendererList(new RendererListParams(rendering.cullResults, drawing, filtering));
             passData.worldToLight = worldToLight;
-            passData.bounds = new Vector4(center.x, center.y, size.x, size.y);
-            passData.depth = new Vector4(minZ, maxZ, 1f, _settings.depthBias);
-            builder.UseRendererList(list);
-            builder.SetRenderAttachment(color, 0, AccessFlags.Write);
+            passData.bounds = bounds;
+            passData.depthParams = depthParams;
+            builder.UseRendererList(passData.list);
+            builder.SetRenderAttachment(texture, 0, AccessFlags.Write);
             builder.AllowGlobalStateModification(true);
-            builder.SetGlobalTextureAfterPass(color, TexId);
-            builder.AllowPassCulling(false);
+            builder.SetGlobalTextureAfterPass(texture, textureId);
             builder.SetRenderFunc(static (PassData data, RasterGraphContext context) =>
             {
                 context.cmd.SetGlobalMatrix(WorldToLightId, data.worldToLight);
-                context.cmd.SetGlobalVector(ParamsId, data.bounds);
-                context.cmd.SetGlobalVector(ShadowDepthId, data.depth);
-                context.cmd.ClearRenderTarget(false, true, Color.white);
+                context.cmd.SetGlobalVector(BoundsId, data.bounds);
+                context.cmd.SetGlobalVector(DepthParamsId, data.depthParams);
                 context.cmd.DrawRendererList(data.list);
             });
+            return texture;
         }
 
         // ════════════════════════════════════════════════════════

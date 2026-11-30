@@ -3,8 +3,7 @@
 //
 //  Forward：普通透明玻璃。Blend + ZWrite Off，由 URP 按距离正常排序；
 //          放在 TransparentWithShadow 层即可被主管线画出来。
-//  TransparentShadow（LightMode）：由 TransparentFeature 从主光视角
-//  绘制到光空间透射图，RGB = 透射色，A = 归一化光空间深度。
+//  TransparentShadowColor / TransparentShadowDepth：主光空间透射色和归一化深度。
 // ════════════════════════════════════════════════════════════
 Shader "Render/ColoredGlass"
 {
@@ -20,6 +19,7 @@ Shader "Render/ColoredGlass"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Assets/Mine/Special/Renderer/Transparent/TransparentShadowFunction.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
@@ -32,6 +32,41 @@ Shader "Render/ColoredGlass"
         half4 SampleGlass(float2 uv)
         {
             return SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, TRANSFORM_TEX(uv, _BaseMap)) * _BaseColor;
+        }
+
+        struct ShadowAttributes
+        {
+            float4 positionOS : POSITION;
+            float2 uv : TEXCOORD0;
+        };
+
+        struct ShadowVaryings
+        {
+            float4 positionCS : SV_POSITION;
+            float2 uv : TEXCOORD0;
+            float depthLS : TEXCOORD1;
+        };
+
+        ShadowVaryings VertShadow(ShadowAttributes input)
+        {
+            ShadowVaryings output;
+            float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+            float3 positionLS = mul(_TransparentShadowWorldToLight, float4(positionWS, 1.0)).xyz;
+            float2 uv = TransparentShadow_ProjectUV(positionLS.xy);
+            output.positionCS = float4(uv * 2.0 - 1.0, 0.5, 1.0);
+            output.uv = input.uv;
+            output.depthLS = positionLS.z;
+            return output;
+        }
+
+        half4 FragShadowColor(ShadowVaryings input) : SV_Target
+        {
+            return half4(SampleGlass(input.uv).rgb, 1.0);
+        }
+
+        half FragShadowDepth(ShadowVaryings input) : SV_Target
+        {
+            return TransparentShadow_NormalizeDepth(input.depthLS);
         }
         ENDHLSL
 
@@ -79,8 +114,8 @@ Shader "Render/ColoredGlass"
 
         Pass
         {
-            Name "TransparentShadow"
-            Tags { "LightMode" = "TransparentShadow" }
+            Name "TransparentShadowColor"
+            Tags { "LightMode" = "TransparentShadowColor" }
 
             Cull Off
             ZWrite Off
@@ -88,56 +123,15 @@ Shader "Render/ColoredGlass"
 
             HLSLPROGRAM
             #pragma target 3.0
-            #pragma vertex VertTransparentShadow
-            #pragma fragment FragTransparentShadow
-
-            float4x4 _TransparentShadowWorldToLight;
-            float4 _TransparentShadowParams;   // xy = center, zw = size
-            float4 _TransparentShadowDepth;    // x = zMin, y = zMax, z = enabled, w = bias
-
-            struct Attributes
-            {
-                float4 positionOS : POSITION;
-                float2 uv         : TEXCOORD0;
-            };
-
-            struct Varyings
-            {
-                float4 positionCS : SV_POSITION;
-                float2 uv         : TEXCOORD0;
-                float3 positionLS : TEXCOORD1;
-            };
-
-            Varyings VertTransparentShadow(Attributes input)
-            {
-                Varyings output;
-                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
-                float3 pLS = mul(_TransparentShadowWorldToLight, float4(positionWS, 1.0)).xyz;
-                float2 uv = (pLS.xy - _TransparentShadowParams.xy) / _TransparentShadowParams.zw + 0.5;
-
-                output.positionCS = float4(uv * 2.0 - 1.0, 0.5, 1.0);
-                output.uv = input.uv;
-                output.positionLS = pLS;
-                return output;
-            }
-
-            half4 FragTransparentShadow(Varyings input) : SV_Target
-            {
-                float3 color = SampleGlass(input.uv).rgb;
-
-                float depth = saturate(
-                    (input.positionLS.z - _TransparentShadowDepth.x)
-                    / (_TransparentShadowDepth.y - _TransparentShadowDepth.x));
-
-                return half4(color, depth);
-            }
+            #pragma vertex VertShadow
+            #pragma fragment FragShadowColor
             ENDHLSL
         }
 
         Pass
         {
-            Name "TransparentView"
-            Tags { "LightMode" = "TransparentView" }
+            Name "TransparentHDRColor"
+            Tags { "LightMode" = "TransparentHDRColor" }
 
             Cull Off
             ZWrite On
@@ -187,6 +181,22 @@ Shader "Render/ColoredGlass"
                 clip(Mask_VisibleRawDepth(input.positionCS.z, opaqueDepth, 0.0000001) - 0.5);
                 return float4(SampleGlass(input.uv).rgb, input.eyeDepth);
             }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "TransparentShadowDepth"
+            Tags { "LightMode" = "TransparentShadowDepth" }
+
+            Cull Off
+            ZWrite Off
+            ZTest Always
+
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex VertShadow
+            #pragma fragment FragShadowDepth
             ENDHLSL
         }
     }

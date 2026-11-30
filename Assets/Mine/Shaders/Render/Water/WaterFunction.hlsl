@@ -14,7 +14,9 @@
 TEXTURE2D_X(_TransparentColorBeforeTexture);
 TEXTURE2D_X_FLOAT(_TransparentOcclusionDepthTexture);
 float4 _TransparentColorBeforeTexture_TexelSize;
+float4 _TransparentOcclusionDepthTexture_TexelSize;
 float _TransparentColorBeforeReady;
+float _TransparentDepthReady;
 
 // ════════════════════════════════════════════════════════════
 //  ComputeFFTWave — 3 级 cascade 波浪混合
@@ -212,12 +214,12 @@ float Water_DepthToNDC(float rawDepth)
 }
 
 // ════════════════════════════════════════════════════════════
-//  Water_BeforeTransparentsUV — 颜色快照与材质遮挡深度共用同一尺寸。
+//  Water_BeforeTransparentsUV — 按采集纹理的纹素尺寸限制采样坐标。
 // ════════════════════════════════════════════════════════════
-float2 Water_BeforeTransparentsUV(float2 uv)
+float2 Water_BeforeTransparentsUV(float2 uv, float2 texelSize)
 {
     return ClampAndScaleUVForBilinear(UnityStereoTransformScreenSpaceTex(uv),
-        _TransparentColorBeforeTexture_TexelSize.xy);
+        texelSize);
 }
 
 // ════════════════════════════════════════════════════════════
@@ -229,10 +231,10 @@ float2 Water_SelectRefractionUV(float4 refractedSS, float2 basicUV, float basicD
     float refractedDepth = SampleSceneDepth(refractedUV);
     float occlusionDepth = refractedDepth;
     UNITY_BRANCH
-    if (_TransparentColorBeforeReady > 0.5)
+    if (_TransparentDepthReady > 0.5)
     {
         float materialDepth = SAMPLE_TEXTURE2D_X_LOD(_TransparentOcclusionDepthTexture, sampler_PointClamp,
-            Water_BeforeTransparentsUV(refractedUV), 0).r;
+            Water_BeforeTransparentsUV(refractedUV, _TransparentOcclusionDepthTexture_TexelSize.xy), 0).r;
         #if UNITY_REVERSED_Z
             occlusionDepth = max(occlusionDepth, materialDepth);
         #else
@@ -260,7 +262,7 @@ float3 Water_SampleRefractionColor(float2 uv)
     UNITY_BRANCH
     if (_TransparentColorBeforeReady > 0.5)
     {
-        float2 snapshotUV = Water_BeforeTransparentsUV(uv);
+        float2 snapshotUV = Water_BeforeTransparentsUV(uv, _TransparentColorBeforeTexture_TexelSize.xy);
         color = SAMPLE_TEXTURE2D_X_LOD(_TransparentColorBeforeTexture, sampler_PointClamp, snapshotUV, 0).rgb;
     }
     else

@@ -1,7 +1,8 @@
 // ════════════════════════════════════════════════════════════
 //  TransparentShadowFunction — 光空间透射图的接收端
 //
-//  _TransparentShadowTex      RGB = 玻璃透射色，A = 归一化光空间深度
+//  _TransparentShadowColorTexture 为玻璃透射色。
+//  _TransparentShadowDepthTexture.r 为归一化光空间深度。
 //  _TransparentShadowParams   xy = 光空间包围盒中心，zw = 包围盒尺寸
 //  _TransparentShadowDepth    x = zMin，y = zMax，z = enabled，w = 深度 bias
 //
@@ -11,12 +12,24 @@
 #ifndef TRANSPARENT_SHADOW_FUNCTION_INCLUDED
 #define TRANSPARENT_SHADOW_FUNCTION_INCLUDED
 
-TEXTURE2D(_TransparentShadowTex);
-SAMPLER(sampler_TransparentShadowTex);
+TEXTURE2D(_TransparentShadowColorTexture);
+SAMPLER(sampler_TransparentShadowColorTexture);
+TEXTURE2D(_TransparentShadowDepthTexture);
+SAMPLER(sampler_TransparentShadowDepthTexture);
 
 float4x4 _TransparentShadowWorldToLight;
 float4 _TransparentShadowParams;
 float4 _TransparentShadowDepth;
+
+float2 TransparentShadow_ProjectUV(float2 positionLS)
+{
+    return (positionLS - _TransparentShadowParams.xy) / _TransparentShadowParams.zw + 0.5;
+}
+
+float TransparentShadow_NormalizeDepth(float depthLS)
+{
+    return saturate((depthLS - _TransparentShadowDepth.x) / (_TransparentShadowDepth.y - _TransparentShadowDepth.x));
+}
 
 float3 TransparentShadow_Transmission(float3 positionWS)
 {
@@ -24,7 +37,7 @@ float3 TransparentShadow_Transmission(float3 positionWS)
         return float3(1.0, 1.0, 1.0);
 
     float3 pLS = mul(_TransparentShadowWorldToLight, float4(positionWS, 1.0)).xyz;
-    float2 uv = (pLS.xy - _TransparentShadowParams.xy) / _TransparentShadowParams.zw + 0.5;
+    float2 uv = TransparentShadow_ProjectUV(pLS.xy);
 
     // 透射图由自定义 clip 渲染，D3D 的 RT V 方向与相机 projection 不同；
     // 采样前按平台翻转 Y，颜色与深度一起对齐。
@@ -35,14 +48,12 @@ float3 TransparentShadow_Transmission(float3 positionWS)
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
         return float3(1.0, 1.0, 1.0);
 
-    float4 glass = SAMPLE_TEXTURE2D_LOD(_TransparentShadowTex, sampler_TransparentShadowTex, uv, 0);
+    float glassDepth = SAMPLE_TEXTURE2D_LOD(_TransparentShadowDepthTexture, sampler_TransparentShadowDepthTexture, uv, 0).r;
+    float pointDepth = TransparentShadow_NormalizeDepth(pLS.z);
 
-    // 深度是原始归一化光空间 z，不是 reversed-Z。
-    float pointDepth = saturate(
-        (pLS.z - _TransparentShadowDepth.x) / (_TransparentShadowDepth.y - _TransparentShadowDepth.x));
-
-    // 玻璃后（沿光方向更远，pLS.z 更大）才取透射色；玻璃前或无玻璃保持白色
-    return pointDepth > glass.a + _TransparentShadowDepth.w ? glass.rgb : float3(1.0, 1.0, 1.0);
+    if (pointDepth > glassDepth + _TransparentShadowDepth.w)
+        return SAMPLE_TEXTURE2D_LOD(_TransparentShadowColorTexture, sampler_TransparentShadowColorTexture, uv, 0).rgb;
+    return float3(1.0, 1.0, 1.0);
 }
 
 #endif // TRANSPARENT_SHADOW_FUNCTION_INCLUDED

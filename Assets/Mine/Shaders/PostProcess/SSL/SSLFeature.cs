@@ -129,7 +129,8 @@ public sealed class SSLFeature : ScriptableRendererFeature
             if (!source.IsValid() || !cameraDepth.IsValid() || _material == null) return;
             TextureHandle mainShadows = resourceData.mainShadowsTexture;
             var transparent = TransparentFrameResources.Get(frameData);
-            TextureHandle lightTransmission = transparent.LightTransmission;
+            TextureHandle shadowColor = transparent.ShadowColor;
+            TextureHandle shadowDepth = transparent.ShadowDepth;
             TextureHandle viewTransmission = transparent.ViewTransmission;
 
             // ── 质量档展开（纯函数，不缓存状态） ──
@@ -183,7 +184,8 @@ public sealed class SSLFeature : ScriptableRendererFeature
                 builder.UseTexture(source, AccessFlags.ReadWrite);
                 builder.UseTexture(cameraDepth, AccessFlags.Read);
                 if (mainShadows.IsValid()) builder.UseTexture(mainShadows, AccessFlags.Read);
-                if (lightTransmission.IsValid()) builder.UseTexture(lightTransmission, AccessFlags.Read);
+                if (shadowColor.IsValid()) builder.UseTexture(shadowColor, AccessFlags.Read);
+                if (shadowDepth.IsValid()) builder.UseTexture(shadowDepth, AccessFlags.Read);
                 if (viewTransmission.IsValid()) builder.UseTexture(viewTransmission, AccessFlags.Read);
                 builder.UseTexture(tempMainRT, AccessFlags.ReadWrite);
                 for (int i = 0; i <= maxLevel; i++)

@@ -290,16 +290,17 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a87192c7653984cdc91162ca73cee782, type: 3}
   m_Name: TransparentFeature
-  m_EditorClassIdentifier: Assembly-CSharp::Mine.Rendering.TransparentColorFeature
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.Rendering.TransparentFeature
   m_Active: 1
   captureColor: 1
   captureView: 1
   viewLayerMask:
     serializedVersion: 2
     m_Bits: 256
-  captureShadow: 1
+  captureDepth: 1
+  captureShadowColor: 1
+  captureShadowDepth: 1
   shadow:
-    shaderTag: TransparentShadow
     resolution: 256
     padding: 1.25
     depthPadding: 10

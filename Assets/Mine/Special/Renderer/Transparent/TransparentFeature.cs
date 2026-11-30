@@ -3,6 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.Serialization;
 
 namespace Mine.Rendering
 {
@@ -12,10 +13,6 @@ namespace Mine.Rendering
         [System.Serializable]
         public sealed class ShadowSettings
         {
-            [Header("Technical")]
-            [Tooltip("Pass tag used by glass materials.")]
-            public string shaderTag = "TransparentShadow";
-
             [Range(256, 4096)]
             [Tooltip("Square light-space map resolution.")]
             public int resolution = 1024;
@@ -41,17 +38,22 @@ namespace Mine.Rendering
             public RenderPassEvent passEvent = RenderPassEvent.BeforeRenderingOpaques;
         }
 
-        [Header("HDR Snapshot")]
         [Tooltip("Copies the full HDR camera color before drawing transparent objects.")]
         public bool captureColor = true;
 
-        [Header("Camera Glass")]
+        [Tooltip("Captures camera-space glass transmission for SSL.")]
         public bool captureView;
         [Tooltip("Transparent glass layers included in the camera-space capture.")]
         public LayerMask viewLayerMask;
 
-        [Header("Main-Light Transmission")]
-        public bool captureShadow;
+        [Tooltip("Captures material-registered camera occlusion depth before transparency.")]
+        public bool captureDepth = true;
+
+        [FormerlySerializedAs("captureShadow")]
+        [Tooltip("Captures light-space transmission color.")]
+        public bool captureShadowColor;
+        [Tooltip("Captures normalized light-space depth.")]
+        public bool captureShadowDepth;
         public ShadowSettings shadow = new();
 
         private TransparentCameraPass _cameraPass;
@@ -67,13 +69,13 @@ namespace Mine.Rendering
         {
             if (!SupportsCamera(renderingData.cameraData)) return;
 
-            if (captureShadow)
-                _lightPass.Enqueue(renderer, shadow.passEvent);
+            if (captureShadowColor || captureShadowDepth)
+                _lightPass.Enqueue(renderer, captureShadowColor, captureShadowDepth);
 
             int viewLayers = captureView ? viewLayerMask.value : 0;
-            if (captureColor || viewLayers != 0)
+            if (captureColor || captureDepth || viewLayers != 0)
             {
-                _cameraPass.Setup(captureColor, viewLayers);
+                _cameraPass.ConfigureCapture(captureColor, captureDepth, viewLayers);
                 renderer.EnqueuePass(_cameraPass);
             }
         }

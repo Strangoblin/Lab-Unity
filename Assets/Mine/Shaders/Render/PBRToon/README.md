@@ -12,7 +12,7 @@ Shader 名称：`Render/PBRToon`。保留现有 Toon、SSS LUT、补光、各向
 
 ## 管线能力
 
-- 七个 Pass：Forward（UniversalForwardOnly）、Outline、MaskBlur、ShadowCaster、DepthOnly、DepthNormals（DepthNormalsOnly）、TransparentOcclusionDepth。
+- 七个 Pass：Forward（UniversalForwardOnly）、Outline、MaskBlur、ShadowCaster、DepthOnly、DepthNormals（DepthNormalsOnly）、TransparentDepth。
 - 全部 Pass 启用经典 GPU Instancing 变体，顶点变换前初始化实例 ID；片元恢复实例/眼睛索引。
 - Forward 的 renderinglayer 实例化选项与已有 Light Layers 光照逻辑配套。
 - 统一 UnityPerMaterial；Unity SRP Batcher 兼容检查返回 0。
@@ -20,7 +20,7 @@ Shader 名称：`Render/PBRToon`。保留现有 Toon、SSS LUT、补光、各向
 - Forward / Outline 支持场景雾；主光屏幕阴影、级联阴影、软阴影变体按 URP 17 接口处理。
 - 各 Pass 共用 `PBRToonBuildVertex`。Outline 单独外扩，阴影和深度继续使用基础几何。
 - `_OutlineScale` 的 0～1 对应渲染目标短边的 0～1%。同一分辨率下，描边宽度随相机距离保持稳定；1080p 下默认值 0.2 对应约 2.16 像素。
-- `TransparentOcclusionDepth` 在描边开启且宽度非零时把外轮廓写入透明总管线收集的折射遮挡纹理，供 Water 判断折射坐标回退。`DepthOnly` 和 `DepthNormals` 继续输出主体几何。
+- `TransparentDepth` 在描边开启且宽度非零时把外轮廓写入透明总管线收集的折射遮挡纹理，供 Water 判断折射坐标回退。`DepthOnly` 和 `DepthNormals` 继续输出主体几何。
 - DepthNormals 按 URP 输出世界法线或八面体编码，alpha 不再写入自定义线性深度。
 - 当前材质保持 Opaque，没有新增 AlphaClip 或透明混合功能。
 

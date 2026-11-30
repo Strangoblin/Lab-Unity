@@ -8,7 +8,8 @@ namespace Mine.Rendering
     {
         public TextureHandle ColorBeforeTransparents { get; internal set; }
         public TextureHandle ViewTransmission { get; internal set; }
-        public TextureHandle LightTransmission { get; internal set; }
+        public TextureHandle ShadowColor { get; internal set; }
+        public TextureHandle ShadowDepth { get; internal set; }
 
         public static TransparentFrameResources Get(ContextContainer frameData)
             => frameData.GetOrCreate<TransparentFrameResources>();
@@ -17,7 +18,8 @@ namespace Mine.Rendering
         {
             ColorBeforeTransparents = TextureHandle.nullHandle;
             ViewTransmission = TextureHandle.nullHandle;
-            LightTransmission = TextureHandle.nullHandle;
+            ShadowColor = TextureHandle.nullHandle;
+            ShadowDepth = TextureHandle.nullHandle;
         }
     }
 }

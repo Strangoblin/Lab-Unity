@@ -299,8 +299,8 @@ Shader "Render/PBRToon"
 
         Pass
         {
-            Name "TransparentOcclusionDepth"
-            Tags { "LightMode" = "TransparentOcclusionDepth" }
+            Name "TransparentDepth"
+            Tags { "LightMode" = "TransparentDepth" }
 
             Cull Front
             ZWrite On

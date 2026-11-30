@@ -9,7 +9,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `ColoredGlass.shader` | 玻璃材质：普通透明 Forward（Blend + `ZWrite Off`，正常距离排序，双面）；`TransparentShadow` Pass 输出透射色 + 归一化光空间深度 |
+| `ColoredGlass.shader` | 普通透明 `Forward`、相机空间 `TransparentHDRColor`、主光空间 `TransparentShadowColor` 与 `TransparentShadowDepth` |
 | `StainedGlassPane.asset` | 512² 窗面图案（5×7 色块 + 黑铅条） |
 | `ColorfulWindowPane.mat` | 玻璃材质（`Render/ColoredGlass` + Pane 纹理） |
 | `ColoredGround.shader` | 地面接收端：`_BaseMap` × SH 环境光 × 主光阴影 × `TransparentShadow_Transmission`；Forward / DepthOnly / DepthNormals / ShadowCaster 四 Pass，仅主光 |
@@ -27,20 +27,19 @@
 
 1. 场景相机的 Culling Mask 必须包含该层；
 2. 所用 Renderer 的 Opaque / Transparent Layer Mask 必须包含该层（URP 常规设置，Feature 不改）；
-3. 玻璃材质提供 `TransparentShadow` Pass。
+3. 玻璃材质配对提供 `TransparentShadowColor` 和 `TransparentShadowDepth`。相机空间玻璃透射使用 `TransparentHDRColor`。
 
-可见窗面走普通透明队列，与透射图 Pass 相互独立。普通透明材质没有 `TransparentShadow` Pass
-时不会进入透射图——透射色与深度只能由该 Pass 输出。
+可见窗面走普通透明队列。各采集 Pass 的固定 LightMode 决定材质向透明总管线提供哪些数据。
 
 ## 数据流
 
 ```text
-TransparentFeature 的 Capture Shadow（BeforeRenderingOpaques）
+TransparentFeature 的 Shadow Color / Shadow Depth（BeforeRenderingOpaques）
   layerMask = TransparentWithShadow
   → 收集该层 Renderer（当前为 `RenderScene` 里的 `Plane (8)`）
   → 并集 world bounds 投到主光光空间
-  → 光空间 RT：RGB = 玻璃透射色，A = 归一化光空间深度；背景白 A=1
-  → 发布 _TransparentShadowTex / _TransparentShadowWorldToLight / _TransparentShadowParams / _TransparentShadowDepth
+  → _TransparentShadowColorTexture.rgb = 玻璃透射色，背景白
+  → _TransparentShadowDepthTexture.r = 归一化光空间深度，背景 1
 
 地面/墙 Frag：
   shadow = GetMainLight(shadowCoord).shadowAttenuation
@@ -61,13 +60,13 @@ uv  = (pLS.xy - center) / size + 0.5
     uv.y = 1 - uv.y          // 自定义 clip 的 RT V 方向补偿
 #endif
 d   = (pLS.z - zMin) / (zMax - zMin)
-glass = sample(map, uv)              // .rgb 透射色，.a 玻璃深度
-transmission = d > glass.a + bias ? glass.rgb : 1
+glassDepth = sample(shadowDepth, uv).r
+transmission = d > glassDepth + bias ? sample(shadowColor, uv).rgb : 1
 ```
 
 - 玻璃前 / UV 越界 / 无玻璃背景 → 白；
 - 玻璃后（沿光方向 pLS.z 更大）→ 玻璃色；
-- 彩色图是纯颜色 RT（`DepthBits.None`），A 是原始光空间 z，不是 reversed-Z；没有光源相机。
+- 两份光空间纹理都是颜色 RT。深度图的 R 通道使用正向归一化光空间 Z。
 - 不做 Y 翻转会出现玻璃深度梯度上下翻，表现为“一半漏光、一半近处无光”；`1 - d` 只是镜像深度，颜色图仍会上下翻。
 - 不再需要 `_ColorfulWindowPlane` 单平面判断。
 
@@ -96,5 +95,5 @@ transmission = d > glass.a + bias ? glass.rgb : 1
 - **RendererList 使用相机 culling**：相机看不到的玻璃不会进入该相机透射图。
 - 光空间 RT 分辨率 1024；玻璃自身屏幕像素不受影响，但地面/体积里的透射细节受该分辨率限制。
 - 生产地面（PBRToon / `LightFunction.hlsl`）尚未接入 `TransparentShadow_Transmission`；可用 `ColoredGround.shader` 作为独立地面接收端（仅主光）；旧 `ColorfulWindowGround.shader` 已删除；SSL 已接入。
-- 普通玻璃要进入透射图仍需提供 `TransparentShadow` Pass；仅靠层无法凭空产生透射色与深度。
+- 光空间的两个 Pass 使用相同的投影、剔除和裁剪规则，保证透射色与深度对齐。
 - 旧 Cookie/平面方案资产已删除（2026-11-19），实现仍在 Git 历史；当前 Shader 不再读取 `_LIGHT_COOKIES` / `_ColorfulWindowPlane`。

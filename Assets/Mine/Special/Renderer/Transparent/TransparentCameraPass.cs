@@ -14,12 +14,14 @@ namespace Mine.Rendering
         private static readonly int ColorId = Shader.PropertyToID("_TransparentColorBeforeTexture");
         private static readonly int ColorReadyId = Shader.PropertyToID("_TransparentColorBeforeReady");
         private static readonly int OcclusionDepthId = Shader.PropertyToID("_TransparentOcclusionDepthTexture");
+        private static readonly int DepthReadyId = Shader.PropertyToID("_TransparentDepthReady");
         private static readonly int ViewTransmissionId = Shader.PropertyToID("_TransparentViewTransmission");
-        private static readonly ShaderTagId OcclusionDepthTag = new("TransparentOcclusionDepth");
-        private static readonly ShaderTagId GlassTag = new("TransparentView");
+        private static readonly ShaderTagId DepthTag = new("TransparentDepth");
+        private static readonly ShaderTagId HDRColorTag = new("TransparentHDRColor");
         private static readonly Vector4 BlitScaleBias = new(1f, 1f, 0f, 0f);
 
         private bool _captureColor;
+        private bool _captureDepth;
         private int _viewLayers;
 
         private sealed class ColorData
@@ -44,45 +46,49 @@ namespace Mine.Rendering
             ConfigureInput(ScriptableRenderPassInput.Depth);
         }
 
-        public void Setup(bool captureColor, int viewLayers)
+        public void ConfigureCapture(bool captureColor, bool captureDepth, int viewLayers)
         {
             _captureColor = captureColor;
+            _captureDepth = captureDepth;
             _viewLayers = viewLayers;
             requiresIntermediateTexture = captureColor;
         }
 
         public override void OnCameraCleanup(CommandBuffer cmd)
-            => cmd.SetGlobalFloat(ColorReadyId, 0f);
+        {
+            cmd.SetGlobalFloat(ColorReadyId, 0f);
+            cmd.SetGlobalFloat(DepthReadyId, 0f);
+        }
 
         public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
         {
             var cameraResources = frameData.Get<UniversalResourceData>();
             var transparentResources = TransparentFrameResources.Get(frameData);
+            TextureHandle opaqueDepth = cameraResources.cameraDepthTexture;
+            if (_captureDepth && opaqueDepth.IsValid())
+                RecordDepth(graph, frameData, opaqueDepth);
+
             if (_captureColor && !cameraResources.isActiveTargetBackBuffer && cameraResources.activeColorTexture.IsValid())
-            {
-                RecordOcclusionDepth(graph, frameData, cameraResources.activeColorTexture);
                 transparentResources.ColorBeforeTransparents = RecordColor(graph, cameraResources.activeColorTexture);
-            }
 
             var rendering = frameData.Get<UniversalRenderingData>();
             int visibleLayers = rendering.transparentLayerMask.value & _viewLayers;
-            TextureHandle opaqueDepth = cameraResources.cameraDepthTexture;
             if (visibleLayers != 0 && opaqueDepth.IsValid())
                 transparentResources.ViewTransmission = RecordView(graph, frameData, opaqueDepth, visibleLayers);
         }
 
-        private static void RecordOcclusionDepth(RenderGraph graph, ContextContainer frameData, TextureHandle colorReference)
+        private static void RecordDepth(RenderGraph graph, ContextContainer frameData, TextureHandle depthReference)
         {
             var rendering = frameData.Get<UniversalRenderingData>();
             var camera = frameData.Get<UniversalCameraData>();
             var lights = frameData.Get<UniversalLightData>();
-            var drawing = RenderingUtils.CreateDrawingSettings(OcclusionDepthTag, rendering, camera, lights,
+            var drawing = RenderingUtils.CreateDrawingSettings(DepthTag, rendering, camera, lights,
                 camera.defaultOpaqueSortFlags);
             drawing.perObjectData = PerObjectData.None;
             var filtering = new FilteringSettings(RenderQueueRange.opaque, rendering.opaqueLayerMask);
 
-            TextureDesc depth = graph.GetTextureDesc(colorReference);
-            depth.name = "Transparent.OcclusionDepth";
+            TextureDesc depth = graph.GetTextureDesc(depthReference);
+            depth.name = "Transparent.Depth";
             depth.depthBufferBits = DepthBits.Depth32;
             depth.filterMode = FilterMode.Point;
             depth.wrapMode = TextureWrapMode.Clamp;
@@ -98,16 +104,18 @@ namespace Mine.Rendering
             builder.UseRendererList(data.contributors);
             builder.SetRenderAttachmentDepth(occlusionDepth, AccessFlags.Write);
             builder.SetGlobalTextureAfterPass(occlusionDepth, OcclusionDepthId);
-            // The paired color snapshot marks both resources ready even when this list is empty.
-            builder.AllowPassCulling(false);
+            builder.AllowGlobalStateModification(true);
             builder.SetRenderFunc(static (OcclusionDepthData pass, RasterGraphContext context) =>
-                context.cmd.DrawRendererList(pass.contributors));
+            {
+                context.cmd.DrawRendererList(pass.contributors);
+                context.cmd.SetGlobalFloat(DepthReadyId, 1f);
+            });
         }
 
         private static TextureHandle RecordColor(RenderGraph graph, TextureHandle source)
         {
             TextureDesc color = graph.GetTextureDesc(source);
-            color.name = "Transparent.BeforeTransparents";
+            color.name = "Transparent.HDRColor";
             color.msaaSamples = MSAASamples.None;
             color.bindTextureMS = false;
             color.clearBuffer = false;
@@ -133,14 +141,14 @@ namespace Mine.Rendering
             var rendering = frameData.Get<UniversalRenderingData>();
             var camera = frameData.Get<UniversalCameraData>();
             var lights = frameData.Get<UniversalLightData>();
-            var drawing = RenderingUtils.CreateDrawingSettings(GlassTag, rendering, camera, lights,
+            var drawing = RenderingUtils.CreateDrawingSettings(HDRColorTag, rendering, camera, lights,
                 SortingCriteria.CommonOpaque);
             drawing.perObjectData = PerObjectData.None;
             var filtering = new FilteringSettings(RenderQueueRange.transparent, visibleLayers);
             var glass = graph.CreateRendererList(new RendererListParams(rendering.cullResults, drawing, filtering));
 
             TextureDesc color = graph.GetTextureDesc(opaqueDepth);
-            color.name = "Transparent.ViewTransmission";
+            color.name = "Transparent.HDRColor.GlassTransmission";
             color.colorFormat = GraphicsFormat.R16G16B16A16_SFloat;
             color.filterMode = FilterMode.Point;
             color.clearBuffer = true;
