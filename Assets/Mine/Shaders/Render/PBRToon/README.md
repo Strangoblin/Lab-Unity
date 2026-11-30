@@ -5,7 +5,7 @@ Shader 名称：`Render/PBRToon`。保留现有 Toon、SSS LUT、补光、各向
 ## 代码入口
 
 - `PBRToon.shader` 声明材质面板、六个 Pass 的状态与变体，并保留描边、柔光遮罩、阴影和深度入口。
-- `PBRToonCommon.hlsl` 统一 `UnityPerMaterial`、顶点和切线基初始化、底色采样与法线变换。描边顶点使用同一初始化流程，在投影前沿世界法线外扩。
+- `PBRToonCommon.hlsl` 统一 `UnityPerMaterial`、顶点和切线基初始化、底色采样与法线变换。Outline 在共用顶点投影后调用共享的 `ComputeOutlineCS`，沿投影法线方向外扩。
 - `PBRToonForward.hlsl` 组织材质输入、Toon / SSS 漫反射入射光、镜面和环境光、边缘光与织物合成。光照、PBR、SSS 和织物公式继续调用 `RenderProcessor`，微法线的白化混合共用 `NormalBlend_Whiteout`。微法线采样和 Toon / SSS 合成继续随 PBRToon 维护。
 
 2026-11-30 结构整理通过 Metal 下的六 Pass 编译。隔离球体的 Cel Toon、微法线、织物组合与描边开关共 9 组，整理前后的 512×512 相机输出逐像素一致。
@@ -18,7 +18,8 @@ Shader 名称：`Render/PBRToon`。保留现有 Toon、SSS LUT、补光、各向
 - 统一 UnityPerMaterial；Unity SRP Batcher 兼容检查返回 0。
 - 普通贴图使用 TEXTURE2D；颜色、法线、AO、Emission 各自支持 Inspector Tiling/Offset。
 - Forward / Outline 支持场景雾；主光屏幕阴影、级联阴影、软阴影变体按 URP 17 接口处理。
-- 基础几何共用 SurfacePositionWS；描边继续额外外扩，阴影/深度不包含这层艺术描边。
+- 各 Pass 共用 `PBRToonBuildVertex`。Outline 单独外扩，阴影和深度继续使用基础几何。
+- `_OutlineScale` 的 0～1 对应渲染目标短边的 0～1%。同一分辨率下，描边宽度随相机距离保持稳定；1080p 下默认值 0.2 对应约 2.16 像素。
 - DepthNormals 按 URP 输出世界法线或八面体编码，alpha 不再写入自定义线性深度。
 - 当前材质保持 Opaque，没有新增 AlphaClip 或透明混合功能。
 

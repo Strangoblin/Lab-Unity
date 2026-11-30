@@ -62,18 +62,25 @@ Shader "Render/PBRToon"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
     #include "Assets/Mine/Special/HLSL/ImageProcessor.hlsl"
+    #include "Assets/Mine/Special/HLSL/RenderProcessor/OutlineFunction.hlsl"
 
     float3 _LightDirection;
     float3 _LightPosition;
 
     PBRVaryings Vert(PBRAttributes input)
     {
-        return PBRToonBuildVertex(input, false);
+        return PBRToonBuildVertex(input);
     }
 
+    // ════════════════════════════════════════════════════════════
+    //  Vert_Outline — 复用基础顶点，将描边宽度换算为屏幕短边比例。
+    // ════════════════════════════════════════════════════════════
     PBRVaryings Vert_Outline(PBRAttributes input)
     {
-        return PBRToonBuildVertex(input, true);
+        PBRVaryings output = PBRToonBuildVertex(input);
+        output.positionCS = ComputeOutlineCS(output.positionWS, output.positionCS,
+            output.normalWS, _OutlineScale * 0.01);
+        return output;
     }
 
     half4 Frag_Outline(PBRVaryings input) : SV_Target

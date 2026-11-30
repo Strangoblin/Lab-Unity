@@ -100,9 +100,9 @@ float3 PBRToonNormalToWorld(PBRVaryings input, float3 normalTS)
 }
 
 // ════════════════════════════════════════════════════════════
-//  PBRToonBuildVertex — 共用实例、立体与切线基初始化；描边在投影前外扩。
+//  PBRToonBuildVertex — 共用实例、立体与切线基初始化。
 // ════════════════════════════════════════════════════════════
-PBRVaryings PBRToonBuildVertex(PBRAttributes input, bool outline)
+PBRVaryings PBRToonBuildVertex(PBRAttributes input)
 {
     PBRVaryings output = (PBRVaryings)0;
     UNITY_SETUP_INSTANCE_ID(input);
@@ -111,9 +111,6 @@ PBRVaryings PBRToonBuildVertex(PBRAttributes input, bool outline)
 
     output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
     output.normalWS = TransformObjectToWorldNormal(input.normalOS);
-    if (outline)
-        output.positionWS += output.normalWS * _OutlineScale * 0.01;
-
     output.positionCS = TransformWorldToHClip(output.positionWS);
     output.tangentWS = TransformObjectToWorldDir(input.tangentOS.xyz);
     float tangentSign = input.tangentOS.w * unity_WorldTransformParams.w;

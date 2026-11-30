@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **PBRToon 屏幕描边（2026-11-30）**：Outline Pass 复用 `ComputeOutlineCS`，材质 0～1 映射到屏幕短边 0～1%。512 像素短边的近远横竖画幅实测 5～6 像素。见 [记录](2026-11-30-pbrtoon-screen-outline.md)。
+
 - **PBRToon 私有 HLSL（2026-11-30）**：`PBRToonCommon.hlsl` 共用材质布局、顶点和法线，`PBRToonForward.hlsl` 维护微法线与风格化光照。Metal 下六 Pass 编译无消息，9 组离屏 A/B 完全一致。见 [记录](2026-11-30-pbrtoon-private-hlsl.md)。
 
 - **Processor 重接（2026-11-29）**：共享入口跟随用户的新目录布局。LightFunction 接收额外光，PBRFunction 保持通用公式并独立编译，Charlie / Neubelt 绒面瓣归 SheenFunction。见 [记录](2026-11-29-hlsl-processor-reconnect.md)。
