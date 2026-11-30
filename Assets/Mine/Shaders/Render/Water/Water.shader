@@ -45,7 +45,6 @@ Shader "Render/Water"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
-    #include "Assets/Mine/Special/HLSL/CustomProcessor.hlsl"
     #include "Assets/Mine/Special/HLSL/RenderProcessor.hlsl"
 
     #include "Assets/Mine/Scripts/FieldManager/Wave/WaveField.hlsl"
@@ -205,22 +204,17 @@ Shader "Render/Water"
         Light mainLight = Light_GetMainLight(positionWS);
 
         // ── 折射路径：基础屏幕坐标估计水柱厚度 ──
-        float4 positionSSBasic = ComputeScreenPos(TransformWorldToHClip(positionWS));
-        float2 basicUV         = positionSSBasic.xy / positionSSBasic.w;
+        float2 basicUV         = GetNormalizedScreenSpaceUV(input.positionCS);
         float  basicRawDepth   = SampleSceneDepth(basicUV);
-        float3 basicScenePosWS = ComputeWorldSpacePosition(basicUV, basicRawDepth, UNITY_MATRIX_I_VP);
+        float3 basicScenePosWS = ComputeWorldSpacePosition(basicUV, Water_DepthToNDC(basicRawDepth), UNITY_MATRIX_I_VP);
         float  basicWaterDepth = max(positionWS.y - basicScenePosWS.y, 0.0);
 
         float3 refrDir       = Water_RefractionDirection(normalWS, viewDirWS);
         float3 offsetWS      = Water_RefractionOffsetWS(refrDir, basicWaterDepth);
-        float4 positionSS    = ComparePositionSS(
-            positionWS,
-            Water_RefractionSS(positionWS, offsetWS),
-            positionSSBasic);
-
-        float2 screenUV   = positionSS.xy / positionSS.w;
-        float  sceneDepth = SampleSceneDepth(screenUV);
-        float3 scenePosWS = ComputeWorldSpacePosition(screenUV, sceneDepth, UNITY_MATRIX_I_VP);
+        float sceneDepth;
+        float2 screenUV = Water_SelectRefractionUV(
+            Water_RefractionSS(positionWS, offsetWS), basicUV, basicRawDepth, sceneDepth);
+        float3 scenePosWS = ComputeWorldSpacePosition(screenUV, Water_DepthToNDC(sceneDepth), UNITY_MATRIX_I_VP);
         float3 sceneNorWS = SampleSceneNormals(screenUV);
         float  sceneDepDf = max(positionWS.y - scenePosWS.y, 0.0);
         float  pathLen    = Water_PathLength(sceneDepDf, refrDir);
@@ -252,7 +246,7 @@ Shader "Render/Water"
             caustics = ComputeCaustics(positionWS, mainLight.direction, scenePosWS, sceneDepDf, sceneNorWS);
         }
 
-        float3 background = SampleSceneColor(screenUV);
+        float3 background = Water_SampleRefractionColor(screenUV);
         background += caustics.xxx * mainLight.color;
         float3 waterColor = background * transmittance * (1.0 - coverage) + bodyRadiance * coverage;
 

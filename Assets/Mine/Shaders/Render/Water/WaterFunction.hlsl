@@ -3,13 +3,17 @@
 //
 //  依赖调用方定义：
 //    · Core / Lighting / DeclareOpaqueTexture / DeclareDepthTexture
-//    · DepthDiffFunction / PBRFunction / ENVFunction
+//    · PBRFunction / ENVFunction
 //    · FFT displacement/normal 纹理、patch size 与 Water 材质参数
 //  使用方式：由 Water.shader 在上述声明完成后 include。
 // ═══════════════════════════════════════════════════════════════
 
 #ifndef WATERFUNCTION_HLSL_INCLUDED
 #define WATERFUNCTION_HLSL_INCLUDED
+
+TEXTURE2D_X(_TransparentColorBeforeTexture);
+float4 _TransparentColorBeforeTexture_TexelSize;
+float _TransparentColorBeforeReady;
 
 // ════════════════════════════════════════════════════════════
 //  ComputeFFTWave — 3 级 cascade 波浪混合
@@ -195,13 +199,53 @@ float4 Water_RefractionSS(float3 positionWS, float3 offsetWS)
 }
 
 // ════════════════════════════════════════════════════════════
-//  ComparePositionSS — 折射屏幕坐标的深度回退
+//  Water_DepthToNDC — 将纹理深度转换为投影矩阵的深度范围
 // ════════════════════════════════════════════════════════════
-float4 ComparePositionSS(float3 positionWS, float4 positionSSDetail, float4 positionSSBasic)
+float Water_DepthToNDC(float rawDepth)
 {
-    float  depth = ComputeRelDepthDiff(positionWS, positionSSDetail);
-    float  branch = step(depth, 0.0);
-    return lerp(positionSSDetail, positionSSBasic, branch);
+    #if UNITY_REVERSED_Z
+        return rawDepth;
+    #else
+        return lerp(UNITY_NEAR_CLIP_VALUE, 1.0, rawDepth);
+    #endif
+}
+
+// ════════════════════════════════════════════════════════════
+//  Water_SelectRefractionUV — 直接比较投影深度，偏移取到前景时回退
+// ════════════════════════════════════════════════════════════
+float2 Water_SelectRefractionUV(float4 refractedSS, float2 basicUV, float basicDepth, out float sceneDepth)
+{
+    float2 refractedUV = refractedSS.xy / refractedSS.w;
+    float refractedDepth = SampleSceneDepth(refractedUV);
+    float surfaceDepthNDC = refractedSS.z / refractedSS.w;
+    float sceneDepthNDC = Water_DepthToNDC(refractedDepth);
+    #if UNITY_REVERSED_Z
+        bool behindSurface = sceneDepthNDC < surfaceDepthNDC;
+    #else
+        bool behindSurface = sceneDepthNDC > surfaceDepthNDC;
+    #endif
+    sceneDepth = behindSurface ? refractedDepth : basicDepth;
+    return behindSurface ? refractedUV : basicUV;
+}
+
+// ════════════════════════════════════════════════════════════
+//  Water_SampleRefractionColor — 用全分辨率点采样匹配前景深度边界
+// ════════════════════════════════════════════════════════════
+float3 Water_SampleRefractionColor(float2 uv)
+{
+    float3 color = 0.0;
+    UNITY_BRANCH
+    if (_TransparentColorBeforeReady > 0.5)
+    {
+        float2 snapshotUV = ClampAndScaleUVForBilinear(UnityStereoTransformScreenSpaceTex(uv),
+            _TransparentColorBeforeTexture_TexelSize.xy);
+        color = SAMPLE_TEXTURE2D_X_LOD(_TransparentColorBeforeTexture, sampler_PointClamp, snapshotUV, 0).rgb;
+    }
+    else
+    {
+        color = SampleSceneColor(uv);
+    }
+    return color;
 }
 
 // ════════════════════════════════════════════════════════════

@@ -21,7 +21,7 @@ Inspector 将 `Layer Mask` 紧跟 `Capture View` 和 `Capture Shadow`。光空�
 
 ## 相机空间资源
 
-- 颜色快照保留场景 HDR 格式、尺寸和 XR 布局，使用单采样纹理 `_TransparentColorBeforeTexture`。RBR 用它给天空和不透明源取色，用透明绘制后的相机颜色给选中的透明物体取色。透明源覆盖由 [ScreenMaskRenderer](../Mask/README.md) 按 RBR 的选层规则绘制。
+- 颜色快照保留场景 HDR 格式、尺寸和 XR 布局，使用单采样纹理 `_TransparentColorBeforeTexture`。RBR 用它给天空和不透明源取色，用透明绘制后的相机颜色给选中的透明物体取色。Water 通过 `_TransparentColorBeforeReady` 判断当前相机快照是否就绪，状态在相机结束时清零。透明源覆盖由 [ScreenMaskRenderer](../Mask/README.md) 按 RBR 的选层规则绘制。
 - `ViewTransmission` 发布 `_TransparentViewTransmission`。RGB 为线性透射率，A 为正眼空间深度，A 为零表示该像素无可见玻璃。`viewLayerMask` 与当前 Renderer 的透明层取交集。玻璃材质需提供 `LightMode = "TransparentView"` Pass，采样不透明深度排除遮挡，并用私有深度附件选出最近一层。SSL 用不透明深度结束步进，用玻璃深度划分需要透射过滤的散射段。
 
 ## 光空间资源

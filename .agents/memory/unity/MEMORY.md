@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **Water 折射前景漏边（2026-11-30）**：复用透明绘制前的全分辨率颜色快照并点采样，深度回退在投影空间比较。Metal 下普通前景零偏移 229→0、开启折射 363→0 像素泄漏。描边遮挡应作为折射专用深度契约，见 [记录](2026-11-30-water-refraction-edge.md)。
+
 - **PBRToon 屏幕描边（2026-11-30）**：Outline Pass 复用 `ComputeOutlineCS`，材质 0～1 映射到屏幕短边 0～1%。512 像素短边的近远横竖画幅实测 5～6 像素。见 [记录](2026-11-30-pbrtoon-screen-outline.md)。
 
 - **PBRToon 私有 HLSL（2026-11-30）**：`PBRToonCommon.hlsl` 共用材质布局、顶点和法线，`PBRToonForward.hlsl` 维护微法线与风格化光照。Metal 下六 Pass 编译无消息，9 组离屏 A/B 完全一致。见 [记录](2026-11-30-pbrtoon-private-hlsl.md)。

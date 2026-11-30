@@ -12,6 +12,7 @@ namespace Mine.Rendering
     internal sealed class TransparentCameraPass : ScriptableRenderPass
     {
         private static readonly int ColorId = Shader.PropertyToID("_TransparentColorBeforeTexture");
+        private static readonly int ColorReadyId = Shader.PropertyToID("_TransparentColorBeforeReady");
         private static readonly int ViewTransmissionId = Shader.PropertyToID("_TransparentViewTransmission");
         private static readonly ShaderTagId GlassTag = new("TransparentView");
         private static readonly Vector4 BlitScaleBias = new(1f, 1f, 0f, 0f);
@@ -43,6 +44,9 @@ namespace Mine.Rendering
             requiresIntermediateTexture = captureColor;
         }
 
+        public override void OnCameraCleanup(CommandBuffer cmd)
+            => cmd.SetGlobalFloat(ColorReadyId, 0f);
+
         public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
         {
             var cameraResources = frameData.Get<UniversalResourceData>();
@@ -71,8 +75,12 @@ namespace Mine.Rendering
             builder.UseTexture(source, AccessFlags.Read);
             builder.SetRenderAttachment(snapshot, 0, AccessFlags.WriteAll);
             builder.SetGlobalTextureAfterPass(snapshot, ColorId);
+            builder.AllowGlobalStateModification(true);
             builder.SetRenderFunc(static (ColorData pass, RasterGraphContext context) =>
-                Blitter.BlitTexture(context.cmd, pass.source, BlitScaleBias, 0f, false));
+            {
+                Blitter.BlitTexture(context.cmd, pass.source, BlitScaleBias, 0f, false);
+                context.cmd.SetGlobalFloat(ColorReadyId, 1f);
+            });
             return snapshot;
         }
 

@@ -22,7 +22,7 @@ C = 1 - exp(-pathLen · _ScatterDensity)
 
 - **界面**：`F` 是水-空气界面的 Fresnel（`BSDF_Fresnel(NdotV, 1.0, _IOR)`，`_IOR = 1.333` → `F0 ≈ 0.0204`）。反射项包含环境反射与 GGX 太阳高光；透射项整体乘 `(1 - F)`，保证反射/透射能量在同一处分配。
 - **水体**：单步均匀介质解。`T = exp(-σ_t · pathLen)` 是背景的 Beer–Lambert 衰减，`C` 是水体覆盖率，`L_body` 是深水极限的水体辐亮度；`C → 1` 时背景被完全取代，正是积分收敛到纯水体色的那一端。`pathLen` 由屏幕深度反推的水柱垂直厚度除以折射方向的 Y 分量得到。
-- **水体颜色不再由 `_baseColor` 模拟深度**：原来“用 basecolor 假装不同深度的水底反射”的路径已移除，水底的真实颜色一律经 `_CameraOpaqueTexture` 采样后按 `T` 衰减。
+- 水底颜色经屏幕折射采样，再按 `T` 衰减。颜色来源见下文「屏幕折射与深度」。
 
 > 与旧版的差别：旧版把不透明/透明的混合写在一个 `_Alpha` 里，反射与折射是相加的，深水只能靠调 `_baseColor` 假装。现在反射与透射共用同一个 `F` 做能量分配，深度感由 `_Extinction` 与 `pathLen` 真实产生。
 
@@ -36,8 +36,8 @@ Object Space 顶点
     ─────────────────────────────────────────────────────────
     基础屏幕坐标 basicUV → _CameraDepthTexture → basicWaterDepth
     → refrDir = refract(-V, N, 1/_IOR)
-    → offsetWS = refrDir.xz · clamp(depth) · _Distortion · 0.05
-    → ComparePositionSS 防止扭曲穿透前景
+    → offsetWS = refrDir.xz · basicWaterDepth · _RefractionIntensity
+    → Water_SelectRefractionUV 比较投影深度，取到前景时回到 basicUV
     → screenUV → sceneDepth → sceneDepDf = waterY - sceneY
     → pathLen = sceneDepDf / |refrDir.y|（夹到 _MaxThickness）
     ─────────────────────────────────────────────────────────
@@ -206,10 +206,12 @@ HDR 全景多半是沙土色），于是浪尖会出现与环境无关的灰/土
 
 ## 屏幕折射与深度
 
-- `_CameraDepthTexture` 既决定水面下的水柱厚度（`sceneDepDf`），也决定扭曲坐标是否穿透前景（`ComparePositionSS`）。
-- 需要 URP Asset 开启 **Opaque Texture**、**Depth Texture**，焦散需要 **Depth Normals**。
+- `_CameraDepthTexture` 同时用于估算水柱厚度和拒绝偏移 UV 上的前景。`Water_SelectRefractionUV` 直接比较采样点与折射落点的投影深度，并把所选深度继续交给水柱厚度计算。
+- `TransparentFeature` 为当前相机完成全分辨率颜色快照时，Water 对 `_TransparentColorBeforeTexture` 用点采样，和深度使用相同的屏幕采样位置。其他相机回退到 URP 的 **Opaque Texture**，颜色边界仍取决于该相机的降采样设置。焦散读取 **Depth Normals**。
 - 水面处于 Transparent 队列，`ZWrite Off`、`ZTest LEqual`、`Blend One Zero`，靠自身 alpha 混合关闭。
 - `DepthOnly` Pass 不做位移、不细分，只被 `TransparentDepthMergeFeature`（layer 6 + `shaderTags: [DepthOnly]`）用来把水面写进交互相机自己的 `_CameraDepthTexture`，作为穿透深度的参照面。
+
+2026-11-30，Metal 下用 640×480 的红色前景立方体与水下色块对照。全分辨率路径将零偏移的红色漏边从 229 像素降至 0，开启折射时从 363 像素降至 0。该对照针对普通几何前景。
 
 ## 验证（空场景，PBR 路径）
 
