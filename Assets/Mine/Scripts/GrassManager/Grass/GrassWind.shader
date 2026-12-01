@@ -167,7 +167,7 @@ Shader "Render/GrassWind"
         GrassProperties grassProp = _GrassProperties[clipIndex];
 
         float3 instancePos = float3(meshProp._m03, meshProp._m13, meshProp._m23);
-        // 实例矩阵只保留缩放与网格基础旋转，朝向完全由轴向 billboard 基给出。
+        // 实例矩阵提供局部缩放，面片朝向由轴向 billboard 基给出。
         float3 localPos = mul((float3x3)meshProp, v.positionOS.xyz);
         float3 grassNormal = grassProp.normal;
         float3 targetDirectionWS = _WorldSpaceCameraPos - instancePos;

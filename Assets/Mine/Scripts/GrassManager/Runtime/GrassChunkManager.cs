@@ -10,15 +10,14 @@ namespace Mine.Grass
     public sealed class GrassChunkManager : MonoBehaviour
     {
         private const int MaxInstancesPerChunk = 4000;
+        private const float QuadHalfWidth = 0.1f;
+        private const float QuadHeight = 0.2f;
         private static readonly int TerrainColorMapId = Shader.PropertyToID("_TerrainColorMap");
         private static readonly int TerrainColorMapTransformId = Shader.PropertyToID("_TerrainColorMapTransform");
         [SerializeField] private GrassTerrainSource _terrain;
         [SerializeField] private Camera _camera;
-        [SerializeField] private Mesh _grassMesh;
         [SerializeField] private Material _grassMaterial;
         [SerializeField] private GrassTerrainLayer _terrainLayers = GrassTerrainLayer.Grass;
-        [SerializeField, Tooltip("Local Euler rotation of the grass mesh before aligning it to the terrain.")]
-        private Vector3 _meshRotation;
         // The allocation cap is applied per chunk when width and density would exceed it.
         [SerializeField, Range(0f, 10f)] private float _density = 0.8f;
         [SerializeField, Range(0f, 10f)] private float _size = 1f;
@@ -27,14 +26,13 @@ namespace Mine.Grass
         [SerializeField, HideInInspector] private GrassHeightPaintData _heightPaint = new GrassHeightPaintData();
 
         private readonly Dictionary<Vector2Int, GrassChunk> _chunks = new Dictionary<Vector2Int, GrassChunk>();
+        private Mesh _quadMesh;
         private Material _runtimeMaterial;
         private float _builtDensity = float.NaN;
         private float _builtSize = float.NaN;
         private int _builtTerrainVersion = -1;
         private GrassTerrainLayer _builtTerrainLayers;
-        private Vector3 _builtMeshRotation;
         private GrassTerrainSource _activeTerrain;
-        private Mesh _activeMesh;
         private Material _activeMaterial;
         private bool _limitReported;
         private bool _paintDataInvalidated;
@@ -74,7 +72,6 @@ namespace Mine.Grass
             }
         }
         public GrassTerrainLayer TerrainLayers { get => _terrainLayers; set => _terrainLayers = value; }
-        public Vector3 MeshRotation { get => _meshRotation; set => _meshRotation = value; }
         public GrassTerrainSource Terrain => _terrain;
         public float HeightPaintMinimumBrushRadius
         {
@@ -134,11 +131,10 @@ namespace Mine.Grass
             return true;
         }
 
-        public void Configure(GrassTerrainSource terrain, Camera targetCamera, Mesh mesh, Material material)
+        public void Configure(GrassTerrainSource terrain, Camera targetCamera, Material material)
         {
             _terrain = terrain;
             _camera = targetCamera;
-            _grassMesh = mesh;
             _grassMaterial = material;
             Release();
         }
@@ -171,7 +167,7 @@ namespace Mine.Grass
                 return;
             RefreshVisibility();
             foreach (GrassChunk chunk in _chunks.Values)
-                chunk.Publish(_grassMesh, _runtimeMaterial, gameObject.layer);
+                chunk.Publish(_quadMesh, _runtimeMaterial, gameObject.layer);
         }
 
         private void RefreshVisibility()
@@ -185,7 +181,7 @@ namespace Mine.Grass
 
         private bool UpdateChunks()
         {
-            if (_terrain == null || !_terrain.isActiveAndEnabled || _grassMesh == null || _grassMaterial == null)
+            if (_terrain == null || !_terrain.isActiveAndEnabled || _grassMaterial == null)
             {
                 Release();
                 return false;
@@ -198,11 +194,10 @@ namespace Mine.Grass
                 return false;
             }
 
-            if (_activeTerrain != _terrain || _activeMesh != _grassMesh || _activeMaterial != _grassMaterial)
+            if (_activeTerrain != _terrain || _activeMaterial != _grassMaterial)
             {
                 Release();
                 _activeTerrain = _terrain;
-                _activeMesh = _grassMesh;
                 _activeMaterial = _grassMaterial;
             }
 
@@ -220,6 +215,9 @@ namespace Mine.Grass
                 _runtimeMaterial = new Material(_grassMaterial) { name = "Grass Chunk Material (Runtime)", enableInstancing = true,
                     hideFlags = HideFlags.HideAndDontSave };
             }
+            if (_quadMesh == null)
+                _quadMesh = CreateGrassQuad();
+
             float density = SafeParameter(_density);
             float size = SafeParameter(_size);
             if (_paintDataInvalidated)
@@ -238,14 +236,13 @@ namespace Mine.Grass
             else
                 _limitReported = false;
             if (_builtDensity != density || _builtSize != size || _builtTerrainVersion != _terrain.DataVersion ||
-                _builtTerrainLayers != _terrainLayers || _builtMeshRotation != _meshRotation)
+                _builtTerrainLayers != _terrainLayers)
             {
                 ClearChunks();
                 _builtDensity = density;
                 _builtSize = size;
                 _builtTerrainVersion = _terrain.DataVersion;
                 _builtTerrainLayers = _terrainLayers;
-                _builtMeshRotation = _meshRotation;
             }
 
             Vector3 relative = _camera.transform.position - _terrain.Origin;
@@ -273,6 +270,28 @@ namespace Mine.Grass
             return true;
         }
 
+        private static Mesh CreateGrassQuad()
+        {
+            // Preserve the card's UVs. V = 0 anchors the root and 0.999 avoids wrapping at the tip.
+            const float tipV = 0.999f;
+            Mesh mesh = new Mesh
+            {
+                name = "Grass Quad (Runtime)",
+                hideFlags = HideFlags.HideAndDontSave,
+                vertices = new[]
+                {
+                    new Vector3(QuadHalfWidth, 0f, 0f),
+                    new Vector3(QuadHalfWidth, QuadHeight, 0f),
+                    new Vector3(-QuadHalfWidth, QuadHeight, 0f),
+                    new Vector3(-QuadHalfWidth, 0f, 0f)
+                },
+                uv = new[] { Vector2.zero, new Vector2(0f, tipV), new Vector2(1f, tipV), Vector2.right },
+                triangles = new[] { 0, 1, 2, 0, 2, 3 }
+            };
+            mesh.RecalculateNormals();
+            return mesh;
+        }
+
         private GrassChunk CreateChunk(Vector2Int coordinate, float density, float size)
         {
             float chunkWidth = _terrain.ChunkWidth;
@@ -293,7 +312,6 @@ namespace Mine.Grass
             float minHeight = float.PositiveInfinity;
             float maxHeight = float.NegativeInfinity;
             int accepted = 0;
-            Quaternion meshRotation = Quaternion.Euler(_meshRotation);
             for (int i = 0; i < count; i++)
             {
                 float x = minX + (float)random.NextDouble() * width;
@@ -305,9 +323,9 @@ namespace Mine.Grass
                 maxHeight = Mathf.Max(maxHeight, position.y);
                 float scale = Mathf.Lerp(0.8f, 1.2f, (float)random.NextDouble()) * size;
                 float height = SamplePaintedHeight(position);
-                // 朝向由 shader 侧的 billboard 基给出，这里只烘焙位置、缩放与网格基础旋转。
+                // 朝向由 shader 侧的 billboard 基给出，这里只烘焙位置和缩放。
                 matrices[accepted] = Matrix4x4.TRS(position, Quaternion.identity,
-                    new Vector3(scale, scale * height, scale)) * Matrix4x4.Rotate(meshRotation);
+                    new Vector3(scale, scale * height, scale));
                 grass[accepted] = new GrassProperties { Normal = normal, Height = height };
                 indices[accepted] = (uint)accepted;
                 accepted++;
@@ -320,14 +338,14 @@ namespace Mine.Grass
                 count = accepted;
             }
             // Conservatively include the rotated/scaled mesh in the chunk bounds.
-            float radius = (_grassMesh.bounds.center.magnitude + _grassMesh.bounds.extents.magnitude) * size * 1.2f;
+            float radius = (_quadMesh.bounds.center.magnitude + _quadMesh.bounds.extents.magnitude) * size * 1.2f;
             if (count == 0)
                 minHeight = maxHeight = _terrain.Origin.y;
             Bounds bounds = new Bounds(new Vector3(minX + width * 0.5f, (minHeight + maxHeight) * 0.5f,
                 minZ + depth * 0.5f), new Vector3(width + 2f * radius,
                 Mathf.Max(0.01f, maxHeight - minHeight + 2f * radius), depth + 2f * radius));
             _terrain.TryGetGroundColor(out GrassGroundColorSource groundColor);
-            return new GrassChunk(_grassMesh, matrices, grass, indices, bounds, groundColor,
+            return new GrassChunk(_quadMesh, matrices, grass, indices, bounds, groundColor,
                 SafeWeight(_billboard));
         }
 
@@ -335,6 +353,8 @@ namespace Mine.Grass
         {
             RenderPipelineManager.beginContextRendering -= BeginContextRendering;
             Release();
+            CoreUtils.Destroy(_quadMesh);
+            _quadMesh = null;
         }
 
         // Unity calls this after serialized data changes, including Undo/Redo.
@@ -408,7 +428,6 @@ namespace Mine.Grass
             _builtSize = float.NaN;
             _builtTerrainVersion = -1;
             _activeTerrain = null;
-            _activeMesh = null;
             _activeMaterial = null;
         }
 

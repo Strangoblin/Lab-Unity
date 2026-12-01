@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using Mine.Fields;
 using Mine.Grass;
 using Mine.Terrain;
@@ -14,7 +13,6 @@ namespace Mine.Grass.Editor
     public static class GrassManagerDemoSetup
     {
         public const string ScenePath = "Assets/Mine/Scripts/GrassManager/GrassManagerDemo.unity";
-        private const string MeshPath = "Assets/Mine/Scripts/GrassManager/Grass/Normalized Grass.fbx";
         private const string MaterialPath = "Assets/Mine/Scripts/GrassManager/Grass/GrassWind.mat";
         private const string WindComputePath = "Assets/Mine/Scripts/FieldManager/Wind/WindField.compute";
 
@@ -120,10 +118,9 @@ namespace Mine.Grass.Editor
 
         private static void ConfigureRoot(GameObject root, Camera camera)
         {
-            Mesh mesh = LoadGrassMesh();
             Material material = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
-            if (mesh == null || material == null)
-                throw new InvalidOperationException("Grass demonstration mesh or material is missing.");
+            if (material == null)
+                throw new InvalidOperationException("Grass demonstration material is missing.");
 
             ProceduralGrassTerrain legacy = root.GetComponent<ProceduralGrassTerrain>();
             if (legacy != null)
@@ -137,9 +134,8 @@ namespace Mine.Grass.Editor
             source.Configure(terrain);
 
             GrassChunkManager manager = GetOrAddComponent<GrassChunkManager>(root);
-            manager.Configure(source, camera, mesh, material);
+            manager.Configure(source, camera, material);
             manager.TerrainLayers = GrassTerrainLayer.Grass;
-            manager.MeshRotation = new Vector3(-90f, 0f, 0f);
             manager.Size = DemoSize;
             manager.Density = DemoDensity;
 
@@ -160,12 +156,6 @@ namespace Mine.Grass.Editor
             settings.HeightScale = TerrainHeightScale;
             settings.NoiseScale = TerrainNoiseScale;
             settings.NoiseOctaves = TerrainNoiseOctaves;
-        }
-
-        private static Mesh LoadGrassMesh()
-        {
-            return AssetDatabase.LoadAllAssetsAtPath(MeshPath).OfType<Mesh>()
-                .FirstOrDefault(candidate => candidate.vertexCount > 0);
         }
 
         private static ComputeShader LoadWindCompute()

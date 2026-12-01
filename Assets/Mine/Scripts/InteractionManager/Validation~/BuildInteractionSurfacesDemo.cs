@@ -2,7 +2,6 @@
 //  Build InteractionSurfacesDemo — 草地 / 雪地 / 沙地 三子集共用一个交互系统
 // ════════════════════════════════════════════════════════════════
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using Mine.Fields;
 using Mine.Grass;
@@ -39,7 +38,6 @@ public class Script
     private const string SnowComputePath  = Folder + "/Snow/SnowInteraction.compute";
     private const string SandComputePath  = Folder + "/Sand/SandInteraction.compute";
     private const string WindComputePath  = "Assets/Mine/Scripts/FieldManager/Wind/WindField.compute";
-    private const string GrassMeshPath    = "Assets/Mine/Scripts/GrassManager/Grass/Normalized Grass.fbx";
     private const string GrassWindPath    = "Assets/Mine/Scripts/GrassManager/Grass/GrassWind.mat";
 
     private const int SurfaceLayer    = 6;   // Interaction: 既是可见表面，也是深度参照
@@ -71,10 +69,7 @@ public class Script
             Require(sandCompute != null,  "Missing " + SandComputePath);
             Require(windCompute != null,  "Missing " + WindComputePath);
 
-            Mesh grassMesh = AssetDatabase.LoadAllAssetsAtPath(GrassMeshPath).OfType<Mesh>()
-                .FirstOrDefault(mesh => mesh.vertexCount > 0);
             Material grassWind = Load<Material>(GrassWindPath);
-            Require(grassMesh != null, "Missing grass mesh at " + GrassMeshPath);
             Require(grassWind != null, "Missing " + GrassWindPath);
 
             // ── 材质 ─────────────────────────────────────────────
@@ -169,7 +164,7 @@ public class Script
             // ── 地表：一块 LayeredGround 接管三种地貌 ───────────────
             // 雪/沙两块独立地形已经不需要了——它们的观感是 LayeredGround 的两层。
             // 草地仍保留草叶（FlatGrassTerrain 只作采样源，不画地面）。
-            BuildGrassPatch("GrassPatch", grassGround, grassMesh, grassWind, mainCamera);
+            BuildGrassPatch("GrassPatch", grassGround, grassWind, mainCamera);
             BuildLayeredPatch(patchMesh, layeredGround);
 
             // ── 交互总控 + 三个子集 ───────────────────────────────
@@ -359,7 +354,7 @@ public class Script
         surface.Initialize();
     }
 
-    private static void BuildGrassPatch(string name, Material groundMaterial, Mesh grassMesh,
+    private static void BuildGrassPatch(string name, Material groundMaterial,
         Material grassMaterial, Camera targetCamera)
     {
         var go = new GameObject(name);
@@ -374,13 +369,12 @@ public class Script
         SetSerializedInt(terrain, "_surfaceSubdivisions", 8);
         // 地面由 LayeredGround 画：这里只留草叶的采样源，不再生成可见平面，
         // 否则会和 LayeredGround 在 y=0 打架（z-fighting）并盖掉已刷的痕迹。
-        SetSerialized(terrain, "_renderGround", false);
+        SetSerializedBool(terrain, "_renderGround", false);
         terrain.Initialize();
 
         var manager = go.AddComponent<GrassChunkManager>();
-        manager.Configure(terrain, targetCamera, grassMesh, grassMaterial);
+        manager.Configure(terrain, targetCamera, grassMaterial);
         manager.TerrainLayers = GrassTerrainLayer.Grass;
-        manager.MeshRotation = new Vector3(-90f, 0f, 0f);
         manager.Density = 3.2f;
         manager.Size = 3f;
         manager.Rebuild();

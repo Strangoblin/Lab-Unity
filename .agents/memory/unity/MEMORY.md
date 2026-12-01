@@ -42,6 +42,8 @@
 
 - **TransparentColor 相机空间透明输入（2026-11-23）**：MaskRBR 的透明前 HDR 快照和透明覆盖 RendererList 由 `Special/Renderer/TransparentColor` 提供。以相机帧 `ContextItem` 复用快照，RBR 保留选层和取色策略。Apple M2 / Metal 的 45 项 URP 对照报告与四张 PNG 均逐字节一致，47 项 Shader、10 项 SSC 联动也均通过。`TransparentColorFeature` 已挂到 `PC_Renderer`，RenderScene 双视角的 RBR/SSL 单开和同开均有贡献，启停该公共 Feature 的 6 组画面逐像素一致。见 [记录](2026-11-23-transparent-color.md)。
 
+- **程序化 Quad 草（2026-12-01）**：`GrassChunkManager` 在内存生成并复用一张直立的 0.2 × 0.2 m Quad，替换 FBX 十字网格及其 X 轴旋转修正。两个 Demo 和构建脚本均已迁移。Metal 离屏验证每株提交 6 个索引，剔除与高度笔刷回归通过。见 [记录](2026-12-01-grass-procedural-quad.md)。
+
 - **草 billboard（2026-11-22）**：`GrassWind.shader` 在顶点阶段用 `BillboardBasisWS`（`Special/HLSL/TBN.hlsl`）按实例根部构建世界空间轴向 billboard，up 取地形法线，`_Billboard` 混合固定朝向与正对相机；实例矩阵不再烘焙地形对齐，逐实例包围盒改为旋转不变量。4 Pass 编译通过；demo 场景已重建并补回 `PC_Renderer` 丢失的 `GrassRenderFeature`，A/B 渲染 489,461 像素变化；FBX 暂保留十字面片，抖动 / 钳制 / 俯视适配未做。见 [记录](2026-11-22-grass-billboard.md)。
 
 - **Water ComputeFoam 重做（2026-11-22）**：移除 fake `coord` 与 `_Time` 项，改为波场驱动的三层边缘泡沫：`waveHeight` 推动边界、`waveFoam`/坡度调外层强度与破碎、层距随波高变化；`_FoamScale` = 空间尺度，`_FoamIntensity` = 总强度（0 = 关闭）。两材质各 2 Pass 编译 0 消息；视觉未验。见 [记录](2026-11-22-water-foam-redesign.md)。

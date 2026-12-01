@@ -9,7 +9,6 @@
 | GrassChunkManager / Size | 1（演示场景为 4） | 统一尺寸倍率，范围 0–10；每株另有 0.8–1.2 的确定性随机倍率 |
 | GrassChunkManager / Billboard | 1 | 0 = 保持固定朝向，1 = 面片绕地形法线正对相机；中间值线性混合 |
 | GrassChunkManager / Terrain Layers | Grass | 允许生成草的地形类型，可多选 |
-| GrassChunkManager / Mesh Rotation | (0, 0, 0)（演示场景为 (-90, 0, 0)） | 草网格在贴合地形法线之前的本地旋转 |
 
 地形由 `TerrainManager` 提供，`TerrainGrassSource` 把它的数据层适配成 `GrassTerrainSource`：位置、法线与地表层全部来自 `TerrainGrid`，本组件不持有地形数据。演示场景的地形是 100×100 格、1 m 一格（世界范围 100×100，原点 (-50, 0, -50)），使用 `Noise` 提供者、高度倍率 2，按高度与坡度自动分配 Grass / Sand / Snow / Rock 地表层。
 
@@ -19,11 +18,11 @@
 
 `GrassChunkManager` 在相机所在块及周围最多 3×3 个地块生成并缓存草实例，地图边缘按范围裁剪。可见实例需同时满足 Main Camera 视锥和距离条件：草实例的地面位置与相机在水平 XZ 平面的距离不超过一个地块边长。因此距离限制呈圆形，和视锥相交后的可见区域通常呈扇形；相机高度不计入距离。Scene 视图显示由 Main Camera 筛选出的同一批草。离开缓存范围的草块会释放，再次进入时根据区块坐标和固定种子重新生成。
 
-实例矩阵烘焙位置、缩放与网格基础旋转，贴合法线的朝向改由 shader 侧 billboard 基计算；法线与高度属性，以及 0.8–1.2 随机尺寸沿用旧 SimpleGrass 原型的实例契约（该原型已于 2026-11-06 整体退役并删除，实现见本目录 `Runtime/`）；草由本目录 `Grass/GrassWind.mat` 与 `Grass/GrassWind.shader` 渲染。旧原型中的草模型 `Normalized Grass.fbx` 与贴图 `Grass.png` 已迁入本目录，GUID 未变。
+每个 `GrassChunkManager` 按需在内存生成一张 Quad，所有区块和草实例复用，组件禁用时释放。Quad 位于局部 XY 平面，宽高均为 0.2 米，底边中点是实例根部。每株提交 4 个顶点、2 个三角形，由 `Grass/GrassWind.mat` 和 `Grass/GrassWind.shader` 双面绘制，继续使用 `Grass.png` 贴图。UV 的 V 在根部为 0，在叶尖为 0.999，控制风与踩踏位移的权重，并避免纹理在叶尖重复采样到根部。
 
 ## Billboard
 
-朝向在 `GrassWind.shader` 的顶点阶段使用 `Special/HLSL/MathProcessor/TransformFunction.hlsl` 的 `Transform_BuildBasis(targetDirection, upAxis, weight)`。调用方提供从实例根部指向相机的世界空间方向，CPU 实例矩阵只保留缩放和网格基础旋转。
+朝向在 `GrassWind.shader` 的顶点阶段使用 `Special/HLSL/MathProcessor/TransformFunction.hlsl` 的 `Transform_BuildBasis(targetDirection, upAxis, weight)`。调用方提供从实例根部指向相机的世界空间方向，CPU 实例矩阵只包含位置和缩放。
 
 | 输入 | 来源 | 含义 |
 |---|---|---|
@@ -32,11 +31,9 @@
 | camera | `_WorldSpaceCameraPos` | 每个正在渲染的相机各自正确（Game / SceneView） |
 | weight | `_Billboard` | 0 = 固定参考朝向（世界 +Z 投影到垂直法线的平面），1 = 正对相机 |
 
-实例矩阵现在只含位置、缩放和 `Mesh Rotation`。`BillboardBasisWS` 把局部 +X/+Y/+Z 映射到 `cross(up, forward)` / `up` / `forward`，其中 `forward` 是相机方向压到垂直 `up` 的平面后的单位向量；相机落在法线轴上（正俯视）时退回固定参考，不会产生 NaN。`_Billboard` 经每个区块的 MaterialPropertyBlock 下发，Inspector 改动会触发区块重建。
+`Transform_BuildBasis` 将 Quad 的局部 +X 和 +Y 映射到切线和地形法线。相机落在法线轴上（正俯视）时退回固定参考朝向。`_Billboard` 经每个区块的 MaterialPropertyBlock 下发，Inspector 改动会触发区块重建。
 
 逐实例包围盒按网格包围球半径 × 最大轴缩放做旋转不变量膨胀；沿用烘焙矩阵的 AABB 会在 billboard 转动后提前剔除，表现为屏幕边缘的草突然消失。
-
-当前草网格是十字面片，整簇会一起转向相机；要得到真正的单面片效果，需要把 FBX 改成单面片（待办）。
 
 ## 地表颜色
 

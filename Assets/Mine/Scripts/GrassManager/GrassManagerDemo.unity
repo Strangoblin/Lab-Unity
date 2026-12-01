@@ -429,10 +429,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Mine.Grass.GrassChunkManager
   _terrain: {fileID: 1938891866}
   _camera: {fileID: 992483777}
-  _grassMesh: {fileID: -1317210101720645879, guid: 91d070380c5271f4db966cd8bdc5adba, type: 3}
   _grassMaterial: {fileID: 2100000, guid: 5246bfe1b5914a5ca6d7a82d48e737b8, type: 2}
   _terrainLayers: 1
-  _meshRotation: {x: -90, y: 0, z: 0}
   _density: 10
   _size: 4
   _billboard: 1

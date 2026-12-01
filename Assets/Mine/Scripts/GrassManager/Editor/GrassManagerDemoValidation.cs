@@ -31,7 +31,7 @@ namespace Mine.Grass.Editor
                 GameObject root = new GameObject("Grass Height Persistence Fixture");
                 ProceduralGrassTerrain terrain = root.AddComponent<ProceduralGrassTerrain>();
                 GrassChunkManager manager = root.AddComponent<GrassChunkManager>();
-                manager.Configure(terrain, null, null, null);
+                manager.Configure(terrain, null, null);
                 terrain.Initialize();
                 Require(terrain.TrySample(0f, 0f, out Vector3 center, out _), "Persistence fixture terrain sample failed");
                 Require(manager.PaintHeight(center, 8f, -0.8f), "Persistence fixture failed to paint");
@@ -65,7 +65,7 @@ namespace Mine.Grass.Editor
             {
                 ProceduralGrassTerrain terrain = root.AddComponent<ProceduralGrassTerrain>();
                 GrassChunkManager manager = root.AddComponent<GrassChunkManager>();
-                manager.Configure(terrain, null, null, null);
+                manager.Configure(terrain, null, null);
                 terrain.Initialize();
                 Require(terrain.TrySample(0f, 0f, out Vector3 center, out _), "Undo fixture terrain sample failed");
                 var timer = System.Diagnostics.Stopwatch.StartNew();
@@ -124,11 +124,9 @@ namespace Mine.Grass.Editor
             MethodInfo update = typeof(GrassChunkManager).GetMethod("UpdateChunks", flags);
             MethodInfo cull = typeof(GrassChunkManager).GetMethod("RefreshVisibility", flags);
             Require(update != null && cull != null, "Chunk update or visibility refresh is missing");
-            Mesh mesh = AssetDatabase.LoadAllAssetsAtPath("Assets/Mine/Scripts/GrassManager/Grass/Normalized Grass.fbx")
-                .OfType<Mesh>().FirstOrDefault(candidate => candidate.vertexCount > 0);
             Material material = AssetDatabase.LoadAssetAtPath<Material>(
                 "Assets/Mine/Scripts/GrassManager/Grass/GrassWind.mat");
-            Require(mesh != null && material != null, "Grass mesh or material missing");
+            Require(material != null, "Grass material missing");
 
             Scene preview = EditorSceneManager.NewPreviewScene();
             GameObject root = null;
@@ -149,10 +147,9 @@ namespace Mine.Grass.Editor
                 camera.transform.SetPositionAndRotation(new Vector3(0f, 4f, -5f), Quaternion.Euler(12f, 0f, 0f));
                 ProceduralGrassTerrain terrain = root.AddComponent<ProceduralGrassTerrain>();
                 GrassChunkManager manager = root.AddComponent<GrassChunkManager>();
-                manager.Configure(terrain, camera, mesh, material);
+                manager.Configure(terrain, camera, material);
                 manager.Density = 0.8f;
                 manager.Size = 4f;
-                manager.MeshRotation = new Vector3(-90f, 0f, 0f);
                 Require((bool)update.Invoke(manager, null), "Paint fixture failed to generate grass");
                 cull.Invoke(manager, null);
                 Dictionary<Vector2Int, Matrix4x4[]> before = CaptureMatrices(manager);
@@ -179,7 +176,7 @@ namespace Mine.Grass.Editor
                 SceneManager.MoveGameObjectToScene(serializedCopy, preview);
                 GrassChunkManager restored = serializedCopy.AddComponent<GrassChunkManager>();
                 EditorJsonUtility.FromJsonOverwrite(serialized, restored);
-                restored.Configure(terrain, camera, mesh, material);
+                restored.Configure(terrain, camera, material);
                 Require(Mathf.Abs(restored.SamplePaintedHeight(center) - paintedCenter) < 0.001f &&
                     Mathf.Abs(restored.SamplePaintedHeight(middle) - paintedMiddle) < 0.001f,
                     "Serialized height data did not survive component reload");
@@ -297,8 +294,8 @@ namespace Mine.Grass.Editor
                     Require(((Vector3)baseline[i].GetColumn(3) - point).sqrMagnitude < 0.000001f,
                         "Painting changed deterministic instance positions");
                     float height = manager.SamplePaintedHeight(point);
-                    float originalAxis = baseline[i].MultiplyVector(Vector3.forward).magnitude;
-                    float paintedAxis = matrices[i].MultiplyVector(Vector3.forward).magnitude;
+                    float originalAxis = baseline[i].MultiplyVector(Vector3.up).magnitude;
+                    float paintedAxis = matrices[i].MultiplyVector(Vector3.up).magnitude;
                     Require(Mathf.Abs(paintedAxis - originalAxis * height) < 0.0001f,
                         "Grass growth axis does not match painted height");
                     if (height < 0.001f) zero++;
@@ -348,8 +345,6 @@ namespace Mine.Grass.Editor
             Require(Mathf.Approximately(source.ChunkSize, 20f), "Saved demo must default to a 20-unit chunk");
             Require((GrassTerrainLayer)typeof(GrassChunkManager).GetField("_terrainLayers", flags).GetValue(manager) ==
                 GrassTerrainLayer.Grass, "Saved demo must select the Grass terrain layer by default");
-            Require((manager.MeshRotation - new Vector3(-90f, 0f, 0f)).sqrMagnitude < 0.0001f,
-                "Saved demo must rotate its grass mesh -90 degrees about X");
 
             source.Initialize();
             TerrainGrid grid = terrain.CurrentGrid;
@@ -367,8 +362,8 @@ namespace Mine.Grass.Editor
             Require(manager.ActiveInstanceCount > 0 && manager.VisibleInstanceCount > 0,
                 "Saved scene must generate visible grass from Main Camera");
             CheckInstancesWithinTerrain(manager, source, GrassTerrainLayer.Grass);
-            Mesh mesh = (Mesh)typeof(GrassChunkManager).GetField("_grassMesh", flags).GetValue(manager);
-            CheckMeshRotation(manager, source, mesh, Quaternion.Euler(-90f, 0f, 0f));
+            CheckProceduralQuad(manager);
+            CheckInstanceAlignment(manager, source);
 
             // 地块边长属于草侧划分，改它只能重建草，不能动地形数据。
             // 临时降密度，避免 10/㎡ × 30 m 地块触发每块 4000 株的上限警告。
@@ -402,11 +397,9 @@ namespace Mine.Grass.Editor
             Require(Attribute.IsDefined(typeof(ProceduralGrassTerrain), typeof(ExecuteAlways)),
                 "Terrain must run in Edit Mode");
 
-            Mesh mesh = AssetDatabase.LoadAllAssetsAtPath("Assets/Mine/Scripts/GrassManager/Grass/Normalized Grass.fbx")
-                .OfType<Mesh>().FirstOrDefault(candidate => candidate.vertexCount > 0);
             Material material = AssetDatabase.LoadAssetAtPath<Material>(
                 "Assets/Mine/Scripts/GrassManager/Grass/GrassWind.mat");
-            Require(mesh != null && material != null, "Grass mesh or material missing");
+            Require(material != null, "Grass material missing");
 
             Scene preview = EditorSceneManager.NewPreviewScene();
             GameObject root = null;
@@ -426,23 +419,18 @@ namespace Mine.Grass.Editor
                 camera.transform.SetPositionAndRotation(new Vector3(0f, 4f, 0f), Quaternion.identity);
                 ProceduralGrassTerrain terrain = root.AddComponent<ProceduralGrassTerrain>();
                 GrassChunkManager manager = root.AddComponent<GrassChunkManager>();
-                manager.Configure(terrain, camera, mesh, material);
+                manager.Configure(terrain, camera, material);
                 manager.Density = 0.8f;
                 manager.Size = 4f;
                 manager.TerrainLayers = GrassTerrainLayer.Grass;
-                manager.MeshRotation = new Vector3(-90f, 0f, 0f);
                 Require((bool)update.Invoke(manager, null), "Initial chunk build failed");
                 cull.Invoke(manager, null);
                 Require(manager.ActiveChunkCount == 9, "Center must activate 3x3 chunks");
                 Require(terrain.SurfaceMeshCount == 1 && terrain.ChunkCountX == 5 && terrain.ChunkCountZ == 5,
                     "Terrain must have one surface mesh and 5x5 logical chunks");
                 CheckDefaultDistribution(manager, terrain);
-                CheckMeshRotation(manager, terrain, mesh, Quaternion.Euler(-90f, 0f, 0f));
-                manager.MeshRotation = Vector3.zero;
-                Require((bool)update.Invoke(manager, null), "Mesh rotation change failed");
-                CheckMeshRotation(manager, terrain, mesh, Quaternion.identity);
-                manager.MeshRotation = new Vector3(-90f, 0f, 0f);
-                Require((bool)update.Invoke(manager, null), "Restoring mesh rotation failed");
+                Mesh quad = CheckProceduralQuad(manager);
+                CheckInstanceAlignment(manager, terrain);
                 cull.Invoke(manager, null);
                 int forward = CheckVisibleBuffers(manager, camera, terrain.ChunkWidth);
 
@@ -541,6 +529,12 @@ namespace Mine.Grass.Editor
                         changed++;
                 }
                 Require(changed > 10, "Main Camera.Render did not draw grass via the render callback");
+                Require(CheckProceduralQuad(manager) == quad, "Chunk updates must reuse the same quad mesh");
+                manager.enabled = false;
+                Require(quad == null, "Disabling the manager must release its procedural mesh");
+                manager.enabled = true;
+                manager.Rebuild();
+                CheckProceduralQuad(manager);
                 Debug.Log($"GRASS_FRUSTUM_VALIDATION_PASS: forward={forward}, backward={backward}; " +
                     $"camera render changed {changed} pixels; visible indices, camera rotation, " +
                     "chunk size changes, distance and frustum culling, layer filtering, chunk movement and zero density verified.");
@@ -579,6 +573,7 @@ namespace Mine.Grass.Editor
                 matricesBuffer.GetData(matrices);
                 uint[] args = new uint[5];
                 argsBuffer.GetData(args);
+                Require(args[0] == 6, "Indirect draws must submit six indices per grass instance");
                 int drawn = checked((int)args[1]);
                 Require(drawn <= matrices.Length, "Indirect draw count exceeds instance count");
                 uint[] indices = new uint[drawn];
@@ -707,8 +702,28 @@ namespace Mine.Grass.Editor
             Require(count > 0, "Grass-only selection unexpectedly removed every instance");
         }
 
-        private static void CheckMeshRotation(GrassChunkManager manager, GrassTerrainSource terrain,
-            Mesh mesh, Quaternion meshRotation)
+        private static Mesh CheckProceduralQuad(GrassChunkManager manager)
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            Mesh mesh = (Mesh)typeof(GrassChunkManager).GetField("_quadMesh", flags).GetValue(manager);
+            Require(mesh != null && !EditorUtility.IsPersistent(mesh), "The manager must own a procedural mesh");
+            Require(mesh.vertexCount == 4 && mesh.subMeshCount == 1 && mesh.GetIndexCount(0) == 6 &&
+                mesh.GetTopology(0) == MeshTopology.Triangles, "Grass geometry must be a single two-triangle quad");
+            Bounds bounds = mesh.bounds;
+            Require((bounds.min - new Vector3(-0.1f, 0f, 0f)).sqrMagnitude < 0.000001f &&
+                (bounds.max - new Vector3(0.1f, 0.2f, 0f)).sqrMagnitude < 0.000001f,
+                "The quad must be upright with its base centered at the instance origin");
+            Vector3[] vertices = mesh.vertices;
+            Vector2[] uv = mesh.uv;
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                float expectedV = vertices[i].y > 0f ? 0.999f : 0f;
+                Require(Mathf.Approximately(uv[i].y, expectedV), "Grass UVs must anchor the root and animate the tip");
+            }
+            return mesh;
+        }
+
+        private static void CheckInstanceAlignment(GrassChunkManager manager, GrassTerrainSource terrain)
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
             IDictionary chunks = (IDictionary)typeof(GrassChunkManager).GetField("_chunks", flags).GetValue(manager);
@@ -733,28 +748,20 @@ namespace Mine.Grass.Editor
                     Matrix4x4 matrix = matrices[i];
                     Vector3 position = matrix.GetColumn(3);
                     Require(terrain.TrySample(position.x, position.z, out _, out Vector3 normal),
-                        "Rotated instance must remain on the terrain");
-                    // 朝向由 shader 侧的 BillboardBasisWS 用 grass 法线计算；CPU 矩阵只保留网格基础旋转。
-                    Quaternion expected = meshRotation;
-                    Require(Vector3.Dot(matrix.MultiplyVector(Vector3.up).normalized, expected * Vector3.up) > 0.999f &&
-                        Vector3.Dot(matrix.MultiplyVector(Vector3.forward).normalized, expected * Vector3.forward) > 0.999f,
-                        "Instance matrix must contain only the mesh rotation; terrain alignment is shader-side");
+                        "Grass instance must remain on the terrain");
+                    Require(Vector3.Dot(matrix.MultiplyVector(Vector3.up).normalized, Vector3.up) > 0.999f &&
+                        Vector3.Dot(matrix.MultiplyVector(Vector3.forward).normalized, Vector3.forward) > 0.999f,
+                        "Instance matrix must only translate and scale the upright quad");
                     if (grass != null)
                     {
                         Vector3 grassNormal = new Vector3(grass[i].x, grass[i].y, grass[i].z);
                         Require((grassNormal - normal).sqrMagnitude < 0.000001f,
                             "Per-instance grass normal must match the sampled terrain normal");
                     }
-                    if (Quaternion.Angle(meshRotation, Quaternion.Euler(-90f, 0f, 0f)) < 0.01f)
-                    {
-                        Vector3 growthDirection = mesh.bounds.center.z < 0f ? Vector3.back : Vector3.forward;
-                        Require(Vector3.Dot(matrix.MultiplyVector(growthDirection).normalized, Vector3.up) > 0.999f,
-                            "Grass mesh growth axis must become local +Y after the mesh rotation");
-                    }
                     checkedCount++;
                 }
             }
-            Require(checkedCount > 0, "No matrices available to check mesh rotation");
+            Require(checkedCount > 0, "No matrices available to check instance alignment");
         }
 
         private static Color32[] Capture(Camera camera, string path)
