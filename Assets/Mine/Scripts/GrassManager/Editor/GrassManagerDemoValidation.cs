@@ -149,7 +149,7 @@ namespace Mine.Grass.Editor
                 GrassChunkManager manager = root.AddComponent<GrassChunkManager>();
                 manager.Configure(terrain, camera, material);
                 manager.Density = 0.8f;
-                manager.Size = 4f;
+                manager.Size = Vector2.one * 0.8f;
                 Require((bool)update.Invoke(manager, null), "Paint fixture failed to generate grass");
                 cull.Invoke(manager, null);
                 Dictionary<Vector2Int, Matrix4x4[]> before = CaptureMatrices(manager);
@@ -298,6 +298,8 @@ namespace Mine.Grass.Editor
                     float paintedAxis = matrices[i].MultiplyVector(Vector3.up).magnitude;
                     Require(Mathf.Abs(paintedAxis - originalAxis * height) < 0.0001f,
                         "Grass growth axis does not match painted height");
+                    Require((matrices[i].MultiplyVector(Vector3.right) - baseline[i].MultiplyVector(Vector3.right))
+                        .sqrMagnitude < 0.000001f, "Height painting must preserve blade width");
                     if (height < 0.001f) zero++;
                     else if (height < 0.99f) lowered++;
                     else unchanged++;
@@ -362,7 +364,7 @@ namespace Mine.Grass.Editor
             Require(manager.ActiveInstanceCount > 0 && manager.VisibleInstanceCount > 0,
                 "Saved scene must generate visible grass from Main Camera");
             CheckInstancesWithinTerrain(manager, source, GrassTerrainLayer.Grass);
-            CheckProceduralQuad(manager);
+            CheckGrassMesh(manager);
             CheckInstanceAlignment(manager, source);
 
             // 地块边长属于草侧划分，改它只能重建草，不能动地形数据。
@@ -421,7 +423,9 @@ namespace Mine.Grass.Editor
                 GrassChunkManager manager = root.AddComponent<GrassChunkManager>();
                 manager.Configure(terrain, camera, material);
                 manager.Density = 0.8f;
-                manager.Size = 4f;
+                Require(manager.Segments == 1 && manager.Size == Vector2.one * 0.2f,
+                    "New grass managers must default to a single 0.2 m by 0.2 m quad");
+                manager.Size = Vector2.one * 0.8f;
                 manager.TerrainLayers = GrassTerrainLayer.Grass;
                 Require((bool)update.Invoke(manager, null), "Initial chunk build failed");
                 cull.Invoke(manager, null);
@@ -429,10 +433,11 @@ namespace Mine.Grass.Editor
                 Require(terrain.SurfaceMeshCount == 1 && terrain.ChunkCountX == 5 && terrain.ChunkCountZ == 5,
                     "Terrain must have one surface mesh and 5x5 logical chunks");
                 CheckDefaultDistribution(manager, terrain);
-                Mesh quad = CheckProceduralQuad(manager);
+                Mesh quad = CheckGrassMesh(manager);
                 CheckInstanceAlignment(manager, terrain);
                 cull.Invoke(manager, null);
                 int forward = CheckVisibleBuffers(manager, camera, terrain.ChunkWidth);
+                quad = CheckBladeGeometryChanges(manager, terrain, camera, update, cull, quad);
 
                 int originalVersion = terrain.DataVersion;
                 int originalInstances = manager.ActiveInstanceCount;
@@ -529,15 +534,16 @@ namespace Mine.Grass.Editor
                         changed++;
                 }
                 Require(changed > 10, "Main Camera.Render did not draw grass via the render callback");
-                Require(CheckProceduralQuad(manager) == quad, "Chunk updates must reuse the same quad mesh");
+                Require(CheckGrassMesh(manager) == quad, "Chunk updates must reuse the same quad mesh");
                 manager.enabled = false;
                 Require(quad == null, "Disabling the manager must release its procedural mesh");
                 manager.enabled = true;
                 manager.Rebuild();
-                CheckProceduralQuad(manager);
+                CheckGrassMesh(manager);
                 Debug.Log($"GRASS_FRUSTUM_VALIDATION_PASS: forward={forward}, backward={backward}; " +
                     $"camera render changed {changed} pixels; visible indices, camera rotation, " +
-                    "chunk size changes, distance and frustum culling, layer filtering, chunk movement and zero density verified.");
+                    "chunk size changes, distance and frustum culling, layer filtering, chunk movement and zero density verified. " +
+                    "Blade segmentation, indirect index counts, independent dimensions and mesh lifetime verified.");
             }
             finally
             {
@@ -573,7 +579,8 @@ namespace Mine.Grass.Editor
                 matricesBuffer.GetData(matrices);
                 uint[] args = new uint[5];
                 argsBuffer.GetData(args);
-                Require(args[0] == 6, "Indirect draws must submit six indices per grass instance");
+                Require(args[0] == 6u * (uint)manager.Segments,
+                    "Indirect draws must submit six indices per blade segment");
                 int drawn = checked((int)args[1]);
                 Require(drawn <= matrices.Length, "Indirect draw count exceeds instance count");
                 uint[] indices = new uint[drawn];
@@ -702,23 +709,76 @@ namespace Mine.Grass.Editor
             Require(count > 0, "Grass-only selection unexpectedly removed every instance");
         }
 
-        private static Mesh CheckProceduralQuad(GrassChunkManager manager)
+        private static Mesh CheckBladeGeometryChanges(GrassChunkManager manager, GrassTerrainSource terrain,
+            Camera camera, MethodInfo update, MethodInfo cull, Mesh quad)
+        {
+            Vector2 originalSize = manager.Size;
+            var centerChunk = new Vector2Int(2, 2);
+            Matrix4x4 original = CaptureMatrices(manager)[centerChunk][0];
+            Vector3 originalScale = original.lossyScale;
+            int originalInstances = manager.ActiveInstanceCount;
+
+            manager.Size = new Vector2(originalSize.x * 1.5f, originalSize.y);
+            Require((bool)update.Invoke(manager, null), "Width change failed to update chunks");
+            Matrix4x4 wider = CaptureMatrices(manager)[centerChunk][0];
+            Require(wider.GetColumn(3) == original.GetColumn(3) &&
+                (wider.lossyScale - Vector3.Scale(originalScale, new Vector3(1.5f, 1f, 1.5f))).sqrMagnitude < 0.000001f,
+                "Changing width must update horizontal scale without moving instances or changing height");
+            Require(CheckGrassMesh(manager) == quad, "Changing width must reuse the blade mesh");
+
+            manager.Size = new Vector2(manager.Size.x, originalSize.y * 2f);
+            Require((bool)update.Invoke(manager, null), "Height change failed to update chunks");
+            Matrix4x4 taller = CaptureMatrices(manager)[centerChunk][0];
+            Require(taller.GetColumn(3) == wider.GetColumn(3) &&
+                (taller.lossyScale - Vector3.Scale(wider.lossyScale, new Vector3(1f, 2f, 1f))).sqrMagnitude < 0.000001f,
+                "Changing height must update vertical scale without moving instances or changing width");
+            Require(CheckGrassMesh(manager) == quad, "Changing height must reuse the blade mesh");
+
+            manager.Size = originalSize;
+            manager.Segments = int.MaxValue;
+            Require(manager.Segments == 32, "Blade segmentation must be capped at 32");
+            manager.Segments = 4;
+            Require((bool)update.Invoke(manager, null), "Changing segmentation failed to update chunks");
+            Mesh segmented = CheckGrassMesh(manager);
+            Require(quad == null && manager.ActiveInstanceCount == originalInstances,
+                "Segmentation must replace the mesh without changing the instance count");
+            cull.Invoke(manager, null);
+            CheckVisibleBuffers(manager, camera, terrain.ChunkWidth);
+
+            manager.Segments = 0;
+            Require(manager.Segments == 1 && (bool)update.Invoke(manager, null),
+                "Segmentation below one must restore a single quad");
+            Require(segmented == null, "Restoring a single segment must release the multi-segment mesh");
+            cull.Invoke(manager, null);
+            CheckVisibleBuffers(manager, camera, terrain.ChunkWidth);
+            return CheckGrassMesh(manager);
+        }
+
+        private static Mesh CheckGrassMesh(GrassChunkManager manager)
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
             Mesh mesh = (Mesh)typeof(GrassChunkManager).GetField("_quadMesh", flags).GetValue(manager);
             Require(mesh != null && !EditorUtility.IsPersistent(mesh), "The manager must own a procedural mesh");
-            Require(mesh.vertexCount == 4 && mesh.subMeshCount == 1 && mesh.GetIndexCount(0) == 6 &&
-                mesh.GetTopology(0) == MeshTopology.Triangles, "Grass geometry must be a single two-triangle quad");
+            int segments = manager.Segments;
+            Require(mesh.vertexCount == 2 * (segments + 1) && mesh.subMeshCount == 1 &&
+                mesh.GetIndexCount(0) == 6u * (uint)segments && mesh.GetTopology(0) == MeshTopology.Triangles,
+                "Grass geometry must use two vertices per row and two triangles per segment");
             Bounds bounds = mesh.bounds;
-            Require((bounds.min - new Vector3(-0.1f, 0f, 0f)).sqrMagnitude < 0.000001f &&
-                (bounds.max - new Vector3(0.1f, 0.2f, 0f)).sqrMagnitude < 0.000001f,
-                "The quad must be upright with its base centered at the instance origin");
+            Require((bounds.min - new Vector3(-0.5f, 0f, 0f)).sqrMagnitude < 0.000001f &&
+                (bounds.max - new Vector3(0.5f, 1f, 0f)).sqrMagnitude < 0.000001f,
+                "The blade must be upright with unit dimensions and its base centered at the instance origin");
             Vector3[] vertices = mesh.vertices;
             Vector2[] uv = mesh.uv;
-            for (int i = 0; i < vertices.Length; i++)
+            Require(uv.Length == vertices.Length, "Every blade vertex must have a texture coordinate");
+            for (int row = 0; row <= segments; row++)
             {
-                float expectedV = vertices[i].y > 0f ? 0.999f : 0f;
-                Require(Mathf.Approximately(uv[i].y, expectedV), "Grass UVs must anchor the root and animate the tip");
+                int right = row * 2;
+                int left = right + 1;
+                float y = row / (float)segments;
+                Require(vertices[right] == new Vector3(0.5f, y, 0f) &&
+                    vertices[left] == new Vector3(-0.5f, y, 0f), "Blade rows must be evenly spaced in the XY plane");
+                Require(uv[right] == new Vector2(0f, y * 0.999f) && uv[left] == new Vector2(1f, y * 0.999f),
+                    "Grass UVs must preserve horizontal orientation and interpolate from the root to the tip");
             }
             return mesh;
         }

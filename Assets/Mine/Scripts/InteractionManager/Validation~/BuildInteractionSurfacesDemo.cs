@@ -376,7 +376,7 @@ public class Script
         manager.Configure(terrain, targetCamera, grassMaterial);
         manager.TerrainLayers = GrassTerrainLayer.Grass;
         manager.Density = 3.2f;
-        manager.Size = 3f;
+        manager.Size = new Vector2(0.6f, 0.6f);
         manager.Rebuild();
     }
 

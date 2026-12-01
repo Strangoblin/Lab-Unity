@@ -25,10 +25,10 @@ namespace Mine.Grass.Editor
         private const int TerrainSeed = 42;
         private static readonly Vector3 TerrainOrigin = new Vector3(-50f, 0f, -50f);
 
-        // 草侧参数：逻辑地块边长、密度与逐株尺寸倍率。
+        // 草侧参数：逻辑地块边长、密度与面片宽高。
         private const float DemoChunkSize = 20f;
         private const float DemoDensity = 10f;
-        private const float DemoSize = 4f;
+        private static readonly Vector2 DemoSize = new Vector2(0.8f, 0.8f);
 
         [MenuItem("Tools/Grass Manager/Create Demo Scene")]
         public static void CreateFromMenu()

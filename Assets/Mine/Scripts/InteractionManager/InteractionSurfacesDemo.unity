@@ -386,7 +386,10 @@ MonoBehaviour:
   _grassMaterial: {fileID: 2100000, guid: 5246bfe1b5914a5ca6d7a82d48e737b8, type: 2}
   _terrainLayers: 1
   _density: 3.2
-  _size: 3
+  _width: 0.6
+  _height: 0.6
+  _segments: 1
+  _legacySize: -1
   _heightPaint:
     _tiles: []
 --- !u!114 &286079414

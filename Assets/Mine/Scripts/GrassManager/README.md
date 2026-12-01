@@ -6,7 +6,9 @@
 |---|---:|---|
 | TerrainGrassSource / Chunk Size | 20 | 逻辑地块的边长，单位为世界单位；范围 0.1–10000 |
 | GrassChunkManager / Density | 0.8（演示场景为 10） | 每平方米期望的草实例数，范围 0–10 |
-| GrassChunkManager / Size | 1（演示场景为 4） | 统一尺寸倍率，范围 0–10；每株另有 0.8–1.2 的确定性随机倍率 |
+| GrassChunkManager / Width | 0.2 米（演示场景为 0.8 米） | 草片宽度，范围 0–2 米 |
+| GrassChunkManager / Height | 0.2 米（演示场景为 0.8 米） | 草片高度，范围 0–2 米。高度笔刷仅乘到这一轴 |
+| GrassChunkManager / Segments | 1 | 沿高度均匀切分，范围 1–32。1 段为一张 Quad |
 | GrassChunkManager / Billboard | 1 | 0 = 保持固定朝向，1 = 面片绕地形法线正对相机；中间值线性混合 |
 | GrassChunkManager / Terrain Layers | Grass | 允许生成草的地形类型，可多选 |
 
@@ -18,7 +20,9 @@
 
 `GrassChunkManager` 在相机所在块及周围最多 3×3 个地块生成并缓存草实例，地图边缘按范围裁剪。可见实例需同时满足 Main Camera 视锥和距离条件：草实例的地面位置与相机在水平 XZ 平面的距离不超过一个地块边长。因此距离限制呈圆形，和视锥相交后的可见区域通常呈扇形；相机高度不计入距离。Scene 视图显示由 Main Camera 筛选出的同一批草。离开缓存范围的草块会释放，再次进入时根据区块坐标和固定种子重新生成。
 
-每个 `GrassChunkManager` 按需在内存生成一张 Quad，所有区块和草实例复用，组件禁用时释放。Quad 位于局部 XY 平面，宽高均为 0.2 米，底边中点是实例根部。每株提交 4 个顶点、2 个三角形，由 `Grass/GrassWind.mat` 和 `Grass/GrassWind.shader` 双面绘制，继续使用 `Grass.png` 贴图。UV 的 V 在根部为 0，在叶尖为 0.999，控制风与踩踏位移的权重，并避免纹理在叶尖重复采样到根部。
+每个 `GrassChunkManager` 按段数在内存生成一张网格，所有草实例复用，组件禁用时释放。面片位于局部 XY 平面，底边中点是实例根部。相邻段共用一排顶点，N 段每株提交 `2(N+1)` 个顶点和 `2N` 个三角形。`Grass/GrassWind.shader` 双面绘制并使用 `Grass.png` 贴图。UV 的 V 从根部 0 连续增加到叶尖 0.999，风与踩踏可在新增的中间顶点上产生弯曲，叶尖也不会重复采样到根部。
+
+`Size` 在 C# 中为 `Vector2`，X 为宽度，Y 为高度，单位都是米。每株的确定性随机倍率 0.8–1.2 同时乘到两轴，笔刷高度额外乘到 Y 轴。宽或高为 0 的草片不提交绘制。旧场景的统一倍率会按 `旧值 × 0.2 米` 转为宽和高，已保存的两个 Demo 仍以 1 段显示。
 
 ## Billboard
 
@@ -31,7 +35,7 @@
 | camera | `_WorldSpaceCameraPos` | 每个正在渲染的相机各自正确（Game / SceneView） |
 | weight | `_Billboard` | 0 = 固定参考朝向（世界 +Z 投影到垂直法线的平面），1 = 正对相机 |
 
-`Transform_BuildBasis` 将 Quad 的局部 +X 和 +Y 映射到切线和地形法线。相机落在法线轴上（正俯视）时退回固定参考朝向。`_Billboard` 经每个区块的 MaterialPropertyBlock 下发，Inspector 改动会触发区块重建。
+`Transform_BuildBasis` 将草片的局部 +X 和 +Y 映射到切线和地形法线。相机落在法线轴上（正俯视）时退回固定参考朝向。`_Billboard` 经每个区块的 MaterialPropertyBlock 下发，Inspector 改动会触发区块重建。
 
 逐实例包围盒按网格包围球半径 × 最大轴缩放做旋转不变量膨胀；沿用烘焙矩阵的 AABB 会在 billboard 转动后提前剔除，表现为屏幕边缘的草突然消失。
 
