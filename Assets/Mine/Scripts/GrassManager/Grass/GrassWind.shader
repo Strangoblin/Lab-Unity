@@ -138,11 +138,11 @@ Shader "Render/GrassWind"
     //  FieldWindOffsetWS — 共享风场速度（m/s）× 响应时间，根部固定。
     //  只应用风场给出的效果，不做幅度钳制；风场缺席时返回 0。
     // ════════════════════════════════════════════════════════════
-    float3 FieldWindOffsetWS(float3 instancePositionWS, float canopyWeight, float heightScale)
+    float3 FieldWindOffsetWS(float3 instancePositionWS, float bendWeight, float heightScale)
     {
         float3 windVelocity = SampleWindVelocityWS(instancePositionWS);
         return windVelocity * max(_WindResponse, 0.0) *
-            saturate(canopyWeight) * saturate(heightScale);
+            bendWeight * saturate(heightScale);
     }
 
     // ════════════════════════════════════════════════════════════
@@ -175,23 +175,27 @@ Shader "Render/GrassWind"
         float3 grassPos = instancePos + billboardBasis.tangent * localPos.x
             + billboardBasis.bitangent * localPos.y + billboardBasis.normal * localPos.z;
 
+        // 端部受力的悬臂梁曲线让草根保持原朝向，沿叶片高度逐渐弯曲。
+        float bladeHeight = saturate(v.positionOS.y);
+        float bendWeight = 0.5 * bladeHeight * bladeHeight * (3.0 - bladeHeight);
+
         float3 windOffset;
         float3 interactionOffset;
         float2 CameraUV;
         WindEffect(grassPos, windOffset);
         InteractionEffect(grassPos, interactionOffset, CameraUV);
-        float3 grassOffset = (windOffset + interactionOffset) * v.uv.y;
+        float3 grassOffset = (windOffset + interactionOffset) * bendWeight;
 
         TransformBasis groundBasis = Transform_BuildBasis(grassNormal);
         float3x3 TNB = float3x3(groundBasis.tangent, grassNormal, groundBasis.bitangent);
         float4 positionOffsetNS = float4(mul(grassOffset, TNB), 0);
 
         // Field wind is a world-space velocity, so it bypasses the TBN mapping.
-        float3 fieldWindOffset = FieldWindOffsetWS(instancePos, v.uv.y, grassProp.height);
+        float3 fieldWindOffset = FieldWindOffsetWS(instancePos, bendWeight, grassProp.height);
 
         // 踩踏交互：压弯量的梯度给出「远离压点」的方向，叶尖位移最大。
         // 与风一样是世界空间偏移，不经过 TBN；没有草地子集时 _InteractionGrassValid = 0，偏移为 0。
-        float3 terrainOffset = GrassBendOffsetWS(instancePos, v.uv.y, _InteractionBend, _InteractionPress);
+        float3 terrainOffset = GrassBendOffsetWS(instancePos, bendWeight, _InteractionBend, _InteractionPress);
 
         float3 displacedWS = grassPos + fieldWindOffset + terrainOffset + positionOffsetNS.xyz;
         o.positionWS = displacedWS;

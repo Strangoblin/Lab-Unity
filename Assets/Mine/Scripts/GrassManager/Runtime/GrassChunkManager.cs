@@ -13,7 +13,7 @@ namespace Mine.Grass
         private const int MaxInstancesPerChunk = 4000;
         private const float DefaultBladeSize = 0.2f;
         private const float MaxBladeSize = 2f;
-        private const int MaxSegments = 32;
+        private const int MaxSegments = 10;
         private const float NoLegacySize = -1f;
         private static readonly int TerrainColorMapId = Shader.PropertyToID("_TerrainColorMap");
         private static readonly int TerrainColorMapTransformId = Shader.PropertyToID("_TerrainColorMapTransform");

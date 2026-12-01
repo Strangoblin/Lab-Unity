@@ -42,6 +42,8 @@
 
 - **TransparentColor 相机空间透明输入（2026-11-23）**：MaskRBR 的透明前 HDR 快照和透明覆盖 RendererList 由 `Special/Renderer/TransparentColor` 提供。以相机帧 `ContextItem` 复用快照，RBR 保留选层和取色策略。Apple M2 / Metal 的 45 项 URP 对照报告与四张 PNG 均逐字节一致，47 项 Shader、10 项 SSC 联动也均通过。`TransparentColorFeature` 已挂到 `PC_Renderer`，RenderScene 双视角的 RBR/SSL 单开和同开均有贡献，启停该公共 Feature 的 6 组画面逐像素一致。见 [记录](2026-11-23-transparent-color.md)。
 
+- **草片非线性弯曲（2026-12-01）**：`Segments` 限制为 1–10。`GrassDisplace` 以缩放前的局部 Y 计算悬臂梁弯曲权重 `0.5*t*t*(3-t)`，风场、旧偏移与踩踏共用。GPU 验证了 11 排顶点的位移及对纹理 UV 的独立性。见 [记录](2026-12-01-grass-bending.md)。
+
 - **草片分段与宽高（2026-12-01）**：`GrassChunkManager` 的 `Segments` 沿高度切分，默认 1 段，N 段由 `2(N+1)` 顶点和 `2N` 三角形组成。`Size` 按米设置宽高，高度笔刷只影响 Y 轴。两个 Demo 的 1 段及 4 段离屏绘制均通过，旧场景统一尺寸倍率迁移已验证。见 [记录](2026-12-01-grass-segments.md)。
 
 - **程序化 Quad 草（2026-12-01）**：`GrassChunkManager` 在内存生成并复用一张直立的 0.2 × 0.2 m Quad，替换 FBX 十字网格及其 X 轴旋转修正。两个 Demo 和构建脚本均已迁移。Metal 离屏验证每株提交 6 个索引，剔除与高度笔刷回归通过。见 [记录](2026-12-01-grass-procedural-quad.md)。

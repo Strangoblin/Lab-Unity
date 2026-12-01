@@ -8,7 +8,7 @@
 | GrassChunkManager / Density | 0.8（演示场景为 10） | 每平方米期望的草实例数，范围 0–10 |
 | GrassChunkManager / Width | 0.2 米（演示场景为 0.8 米） | 草片宽度，范围 0–2 米 |
 | GrassChunkManager / Height | 0.2 米（演示场景为 0.8 米） | 草片高度，范围 0–2 米。高度笔刷仅乘到这一轴 |
-| GrassChunkManager / Segments | 1 | 沿高度均匀切分，范围 1–32。1 段为一张 Quad |
+| GrassChunkManager / Segments | 1 | 沿高度均匀切分，范围 1–10。1 段为一张 Quad |
 | GrassChunkManager / Billboard | 1 | 0 = 保持固定朝向，1 = 面片绕地形法线正对相机；中间值线性混合 |
 | GrassChunkManager / Terrain Layers | Grass | 允许生成草的地形类型，可多选 |
 
@@ -20,7 +20,9 @@
 
 `GrassChunkManager` 在相机所在块及周围最多 3×3 个地块生成并缓存草实例，地图边缘按范围裁剪。可见实例需同时满足 Main Camera 视锥和距离条件：草实例的地面位置与相机在水平 XZ 平面的距离不超过一个地块边长。因此距离限制呈圆形，和视锥相交后的可见区域通常呈扇形；相机高度不计入距离。Scene 视图显示由 Main Camera 筛选出的同一批草。离开缓存范围的草块会释放，再次进入时根据区块坐标和固定种子重新生成。
 
-每个 `GrassChunkManager` 按段数在内存生成一张网格，所有草实例复用，组件禁用时释放。面片位于局部 XY 平面，底边中点是实例根部。相邻段共用一排顶点，N 段每株提交 `2(N+1)` 个顶点和 `2N` 个三角形。`Grass/GrassWind.shader` 双面绘制并使用 `Grass.png` 贴图。UV 的 V 从根部 0 连续增加到叶尖 0.999，风与踩踏可在新增的中间顶点上产生弯曲，叶尖也不会重复采样到根部。
+每个 `GrassChunkManager` 按段数在内存生成一张网格，所有草实例复用，组件禁用时释放。面片位于局部 XY 平面，底边中点是实例根部。相邻段共用一排顶点，N 段每株提交 `2(N+1)` 个顶点和 `2N` 个三角形。`Grass/GrassWind.shader` 双面绘制并使用 `Grass.png` 贴图。UV 的 V 从根部 0 连续增加到叶尖 0.999，避免纹理在叶尖重复采样到根部。
+
+风和踩踏共用悬臂梁弯曲权重 `0.5 × t² × (3 − t)`，其中 `t` 是缩放前的局部 Y，高度从根部 0 到叶尖 1。曲线在根部的斜率为 0，高度中点的位移为叶尖的 31.25%。1 段只有根部和叶尖两排顶点，2 段及以上才会出现中间弧度。
 
 `Size` 在 C# 中为 `Vector2`，X 为宽度，Y 为高度，单位都是米。每株的确定性随机倍率 0.8–1.2 同时乘到两轴，笔刷高度额外乘到 Y 轴。宽或高为 0 的草片不提交绘制。旧场景的统一倍率会按 `旧值 × 0.2 米` 转为宽和高，已保存的两个 Demo 仍以 1 段显示。
 
@@ -82,7 +84,7 @@ Demo 场景中的 `Field Manager` 包含 `FieldManager` 和 `Wind / WindFieldPro
 |---|---:|---|
 | `_WindResponse` | 0.12 | 风速到位移的响应时间（秒）；位移 = 风速 × 响应 × 叶片高度权重 |
 
-叶片根部（`uv.y = 0`）固定，叶尖位移最大；手绘草高会同步缩放风力位移。风场现在还会输出竖直分量（由水平散度导出，见 FieldManager README），`FieldWindOffsetWS` 直接把它计入世界空间偏移，所以阵风锋过境时草叶会被抬起、锋后回落；竖直位移使用同一个 `_WindResponse` 和叶片高度权重。Shader 只应用风场给出的效果，不对位移做幅度钳制；需要限制摆幅时应调整 `_WindResponse` 或上游风速，并让最大位移保持在区块包围盒的余量内（当前 mesh 缩放下约 0.6 m），否则边缘剔除可能提前。风场缺席或被禁用时全局 `_WindFieldValid = 0`，草回到无风状态，不会残留纹理。旧版噪声风（`_WindNoiseTexture` / `_WindStrength`）和交互贴图（`_InteractionTexture`）的代码路径仍然保留，但区块管理器以零强度绑定；实际可见的风来自 FieldManager。
+手绘草高会同步缩放风力位移。风场现在还会输出竖直分量（由水平散度导出，见 FieldManager README），`FieldWindOffsetWS` 直接把它计入世界空间偏移，所以阵风锋过境时草叶会被抬起、锋后回落；竖直位移使用同一个 `_WindResponse` 和弯曲权重。Shader 只应用风场给出的效果，不对位移做幅度钳制；需要限制摆幅时应调整 `_WindResponse` 或上游风速，并让最大位移保持在区块包围盒的余量内（当前 mesh 缩放下约 0.6 m），否则边缘剔除可能提前。风场缺席或被禁用时全局 `_WindFieldValid = 0`，草回到无风状态，不会残留纹理。旧版噪声风（`_WindNoiseTexture` / `_WindStrength`）和交互贴图（`_InteractionTexture`）的代码路径仍然保留，但区块管理器以零强度绑定；实际可见的风来自 FieldManager。
 
 
 ## 手绘草高

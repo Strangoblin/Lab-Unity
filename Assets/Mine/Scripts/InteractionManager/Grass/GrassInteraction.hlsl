@@ -25,7 +25,7 @@ float SampleGrassCrushWS(float3 positionWS)
 }
 
 // 压弯量梯度指向压点中心，取反就是草叶应该倒向的一侧。
-float3 GrassBendOffsetWS(float3 positionWS, float heightWeight, float bendStrength, float pressStrength)
+float3 GrassBendOffsetWS(float3 positionWS, float bendWeight, float bendStrength, float pressStrength)
 {
     float crush = SampleGrassCrushWS(positionWS);
     if (crush <= 0.0)
@@ -36,8 +36,8 @@ float3 GrassBendOffsetWS(float3 positionWS, float heightWeight, float bendStreng
     float lengthSq = dot(outward, outward);
     float3 lean = lengthSq > 1e-10 ? float3(outward.x, 0.0, outward.y) * rsqrt(lengthSq) : float3(0, 0, 0);
 
-    // 叶尖位移最大，根部固定（heightWeight = uv.y）。
-    float weight = crush * saturate(heightWeight);
+    // 草片材质传入沿叶片高度计算的弯曲权重。
+    float weight = crush * saturate(bendWeight);
     return (lean * bendStrength + float3(0.0, -1.0, 0.0) * pressStrength) * weight;
 }
 

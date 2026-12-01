@@ -736,8 +736,7 @@ namespace Mine.Grass.Editor
 
             manager.Size = originalSize;
             manager.Segments = int.MaxValue;
-            Require(manager.Segments == 32, "Blade segmentation must be capped at 32");
-            manager.Segments = 4;
+            Require(manager.Segments == 10, "Blade segmentation must be capped at 10");
             Require((bool)update.Invoke(manager, null), "Changing segmentation failed to update chunks");
             Mesh segmented = CheckGrassMesh(manager);
             Require(quad == null && manager.ActiveInstanceCount == originalInstances,
