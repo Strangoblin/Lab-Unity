@@ -36,6 +36,19 @@ float2 Hash_FracGrid22(float2 key)
 }
 
 // ═══════════════════════════════════════════════════════════════
+//  Hash_FracGrid11 — 一维整数格点，float 路径，输出 [0,1) 内的 2048 级离散值
+// ═══════════════════════════════════════════════════════════════
+float Hash_FracGrid11(float cell)
+{
+    // 二进制缩放与小整数乘积在 float 中精确可表示，让相邻格共享同一个端点值。
+    const float gridSize = 2048.0;
+    float block = floor(cell / gridSize);
+    float key = frac((cell - block * gridSize + block * 29.0) / gridSize) * gridSize;
+    float mixed = frac(key * (2.0 * key + 149.0) / gridSize) * gridSize;
+    return frac(mixed * (2.0 * mixed + 87.0) / gridSize);
+}
+
+// ═══════════════════════════════════════════════════════════════
 //  Hash_Sine14 — 标量种子的四通道正弦映射，输出 float4 [0,1)
 // ═══════════════════════════════════════════════════════════════
 float4 Hash_Sine14(float key)
