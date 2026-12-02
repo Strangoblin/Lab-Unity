@@ -11,8 +11,6 @@ Shader "Render/PBRToon"
         _NormalTex ("Normal Map", 2D) = "bump" {}
         _AOTex ("AO Map", 2D) = "white" {}
         _EmissionTex ("Emission Map", 2D) = "black" {}
-        _MicroTex ("Micro Height", 2D) = "grey" {}
-        [Toggle(ENABLE_MICRO)]_EnableMicro ("Enable Micro Height", Float) = 0
 
         [Header(PBR Parameters)]
         _Brightness ("Brightness", Range(0.0, 2.0)) = 1.0
@@ -21,19 +19,23 @@ Shader "Render/PBRToon"
         _Anisotropy ("Anisotropy", Range(-1.0, 1.0)) = 0.0
 
         [Header(SSS Parameters)]
-        [ToggleUI] _EnableSSS ("Enable SSS", Float) = 1
+        [ToggleUI]_EnableSSS ("Enable SSS", Float) = 1
         _SSSLut ("SSS Lut", 2D) = "black" {}
         _SSSScatter ("SSS Scatter", Range(0.0, 1.0)) = 0.15
         _SSSWeight ("SSS Weight", Range(0.0, 1.0)) = 0.5
 
-        [Header(Fabric Layer)]
+        [Header(Micro Parameters)]
+        [Toggle(ENABLE_MICRO)]_EnableMicro ("Enable Micro Height", Float) = 0
+        _MicroTex ("Micro Height", 2D) = "grey" {}
+
+        [Header(Fabric Parameters)]
         [Toggle(ENABLE_FABRIC)]_EnableFabric ("Enable Fabric", Float) = 0
         _FabricLut ("KM R/T Lut", 2D) = "grey" {}
         _FabricColor ("Fabric Color", Color) = (0.07, 0.06, 0.08, 1.0)
         _FabricCoverage ("Fabric Coverage", Range(0.0, 1.0)) = 0.5
         _FabricSheen ("Fabric Sheen", Range(0.0, 1.0)) = 0.4
 
-        [Header(Additional Fill Light)]
+        [Header(AddLight Parameters)]
         _FillLightIntensity ("Fill Light Intensity", Range(0.0, 2.0)) = 1.0
         _FillLightWeight ("Fill Light Direction Weight", Range(0.0, 1.0)) = 1.0
 
@@ -43,13 +45,10 @@ Shader "Render/PBRToon"
         _ToonRange ("Toon Range", Range(0.0, 1.0)) = 1.0
         _ToonSmoothness ("Toon Smoothness", Range(0.0, 1.0)) = 1.0
 
-        [Header(Custom Parameters)]
+        [Header(Rim Parameters)]
         _RimRange ("Rim Range", Range(0.0, 1.0)) = 0.5
         _RimIntensity ("Rim Intensity", Range(0.0, 1.0)) = 0.5
         _FresnelColor ("Fresnel Color", Color) = (1.0, 1.0, 1.0, 1.0)
-
-        [Header(Mask Blur)]
-        _MaskBlurWeight ("Mask Blur Weight", Range(0.0, 1.0)) = 1.0
 
         [Header(Outline Parameters)]
         [Toggle(ENABLE_OUTLINE)]_EnableOutline ("Enable Outline", Float) = 1
@@ -63,7 +62,8 @@ Shader "Render/PBRToon"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
     #include "Assets/Mine/Special/HLSL/ImageProcessor.hlsl"
-    #include "Assets/Mine/Special/HLSL/RenderProcessor/OutlineFunction.hlsl"
+    #include "Assets/Mine/Special/HLSL/RenderProcessor.hlsl"
+    #include "Assets/Mine/Special/HLSL/MathProcessor.hlsl"
 
     float3 _LightDirection;
     float3 _LightPosition;
@@ -79,8 +79,9 @@ Shader "Render/PBRToon"
     PBRVaryings Vert_Outline(PBRAttributes input)
     {
         PBRVaryings output = PBRToonBuildVertex(input);
+        float alpha = _OutlineScale * 0.01 * (Noise_Sine3D(output.positionWS) * 0.5 + 0.5);
         output.positionCS = ComputeOutlineCS(output.positionWS, output.positionCS,
-            output.normalWS, _OutlineScale * 0.01);
+            output.normalWS, alpha);
         return output;
     }
 
@@ -120,7 +121,7 @@ Shader "Render/PBRToon"
         float2 screenUV = GetNormalizedScreenSpaceUV(input.positionCS);
         float sceneDepth = SampleSceneDepth(screenUV);
         float visible = Mask_VisibleRawDepth(input.positionCS.z, sceneDepth, 0.0000001);
-        return half4(saturate(_MaskBlurWeight) * visible, 0, 0, 1);
+        return half4(visible, 0, 0, 1);
     }
 
     half4 Frag_DepthOnly(PBRVaryings input) : SV_Target
@@ -190,6 +191,7 @@ Shader "Render/PBRToon"
             #pragma shader_feature_local ENABLE_CELTOON
             #pragma shader_feature_local ENABLE_FABRIC
             #pragma shader_feature_local ENABLE_MICRO
+            #pragma shader_feature_local ENABLE_SSS
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH

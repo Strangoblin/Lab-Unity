@@ -69,6 +69,7 @@ Material:
     - _EnableFabric: 0
     - _EnableMicro: 1
     - _EnableOutline: 1
+    - _EnableSSS: 0
     - _EnableWeather: 0
     - _FabricCoverage: 0.5
     - _FabricSheen: 0.1
@@ -77,8 +78,10 @@ Material:
     - _FillLightWeight: 0.5
     - _MaskBlurWeight: 1
     - _Metallic: 0
-    - _OutlineColor: 0.8
-    - _OutlineScale: 0.5
+    - _OutlineAlpha: 1
+    - _OutlineBias: 1
+    - _OutlineColor: 0.5
+    - _OutlineScale: 1
     - _RimIntensity: 0.5
     - _RimRange: 0.5
     - _RimStrength: 0.5
@@ -86,7 +89,7 @@ Material:
     - _SSSRange: 1
     - _SSSScatter: 0.15
     - _SSSStrength: 2
-    - _SSSWeight: 0.5
+    - _SSSWeight: 1
     - _SnowAmount: 0
     - _SnowNoiseScale: 6
     - _SnowNormalBlend: 0.6

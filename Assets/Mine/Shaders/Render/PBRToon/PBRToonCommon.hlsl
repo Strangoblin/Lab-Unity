@@ -12,43 +12,58 @@ SAMPLER(sampler_MainTex);
 TEXTURE2D(_NormalTex);
 SAMPLER(sampler_NormalTex);
 
-// 所有 Pass 使用同一份布局，变体开关不影响材质字段。
+// 所有 Pass 共用同一份布局，分组和顺序跟随 Shader 的 Properties。
 CBUFFER_START(UnityPerMaterial)
+    // Basic Textures
     float4 _BaseColor;
     float4 _MainTex_ST;
     float4 _NormalTex_ST;
     float4 _AOTex_ST;
     float4 _EmissionTex_ST;
-    float4 _MicroTex_ST;
-    float _EnableCelToon;
-    float _EnableOutline;
-    float _EnableFabric;
-    float _EnableMicro;
+
+    // PBR Parameters
     float _Brightness;
     float _Roughness;
     float _Metallic;
-    float _FillLightIntensity;
-    float _FillLightWeight;
     float _Anisotropy;
+
+    // SSS Parameters
+    float _EnableSSS;
+    float4 _SSSLut_TexelSize;
     float _SSSScatter;
     float _SSSWeight;
+
+    // Micro Parameters
+    float _EnableMicro;
+    float4 _MicroTex_ST;
+    float4 _MicroTex_TexelSize;
+
+    // Fabric Parameters
+    float _EnableFabric;
+    float4 _FabricLut_TexelSize;
+    float4 _FabricColor;
+    float _FabricCoverage;
+    float _FabricSheen;
+
+    // AddLight Parameters
+    float _FillLightIntensity;
+    float _FillLightWeight;
+
+    // Toon Parameters
+    float _EnableCelToon;
     float _ToonWeight;
     float _ToonRange;
     float _ToonSmoothness;
+
+    // Rim Parameters
     float _RimRange;
     float _RimIntensity;
+    float4 _FresnelColor;
+
+    // Outline Parameters
+    float _EnableOutline;
     float _OutlineColor;
     float _OutlineScale;
-    float _MaskBlurWeight;
-    float _FabricCoverage;
-    float _FabricSheen;
-    float _EnableSSS;
-    float4 _ShadowColor;
-    float4 _FresnelColor;
-    float4 _FabricColor;
-    float4 _SSSLut_TexelSize;
-    float4 _FabricLut_TexelSize;
-    float4 _MicroTex_TexelSize;
 CBUFFER_END
 
 struct PBRAttributes
@@ -69,6 +84,7 @@ struct PBRVaryings
     float3 bitangentWS : TEXCOORD3;
     float2 uv          : TEXCOORD4;
     half fogFactor     : TEXCOORD5;
+    half alpha         : TEXCOORD6;
     UNITY_VERTEX_INPUT_INSTANCE_ID
     UNITY_VERTEX_OUTPUT_STEREO
 };

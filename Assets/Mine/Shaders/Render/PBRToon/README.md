@@ -5,17 +5,10 @@ Shader 名称：`Render/PBRToon`。保留现有 Toon、SSS LUT、补光、各向
 ## 代码入口
 
 - `PBRToon.shader` 声明材质面板和七个 Pass，并保留描边、柔光遮罩、阴影和深度入口。
-- `PBRToonCommon.hlsl` 统一 `UnityPerMaterial`、顶点和切线基初始化、底色采样与法线变换。Outline 在共用顶点投影后调用共享的 `ComputeOutlineCS`，沿投影法线方向外扩。
-- `PBRToonForward.hlsl` 按材质着色流程组织功能函数。光照、PBR、SSS 和织物公式继续调用 `RenderProcessor`，微法线的白化混合使用 `NormalBlend_Whiteout`。
+- `PBRToonCommon.hlsl` 的 `UnityPerMaterial` 按 `Properties` 划分。贴图的 `_ST` 和 `_TexelSize` 跟随所属贴图。各 Pass 共用顶点和切线基初始化、底色采样与法线变换。
+- `PBRToonForward.hlsl` 的 `Frag` 依次处理表面输入、光照、PBR、边缘光、织物合成和调色。`PBRToonDiffuseRadiance` 计算 Toon、SSS、AO 和补光的漫反射入射光。
 
-| 功能 | 入口 | 职责 |
-|---|---|---|
-| 表面输入 | `PBRToonSampleSurface` | 底色、粗糙度、基础法线和微法线 |
-| 漫反射入射光 | `PBRToonEvaluateToon`、`PBRToonEvaluateSSS`、`PBRToonEvaluateLighting` | Toon 阶梯、散射响应、主光、补光和 AO |
-| PBR 本体 | `PBRToonEvaluatePBR` | 漫反射、各向异性镜面反射、环境光 |
-| 表面叠加 | `PBRToonEvaluateRim`、`PBRToonApplyFabric` | 深度边缘光与可选织物层 |
-
-`Frag` 负责按顺序组合这些模块，并处理自发光、Fresnel 调色和雾。材质面板的 **Enable SSS** 默认开启，已有材质直接继承默认值。关闭后跳过 SSS 曲率估计和 LUT 采样，漫反射响应与 `_SSSWeight = 0` 等价。开关使用材质参数 `_EnableSSS`。
+材质面板的 **Enable SSS** 对应 `_EnableSSS`，默认开启。关闭后跳过曲率估计和 LUT 采样，漫反射响应与 `_SSSWeight = 0` 等价。
 
 2026-11-30 结构整理通过 Metal 下的六 Pass 编译。隔离球体的 Cel Toon、微法线、织物组合与描边开关共 9 组，整理前后的 512×512 相机输出逐像素一致。
 
@@ -27,11 +20,11 @@ Shader 名称：`Render/PBRToon`。保留现有 Toon、SSS LUT、补光、各向
 - 统一 UnityPerMaterial；Unity SRP Batcher 兼容检查返回 0。
 - 普通贴图使用 TEXTURE2D；颜色、法线、AO、Emission 各自支持 Inspector Tiling/Offset。
 - Forward / Outline 支持场景雾；主光屏幕阴影、级联阴影、软阴影变体按 URP 17 接口处理。
-- 各 Pass 共用 `PBRToonBuildVertex`。Outline 单独外扩，阴影和深度继续使用基础几何。
+- 各 Pass 共用 `PBRToonBuildVertex`。Outline 和 TransparentDepth 共用外扩，阴影和主体深度使用基础几何。
 - `_OutlineScale` 的 0～1 对应渲染目标短边的 0～1%。同一分辨率下，描边宽度随相机距离保持稳定；1080p 下默认值 0.2 对应约 2.16 像素。
-- `TransparentDepth` 在描边开启且宽度非零时把外轮廓写入透明总管线收集的折射遮挡纹理，供 Water 判断折射坐标回退。`DepthOnly` 和 `DepthNormals` 继续输出主体几何。
+- `TransparentDepth` 在描边开启且宽度非零时把外轮廓写入折射遮挡纹理，供 Water 判断折射坐标回退。
 - DepthNormals 按 URP 输出世界法线或八面体编码，alpha 不再写入自定义线性深度。
-- 当前材质保持 Opaque，没有新增 AlphaClip 或透明混合功能。
+- 主体材质使用 Opaque 队列。
 
 ## 使用与边界
 
@@ -46,7 +39,7 @@ XR 宏已接入，但未做 XR 设备验证；DOTS/BRG、Lightmap/Meta、MotionV
 
 `MaskBlur` Pass 使用 `LightMode="MaskBlur"`，由独立的
 `Assets/Mine/Shaders/PostProcess/MaskBlur/MaskBlurFeature.cs` 收集。主体顶点变换与 Forward 共用，
-输出 `_MaskBlurWeight`（默认 1，0 为不参与柔光），不包含 Outline 外扩。
+输出主体的可见覆盖度。
 片元使用同帧相机深度剔除被遮挡表面，不依赖共享 Stencil 编号；
 Max 混合保证被遮挡表面的零值不会覆盖可见表面的权重。
 

@@ -14,6 +14,10 @@
 
 ## 关键架构决策
 
+- **PBRToon 参数布局与 SSS（2026-12-01）**：按 Properties 九组重排 CBUFFER，SSS 开关接回当前 Forward 的漫反射函数。Metal 对照中开启匹配旧输出、关闭匹配权重为零，SRP Batcher 兼容码 0。见 [记录](2026-12-01-pbrtoon-cbuffer-sss.md)。
+
+- **PBRToon 描边起伏（2026-11-30）**：单一 `_OutlineBias` 调制宽度与抖动透明度。Metal 下默认画面与改前逐像素一致，颜色与折射深度覆盖通过三档对比。见 [记录](2026-11-30-pbrtoon-outline-bias.md)。
+
 - **PBRToon SSS 开关与着色函数（2026-11-30）**：`_EnableSSS` 默认开启，以材质分支跳过曲率与 LUT；Forward 将表面、Toon／SSS、PBR、Rim、Fabric 拆成函数。Metal 默认八组与旧材质逐像素一致。见 [记录](2026-11-30-pbrtoon-sss-modules.md)。
 
 - **程序化纹理 HLSL（2026-11-30）**：MathProcessor 提供一维 Perlin、Voronoi F1 和三维嵌套正弦轮廓起伏。Metal 下两个引入入口各 4096 组读回一致。见 [记录](2026-11-30-procedural-texture-hlsl.md)。
