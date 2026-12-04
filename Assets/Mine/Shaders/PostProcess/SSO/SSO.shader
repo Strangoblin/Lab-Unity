@@ -2,8 +2,8 @@
 //  SSO — 屏幕空间轮廓（Screen Space Outline）
 //
 //  Unity 6 URP 17+ 全屏后处理，两个 Pass：
-//    Pass 0  深度 / 法线差分检测轮廓，叠加投影条纹阴影，输出 4 通道中间结果
-//    Pass 1  用中间结果与场景色合成轮廓与条纹
+//    Pass 0  深度 / 法线差分检测轮廓，叠加投影阴影，输出 4 通道中间结果
+//    Pass 1  用中间结果与场景色合成轮廓与阴影
 //  差分方式（DDXY / Basic / Sobel）与阴影方式（None / Hard / Soft）由关键字切换。
 //  源色统一取 Blit.hlsl 的 _BlitTexture；轮廓 / 条纹中间纹理 _SSOTex 由
 //  SSOFeature 用 cmd.SetGlobalTexture 发布。
@@ -21,7 +21,7 @@ Shader "PostProcess/SSO"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
-    #include "Assets/Mine/Special/HLSL/CustomProcessor.hlsl"
+    #include "Assets/Mine/Special/HLSL/CustomProcessor/ProjectionFunction.hlsl"
     #include "Assets/Mine/Special/HLSL/MathProcessor.hlsl"
 
     // ── 参数 ──
@@ -80,6 +80,43 @@ Shader "PostProcess/SSO"
         return normalize(normal);
     }
 
+    #if defined(SSO_SHADOW_HARD) || defined(SSO_SHADOW_SOFT)
+    // ════════════════════════════════════════════════════════════
+    //  投影阴影 — 用同一投影权重计算 UV 和梯度，XR 按当前眼索引取样
+    // ════════════════════════════════════════════════════════════
+    float SSO_SampleShadowPlane(float3 position, float3 positionDx, float3 positionDy,
+        float3 remap, float3 axisWeight)
+    {
+        float2 uv = ProjectionWeightedUV(position, remap, axisWeight);
+        float2 uvDx = ProjectionWeightedUV(positionDx, remap, axisWeight);
+        float2 uvDy = ProjectionWeightedUV(positionDy, remap, axisWeight);
+
+        #if defined(UNITY_STEREO_INSTANCING_ENABLED) || defined(UNITY_STEREO_MULTIVIEW_ENABLED)
+            return SAMPLE_TEXTURE2D_ARRAY_GRAD(_BlitTexture, sampler_LinearClamp,
+                uv, SLICE_ARRAY_INDEX, uvDx, uvDy).r;
+        #else
+            return _BlitTexture.SampleGrad(sampler_LinearClamp, uv, uvDx, uvDy).r;
+        #endif
+    }
+
+    float SSO_SampleProjectedShadow(float3 normalWS, float3 positionWS)
+    {
+        float3 weights = DirectionWeight(normalWS, _ShadowSharpness * 100.0);
+        float3 remap = sign(normalWS) * float3(1, 1, -1);
+        float3 positionDx = ddx(positionWS);
+        float3 positionDy = ddy(positionWS);
+
+        #if defined(SSO_SHADOW_HARD)
+            return SSO_SampleShadowPlane(positionWS, positionDx, positionDy, remap, round(weights));
+        #else
+            float x = SSO_SampleShadowPlane(positionWS, positionDx, positionDy, remap, float3(1, 0, 0));
+            float y = SSO_SampleShadowPlane(positionWS, positionDx, positionDy, remap, float3(0, 1, 0));
+            float z = SSO_SampleShadowPlane(positionWS, positionDx, positionDy, remap, float3(0, 0, 1));
+            return dot(float3(x, y, z), weights);
+        #endif
+    }
+    #endif
+
     // ════════════════════════════════════════════════════════════
     //  Hash21 — 2D hash 映射到 [-1, 1]，用于采样偏移抖动
     // ════════════════════════════════════════════════════════════
@@ -122,14 +159,6 @@ Shader "PostProcess/SSO"
         float shadowline = abs(frac(uv.x * 1 / density) - 0.5);
         return smoothstep(thickness, 0.0, shadowline);
     }
-
-    // ProjectionFunction.hlsl 的三平面投影用 SAMPLE_CUSTOM 取纹素；
-    // 本效果复用该投影路径生成条纹（纹素参数被覆盖，不再读取贴图），
-    // 故必须在 include 之前覆盖宏定义。
-    #ifndef SAMPLE_CUSTOM
-    #define SAMPLE_CUSTOM(tex, sam, uv) \
-        ShadowLine(uv, _ShadowDensity, _ShadowThickness * 0.1)
-    #endif
 
     // ════════════════════════════════════════════════════════════
     //  DepthDiffDDXY / Basic / Sobel — 三档深度差分
@@ -222,6 +251,7 @@ Shader "PostProcess/SSO"
     // ════════════════════════════════════════════════════════════
     half4 Frag_SSO(Varyings input) : SV_Target
     {
+        UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
         float2 uv = input.texcoord;
         float2 texelSize = 1.0 / _ScreenParams.xy;
 
@@ -255,19 +285,11 @@ Shader "PostProcess/SSO"
         depthDiff = smoothstep(_DepthThreshold.x, _DepthThreshold.y, depthDiff * depthMask) * _DepthIntensity;
         normalDiff = smoothstep(_NormalThreshold.x, _NormalThreshold.y, normalDiff) * _NormalIntensity;
 
-        float DiffShadow;
-        #ifdef SSO_SHADOW_NONE
-            DiffShadow = 1.0;
-        #else
+        float DiffShadow = 1.0;
+        #if defined(SSO_SHADOW_HARD) || defined(SSO_SHADOW_SOFT)
             float4 shadowCoord = TransformWorldToShadowCoord(positionWS);
             float  shadowMask  = SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_MainLightShadowmapTexture, shadowCoord);
-            #ifdef SSO_SHADOW_HARD
-            DiffShadow = LowCostTriplanarProjectionTex(_BlitTexture, sampler_LinearClamp, normal, positionWS, _ShadowSharpness * 100, 1.0).r;
-            DiffShadow *= (1 - shadowMask) * _ShadowIntensity;
-            #elif defined(SSO_SHADOW_SOFT)
-            DiffShadow = HighCostTriplanarProjectionTex(_BlitTexture, sampler_LinearClamp, normal, positionWS, _ShadowSharpness * 100, 1.0).r;
-            DiffShadow *= (1 - shadowMask) * _ShadowIntensity;
-            #endif
+            DiffShadow = SSO_SampleProjectedShadow(normal, positionWS) * (1 - shadowMask) * _ShadowIntensity;
         #endif
 
         float DiffTotal  = saturate(depthDiff + normalDiff);
@@ -281,7 +303,9 @@ Shader "PostProcess/SSO"
     // ════════════════════════════════════════════════════════════
     half4 Frag_Composite(Varyings input) : SV_Target
     {
-        half4 ssoColor = SampleCustomTexture(_SSOTex, sampler_PointClamp, input.texcoord);
+        UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+        float2 ssoUV = UnityStereoTransformScreenSpaceTex(input.texcoord);
+        half4 ssoColor = SAMPLE_TEXTURE2D_X(_SSOTex, sampler_PointClamp, ssoUV);
         half4 sceneColor = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, input.texcoord);
         half3 outlineColor = lerp(sceneColor.rgb, _OutlineColor.rgb, _OutlineColor.a);
         return half4(lerp(sceneColor.rgb, outlineColor * (ssoColor.g * 1.5 + 0.25), saturate(ssoColor.r + ssoColor.b)), sceneColor.a);
@@ -302,6 +326,8 @@ Shader "PostProcess/SSO"
             Name "SSO"
 
             HLSLPROGRAM
+            #pragma target 3.0
+            #pragma require 2darray : STEREO_INSTANCING_ON STEREO_MULTIVIEW_ON
             #pragma multi_compile _ SSO_Basic SSO_Sobel SSO_DDXY
             #pragma multi_compile _ SSO_SHADOW_NONE SSO_SHADOW_HARD SSO_SHADOW_SOFT
             #pragma vertex Vert
@@ -314,6 +340,8 @@ Shader "PostProcess/SSO"
             Name "SSO_Composite"
 
             HLSLPROGRAM
+            #pragma target 2.0
+            #pragma require 2darray : STEREO_INSTANCING_ON STEREO_MULTIVIEW_ON
             #pragma vertex Vert
             #pragma fragment Frag_Composite
             ENDHLSL

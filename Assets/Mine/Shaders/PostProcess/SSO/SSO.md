@@ -2,7 +2,7 @@
 
 ## 概述
 
-全屏轮廓描边：用深度与法线差分检测边缘，叠加「投影条纹阴影」，最后与场景色合成。
+全屏轮廓描边：用深度与法线差分检测边缘，叠加投影阴影，最后与场景色合成。
 差分方式（`DDXY` / `Basic` / `Sobel`）与阴影方式（`None` / `Hard` / `Soft`）都是 Shader 关键字，由 Feature 每帧切换。
 
 ---
@@ -10,7 +10,7 @@
 ## 架构
 
 ```
-相机色 ─► 留档 tempMain ─┬─ Pass 0 Frag_SSO（深度/法线差分 + 条纹）─► diff（可降采样）
+相机色 ─► 留档 tempMain ─┬─ Pass 0 Frag_SSO（深度/法线差分 + 投影阴影）─► diff（可降采样）
                          │                                               │
                          └──────── Pass 1 Frag_Composite ────────────────┴─► 相机色
                                     ▲ _BlitTexture = tempMain
@@ -36,8 +36,8 @@
 | ssoType | Technical | DDXY / Basic / Sobel | Basic | 差分方式 |
 | depthParams.intensity / thickness / threshold | Technical | 0–1 / 0–5 / float2 | 1 / 1 / (0.1, 0.2) | 深度轮廓强度、采样步长（× texel）、smoothstep 阈值 |
 | normalParams.* | Technical | 同上 | 1 / 1 / (0.1, 0.2) | 法线轮廓同组参数 |
-| shadowParams.shadowType | Technical | None / Hard / Soft | Soft | 条纹阴影方式 |
-| shadowParams.Intensity / Sharpness / Thickness / Density | Technical | 0–1 | 0.5 / 1 / 0.1 / 0.5 | 条纹强度、投影锐度、条纹粗细、条纹疏密 |
+| shadowParams.shadowType | Technical | None / Hard / Soft | Soft | 投影阴影方式 |
+| shadowParams.Intensity / Sharpness / Thickness / Density | Technical | 0–1 | 0.5 / 1 / 0.1 / 0.5 | 阴影强度、投影锐度，以及保留的条纹粗细和疏密参数 |
 | downsample | Performance | 0 – 4 | 0 | 轮廓 RT 的分辨率降级指数（`>> n`） |
 | jitter | Artistic | 0 – 1 | 1.0 | 差分采样偏移的随机抖动幅度 |
 | OutlineColor | Artistic | Color | white | 描边色（alpha 为混入比例） |
@@ -51,10 +51,12 @@
 |---|---|---|---|
 | `_DepthIntensity` / `_DepthThickness` / `_DepthThreshold` | float / float / float2 | Feature | 深度轮廓 |
 | `_NormalIntensity` / `_NormalThickness` / `_NormalThreshold` | float / float / float2 | Feature | 法线轮廓 |
-| `_ShadowIntensity` / `_ShadowSharpness` / `_ShadowThickness` / `_ShadowDensity` | float | Feature | 条纹阴影 |
+| `_ShadowIntensity` / `_ShadowSharpness` / `_ShadowThickness` / `_ShadowDensity` | float | Feature | 投影阴影与保留的条纹参数 |
 | `_Jitter` / `_OutlineColor` | float / float4 | Feature | 抖动与描边色 |
-| `_SSOTex` | Texture2D | Feature 全局纹理 | 轮廓 / 条纹中间结果（R = 轮廓强度，G = 受光因子，B = 条纹） |
-| `_BlitTexture` | Texture2D | Blit.hlsl | 两个 Pass 的源色都是它（均为 `tempMain`） |
+| `_SSOTex` | `TEXTURE2D_X` | Feature 全局纹理 | R = 轮廓强度，G = 受光因子，B = 投影阴影 |
+| `_BlitTexture` | `TEXTURE2D_X` | Blit.hlsl | 两个 Pass 的源色都是它（均为 `tempMain`） |
+
+两个片元入口均从顶点输出恢复眼索引。Hard / Soft 复用投影库的坐标与权重，先对世界坐标求梯度，再按同一组权重投影 UV 和梯度。XR 单通道实例化与 Multiview 用当前眼索引读取数组层。
 
 ---
 
@@ -63,8 +65,8 @@
 | 顺序 | Pass 名称 | 源 → 目标 | 说明 |
 |:----:|-----------|-----------|------|
 | — | 拷贝 | 相机色 → `_SSOTempMainRT` | 原图留档 |
-| 0 | `SSO` | `_SSOTempMainRT` → `_SSODiffRT` | 深度 / 法线差分 + 条纹，输出 4 通道中间结果 |
-| 1 | `SSO_Composite` | `_SSOTempMainRT` → 相机色 | 用中间结果的 R+B 混入描边色，G 调制条纹亮度 |
+| 0 | `SSO` | `_SSOTempMainRT` → `_SSODiffRT` | 深度 / 法线差分 + 投影阴影，输出 4 通道中间结果 |
+| 1 | `SSO_Composite` | `_SSOTempMainRT` → 相机色 | 用中间结果的 R+B 混入描边色，G 调制投影阴影亮度 |
 | — | Debug | `_SSODiffRT` → 相机色 | `debug = Outline` 时覆盖最终输出 |
 
 | RT | 规格 | 生命周期 |
@@ -89,7 +91,7 @@
 | 档 | 行为 |
 |---|---|
 | `Off` | 正常合成 |
-| `Outline` | 用 `_SSODiffRT` 顶掉最终输出，可单独观察轮廓强度 / 受光因子 / 条纹三个通道 |
+| `Outline` | 用 `_SSODiffRT` 顶掉最终输出，可单独观察轮廓强度、受光因子和投影阴影 |
 
 ---
 
@@ -100,7 +102,7 @@
 | 每帧全屏 Blit | 3 次（1 拷贝 + 2 Pass） |
 | 图内 RT | 2 张（其中轮廓 RT 可按 `downsample` 降级） |
 | 每像素纹理读取 | `Basic`：深度 6 + 法线 5；`Sobel`：深度 10 + 法线 5；`DDXY`：深度 4 + 法线 3（含基础 2 次深度 + 1 次法线） |
-| 条纹阴影 | 读取 1 次主光阴影图；三平面投影走 `SAMPLE_CUSTOM` 宏，只算条纹不采样贴图 |
+| 投影阴影 | 读取 1 次主光阴影图；Hard 从 `_BlitTexture` 采样 1 次，Soft 采样 3 次 |
 | 循环边界 | 采样偏移表长度是编译期常量（2 / 4 / 8），`thickness` 与 `jitter` 只缩放偏移 |
 
 `downsample` 只影响轮廓 Pass 的渲染目标分辨率，合成 Pass 仍按全分辨率执行。
@@ -109,10 +111,8 @@
 
 ## 已知限制
 
-- **`SAMPLE_CUSTOM` 宏覆盖依赖 include 顺序**：`SSO.shader` 必须在 `#include ProjectionFunction.hlsl` **之前**定义
-  `SAMPLE_CUSTOM`，把三平面投影的取纹素换成 `ShadowLine`。调整 include 顺序会静默改变行为。
-- 轮廓 Pass 需要至少一个阴影关键字（`SSO_SHADOW_NONE` / `HARD` / `SOFT`）；三者都不定义时 `DiffShadow` 未赋值。
-  Feature 每帧会设置其中一个，手工建材质调试时要注意。
+- Hard / Soft 读取 `_BlitTexture` 的红通道。程序条纹的 `ShadowLine` 函数暂未接入。
+- 手工建立的材质未设置阴影关键字时，轮廓 Pass 使用 `None` 的输出。
 - `Sobel` 模式只对**深度**用 Sobel 核，法线仍走 `Basic` 差分（与搬运前一致，未改）。
 - `_SSOTex` 是本帧本相机的全局纹理，跨帧回读只能拿到 `UnityBlack`；判定效果要在同帧 Debug 视图或离屏相机对照下做。
 - 轮廓 RT 降采样后由合成 Pass 用 `sampler_PointClamp` 取样，`downsample > 0` 时描边会出现台阶（这是原实现的选择，未改）。
@@ -122,7 +122,6 @@
 
 ## 扩展点
 
-- 把 `SAMPLE_CUSTOM` 的宏 hack 换成显式的条纹函数参数，去掉对 include 顺序的隐式依赖。
 - 采样偏移表可继续加差分方式（关键字 + 表 + 分支）。
 - 轮廓 RT 的降采样率可并入 Performance 档位（与 `jitter` / 差分方式一起构成质量档）。
 

@@ -1,11 +1,8 @@
-//ProjectionFunction.hlsl
+// ════════════════════════════════════════════════════════════
+// 轴向投影坐标和片元纹理采样。
+// ════════════════════════════════════════════════════════════
 #ifndef PROJECTIONFUNCTION_HLSL_INCLUDED
 #define PROJECTIONFUNCTION_HLSL_INCLUDED
-
-#ifndef SAMPLE_CUSTOM
-#define SAMPLE_CUSTOM(tex, sam, uv) \
-    tex.SampleLevel(sam, uv, 0).rgb
-#endif
 
 //direction weight function
 float3 DirectionWeight(float3 normalWS, float sharpness)
@@ -17,23 +14,42 @@ float3 DirectionWeight(float3 normalWS, float sharpness)
     return weight;
 }
 
+float2 ProjectionAxisUV(float3 position, float3 remap, uint axis)
+{
+    float3 planeU = position.zxx * remap;
+    float3 planeV = position.yzy;
+    return float2(planeU[axis], planeV[axis]);
+}
+
+float2 ProjectionWeightedUV(float3 position, float3 remap, float3 weights)
+{
+    return float2(dot(position.zxx * remap, weights), dot(position.yzy, weights));
+}
+
+float3 ProjectionSampleAxis(Texture2D tex, SamplerState sam, float3 position, float3 positionDx, float3 positionDy, float3 remap, uint axis)
+{
+    float2 uv = ProjectionAxisUV(position, remap, axis);
+    float2 uvDx = ProjectionAxisUV(positionDx, remap, axis);
+    float2 uvDy = ProjectionAxisUV(positionDy, remap, axis);
+    return tex.SampleGrad(sam, uv, uvDx, uvDy).rgb;
+}
+
 float2 LowCostTriplanarProjectionUV(float3 normalWS, float3 positionWS, float sharpness, float scale)
 {
     float3 weight = round(DirectionWeight(normalWS, sharpness));
-    float3 remap  = sign(normalWS) * float3(1, 1, -1);
-    float3 positionUV = positionWS * scale;
-    float2 uvX = positionUV.zy * weight.x * float2(remap.x, 1);
-    float2 uvY = positionUV.xz * weight.y * float2(remap.y, 1);
-    float2 uvZ = positionUV.xy * weight.z * float2(remap.z, 1);
-    float2 uv = uvX + uvY + uvZ;
-    return uv;
+    float3 remap = sign(normalWS) * float3(1, 1, -1);
+    return ProjectionWeightedUV(positionWS * scale, remap, weight);
 }
 
 float3 LowCostTriplanarProjectionTex(Texture2D tex, SamplerState sam, float3 normalWS, float3 positionWS, float sharpness, float scale)
 {
-    float2 uv = LowCostTriplanarProjectionUV(normalWS, positionWS, sharpness, scale);
-    float3 color = SAMPLE_CUSTOM(tex, sam, uv);
-    return color;
+    float3 weight = round(DirectionWeight(normalWS, sharpness));
+    float3 remap = sign(normalWS) * float3(1, 1, -1);
+    float3 positionUV = positionWS * scale;
+    float2 uv = ProjectionWeightedUV(positionUV, remap, weight);
+    float2 uvDx = ProjectionWeightedUV(ddx(positionUV), remap, weight);
+    float2 uvDy = ProjectionWeightedUV(ddy(positionUV), remap, weight);
+    return tex.SampleGrad(sam, uv, uvDx, uvDy).rgb;
 }
 
 float3 HighCostTriplanarProjectionTex(Texture2D tex, SamplerState sam, float3 normalWS, float3 positionWS, float sharpness, float scale)
@@ -41,14 +57,47 @@ float3 HighCostTriplanarProjectionTex(Texture2D tex, SamplerState sam, float3 no
     float3 weight = DirectionWeight(normalWS, sharpness);
     float3 remap  = sign(normalWS) * float3(1, 1, -1);
     float3 positionUV = positionWS * scale;
-    float2 uvX = positionUV.zy * float2(remap.x, 1);
-    float2 uvY = positionUV.xz * float2(remap.y, 1);
-    float2 uvZ = positionUV.xy * float2(remap.z, 1);
-    float3 colorX = SAMPLE_CUSTOM(tex, sam, uvX) * weight.x;
-    float3 colorY = SAMPLE_CUSTOM(tex, sam, uvY) * weight.y;
-    float3 colorZ = SAMPLE_CUSTOM(tex, sam, uvZ) * weight.z;
-    float3 color = colorX + colorY + colorZ;
-    return color;
+    float3 positionDx = ddx(positionUV);
+    float3 positionDy = ddy(positionUV);
+    float3 colorX = ProjectionSampleAxis(tex, sam, positionUV, positionDx, positionDy, remap, 0u);
+    float3 colorY = ProjectionSampleAxis(tex, sam, positionUV, positionDx, positionDy, remap, 1u);
+    float3 colorZ = ProjectionSampleAxis(tex, sam, positionUV, positionDx, positionDy, remap, 2u);
+    return colorX * weight.x + colorY * weight.y + colorZ * weight.z;
+}
+
+// ════════════════════════════════════════════════════════════
+// 双平面投影 — 选择法线最对齐的两个轴，分别采样后混合。
+// ════════════════════════════════════════════════════════════
+float3 MidCostBiplanarProjectionTex(Texture2D tex, SamplerState sam, float3 normalWS, float3 positionWS, float sharpness, float scale)
+{
+    float3 positionUV = positionWS * scale;
+    float3 positionDx = ddx(positionUV);
+    float3 positionDy = ddy(positionUV);
+
+    float3 alignment = abs(normalWS);
+    uint primaryAxis = alignment.x >= alignment.y ? 0u : 1u;
+    uint secondaryAxis = 1u - primaryAxis;
+    if (alignment.z > alignment[primaryAxis])
+    {
+        secondaryAxis = primaryAxis;
+        primaryAxis = 2u;
+    }
+    else if (alignment.z > alignment[secondaryAxis])
+    {
+        secondaryAxis = 2u;
+    }
+
+    // The smallest component is at most length(normalWS) / sqrt(3).
+    float threshold = length(normalWS) * 0.57735026919;
+    float2 weights = max(float2(alignment[primaryAxis], alignment[secondaryAxis]) - threshold, 0.0);
+    float secondaryWeight = 0.0;
+    if (weights.y > 0.0)
+        secondaryWeight = pow(weights.y / weights.x, max(sharpness, 0.0));
+
+    float3 remap = sign(normalWS) * float3(1, 1, -1);
+    float3 primaryColor = ProjectionSampleAxis(tex, sam, positionUV, positionDx, positionDy, remap, primaryAxis);
+    float3 secondaryColor = ProjectionSampleAxis(tex, sam, positionUV, positionDx, positionDy, remap, secondaryAxis);
+    return lerp(primaryColor, secondaryColor, secondaryWeight / (1.0 + secondaryWeight));
 }
 
 #endif

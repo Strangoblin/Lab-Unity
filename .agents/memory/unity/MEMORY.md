@@ -16,6 +16,8 @@
 
 - **ToonMotion 顶点动画（2026-12-04）**：底面锚定，XY 和 YZ 使用共享高度的弯曲曲线。纵向由落地与蹬地冲量驱动阻尼弹簧，下落可额外拉长并增加体积。`ToonMotionTest` 已验证不同落地高度、不同帧率、连续起跳和下落拉伸。见 [记录](2026-12-04-toon-motion.md)。
 
+- **双平面投影与 SSO 采样（2026-12-04）**：共享投影库新增带次轴淡出的双采样入口，三种贴图入口使用投影梯度。SSO 保留 `_BlitTexture` 梯度投影，XR 轮廓与合成按当前眼索引读取。双平面 Metal 数值回读和 SSO 的 Metal、GLES3 Multiview 编译通过。见 [记录](2026-12-04-biplanar-projection.md)。
+
 - **PBRToon 参数布局与 SSS（2026-12-01）**：按 Properties 九组重排 CBUFFER，SSS 开关接回当前 Forward 的漫反射函数。Metal 对照中开启匹配旧输出、关闭匹配权重为零，SRP Batcher 兼容码 0。见 [记录](2026-12-01-pbrtoon-cbuffer-sss.md)。
 
 - **PBRToon 描边起伏（2026-11-30）**：单一 `_OutlineBias` 调制宽度与抖动透明度。Metal 下默认画面与改前逐像素一致，颜色与折射深度覆盖通过三档对比。见 [记录](2026-11-30-pbrtoon-outline-bias.md)。
