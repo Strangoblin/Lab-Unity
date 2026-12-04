@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════
-// ToonMotion — 底部锚定的体积守恒缩放与剪切，运动状态按 Renderer 传入。
+// ToonMotion — 底部锚定的双截面弯曲、弹性缩放与下落拉伸。
 // ════════════════════════════════════════════════════════════
 Shader "Render/ToonMotion"
 {
@@ -68,24 +68,40 @@ Shader "Render/ToonMotion"
     };
 
     // ════════════════════════════════════════════════════════════
-    // ToonMotion_PositionOS — 缩放保持体积，剪切随离底高度增加
+    // ToonMotion_BendProfile — 返回两张截面的侧移基函数与高度导数
     // ════════════════════════════════════════════════════════════
-    float3 ToonMotion_PositionOS(float3 positionOS, float3 shape)
+    float2 ToonMotion_BendProfile(float offsetY)
+    {
+        float height = _ToonMotionPivotOS.w;
+        if (height <= 0.0001)
+            return float2(offsetY, 1.0);
+
+        float t = saturate(offsetY / height);
+        float offset = height * t * t * (3.0 - t) * 0.5;
+        offset += max(offsetY - height, 0.0) * 1.5;
+        return float2(offset, t * (3.0 - 1.5 * t));
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // ToonMotion_PositionOS — 横截面跟随弹簧缩放，纵轴叠加下落拉伸
+    // ════════════════════════════════════════════════════════════
+    float3 ToonMotion_PositionOS(float3 positionOS, float4 shape)
     {
         float3 offsetOS = positionOS - _ToonMotionPivotOS.xyz;
-        float radialScale = rsqrt(shape.x);
-        offsetOS.xz = offsetOS.xz * radialScale + offsetOS.y * shape.yz;
+        float radialScale = sqrt((1.0 + shape.w) / shape.x);
+        offsetOS.xz = offsetOS.xz * radialScale + ToonMotion_BendProfile(offsetOS.y).x * shape.yz;
         offsetOS.y *= shape.x;
         return _ToonMotionPivotOS.xyz + offsetOS;
     }
 
     // ════════════════════════════════════════════════════════════
-    // ToonMotion_NormalOS — 使用形变矩阵的逆转置更新法线
+    // ToonMotion_NormalOS — 使用当前高度处的逆转置雅可比更新法线
     // ════════════════════════════════════════════════════════════
-    float3 ToonMotion_NormalOS(float3 normalOS, float3 shape)
+    float3 ToonMotion_NormalOS(float3 positionOS, float3 normalOS, float4 shape)
     {
-        normalOS.xz *= sqrt(shape.x);
-        normalOS.y = (normalOS.y - dot(normalOS.xz, shape.yz)) / shape.x;
+        float bendSlope = ToonMotion_BendProfile(positionOS.y - _ToonMotionPivotOS.y).y;
+        normalOS.xz *= sqrt(shape.x / (1.0 + shape.w));
+        normalOS.y = (normalOS.y - bendSlope * dot(normalOS.xz, shape.yz)) / shape.x;
         return normalOS;
     }
 
@@ -98,11 +114,11 @@ Shader "Render/ToonMotion"
         UNITY_SETUP_INSTANCE_ID(input);
         UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
 
-        float3 positionOS = ToonMotion_PositionOS(input.positionOS.xyz, _ToonMotionShape.xyz);
+        float3 positionOS = ToonMotion_PositionOS(input.positionOS.xyz, _ToonMotionShape);
         VertexPositionInputs vertex = GetVertexPositionInputs(positionOS);
         output.positionCS = vertex.positionCS;
         output.positionWS = vertex.positionWS;
-        output.normalWS = TransformObjectToWorldNormal(ToonMotion_NormalOS(input.normalOS, _ToonMotionShape.xyz));
+        output.normalWS = TransformObjectToWorldNormal(ToonMotion_NormalOS(input.positionOS.xyz, input.normalOS, _ToonMotionShape));
         output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
         output.fogFactor = ComputeFogFactor(vertex.positionCS.z);
         return output;
@@ -117,8 +133,8 @@ Shader "Render/ToonMotion"
         UNITY_SETUP_INSTANCE_ID(input);
         UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
 
-        float3 positionWS = TransformObjectToWorld(ToonMotion_PositionOS(input.positionOS.xyz, _ToonMotionShape.xyz));
-        float3 normalWS = TransformObjectToWorldNormal(ToonMotion_NormalOS(input.normalOS, _ToonMotionShape.xyz));
+        float3 positionWS = TransformObjectToWorld(ToonMotion_PositionOS(input.positionOS.xyz, _ToonMotionShape));
+        float3 normalWS = TransformObjectToWorldNormal(ToonMotion_NormalOS(input.positionOS.xyz, input.normalOS, _ToonMotionShape));
         #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
             float3 lightDirectionWS = normalize(_LightPosition - positionWS);
         #else
@@ -139,8 +155,8 @@ Shader "Render/ToonMotion"
 
         float3 currentRestOS = input.positionOS.xyz;
         float3 previousRestOS = unity_MotionVectorsParams.x == 1 ? input.previousPositionOS : currentRestOS;
-        float3 currentOS = ToonMotion_PositionOS(currentRestOS, _ToonMotionShape.xyz);
-        float3 previousOS = ToonMotion_PositionOS(previousRestOS, _ToonMotionPrevShape.xyz);
+        float3 currentOS = ToonMotion_PositionOS(currentRestOS, _ToonMotionShape);
+        float3 previousOS = ToonMotion_PositionOS(previousRestOS, _ToonMotionPrevShape);
         output.positionCS = TransformObjectToHClip(currentOS);
         output.positionCSNoJitter = mul(_NonJitteredViewProjMatrix, float4(TransformObjectToWorld(currentOS), 1.0));
         output.previousPositionCSNoJitter = mul(_PrevViewProjMatrix, mul(UNITY_PREV_MATRIX_M, float4(previousOS, 1.0)));

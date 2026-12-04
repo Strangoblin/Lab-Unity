@@ -23,6 +23,8 @@ namespace Mine.MotionController
         [SerializeField, Min(0.1f)] private float _axialFrequency = 2f;
         [Tooltip("纵向阻尼比。1 为临界阻尼，较低的数值保留更多回弹。")]
         [SerializeField, Range(0.05f, 1f)] private float _axialDampingRatio = 0.38f;
+        [Tooltip("达到参考下落速度时的额外纵向拉伸。横截面沿用弹簧形变，额外拉伸可以增加体积。")]
+        [SerializeField, Range(0f, 0.35f)] private float _fallStretch = 0.22f;
 
         private const float MinScaleY = 0.4f;
         private const float MaxScaleY = 1.6f;
@@ -52,6 +54,7 @@ namespace Mine.MotionController
         private float _axialStrain;
         private float _axialRate;
         private float _pendingAxialRateChange;
+        private float _appliedFallStretch;
 
         // ════════════════════════════════════════════════════════════
         // 生命周期 — 初始化、逐帧更新与还原
@@ -76,6 +79,7 @@ namespace Mine.MotionController
             _axialStrain = 0f;
             _axialRate = 0f;
             _pendingAxialRateChange = 0f;
+            _appliedFallStretch = 0f;
             _shape = RestShape;
 
             _originalBounds = _renderer.localBounds;
@@ -114,9 +118,12 @@ namespace Mine.MotionController
             _laggedVelocityWS = Vector3.Lerp(_laggedVelocityWS, velocityWS, BlendWeight(deltaTime, _followThroughTime));
 
             float physicsPhase = (float)((Time.timeAsDouble - Time.fixedTimeAsDouble) / Time.fixedDeltaTime);
-            float scaleY = Mathf.Exp(Mathf.Lerp(_previousAxialStrain, _axialStrain, physicsPhase));
+            float springScaleY = Mathf.Clamp(Mathf.Exp(Mathf.Lerp(_previousAxialStrain, _axialStrain, physicsPhase)), MinScaleY, MaxScaleY);
+            float fallStretchTarget = Mathf.Clamp01(-velocityOS.y / referenceSpeed) * _fallStretch;
+            _appliedFallStretch = Mathf.Lerp(_appliedFallStretch, fallStretchTarget, blendWeight);
+            float extraStretch = Mathf.Min(_appliedFallStretch, MaxScaleY / springScaleY - 1f);
 
-            Vector4 nextShape = new Vector4(Mathf.Clamp(scaleY, MinScaleY, MaxScaleY), shear.x, shear.y, 0f);
+            Vector4 nextShape = new Vector4(springScaleY * (1f + extraStretch), shear.x, shear.y, extraStretch);
             WriteShape(nextShape, _shape);
             _shape = nextShape;
         }
@@ -255,7 +262,7 @@ namespace Mine.MotionController
             _renderer.GetPropertyBlock(_block);
             _block.SetVector(ShapeId, shape);
             _block.SetVector(PrevShapeId, previousShape);
-            _block.SetVector(PivotId, new Vector4(_pivotOS.x, _pivotOS.y, _pivotOS.z, 0f));
+            _block.SetVector(PivotId, new Vector4(_pivotOS.x, _pivotOS.y, _pivotOS.z, _originalBounds.size.y));
             _renderer.SetPropertyBlock(_block);
         }
 
