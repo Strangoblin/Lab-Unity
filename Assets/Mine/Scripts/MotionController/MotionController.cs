@@ -1,4 +1,5 @@
 using UnityEngine;
+using Mine.CamController;
 
 namespace Mine.MotionController
 {
@@ -15,6 +16,7 @@ namespace Mine.MotionController
         [SerializeField, Range(0f, 0.35f)] private float _verticalStretch = 0.22f;
         [SerializeField, Range(0f, 0.5f)] private float _followThrough = 0.38f;
         [SerializeField, Min(0.01f)] private float _followThroughTime = 0.12f;
+        [SerializeField, Min(0.01f)] private float _shapeBlendTime = 0.08f;
 
         [Header("碰撞形变")]
         [SerializeField, Min(0.01f)] private float _referenceImpactSpeed = 5f;
@@ -32,6 +34,7 @@ namespace Mine.MotionController
         private static readonly Vector4 RestShape = new Vector4(1f, 0f, 0f, 0f);
 
         private Renderer _renderer;
+        private RigidbodyMover _mover;
         private MaterialPropertyBlock _block;
         private Bounds _originalBounds;
         private Bounds _deformedBounds;
@@ -40,9 +43,8 @@ namespace Mine.MotionController
         private Vector3 _laggedVelocityWS;
         private Vector4 _shape;
         private float _impactProgress;
-        private float _impactFrom;
-        private float _impactTo;
-        private float _impactOffset;
+        private float _impactFromScale;
+        private float _impactToScale;
 
         // ════════════════════════════════════════════════════════════
         // 生命周期 — 初始化、逐帧更新与还原
@@ -57,11 +59,13 @@ namespace Mine.MotionController
             if (_body == null)
                 _body = GetComponentInParent<Rigidbody>();
 
+            if (_body != null && _body.TryGetComponent(out _mover))
+                _mover.JumpStarted += HandleJumpStarted;
+
             _block ??= new MaterialPropertyBlock();
             _lastPositionWS = transform.position;
             _laggedVelocityWS = ReadVelocity(0f);
             _impactProgress = 1f;
-            _impactOffset = 0f;
             _shape = RestShape;
 
             _originalBounds = _renderer.localBounds;
@@ -80,27 +84,27 @@ namespace Mine.MotionController
             float deltaTime = Time.deltaTime;
             Vector3 velocityWS = ReadVelocity(deltaTime);
             _lastPositionWS = transform.position;
-
-            Transform renderTransform = _renderer.transform;
-            Vector3 lagOS = renderTransform.InverseTransformDirection(_laggedVelocityWS - velocityWS);
             float referenceSpeed = Mathf.Max(0.01f, _referenceSpeed);
-            Vector2 shear = Vector2.ClampMagnitude(new Vector2(lagOS.x, lagOS.z) / referenceSpeed, 1f)
-                * Mathf.Clamp(_followThrough, 0f, MaxShear);
-            float followWeight = 1f - Mathf.Exp(-deltaTime / Mathf.Max(0.01f, _followThroughTime));
-            _laggedVelocityWS = Vector3.Lerp(_laggedVelocityWS, velocityWS, followWeight);
+            float blendWeight = BlendWeight(deltaTime, _shapeBlendTime);
+            Vector3 velocityOS = _renderer.transform.InverseTransformDirection(velocityWS);
+            Vector2 targetShear = CalculateTargetShear(velocityWS, velocityOS, referenceSpeed);
+            Vector2 shear = Vector2.Lerp(new Vector2(_shape.y, _shape.z), targetShear, blendWeight);
+            _laggedVelocityWS = Vector3.Lerp(_laggedVelocityWS, velocityWS, BlendWeight(deltaTime, _followThroughTime));
 
-            float verticalSpeed = Vector3.Dot(velocityWS, renderTransform.up);
-            float stretch = Mathf.Clamp01(Mathf.Abs(verticalSpeed) / referenceSpeed) * _verticalStretch;
-            AdvanceImpact(deltaTime);
-            float scaleY = Mathf.Clamp(1f + stretch + _impactOffset, MinScaleY, MaxScaleY);
+            float stretch = Mathf.Clamp01(Mathf.Abs(velocityOS.y) / referenceSpeed) * _verticalStretch;
+            float scaleY = EvaluateVerticalScale(1f + stretch, deltaTime, blendWeight);
 
-            Vector4 nextShape = new Vector4(scaleY, shear.x, shear.y, 0f);
+            Vector4 nextShape = new Vector4(Mathf.Clamp(scaleY, MinScaleY, MaxScaleY), shear.x, shear.y, 0f);
             WriteShape(nextShape, _shape);
             _shape = nextShape;
         }
 
         private void OnDisable()
         {
+            if (_mover != null)
+                _mover.JumpStarted -= HandleJumpStarted;
+            _mover = null;
+
             if (_renderer == null)
                 return;
 
@@ -115,7 +119,26 @@ namespace Mine.MotionController
         }
 
         // ════════════════════════════════════════════════════════════
-        // 时间曲线 — 受力压缩，随后过冲并回到原形
+        // 水平形变 — 只沿驱动方向取加速量，松键和减速时回正
+        // ════════════════════════════════════════════════════════════
+
+        private Vector2 CalculateTargetShear(Vector3 velocityWS, Vector3 velocityOS, float referenceSpeed)
+        {
+            Vector3 driveOS = _mover != null && _mover.isActiveAndEnabled
+                ? _renderer.transform.InverseTransformDirection(_mover.MovementIntentWS)
+                : velocityOS;
+            Vector2 driveDirection = new Vector2(driveOS.x, driveOS.z).normalized;
+            Vector3 speedChangeOS = _renderer.transform.InverseTransformDirection(velocityWS - _laggedVelocityWS);
+            float speedGain = Vector2.Dot(new Vector2(speedChangeOS.x, speedChangeOS.z), driveDirection);
+            float amount = Mathf.Clamp01(speedGain / referenceSpeed) * Mathf.Clamp(_followThrough, 0f, MaxShear);
+            return -driveDirection * amount;
+        }
+
+        private static float BlendWeight(float deltaTime, float blendTime)
+            => 1f - Mathf.Exp(-deltaTime / Mathf.Max(0.01f, blendTime));
+
+        // ════════════════════════════════════════════════════════════
+        // 纵向形变 — 落地从可见缩放开始，起跳可接管回弹
         // ════════════════════════════════════════════════════════════
 
         /// <summary>用 0～1 的强度触发一次压缩与弹性回弹，可由脚本或动画事件调用。</summary>
@@ -124,9 +147,14 @@ namespace Mine.MotionController
             if (strength <= 0f)
                 return;
 
-            _impactFrom = _impactOffset;
-            _impactTo = -_impactSquash * Mathf.Clamp01(strength);
+            _impactFromScale = _shape.x;
+            _impactToScale = 1f - _impactSquash * Mathf.Clamp01(strength);
             _impactProgress = 0f;
+        }
+
+        private void HandleJumpStarted()
+        {
+            _impactProgress = 1f;
         }
 
         private void OnCollisionEnter(Collision collision)
@@ -146,26 +174,22 @@ namespace Mine.MotionController
             PlayImpact(impactSpeed / Mathf.Max(0.01f, _referenceImpactSpeed));
         }
 
-        private void AdvanceImpact(float deltaTime)
+        private float EvaluateVerticalScale(float travelScale, float deltaTime, float blendWeight)
         {
             _impactProgress = Mathf.Clamp01(_impactProgress + deltaTime / Mathf.Max(0.04f, _impactDuration));
             if (_impactProgress >= 1f)
-            {
-                _impactOffset = 0f;
-                return;
-            }
+                return Mathf.Lerp(_shape.x, travelScale, blendWeight);
 
             if (_impactProgress < ImpactAttack)
             {
                 float t = _impactProgress / ImpactAttack;
                 float eased = t < 0.5f ? 4f * t * t * t : 1f - 4f * (1f - t) * (1f - t) * (1f - t);
-                _impactOffset = Mathf.Lerp(_impactFrom, _impactTo, eased);
-                return;
+                return Mathf.Lerp(_impactFromScale, _impactToScale, eased);
             }
 
             float release = (_impactProgress - ImpactAttack) / (1f - ImpactAttack);
             float elastic = Mathf.Pow(2f, -9f * release) * Mathf.Cos(release * (20f * Mathf.PI / 3f));
-            _impactOffset = _impactTo * elastic;
+            return Mathf.LerpUnclamped(travelScale, _impactToScale, elastic);
         }
 
         // ════════════════════════════════════════════════════════════

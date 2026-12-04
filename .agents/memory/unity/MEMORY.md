@@ -14,7 +14,7 @@
 
 ## 关键架构决策
 
-- **ToonMotion 顶点动画（2026-12-04）**：`MotionController` 将速度与落地冲击传给 URP Shader。形变保持体积并锚定底面，法线、深度、阴影和运动矢量共用几何变换。`ToonMotionTest` 已验证 PC Forward+、手操起停及空格跳跃。默认跳跃上升 0.600 s、下降 0.333 s，落地触发回弹。见 [记录](2026-12-04-toon-motion.md)。
+- **ToonMotion 顶点动画（2026-12-04）**：保持体积和底面锚定，各 Pass 共用形变。`ToonMotionTest` 已验证 PC Forward+、手操起停及空格跳跃。水平剪切与纵向缩放独立混合，松键单调回零，落地回弹可从当前形状切回起跳。见 [记录](2026-12-04-toon-motion.md)。
 
 - **PBRToon 参数布局与 SSS（2026-12-01）**：按 Properties 九组重排 CBUFFER，SSS 开关接回当前 Forward 的漫反射函数。Metal 对照中开启匹配旧输出、关闭匹配权重为零，SRP Batcher 兼容码 0。见 [记录](2026-12-01-pbrtoon-cbuffer-sss.md)。
 

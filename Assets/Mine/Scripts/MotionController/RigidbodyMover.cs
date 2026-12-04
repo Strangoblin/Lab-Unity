@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -32,6 +33,12 @@ namespace Mine.CamController
         private bool _jumpRequested;
         private bool _jumpInProgress;
 
+        /// <summary>最近一次物理更新采用的世界空间移动意图。</summary>
+        public Vector3 MovementIntentWS { get; private set; }
+
+        /// <summary>刚体获得起跳速度时触发。</summary>
+        public event Action JumpStarted;
+
         // ════════════════════════════════════════════════════════════
         //  初始化
         // ════════════════════════════════════════════════════════════
@@ -55,6 +62,7 @@ namespace Mine.CamController
         {
             _jumpRequested = false;
             _jumpInProgress = false;
+            MovementIntentWS = Vector3.zero;
         }
 
         // ════════════════════════════════════════════════════════════
@@ -65,6 +73,7 @@ namespace Mine.CamController
         {
             bool jumpRequested = _jumpRequested;
             _jumpRequested = false;
+            MovementIntentWS = Vector3.zero;
             if (_rb == null || _cameraTransform == null) return;
             if (GetComponentInChildren<Camera>() == null) return;  // 无相机子级则不响应
 
@@ -75,11 +84,10 @@ namespace Mine.CamController
         private void DriveHorizontalMovement()
         {
             Vector2 input = ReadMovementInput();
-            Vector3 force = ComputeForce(input);
-
             if (input != Vector2.zero)
             {
-                _rb.AddForce(force, ForceMode.Force);
+                MovementIntentWS = ComputeMoveDirection(input);
+                _rb.AddForce(MovementIntentWS * _moveForce, ForceMode.Force);
 
                 // 限速
                 Vector3 flatVel = new Vector3(_rb.linearVelocity.x, 0f, _rb.linearVelocity.z);
@@ -124,6 +132,7 @@ namespace Mine.CamController
                 _rb.linearVelocity += (launchSpeed - verticalSpeed) * up;
                 verticalSpeed = launchSpeed;
                 _jumpInProgress = true;
+                JumpStarted?.Invoke();
             }
 
             if (_jumpInProgress)
@@ -185,10 +194,10 @@ namespace Mine.CamController
         }
 
         // ════════════════════════════════════════════════════════════
-        //  力方向计算 — 基于相机朝向投影至水平面
+        //  移动方向 — 基于相机朝向投影至水平面
         // ════════════════════════════════════════════════════════════
 
-        private Vector3 ComputeForce(Vector2 input)
+        private Vector3 ComputeMoveDirection(Vector2 input)
         {
             Vector3 forward = _cameraTransform.forward;
             Vector3 right   = _cameraTransform.right;
@@ -198,8 +207,7 @@ namespace Mine.CamController
             forward.Normalize();
             right.Normalize();
 
-            Vector3 direction = forward * input.y + right * input.x;
-            return direction * _moveForce;
+            return forward * input.y + right * input.x;
         }
     }
 }
