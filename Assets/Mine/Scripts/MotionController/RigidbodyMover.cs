@@ -1,10 +1,11 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace Mine.CamController
 {
     /// <summary>
-    /// WASD 控制独立刚体移动，受力驱动（FixedUpdate）。
+    /// WASD 控制刚体移动，空格在有地面支撑时起跳。
     /// 输入方向基于相机朝向投影到水平面。
     /// </summary>
     public class RigidbodyMover : MonoBehaviour
@@ -16,12 +17,20 @@ namespace Mine.CamController
         [SerializeField] private float _maxSpeed   = 8f;
         [SerializeField] private float _stopDamping = 0.9f;   // 松手后减速系数
 
+        [Header("跳跃")]
+        [SerializeField, Min(0f)] private float _jumpHeight = 1.25f;
+        [SerializeField, Range(0.1f, 1f)] private float _ascentGravityScale = 0.65f;
+        [SerializeField, Min(1f)] private float _fallGravityScale = 2.4f;
+
         [Header("参考")]
         [SerializeField] private Transform _cameraTransform;
 
         // ── 内部 ──────────────────────────────────────────────────────
 
         private Rigidbody _rb;
+        private readonly HashSet<Collider> _groundSupports = new HashSet<Collider>();
+        private bool _jumpRequested;
+        private bool _jumpInProgress;
 
         // ════════════════════════════════════════════════════════════
         //  初始化
@@ -35,15 +44,36 @@ namespace Mine.CamController
                 _cameraTransform = Camera.main.transform;
         }
 
+        private void Update()
+        {
+            // 在输入更新帧记录边沿，由下一次物理更新消费。
+            if (Keyboard.current?.spaceKey.wasPressedThisFrame == true)
+                _jumpRequested = true;
+        }
+
+        private void OnDisable()
+        {
+            _jumpRequested = false;
+            _jumpInProgress = false;
+        }
+
         // ════════════════════════════════════════════════════════════
         //  物理驱动 — FixedUpdate
         // ════════════════════════════════════════════════════════════
 
         private void FixedUpdate()
         {
+            bool jumpRequested = _jumpRequested;
+            _jumpRequested = false;
             if (_rb == null || _cameraTransform == null) return;
             if (GetComponentInChildren<Camera>() == null) return;  // 无相机子级则不响应
 
+            DriveHorizontalMovement();
+            DriveJump(jumpRequested);
+        }
+
+        private void DriveHorizontalMovement()
+        {
             Vector2 input = ReadMovementInput();
             Vector3 force = ComputeForce(input);
 
@@ -67,6 +97,71 @@ namespace Mine.CamController
                 v.z *= _stopDamping;
                 _rb.linearVelocity = v;
             }
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // 跳跃 — 按高度计算起跳速度，分别调整上升和下降的有效重力
+        // ════════════════════════════════════════════════════════════
+
+        private void DriveJump(bool jumpRequested)
+        {
+            if ((!jumpRequested && !_jumpInProgress) || !_rb.useGravity || _rb.isKinematic)
+                return;
+
+            Vector3 gravity = Physics.gravity;
+            float gravityMagnitude = gravity.magnitude;
+            if (gravityMagnitude <= Mathf.Epsilon)
+                return;
+
+            Vector3 up = -gravity / gravityMagnitude;
+            float verticalSpeed = Vector3.Dot(_rb.linearVelocity, up);
+            if (_jumpInProgress && verticalSpeed <= 0f && HasGroundSupport())
+                _jumpInProgress = false;
+
+            if (jumpRequested && !_jumpInProgress && _jumpHeight > 0f && HasGroundSupport())
+            {
+                float launchSpeed = Mathf.Sqrt(2f * gravityMagnitude * _ascentGravityScale * _jumpHeight);
+                _rb.linearVelocity += (launchSpeed - verticalSpeed) * up;
+                verticalSpeed = launchSpeed;
+                _jumpInProgress = true;
+            }
+
+            if (_jumpInProgress)
+            {
+                float gravityScale = verticalSpeed > 0f ? _ascentGravityScale : _fallGravityScale;
+                _rb.AddForce(gravity * (gravityScale - 1f), ForceMode.Acceleration);
+            }
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // 地面接触 — 保留支撑直到碰撞分离，覆盖刚体休眠时的站立
+        // ════════════════════════════════════════════════════════════
+
+        private void OnCollisionEnter(Collision collision) => UpdateGroundSupport(collision);
+
+        private void OnCollisionStay(Collision collision) => UpdateGroundSupport(collision);
+
+        private void OnCollisionExit(Collision collision) => _groundSupports.Remove(collision.collider);
+
+        private void UpdateGroundSupport(Collision collision)
+        {
+            Vector3 up = -Physics.gravity.normalized;
+            for (int i = 0; i < collision.contactCount; i++)
+            {
+                if (Vector3.Dot(collision.GetContact(i).normal, up) >= 0.5f)
+                {
+                    _groundSupports.Add(collision.collider);
+                    return;
+                }
+            }
+
+            _groundSupports.Remove(collision.collider);
+        }
+
+        private bool HasGroundSupport()
+        {
+            _groundSupports.RemoveWhere(support => support == null || !support.enabled || !support.gameObject.activeInHierarchy);
+            return _groundSupports.Count > 0;
         }
 
         // ════════════════════════════════════════════════════════════

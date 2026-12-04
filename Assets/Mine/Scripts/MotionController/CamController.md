@@ -7,7 +7,9 @@
 
 ## ToonMotion 顶点形变
 
-手操测试可打开 [`ToonMotionTest.unity`](ToonMotionTest.unity)。进入 Play Mode 后，WASD 或方向键移动胶囊，鼠标绕看，滚轮缩放，Esc 释放光标。可在平台上自由起停，也可从任一侧走下 1.1 m 的平台观察落地回弹。
+手操测试可打开 [`ToonMotionTest.unity`](ToonMotionTest.unity)。进入 Play Mode 后，WASD 或方向键移动胶囊，空格跳跃，鼠标绕看，滚轮缩放，Esc 释放光标。可以在平台上跳跃，也可以从任一侧走下 1.1 m 的平台观察落地回弹。
+
+`RigidbodyMover` 的「跳跃」组可调整目标高度、上升重力倍率和下降重力倍率。默认目标高度为 1.25 m，上升用 0.65 倍重力，下降用 2.4 倍重力。空格每按一次只尝试一次起跳，刚体需要处于地面支撑上。
 
 在物体上添加 `MotionController`，并给它的 Renderer 使用 [`Render/ToonMotion`](../../Shaders/Render/ToonMotion/ToonMotion.shader) 材质。组件默认查找同节点的 Renderer 和最近的父级 Rigidbody。Renderer 在子节点时，可以在 Inspector 指定它。用 Rigidbody 碰撞触发回弹时，把组件挂在接收碰撞回调的 Rigidbody 节点上。
 
