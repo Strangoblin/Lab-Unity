@@ -1060,12 +1060,10 @@ MonoBehaviour:
   _targetRenderer: {fileID: 1315756203}
   _body: {fileID: 1315756202}
   _referenceSpeed: 6
-  _verticalStretch: 0.22
   _followThrough: 0.38
   _followThroughTime: 0.12
-  _referenceImpactSpeed: 5
-  _impactSquash: 0.42
-  _impactDuration: 0.48
+  _axialFrequency: 2
+  _axialDampingRatio: 0.38
 --- !u!54 &1315756202
 Rigidbody:
   m_ObjectHideFlags: 0

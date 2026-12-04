@@ -5,28 +5,34 @@ namespace Mine.MotionController
 {
     /// <summary>将物体速度和碰撞转换为 ToonMotion 的逐物体形变参数。</summary>
     [DisallowMultipleComponent]
+    [DefaultExecutionOrder(50)]
     public sealed class MotionController : MonoBehaviour
     {
         [Header("引用")]
         [SerializeField] private Renderer _targetRenderer;
         [SerializeField] private Rigidbody _body;
 
-        [Header("运动形变")]
+        [Header("水平形变")]
         [SerializeField, Min(0.01f)] private float _referenceSpeed = 6f;
-        [SerializeField, Range(0f, 0.35f)] private float _verticalStretch = 0.22f;
         [SerializeField, Range(0f, 0.5f)] private float _followThrough = 0.38f;
         [SerializeField, Min(0.01f)] private float _followThroughTime = 0.12f;
         [SerializeField, Min(0.01f)] private float _shapeBlendTime = 0.08f;
 
-        [Header("碰撞形变")]
-        [SerializeField, Min(0.01f)] private float _referenceImpactSpeed = 5f;
-        [SerializeField, Range(0f, 0.6f)] private float _impactSquash = 0.42f;
-        [SerializeField, Min(0.04f)] private float _impactDuration = 0.48f;
+        [Header("纵向弹性")]
+        [Tooltip("纵向自然频率（Hz）。数值越高，受相同冲量时形变越浅、回弹越快。")]
+        [SerializeField, Min(0.1f)] private float _axialFrequency = 2f;
+        [Tooltip("纵向阻尼比。1 为临界阻尼，较低的数值保留更多回弹。")]
+        [SerializeField, Range(0.05f, 1f)] private float _axialDampingRatio = 0.38f;
 
         private const float MinScaleY = 0.4f;
         private const float MaxScaleY = 1.6f;
         private const float MaxShear = 0.5f;
-        private const float ImpactAttack = 0.18f;
+        private const float ManualImpactSpeed = 5f;
+        // 底部固定且位移与高度成正比时，均匀质量的投影系数为 (1/2)/(1/3)。
+        private const float AxialParticipation = 1.5f;
+
+        private static readonly float MinAxialStrain = Mathf.Log(MinScaleY);
+        private static readonly float MaxAxialStrain = Mathf.Log(MaxScaleY);
 
         private static readonly int ShapeId = Shader.PropertyToID("_ToonMotionShape");
         private static readonly int PrevShapeId = Shader.PropertyToID("_ToonMotionPrevShape");
@@ -42,9 +48,10 @@ namespace Mine.MotionController
         private Vector3 _lastPositionWS;
         private Vector3 _laggedVelocityWS;
         private Vector4 _shape;
-        private float _impactProgress;
-        private float _impactFromScale;
-        private float _impactToScale;
+        private float _previousAxialStrain;
+        private float _axialStrain;
+        private float _axialRate;
+        private float _pendingAxialRateChange;
 
         // ════════════════════════════════════════════════════════════
         // 生命周期 — 初始化、逐帧更新与还原
@@ -65,7 +72,10 @@ namespace Mine.MotionController
             _block ??= new MaterialPropertyBlock();
             _lastPositionWS = transform.position;
             _laggedVelocityWS = ReadVelocity(0f);
-            _impactProgress = 1f;
+            _previousAxialStrain = 0f;
+            _axialStrain = 0f;
+            _axialRate = 0f;
+            _pendingAxialRateChange = 0f;
             _shape = RestShape;
 
             _originalBounds = _renderer.localBounds;
@@ -74,6 +84,18 @@ namespace Mine.MotionController
             _deformedBounds = CalculateBounds(_originalBounds);
             _renderer.localBounds = _deformedBounds;
             WriteShape(RestShape, RestShape);
+        }
+
+        private void FixedUpdate()
+        {
+            if (_renderer == null)
+                return;
+
+            _previousAxialStrain = _axialStrain;
+            _axialRate += _pendingAxialRateChange;
+            _pendingAxialRateChange = 0f;
+            if (_axialStrain != 0f || _axialRate != 0f)
+                AdvanceAxialSpring(Time.fixedDeltaTime);
         }
 
         private void LateUpdate()
@@ -91,8 +113,8 @@ namespace Mine.MotionController
             Vector2 shear = Vector2.Lerp(new Vector2(_shape.y, _shape.z), targetShear, blendWeight);
             _laggedVelocityWS = Vector3.Lerp(_laggedVelocityWS, velocityWS, BlendWeight(deltaTime, _followThroughTime));
 
-            float stretch = Mathf.Clamp01(Mathf.Abs(velocityOS.y) / referenceSpeed) * _verticalStretch;
-            float scaleY = EvaluateVerticalScale(1f + stretch, deltaTime, blendWeight);
+            float physicsPhase = (float)((Time.timeAsDouble - Time.fixedTimeAsDouble) / Time.fixedDeltaTime);
+            float scaleY = Mathf.Exp(Mathf.Lerp(_previousAxialStrain, _axialStrain, physicsPhase));
 
             Vector4 nextShape = new Vector4(Mathf.Clamp(scaleY, MinScaleY, MaxScaleY), shear.x, shear.y, 0f);
             WriteShape(nextShape, _shape);
@@ -138,23 +160,18 @@ namespace Mine.MotionController
             => 1f - Mathf.Exp(-deltaTime / Mathf.Max(0.01f, blendTime));
 
         // ════════════════════════════════════════════════════════════
-        // 纵向形变 — 落地从可见缩放开始，起跳可接管回弹
+        // 纵向形变 — 落地和蹬地冲量作用于同一个阻尼模态
         // ════════════════════════════════════════════════════════════
 
         /// <summary>用 0～1 的强度触发一次压缩与弹性回弹，可由脚本或动画事件调用。</summary>
         public void PlayImpact(float strength)
         {
-            if (strength <= 0f)
-                return;
-
-            _impactFromScale = _shape.x;
-            _impactToScale = 1f - _impactSquash * Mathf.Clamp01(strength);
-            _impactProgress = 0f;
+            QueueAxialCompression(ManualImpactSpeed * Mathf.Clamp01(strength));
         }
 
         private void HandleJumpStarted()
         {
-            _impactProgress = 1f;
+            QueueAxialCompression(Vector3.Dot(_mover.JumpVelocityChangeWS, _renderer.transform.up));
         }
 
         private void OnCollisionEnter(Collision collision)
@@ -162,34 +179,63 @@ namespace Mine.MotionController
             if (!isActiveAndEnabled || _renderer == null)
                 return;
 
-            float impactSpeed = 0f;
             Vector3 up = _renderer.transform.up;
             for (int i = 0; i < collision.contactCount; i++)
             {
                 Vector3 normal = collision.GetContact(i).normal;
                 if (Vector3.Dot(normal, up) > 0.5f)
-                    impactSpeed = Mathf.Max(impactSpeed, Mathf.Abs(Vector3.Dot(collision.relativeVelocity, normal)));
+                {
+                    float speedChange = _body != null && !_body.isKinematic
+                        ? Mathf.Abs(Vector3.Dot(collision.impulse, up)) / _body.mass
+                        : Mathf.Abs(Vector3.Dot(collision.relativeVelocity, up));
+                    QueueAxialCompression(speedChange);
+                    return;
+                }
             }
-
-            PlayImpact(impactSpeed / Mathf.Max(0.01f, _referenceImpactSpeed));
         }
 
-        private float EvaluateVerticalScale(float travelScale, float deltaTime, float blendWeight)
+        private void QueueAxialCompression(float speedChange)
         {
-            _impactProgress = Mathf.Clamp01(_impactProgress + deltaTime / Mathf.Max(0.04f, _impactDuration));
-            if (_impactProgress >= 1f)
-                return Mathf.Lerp(_shape.x, travelScale, blendWeight);
+            if (_renderer == null || speedChange <= 0f)
+                return;
 
-            if (_impactProgress < ImpactAttack)
+            float height = _renderer.transform.TransformVector(Vector3.up * _originalBounds.size.y).magnitude;
+            _pendingAxialRateChange -= AxialParticipation * speedChange / Mathf.Max(0.01f, height);
+        }
+
+        private void AdvanceAxialSpring(float deltaTime)
+        {
+            float omega = 2f * Mathf.PI * Mathf.Max(0.1f, _axialFrequency);
+            float dampingRatio = Mathf.Clamp(_axialDampingRatio, 0.05f, 1f);
+            float decayRate = dampingRatio * omega;
+            float envelope = Mathf.Exp(-decayRate * deltaTime);
+            float initialSlope = _axialRate + decayRate * _axialStrain;
+
+            // 欠阻尼的闭式解在临界阻尼处收敛到 sin(wt)/w = t。
+            float dampedOmega = omega * Mathf.Sqrt(1f - dampingRatio * dampingRatio);
+            float phase = dampedOmega * deltaTime;
+            float cosPhase = Mathf.Cos(phase);
+            float sinOverOmega = dampedOmega > 0.0001f ? Mathf.Sin(phase) / dampedOmega : deltaTime;
+            float displacement = _axialStrain * cosPhase + initialSlope * sinOverOmega;
+            float rate = _axialRate * cosPhase - (dampedOmega * dampedOmega * _axialStrain + decayRate * initialSlope) * sinOverOmega;
+            _axialStrain = envelope * displacement;
+            _axialRate = envelope * rate;
+
+            if (_axialStrain < MinAxialStrain)
             {
-                float t = _impactProgress / ImpactAttack;
-                float eased = t < 0.5f ? 4f * t * t * t : 1f - 4f * (1f - t) * (1f - t) * (1f - t);
-                return Mathf.Lerp(_impactFromScale, _impactToScale, eased);
+                _axialStrain = MinAxialStrain;
+                _axialRate = Mathf.Max(0f, _axialRate);
             }
-
-            float release = (_impactProgress - ImpactAttack) / (1f - ImpactAttack);
-            float elastic = Mathf.Pow(2f, -9f * release) * Mathf.Cos(release * (20f * Mathf.PI / 3f));
-            return Mathf.LerpUnclamped(travelScale, _impactToScale, elastic);
+            else if (_axialStrain > MaxAxialStrain)
+            {
+                _axialStrain = MaxAxialStrain;
+                _axialRate = Mathf.Min(0f, _axialRate);
+            }
+            else if (Mathf.Abs(_axialStrain) < 0.00001f && Mathf.Abs(_axialRate) < 0.0001f)
+            {
+                _axialStrain = 0f;
+                _axialRate = 0f;
+            }
         }
 
         // ════════════════════════════════════════════════════════════

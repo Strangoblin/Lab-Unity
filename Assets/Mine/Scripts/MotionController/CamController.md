@@ -13,9 +13,13 @@
 
 在物体上添加 `MotionController`，并给它的 Renderer 使用 [`Render/ToonMotion`](../../Shaders/Render/ToonMotion/ToonMotion.shader) 材质。组件默认查找同节点的 Renderer 和最近的父级 Rigidbody。Renderer 在子节点时，可以在 Inspector 指定它。用 Rigidbody 碰撞触发回弹时，把组件挂在接收碰撞回调的 Rigidbody 节点上。
 
-进入 Play Mode 后，让物体起步、反向或从地面上方落下。沿输入方向加速时身体后倾，松键时顶部从当前倾斜直接回正。挂有 `RigidbodyMover` 时使用它的移动意图，其他物体使用实际运动方向。垂直速度驱动拉伸，落地从当前可见缩放过渡到压缩和回弹，再次起跳时从当前缩放接回拉伸。`Shape Blend Time` 调节回正与接续速度。也可以用 `PlayImpact(1f)` 手动触发全强度回弹。
+进入 Play Mode 后，让物体起步、反向或从地面上方落下。沿输入方向加速时身体后倾，松键时顶部从当前倾斜直接回正。挂有 `RigidbodyMover` 时使用它的移动意图，其他物体使用实际运动方向。`Shape Blend Time` 调节水平回正与接续速度。
+
+「纵向弹性」只调自然频率和阻尼比，默认 2 Hz 和 0.38。落地的碰撞冲量与蹬地的速度变化改动同一个弹簧的应变速度，保留当时的压缩量。自由飞行中，弹簧延续自身的回弹。没有刚体或需要脚本触发时，可调用 `PlayImpact(1f)` 注入一次标准冲击。弹簧在物理步用解析解推进，渲染时插值相邻两步的应变。
 
 底部锚点取 Renderer 局部包围盒底面中心。Y 轴缩放为 `s` 时，X/Z 轴各乘 `1 / sqrt(s)`，使形变前后体积相等。碰撞和刚体质量由原 Collider 和 Rigidbody 决定。相邻的 `CamController` 和 `RigidbodyMover` 仍分别处理相机与输入。
+
+如果要沿高度增加弯曲，可以让 XY、YZ 两个截面各给出侧移，共享一条高度曲线 `y' = g(y)`。合成后取 `r(y) = 1 / sqrt(g'(y))` 作为两个横轴的局部倍率，可使体积行列式为 1，前提是 `g'(y) > 0`。两张截面若各自保持原面积，会各自把横轴乘以 `1/s`，合成后的体积倍率反而是 `1/s`。
 
 ## 概述
 

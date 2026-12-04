@@ -36,6 +36,9 @@ namespace Mine.CamController
         /// <summary>最近一次物理更新采用的世界空间移动意图。</summary>
         public Vector3 MovementIntentWS { get; private set; }
 
+        /// <summary>上一次起跳施加的世界空间速度增量，单位 m/s。</summary>
+        public Vector3 JumpVelocityChangeWS { get; private set; }
+
         /// <summary>刚体获得起跳速度时触发。</summary>
         public event Action JumpStarted;
 
@@ -129,7 +132,8 @@ namespace Mine.CamController
             if (jumpRequested && !_jumpInProgress && _jumpHeight > 0f && HasGroundSupport())
             {
                 float launchSpeed = Mathf.Sqrt(2f * gravityMagnitude * _ascentGravityScale * _jumpHeight);
-                _rb.linearVelocity += (launchSpeed - verticalSpeed) * up;
+                JumpVelocityChangeWS = (launchSpeed - verticalSpeed) * up;
+                _rb.linearVelocity += JumpVelocityChangeWS;
                 verticalSpeed = launchSpeed;
                 _jumpInProgress = true;
                 JumpStarted?.Invoke();
