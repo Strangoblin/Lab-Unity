@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **ToonMotion 顶点动画（2026-12-04）**：`MotionController` 将速度与落地冲击传给 URP Shader。形变保持体积并锚定底面，法线、深度、阴影和运动矢量共用几何变换。Metal 五 Pass 编译及真实刚体落地回弹通过。见 [记录](2026-12-04-toon-motion.md)。
+
 - **PBRToon 参数布局与 SSS（2026-12-01）**：按 Properties 九组重排 CBUFFER，SSS 开关接回当前 Forward 的漫反射函数。Metal 对照中开启匹配旧输出、关闭匹配权重为零，SRP Batcher 兼容码 0。见 [记录](2026-12-01-pbrtoon-cbuffer-sss.md)。
 
 - **PBRToon 描边起伏（2026-11-30）**：单一 `_OutlineBias` 调制宽度与抖动透明度。Metal 下默认画面与改前逐像素一致，颜色与折射深度覆盖通过三档对比。见 [记录](2026-11-30-pbrtoon-outline-bias.md)。

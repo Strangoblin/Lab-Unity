@@ -16,8 +16,8 @@
 | 范例 | 路径 | 学习点 |
 |------|------|--------|
 | WaterInteractionProcessor | `Assets/Mine/Scripts/InteractionManager/Water/WaterInteractionProcessor.cs` | `IInteractionProcessor` 接口实现,被 UniversalInteractionManager 驱动 |
-| CamController | `Assets/Mine/Scripts/CamController/CamController.cs` | 单物体相机控制入口 |
-| RigidbodyMover | `Assets/Mine/Scripts/CamController/RigidbodyMover.cs` | 与 Controller 组合的独立运动组件 |
+| CamController | `Assets/Mine/Scripts/MotionController/CamController.cs` | 单物体相机控制入口 |
+| RigidbodyMover | `Assets/Mine/Scripts/MotionController/RigidbodyMover.cs` | 与 Controller 组合的独立运动组件 |
 
 **与相邻族边界**:
 - vs Manager:Controller 不编排他人、不持有系统级生命周期;反向依赖(Manager → Controller 接口)

@@ -8,7 +8,7 @@
 //    Assets/Mine/Scripts/InteractionManager/IInteractionProcessor.cs
 //    Assets/Mine/Scripts/InteractionManager/Water/WaterInteractionProcessor.cs
 //      —— 接口实现形态（被 UniversalInteractionManager 自动发现驱动）
-//    Assets/Mine/Scripts/CamController/CamController.cs
+//    Assets/Mine/Scripts/MotionController/CamController.cs
 //      —— 纯单物体控制形态：无接口，直接命令式 API（此文件不含该形态，见实码）
 //
 //  使用方式：
