@@ -7,6 +7,8 @@
 
 ## ToonMotion 顶点形变
 
+手操测试可打开 [`ToonMotionTest.unity`](ToonMotionTest.unity)。进入 Play Mode 后，WASD 或方向键移动胶囊，鼠标绕看，滚轮缩放，Esc 释放光标。可在平台上自由起停，也可从任一侧走下 1.1 m 的平台观察落地回弹。
+
 在物体上添加 `MotionController`，并给它的 Renderer 使用 [`Render/ToonMotion`](../../Shaders/Render/ToonMotion/ToonMotion.shader) 材质。组件默认查找同节点的 Renderer 和最近的父级 Rigidbody。Renderer 在子节点时，可以在 Inspector 指定它。用 Rigidbody 碰撞触发回弹时，把组件挂在接收碰撞回调的 Rigidbody 节点上。
 
 进入 Play Mode 后，让物体起步、急停或从地面上方落下。起停的速度变化驱动顶部剪切，垂直速度驱动拉伸，落地冲击触发压缩和弹性回弹。没有 Rigidbody 时，可通过移动 Transform 测试剪切，或用 `PlayImpact(1f)` 手动触发全强度回弹。
