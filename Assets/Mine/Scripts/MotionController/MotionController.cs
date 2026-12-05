@@ -18,6 +18,10 @@ namespace Mine.MotionController
         [SerializeField, Min(0.01f)] private float _followThroughTime = 0.12f;
         [SerializeField, Min(0.01f)] private float _shapeBlendTime = 0.08f;
 
+        [Header("阻力项")]
+        [Tooltip("达到 Reference Speed 时的持续后倾幅度。低速时按水平速度的平方减弱，0 关闭。")]
+        [SerializeField, Range(0f, MaxShear)] private float _dragBend = 0.10f;
+
         [Header("碰撞弹性")]
         [Tooltip("弹性模态的自然频率（Hz）。数值越高，受相同冲量时形变越浅、回弹越快。")]
         [SerializeField, Min(0.1f)] private float _axialFrequency = 2f;
@@ -117,7 +121,8 @@ namespace Mine.MotionController
             float referenceSpeed = Mathf.Max(0.01f, _referenceSpeed);
             float blendWeight = BlendWeight(deltaTime, _shapeBlendTime);
             Vector3 velocityOS = _renderer.transform.InverseTransformDirection(velocityWS);
-            Vector2 targetShear = CalculateTargetShear(velocityWS, velocityOS, referenceSpeed);
+            Vector2 targetShear = CalculateTargetShear(velocityWS, velocityOS, referenceSpeed)
+                + CalculateDragBend(velocityOS, referenceSpeed);
             _steeringBend = Vector2.Lerp(_steeringBend, targetShear, blendWeight);
             _laggedVelocityWS = Vector3.Lerp(_laggedVelocityWS, velocityWS, BlendWeight(deltaTime, _followThroughTime));
 
@@ -154,7 +159,7 @@ namespace Mine.MotionController
         }
 
         // ════════════════════════════════════════════════════════════
-        // 水平形变 — 只沿驱动方向取加速量，松键和减速时回正
+        // 水平形变 — 沿驱动方向取加速量，叠加速度驱动的阻力项
         // ════════════════════════════════════════════════════════════
 
         private Vector2 CalculateTargetShear(Vector3 velocityWS, Vector3 velocityOS, float referenceSpeed)
@@ -167,6 +172,15 @@ namespace Mine.MotionController
             float speedGain = Vector2.Dot(new Vector2(speedChangeOS.x, speedChangeOS.z), driveDirection);
             float amount = Mathf.Clamp01(speedGain / referenceSpeed) * Mathf.Clamp(_followThrough, 0f, MaxShear);
             return -driveDirection * amount;
+        }
+
+        private Vector2 CalculateDragBend(Vector3 velocityOS, float referenceSpeed)
+        {
+            Vector2 horizontalVelocity = new Vector2(velocityOS.x, velocityOS.z);
+            float speed = horizontalVelocity.magnitude;
+            float speedRatio = Mathf.Clamp01(speed / referenceSpeed);
+            float amplitude = Mathf.Clamp(_dragBend, 0f, MaxShear) * speedRatio * speedRatio;
+            return -horizontalVelocity * (amplitude / Mathf.Max(speed, 0.00001f));
         }
 
         private static float BlendWeight(float deltaTime, float blendTime)

@@ -13,7 +13,9 @@
 
 在物体上添加 `MotionController`，并给它的 Renderer 使用 [`Render/ToonMotion`](../../Shaders/Render/ToonMotion/ToonMotion.shader) 材质。组件默认查找同节点的 Renderer 和最近的父级 Rigidbody。Renderer 在子节点时，可以在 Inspector 指定它。用 Rigidbody 碰撞触发回弹时，把组件挂在接收碰撞回调的 Rigidbody 节点上。
 
-进入 Play Mode 后，让物体起步、反向或从地面上方落下。沿输入方向加速时身体后倾，松键时顶部从当前倾斜直接回正。挂有 `RigidbodyMover` 时使用它的移动意图，其他物体使用实际运动方向。`Shape Blend Time` 调节水平回正与接续速度。
+进入 Play Mode 后，让物体起步、反向或从地面上方落下。沿输入方向加速时身体后倾。挂有 `RigidbodyMover` 时使用它的移动意图，其他物体使用实际运动方向。`Shape Blend Time` 调节水平回正与接续速度。
+
+「阻力项」内的 `Drag Bend` 默认 0.10，达到 `Reference Speed` 时保持该幅度的后倾，较低速度按水平速度的平方减弱。它叠加到起步侧弯上，随着松键减速平滑回正。设为 0 可关闭持续后倾。
 
 「碰撞弹性」的弹簧参数为自然频率和阻尼比，默认 2 Hz 和 0.38。碰撞时，把合冲量换成局部坐标下的速度变化。有支撑接触时，纵向分量驱动压缩。横向分量给 XY 和 YZ 截面共同确定弯曲方向和幅度。蹬地与落地沿用当前形状，弹簧在物理步用解析解推进，渲染时插值相邻两步的应变。可调用 `PlayImpact(1f)` 手动注入一次纵向冲击。
 

@@ -1063,6 +1063,7 @@ MonoBehaviour:
   _referenceSpeed: 6
   _followThrough: 0.38
   _followThroughTime: 0.12
+  _dragBend: 0.1
   _axialFrequency: 2
   _axialDampingRatio: 0.38
   _fallStretch: 0.22
