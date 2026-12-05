@@ -18,10 +18,10 @@ namespace Mine.MotionController
         [SerializeField, Min(0.01f)] private float _followThroughTime = 0.12f;
         [SerializeField, Min(0.01f)] private float _shapeBlendTime = 0.08f;
 
-        [Header("纵向弹性")]
-        [Tooltip("纵向自然频率（Hz）。数值越高，受相同冲量时形变越浅、回弹越快。")]
+        [Header("碰撞弹性")]
+        [Tooltip("弹性模态的自然频率（Hz）。数值越高，受相同冲量时形变越浅、回弹越快。")]
         [SerializeField, Min(0.1f)] private float _axialFrequency = 2f;
-        [Tooltip("纵向阻尼比。1 为临界阻尼，较低的数值保留更多回弹。")]
+        [Tooltip("弹性模态的阻尼比。1 为临界阻尼，较低的数值保留更多回弹。")]
         [SerializeField, Range(0.05f, 1f)] private float _axialDampingRatio = 0.38f;
         [Tooltip("达到参考下落速度时的额外纵向拉伸。横截面沿用弹簧形变，额外拉伸可以增加体积。")]
         [SerializeField, Range(0f, 0.35f)] private float _fallStretch = 0.22f;
@@ -32,6 +32,8 @@ namespace Mine.MotionController
         private const float ManualImpactSpeed = 5f;
         // 底部固定且位移与高度成正比时，均匀质量的投影系数为 (1/2)/(1/3)。
         private const float AxialParticipation = 1.5f;
+        // 对横向弯曲基函数 t²(3−t)/2，均匀质量的投影系数为 (3/8)/(33/140)。
+        private const float BendParticipation = 35f / 22f;
 
         private static readonly float MinAxialStrain = Mathf.Log(MinScaleY);
         private static readonly float MaxAxialStrain = Mathf.Log(MaxScaleY);
@@ -50,10 +52,11 @@ namespace Mine.MotionController
         private Vector3 _lastPositionWS;
         private Vector3 _laggedVelocityWS;
         private Vector4 _shape;
-        private float _previousAxialStrain;
-        private float _axialStrain;
-        private float _axialRate;
-        private float _pendingAxialRateChange;
+        private Vector2 _steeringBend;
+        private Vector3 _previousElasticStrainOS;
+        private Vector3 _elasticStrainOS;
+        private Vector3 _elasticRateOS;
+        private Vector3 _pendingElasticRateOS;
         private float _appliedFallStretch;
 
         // ════════════════════════════════════════════════════════════
@@ -75,10 +78,11 @@ namespace Mine.MotionController
             _block ??= new MaterialPropertyBlock();
             _lastPositionWS = transform.position;
             _laggedVelocityWS = ReadVelocity(0f);
-            _previousAxialStrain = 0f;
-            _axialStrain = 0f;
-            _axialRate = 0f;
-            _pendingAxialRateChange = 0f;
+            _steeringBend = Vector2.zero;
+            _previousElasticStrainOS = Vector3.zero;
+            _elasticStrainOS = Vector3.zero;
+            _elasticRateOS = Vector3.zero;
+            _pendingElasticRateOS = Vector3.zero;
             _appliedFallStretch = 0f;
             _shape = RestShape;
 
@@ -95,11 +99,11 @@ namespace Mine.MotionController
             if (_renderer == null)
                 return;
 
-            _previousAxialStrain = _axialStrain;
-            _axialRate += _pendingAxialRateChange;
-            _pendingAxialRateChange = 0f;
-            if (_axialStrain != 0f || _axialRate != 0f)
-                AdvanceAxialSpring(Time.fixedDeltaTime);
+            _previousElasticStrainOS = _elasticStrainOS;
+            _elasticRateOS += _pendingElasticRateOS;
+            _pendingElasticRateOS = Vector3.zero;
+            if (_elasticStrainOS.sqrMagnitude > 0f || _elasticRateOS.sqrMagnitude > 0f)
+                AdvanceElasticSpring(Time.fixedDeltaTime);
         }
 
         private void LateUpdate()
@@ -114,16 +118,18 @@ namespace Mine.MotionController
             float blendWeight = BlendWeight(deltaTime, _shapeBlendTime);
             Vector3 velocityOS = _renderer.transform.InverseTransformDirection(velocityWS);
             Vector2 targetShear = CalculateTargetShear(velocityWS, velocityOS, referenceSpeed);
-            Vector2 shear = Vector2.Lerp(new Vector2(_shape.y, _shape.z), targetShear, blendWeight);
+            _steeringBend = Vector2.Lerp(_steeringBend, targetShear, blendWeight);
             _laggedVelocityWS = Vector3.Lerp(_laggedVelocityWS, velocityWS, BlendWeight(deltaTime, _followThroughTime));
 
             float physicsPhase = (float)((Time.timeAsDouble - Time.fixedTimeAsDouble) / Time.fixedDeltaTime);
-            float springScaleY = Mathf.Clamp(Mathf.Exp(Mathf.Lerp(_previousAxialStrain, _axialStrain, physicsPhase)), MinScaleY, MaxScaleY);
+            Vector3 strainOS = Vector3.Lerp(_previousElasticStrainOS, _elasticStrainOS, physicsPhase);
+            Vector2 bend = Vector2.ClampMagnitude(_steeringBend + new Vector2(strainOS.x, strainOS.z), MaxShear);
+            float springScaleY = Mathf.Clamp(Mathf.Exp(strainOS.y), MinScaleY, MaxScaleY);
             float fallStretchTarget = Mathf.Clamp01(-velocityOS.y / referenceSpeed) * _fallStretch;
             _appliedFallStretch = Mathf.Lerp(_appliedFallStretch, fallStretchTarget, blendWeight);
             float extraStretch = Mathf.Min(_appliedFallStretch, MaxScaleY / springScaleY - 1f);
 
-            Vector4 nextShape = new Vector4(springScaleY * (1f + extraStretch), shear.x, shear.y, extraStretch);
+            Vector4 nextShape = new Vector4(springScaleY * (1f + extraStretch), bend.x, bend.y, extraStretch);
             WriteShape(nextShape, _shape);
             _shape = nextShape;
         }
@@ -167,18 +173,19 @@ namespace Mine.MotionController
             => 1f - Mathf.Exp(-deltaTime / Mathf.Max(0.01f, blendTime));
 
         // ════════════════════════════════════════════════════════════
-        // 纵向形变 — 落地和蹬地冲量作用于同一个阻尼模态
+        // 碰撞形变 — 支撑方向压缩，横向合冲量决定双截面弯曲
         // ════════════════════════════════════════════════════════════
 
         /// <summary>用 0～1 的强度触发一次压缩与弹性回弹，可由脚本或动画事件调用。</summary>
         public void PlayImpact(float strength)
         {
-            QueueAxialCompression(ManualImpactSpeed * Mathf.Clamp01(strength));
+            QueueElasticVelocityChange(Vector3.up * (ManualImpactSpeed * Mathf.Clamp01(strength)));
         }
 
         private void HandleJumpStarted()
         {
-            QueueAxialCompression(Vector3.Dot(_mover.JumpVelocityChangeWS, _renderer.transform.up));
+            float speedChange = Vector3.Dot(_mover.JumpVelocityChangeWS, _renderer.transform.up);
+            QueueElasticVelocityChange(Vector3.up * Mathf.Max(0f, speedChange));
         }
 
         private void OnCollisionEnter(Collision collision)
@@ -187,61 +194,81 @@ namespace Mine.MotionController
                 return;
 
             Vector3 up = _renderer.transform.up;
+            Vector3 normalSum = Vector3.zero;
+            bool hasSupport = false;
             for (int i = 0; i < collision.contactCount; i++)
             {
                 Vector3 normal = collision.GetContact(i).normal;
-                if (Vector3.Dot(normal, up) > 0.5f)
-                {
-                    float speedChange = _body != null && !_body.isKinematic
-                        ? Mathf.Abs(Vector3.Dot(collision.impulse, up)) / _body.mass
-                        : Mathf.Abs(Vector3.Dot(collision.relativeVelocity, up));
-                    QueueAxialCompression(speedChange);
-                    return;
-                }
+                normalSum += normal;
+                hasSupport |= Vector3.Dot(normal, up) > 0.5f;
             }
+
+            Vector3 velocityChangeWS = _body != null && !_body.isKinematic
+                ? collision.impulse / _body.mass
+                : Vector3.Project(collision.relativeVelocity, normalSum);
+            if (Vector3.Dot(velocityChangeWS, normalSum) < 0f)
+                velocityChangeWS = -velocityChangeWS;
+
+            Vector3 velocityChangeOS = _renderer.transform.InverseTransformDirection(velocityChangeWS);
+            velocityChangeOS.y = hasSupport ? Mathf.Max(0f, velocityChangeOS.y) : 0f;
+            QueueElasticVelocityChange(velocityChangeOS);
         }
 
-        private void QueueAxialCompression(float speedChange)
+        private void QueueElasticVelocityChange(Vector3 velocityChangeOS)
         {
-            if (_renderer == null || speedChange <= 0f)
+            if (_renderer == null || velocityChangeOS.sqrMagnitude == 0f)
                 return;
 
             float height = _renderer.transform.TransformVector(Vector3.up * _originalBounds.size.y).magnitude;
-            _pendingAxialRateChange -= AxialParticipation * speedChange / Mathf.Max(0.01f, height);
+            Vector3 participation = new Vector3(BendParticipation, AxialParticipation, BendParticipation);
+            _pendingElasticRateOS -= Vector3.Scale(velocityChangeOS, participation) / Mathf.Max(0.01f, height);
         }
 
-        private void AdvanceAxialSpring(float deltaTime)
+        private void AdvanceElasticSpring(float deltaTime)
         {
             float omega = 2f * Mathf.PI * Mathf.Max(0.1f, _axialFrequency);
             float dampingRatio = Mathf.Clamp(_axialDampingRatio, 0.05f, 1f);
             float decayRate = dampingRatio * omega;
             float envelope = Mathf.Exp(-decayRate * deltaTime);
-            float initialSlope = _axialRate + decayRate * _axialStrain;
+            Vector3 initialSlope = _elasticRateOS + decayRate * _elasticStrainOS;
 
             // 欠阻尼的闭式解在临界阻尼处收敛到 sin(wt)/w = t。
             float dampedOmega = omega * Mathf.Sqrt(1f - dampingRatio * dampingRatio);
             float phase = dampedOmega * deltaTime;
             float cosPhase = Mathf.Cos(phase);
             float sinOverOmega = dampedOmega > 0.0001f ? Mathf.Sin(phase) / dampedOmega : deltaTime;
-            float displacement = _axialStrain * cosPhase + initialSlope * sinOverOmega;
-            float rate = _axialRate * cosPhase - (dampedOmega * dampedOmega * _axialStrain + decayRate * initialSlope) * sinOverOmega;
-            _axialStrain = envelope * displacement;
-            _axialRate = envelope * rate;
+            Vector3 displacement = _elasticStrainOS * cosPhase + initialSlope * sinOverOmega;
+            Vector3 rate = _elasticRateOS * cosPhase - (dampedOmega * dampedOmega * _elasticStrainOS + decayRate * initialSlope) * sinOverOmega;
+            _elasticStrainOS = envelope * displacement;
+            _elasticRateOS = envelope * rate;
 
-            if (_axialStrain < MinAxialStrain)
+            if (_elasticStrainOS.y < MinAxialStrain)
             {
-                _axialStrain = MinAxialStrain;
-                _axialRate = Mathf.Max(0f, _axialRate);
+                _elasticStrainOS.y = MinAxialStrain;
+                _elasticRateOS.y = Mathf.Max(0f, _elasticRateOS.y);
             }
-            else if (_axialStrain > MaxAxialStrain)
+            else if (_elasticStrainOS.y > MaxAxialStrain)
             {
-                _axialStrain = MaxAxialStrain;
-                _axialRate = Mathf.Min(0f, _axialRate);
+                _elasticStrainOS.y = MaxAxialStrain;
+                _elasticRateOS.y = Mathf.Min(0f, _elasticRateOS.y);
             }
-            else if (Mathf.Abs(_axialStrain) < 0.00001f && Mathf.Abs(_axialRate) < 0.0001f)
+
+            Vector2 bend = new Vector2(_elasticStrainOS.x, _elasticStrainOS.z);
+            if (bend.sqrMagnitude > MaxShear * MaxShear)
             {
-                _axialStrain = 0f;
-                _axialRate = 0f;
+                Vector2 direction = bend.normalized;
+                Vector2 bendRate = new Vector2(_elasticRateOS.x, _elasticRateOS.z);
+                bendRate -= Mathf.Max(0f, Vector2.Dot(bendRate, direction)) * direction;
+                _elasticStrainOS.x = MaxShear * direction.x;
+                _elasticStrainOS.z = MaxShear * direction.y;
+                _elasticRateOS.x = bendRate.x;
+                _elasticRateOS.z = bendRate.y;
+            }
+
+            if (_elasticStrainOS.sqrMagnitude < 1e-10f && _elasticRateOS.sqrMagnitude < 1e-8f)
+            {
+                _elasticStrainOS = Vector3.zero;
+                _elasticRateOS = Vector3.zero;
             }
         }
 

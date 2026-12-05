@@ -344,6 +344,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _BandThreshold: 0.4
+    - _UseVertexSoftness: 1
     m_Colors:
     - _BaseColor: {r: 0.18, g: 0.76, b: 0.96, a: 1}
     - _ShadeColor: {r: 0.19, g: 0.25, b: 0.42, a: 1}
@@ -1171,7 +1172,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1315756199}
-  m_Mesh: {fileID: 10208, guid: 0000000000000000e000000000000000, type: 0}
+  m_Mesh: {fileID: 4300000, guid: 43ff28c6d432242f380150d5580e120c, type: 2}
 --- !u!4 &1315756206
 Transform:
   m_ObjectHideFlags: 0

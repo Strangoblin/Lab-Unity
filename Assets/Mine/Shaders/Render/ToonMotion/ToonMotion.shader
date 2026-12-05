@@ -8,6 +8,7 @@ Shader "Render/ToonMotion"
         [Header(Surface)]
         [MainTexture] _BaseMap ("Base Map", 2D) = "white" {}
         [MainColor] _BaseColor ("Base Color", Color) = (0.35, 0.8, 1, 1)
+        [ToggleUI] _UseVertexSoftness ("Vertex Softness (UV4)", Float) = 0
 
         [Header(Toon Lighting)]
         _ShadeColor ("Shade Color", Color) = (0.22, 0.29, 0.43, 1)
@@ -32,6 +33,7 @@ Shader "Render/ToonMotion"
         half4 _BaseColor;
         half4 _ShadeColor;
         half _BandThreshold;
+        float _UseVertexSoftness;
         float4 _ToonMotionShape;
         float4 _ToonMotionPrevShape;
         float4 _ToonMotionPivotOS;
@@ -45,6 +47,7 @@ Shader "Render/ToonMotion"
         float4 positionOS : POSITION;
         float3 normalOS : NORMAL;
         float2 uv : TEXCOORD0;
+        float4 softness : TEXCOORD3;
         float3 previousPositionOS : TEXCOORD4;
         UNITY_VERTEX_INPUT_INSTANCE_ID
     };
@@ -83,6 +86,14 @@ Shader "Render/ToonMotion"
     }
 
     // ════════════════════════════════════════════════════════════
+    // ToonMotion_VertexSoftness — UV4 存权重和局部空间梯度
+    // ════════════════════════════════════════════════════════════
+    float4 ToonMotion_VertexSoftness(float4 bakedSoftness)
+    {
+        return _UseVertexSoftness > 0.5 ? bakedSoftness : float4(1.0, 0.0, 0.0, 0.0);
+    }
+
+    // ════════════════════════════════════════════════════════════
     // ToonMotion_PositionOS — 横截面跟随弹簧缩放，纵轴叠加下落拉伸
     // ════════════════════════════════════════════════════════════
     float3 ToonMotion_PositionOS(float3 positionOS, float4 shape)
@@ -97,12 +108,28 @@ Shader "Render/ToonMotion"
     // ════════════════════════════════════════════════════════════
     // ToonMotion_NormalOS — 使用当前高度处的逆转置雅可比更新法线
     // ════════════════════════════════════════════════════════════
-    float3 ToonMotion_NormalOS(float3 positionOS, float3 normalOS, float4 shape)
+    float3 ToonMotion_NormalOS(float3 positionOS, float3 normalOS, float4 shape, float4 softness, float3 displacementOS)
     {
         float bendSlope = ToonMotion_BendProfile(positionOS.y - _ToonMotionPivotOS.y).y;
-        normalOS.xz *= sqrt(shape.x / (1.0 + shape.w));
-        normalOS.y = (normalOS.y - bendSlope * dot(normalOS.xz, shape.yz)) / shape.x;
-        return normalOS;
+        float radialScale = sqrt((1.0 + shape.w) / shape.x);
+        if (_UseVertexSoftness <= 0.5)
+        {
+            normalOS.xz /= radialScale;
+            normalOS.y = (normalOS.y - bendSlope * dot(normalOS.xz, shape.yz)) / shape.x;
+            return normalOS;
+        }
+
+        // J = I + w (Jfull - I) + displacement * grad(w)^T.
+        float weight = saturate(softness.x);
+        float radial = lerp(1.0, radialScale, weight);
+        float3 columnX = float3(radial, 0.0, 0.0) + displacementOS * softness.y;
+        float3 columnY = float3(weight * bendSlope * shape.y, lerp(1.0, shape.x, weight), weight * bendSlope * shape.z)
+            + displacementOS * softness.z;
+        float3 columnZ = float3(0.0, 0.0, radial) + displacementOS * softness.w;
+        float3 cofactorX = cross(columnY, columnZ);
+        float3 transformed = cofactorX * normalOS.x + cross(columnZ, columnX) * normalOS.y + cross(columnX, columnY) * normalOS.z;
+        float determinant = dot(columnX, cofactorX);
+        return abs(determinant) > 0.000001 ? transformed * sign(determinant) : normalOS;
     }
 
     // ════════════════════════════════════════════════════════════
@@ -114,11 +141,14 @@ Shader "Render/ToonMotion"
         UNITY_SETUP_INSTANCE_ID(input);
         UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
 
-        float3 positionOS = ToonMotion_PositionOS(input.positionOS.xyz, _ToonMotionShape);
+        float4 softness = ToonMotion_VertexSoftness(input.softness);
+        float3 restOS = input.positionOS.xyz;
+        float3 displacementOS = ToonMotion_PositionOS(restOS, _ToonMotionShape) - restOS;
+        float3 positionOS = restOS + saturate(softness.x) * displacementOS;
         VertexPositionInputs vertex = GetVertexPositionInputs(positionOS);
         output.positionCS = vertex.positionCS;
         output.positionWS = vertex.positionWS;
-        output.normalWS = TransformObjectToWorldNormal(ToonMotion_NormalOS(input.positionOS.xyz, input.normalOS, _ToonMotionShape));
+        output.normalWS = TransformObjectToWorldNormal(ToonMotion_NormalOS(restOS, input.normalOS, _ToonMotionShape, softness, displacementOS));
         output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
         output.fogFactor = ComputeFogFactor(vertex.positionCS.z);
         return output;
@@ -133,8 +163,11 @@ Shader "Render/ToonMotion"
         UNITY_SETUP_INSTANCE_ID(input);
         UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
 
-        float3 positionWS = TransformObjectToWorld(ToonMotion_PositionOS(input.positionOS.xyz, _ToonMotionShape));
-        float3 normalWS = TransformObjectToWorldNormal(ToonMotion_NormalOS(input.positionOS.xyz, input.normalOS, _ToonMotionShape));
+        float4 softness = ToonMotion_VertexSoftness(input.softness);
+        float3 restOS = input.positionOS.xyz;
+        float3 displacementOS = ToonMotion_PositionOS(restOS, _ToonMotionShape) - restOS;
+        float3 positionWS = TransformObjectToWorld(restOS + saturate(softness.x) * displacementOS);
+        float3 normalWS = TransformObjectToWorldNormal(ToonMotion_NormalOS(restOS, input.normalOS, _ToonMotionShape, softness, displacementOS));
         #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
             float3 lightDirectionWS = normalize(_LightPosition - positionWS);
         #else
@@ -155,8 +188,9 @@ Shader "Render/ToonMotion"
 
         float3 currentRestOS = input.positionOS.xyz;
         float3 previousRestOS = unity_MotionVectorsParams.x == 1 ? input.previousPositionOS : currentRestOS;
-        float3 currentOS = ToonMotion_PositionOS(currentRestOS, _ToonMotionShape);
-        float3 previousOS = ToonMotion_PositionOS(previousRestOS, _ToonMotionPrevShape);
+        float weight = saturate(ToonMotion_VertexSoftness(input.softness).x);
+        float3 currentOS = lerp(currentRestOS, ToonMotion_PositionOS(currentRestOS, _ToonMotionShape), weight);
+        float3 previousOS = lerp(previousRestOS, ToonMotion_PositionOS(previousRestOS, _ToonMotionPrevShape), weight);
         output.positionCS = TransformObjectToHClip(currentOS);
         output.positionCSNoJitter = mul(_NonJitteredViewProjMatrix, float4(TransformObjectToWorld(currentOS), 1.0));
         output.previousPositionCSNoJitter = mul(_PrevViewProjMatrix, mul(UNITY_PREV_MATRIX_M, float4(previousOS, 1.0)));
