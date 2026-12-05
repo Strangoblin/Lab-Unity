@@ -14,7 +14,7 @@
 
 ## 关键架构决策
 
-- **ToonMotion 合冲量与顶点软度（2026-12-05）**：碰撞的局部纵向和横向分量驱动压缩与双截面侧弯。测试胶囊 UV4 烘焙软度及梯度，Shader 五 Pass 共用形变。Metal 验证正落、斜落和同帧软度对照。见 [记录](2026-12-05-toon-contact-softness.md)。
+- **ToonMotion 合冲量与顶点软度（2026-12-05）**：碰撞的局部纵向和横向分量驱动压缩与双截面侧弯。测试胶囊 UV4 烘焙软度及梯度，Shader 五 Pass 共用形变。`ToonMotionSoftnessCompare` 在 Edit Mode 固定同姿势并排显示软度开关。见 [记录](2026-12-05-toon-contact-softness.md)。
 
 - **ToonMotion 顶点动画（2026-12-04）**：底面锚定，XY 和 YZ 使用共享高度的弯曲曲线。纵向由落地与蹬地冲量驱动阻尼弹簧，下落可额外拉长并增加体积。`ToonMotionTest` 已验证不同落地高度、不同帧率、连续起跳和下落拉伸。见 [记录](2026-12-04-toon-motion.md)。
 

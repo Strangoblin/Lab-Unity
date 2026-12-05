@@ -23,6 +23,8 @@
 
 测试胶囊将软度权重烘焙到 UV4（`Mesh.SetUVs(3, ...)`）。`x` 为 0～1 的软度，`yzw` 为权重在对象空间的位置梯度。测试网格用 `0.25 + 0.75 * t²(3−2t)`，从底部的 0.25 平滑过渡到顶部的 1。打开材质的 `Vertex Softness (UV4)` 后，Shader 用权重乘顶点位移，并用梯度修正法线。普通网格使用开关默认值，统一采用全量形变。
 
+用 [`ToonMotionSoftnessCompare.unity`](ToonMotionSoftnessCompare.unity) 观察开关差异。场景在 Edit Mode 固定同一组压缩和侧弯，左边为均匀形变，右边开启 UV4 软度。选中 `Right - Baked Softness`，在 Mesh Renderer 的材质中切换 `Vertex Softness (UV4)`，重点观察高度参考线附近的轮廓。
+
 ## 概述
 
 基于双层级空物体旋转的 FPS 风格相机控制器。将旋转拆分为 Yaw（水平）和 Pitch（垂直）两个独立层级，配合 WASD 局部空间移动，提供无漂移、可扩展的相机操控。
