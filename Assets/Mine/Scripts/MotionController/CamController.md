@@ -25,6 +25,8 @@
 
 用 [`ToonMotionSoftnessCompare.unity`](ToonMotionSoftnessCompare.unity) 观察开关差异。场景在 Edit Mode 固定同一组压缩和侧弯，左边为均匀形变，右边开启 UV4 软度。选中 `Right - Baked Softness`，在 Mesh Renderer 的材质中切换 `Vertex Softness (UV4)`，重点观察高度参考线附近的轮廓。
 
+测试胶囊的圆柱中段有八个高度分段，新增的七圈顶点使用同一软度函数重新计算 UV4 权重与梯度。顶点细分让沿高度变化的弯曲曲线和 Toon 明暗分界在渲染时有足够的采样点。
+
 ## 概述
 
 基于双层级空物体旋转的 FPS 风格相机控制器。将旋转拆分为 Yaw（水平）和 Pitch（垂直）两个独立层级，配合 WASD 局部空间移动，提供无漂移、可扩展的相机操控。
