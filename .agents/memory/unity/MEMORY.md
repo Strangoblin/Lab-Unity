@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **Renderer Setter 场景配置（2026-12-07）**：`Tools → Rendering → Renderer Setter` 接收 Scene、Renderer Data、URP Asset 与 Lighting Settings，一次应用到场景。见 [记录](2026-12-07-renderer-setter.md)。
+
 - **PBRScene APV 烘焙分流（2026-12-07）**：小屋使用 APV 烘焙三盏固定灯，月光与檐下聚光走实时 BRDF。动态测试球和静态建筑共用探针，零 Lightmap。见 [记录](2026-12-07-pbrscene-apv.md)。
 
 - **PBRScene 多光源 BRDF（2026-12-07）**：独立不透明场景材质，复用 `BRDF_Classic` 并逐灯处理 Forward / Forward+ 实时光照。`MoonlitCottage` 在 Metal 下以方向光、点光、聚光逐盏对照。见 [记录](2026-12-07-pbrscene-cottage.md)。
