@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **PBRScene 多光源 BRDF（2026-12-07）**：独立不透明场景材质，复用 `BRDF_Classic` 并逐灯处理 Forward / Forward+ 实时光照。`MoonlitCottage` 在 Metal 下以方向光、点光、聚光逐盏对照。见 [记录](2026-12-07-pbrscene-cottage.md)。
+
 - **ToonMotion 合冲量、软度与阻力项（2026-12-05）**：局部碰撞分量驱动压缩和侧弯，阻力项按水平速度保持后倾。测试胶囊 UV4 烘焙软度及梯度，中段新增七圈顶点。`ToonMotionSoftnessCompare` 可在 Edit Mode 对照开关。见 [记录](2026-12-05-toon-contact-softness.md)。
 
 - **ToonMotion 顶点动画（2026-12-04）**：底面锚定，XY 和 YZ 使用共享高度的弯曲曲线。纵向由落地与蹬地冲量驱动阻尼弹簧，下落可额外拉长并增加体积。`ToonMotionTest` 已验证不同落地高度、不同帧率、连续起跳和下落拉伸。见 [记录](2026-12-04-toon-motion.md)。
