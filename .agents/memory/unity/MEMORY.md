@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **PBRScene APV 烘焙分流（2026-12-07）**：小屋使用 APV 烘焙三盏固定灯，月光与檐下聚光走实时 BRDF。动态测试球和静态建筑共用探针，零 Lightmap。见 [记录](2026-12-07-pbrscene-apv.md)。
+
 - **PBRScene 多光源 BRDF（2026-12-07）**：独立不透明场景材质，复用 `BRDF_Classic` 并逐灯处理 Forward / Forward+ 实时光照。`MoonlitCottage` 在 Metal 下以方向光、点光、聚光逐盏对照。见 [记录](2026-12-07-pbrscene-cottage.md)。
 
 - **ToonMotion 合冲量、软度与阻力项（2026-12-05）**：局部碰撞分量驱动压缩和侧弯，阻力项按水平速度保持后倾。测试胶囊 UV4 烘焙软度及梯度，中段新增七圈顶点。`ToonMotionSoftnessCompare` 可在 Edit Mode 对照开关。见 [记录](2026-12-05-toon-contact-softness.md)。
