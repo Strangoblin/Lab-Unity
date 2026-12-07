@@ -23,6 +23,7 @@ Shader "Render/PBRScene"
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/MetaInput.hlsl"
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
     #include "Assets/Mine/Special/HLSL/RenderProcessor.hlsl"
 
@@ -51,6 +52,9 @@ Shader "Render/PBRScene"
         float3 normalOS : NORMAL;
         float4 tangentOS : TANGENT;
         float2 uv : TEXCOORD0;
+        #if defined(LIGHTMAP_ON)
+            float2 staticLightmapUV : TEXCOORD1;
+        #endif
         UNITY_VERTEX_INPUT_INSTANCE_ID
     };
 
@@ -66,6 +70,11 @@ Shader "Render/PBRScene"
         half fogFactor : TEXCOORD4;
         #if defined(_ADDITIONAL_LIGHTS_VERTEX)
             half3 vertexLighting : TEXCOORD5;
+        #endif
+        #if defined(LIGHTMAP_ON)
+            float2 staticLightmapUV : TEXCOORD6;
+        #elif defined(PROBE_VOLUMES_L1) || defined(PROBE_VOLUMES_L2)
+            half3 vertexGI : TEXCOORD6;
         #endif
         UNITY_VERTEX_INPUT_INSTANCE_ID
         UNITY_VERTEX_OUTPUT_STEREO
@@ -92,6 +101,12 @@ Shader "Render/PBRScene"
         #endif
         #if defined(_ADDITIONAL_LIGHTS_VERTEX)
             output.vertexLighting = VertexLighting(output.positionWS, output.normalWS);
+        #endif
+        #if defined(LIGHTMAP_ON)
+            OUTPUT_LIGHTMAP_UV(input.staticLightmapUV, unity_LightmapST, output.staticLightmapUV);
+        #elif defined(PROBE_VOLUMES_L1) || defined(PROBE_VOLUMES_L2)
+            output.vertexGI = SampleProbeSHVertex(GetAbsolutePositionWS(output.positionWS), output.normalWS,
+                GetWorldSpaceNormalizeViewDir(output.positionWS));
         #endif
         return output;
     }
@@ -130,6 +145,26 @@ Shader "Render/PBRScene"
     }
 
     // ════════════════════════════════════════════════════════════
+    //  光照贴图、空间探针或旧版 SH 提供烘焙光，统一输出给间接 BRDF
+    // ════════════════════════════════════════════════════════════
+    half3 SampleBakedGI(Varyings input, InputData inputData)
+    {
+        #if defined(LIGHTMAP_ON)
+            return SampleLightmap(input.staticLightmapUV, inputData.normalWS);
+        #elif defined(PROBE_VOLUMES_L1) || defined(PROBE_VOLUMES_L2)
+            return SampleProbeVolumePixel(input.vertexGI, GetAbsolutePositionWS(inputData.positionWS),
+                inputData.normalWS, inputData.viewDirectionWS, input.positionCS.xy);
+        #else
+            return SampleSH(inputData.normalWS);
+        #endif
+    }
+
+    half3 SurfaceAlbedo(float2 uv)
+    {
+        return SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, TRANSFORM_TEX(uv, _BaseMap)).rgb * _BaseColor.rgb;
+    }
+
+    // ════════════════════════════════════════════════════════════
     //  逐灯计算 Lambert + Cook–Torrance GGX，并应用衰减和阴影
     // ════════════════════════════════════════════════════════════
     float3 EvaluateLight(Light light, InputData inputData, float3 albedo, float metallic,
@@ -154,15 +189,14 @@ Shader "Render/PBRScene"
     }
 
     // ════════════════════════════════════════════════════════════
-    //  SH 和环境反射提供间接光，主光与可见附加光共用直接 BRDF
+    //  合成烘焙光和环境反射，并为可见实时灯逐盏计算直接 BRDF
     // ════════════════════════════════════════════════════════════
     half4 Frag(Varyings input) : SV_Target
     {
         UNITY_SETUP_INSTANCE_ID(input);
         UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
-        float2 uv = TRANSFORM_TEX(input.uv, _BaseMap);
-        half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv).rgb * _BaseColor.rgb;
+        half3 albedo = SurfaceAlbedo(input.uv);
         half metallic = saturate(_Metallic);
         half roughness = clamp(_Roughness, 0.05h, 1.0h);
 
@@ -180,7 +214,7 @@ Shader "Render/PBRScene"
         half alpha = 1;
         BRDFData environmentBRDF;
         InitializeBRDFData(albedo, metallic, half3(0, 0, 0), 1 - roughness, alpha, environmentBRDF);
-        float3 color = GlobalIllumination(environmentBRDF, (BRDFData)0, 0, SampleSH(inputData.normalWS),
+        float3 color = GlobalIllumination(environmentBRDF, (BRDFData)0, 0, SampleBakedGI(input, inputData),
             1, input.positionWS, inputData.normalWS, inputData.viewDirectionWS, inputData.normalizedScreenSpaceUV);
 
         float NdotV = max(saturate(dot(inputData.normalWS, inputData.viewDirectionWS)), 1e-4);
@@ -232,6 +266,55 @@ Shader "Render/PBRScene"
             return half4(normalWS, 0);
         #endif
     }
+
+    struct MetaAttributes
+    {
+        float4 positionOS : POSITION;
+        float2 uv : TEXCOORD0;
+        float2 staticLightmapUV : TEXCOORD1;
+        float2 dynamicLightmapUV : TEXCOORD2;
+    };
+
+    struct MetaVaryings
+    {
+        float4 positionCS : SV_POSITION;
+        float2 uv : TEXCOORD0;
+        #if defined(EDITOR_VISUALIZATION)
+            float2 vizUV : TEXCOORD1;
+            float4 lightCoord : TEXCOORD2;
+        #endif
+    };
+
+    // ════════════════════════════════════════════════════════════
+    //  向 Unity 光照烘焙器提供表面反射率和自发光
+    // ════════════════════════════════════════════════════════════
+    MetaVaryings VertMeta(MetaAttributes input)
+    {
+        MetaVaryings output = (MetaVaryings)0;
+        output.positionCS = UnityMetaVertexPosition(input.positionOS.xyz, input.staticLightmapUV, input.dynamicLightmapUV);
+        output.uv = input.uv;
+        #if defined(EDITOR_VISUALIZATION)
+            UnityEditorVizData(input.positionOS.xyz, input.uv, input.staticLightmapUV, input.dynamicLightmapUV,
+                output.vizUV, output.lightCoord);
+        #endif
+        return output;
+    }
+
+    half4 FragMeta(MetaVaryings input) : SV_Target
+    {
+        half alpha = 1;
+        BRDFData brdf;
+        InitializeBRDFData(SurfaceAlbedo(input.uv), saturate(_Metallic), half3(0, 0, 0),
+            1 - clamp(_Roughness, 0.05h, 1.0h), alpha, brdf);
+        MetaInput meta = (MetaInput)0;
+        meta.Albedo = brdf.diffuse + brdf.specular * brdf.roughness * 0.5h;
+        meta.Emission = _EmissionColor.rgb;
+        #if defined(EDITOR_VISUALIZATION)
+            meta.VizUV = input.vizUV;
+            meta.LightCoord = input.lightCoord;
+        #endif
+        return UnityMetaFragment(meta);
+    }
     ENDHLSL
 
     SubShader
@@ -256,6 +339,10 @@ Shader "Render/PBRScene"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile _ LIGHTMAP_ON
+            #pragma multi_compile _ DIRLIGHTMAP_COMBINED
+            #pragma multi_compile _ EVALUATE_SH_MIXED EVALUATE_SH_VERTEX
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ProbeVolumeVariants.hlsl"
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _LIGHT_LAYERS
@@ -304,6 +391,19 @@ Shader "Render/PBRScene"
             #pragma multi_compile_instancing
             #pragma shader_feature_local _NORMALMAP
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "Meta"
+            Tags { "LightMode"="Meta" }
+            Cull Off
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex VertMeta
+            #pragma fragment FragMeta
+            #pragma shader_feature EDITOR_VISUALIZATION
             ENDHLSL
         }
     }
