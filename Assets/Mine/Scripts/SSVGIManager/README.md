@@ -2,21 +2,33 @@
 
 SSVGI 在每个接收实例的顶点上累积屏幕空间漫反射间接光。相机每帧提供一次观测，同一个顶点移动到另一屏幕坐标时仍读写自己的历史。目标是在相同的 SSGI 追踪预算下压低噪声和屏幕重投影拖影，同时量出顶点密度带来的细节损失。
 
-首轮使用独立的 `SSVGIManager`、验证场景、Renderer 配置和测试 Shader。测试材质提供固定反照率、深度和法线，单独展示间接漫反射。测试对象为静态不透明 `MeshRenderer`，相机为单台 Base Game Camera。第一轮只评估漫反射，镜面反射、AO、蒙皮、LOD 和多相机共享缓存各自另行验证。
+原型使用独立的 `SSVGIManager`、验证场景、Renderer 配置和测试 Shader。测试对象为静态不透明 `MeshRenderer`，相机为单台 Base Game Camera。DiffuseGI 进入顶点或屏幕历史，AO 和 Specular GI 使用现有屏幕路径。
 
 ## 运行小屋示例
 
 1. 打开 [EmberfallCottage](Demo/EmberfallCottage.unity)。如果本机还没有 `SSVGI_Pipeline` Quality 档，在 **Tools → Renderer Setter** 中依次选中 `EmberfallCottage`、[SSVGI_Renderer](Demo/SSVGI_Renderer.asset)、[SSVGI_Pipeline](Demo/SSVGI_Pipeline.asset) 和 [SSVGI_Lighting](Demo/SSVGI_Lighting.lighting)，点击 **Set Scene Renderer**。已有该档时，在 Quality 中选中即可。
-2. 进入 Play，在 Game 视图观察。选中 Hierarchy 的 `SSVGI · Receiver history`，在 Inspector 的 **Display** 切换 `Vertex GI`、`Screen Temporal`、`Screen Current` 和 `Base Only`，分别观察顶点历史、像素时域、当前帧与基础光。`Samples` 和 `Age` 显示接收次数和最后观测的年龄。`Input → Known Colors` 只用于验证顶点接收。
+2. 进入 Play，在 Game 视图观察。选中 Hierarchy 的 `SSVGI · Receiver history`，在 Inspector 的 **Display** 切换 `Vertex GI`、`Screen Temporal`、`Screen Current`，分别选择 DiffuseGI 的顶点历史、像素时域和当前帧。`Base Only` 关闭三路。**Contribution Strengths** 里的 `Intensity`、`AO Intensity`、`Specular Intensity` 分别控制三路贡献，设为 `0` 即关闭对应计算。`Samples`、`Age` 和 `Input → Known Colors` 用于观察顶点接收。
 3. 比较炉火旁的细分地面与水晶旁的双三角形地面。要测试遮挡，启用 `Movable occluder · drag into view` 并将它移到西侧石板前，观察 `Samples` 与 `Age`，移开后看样本继续增长。
 
 验证配置使用单台全视口 Base Game Camera、Forward、世界空间法线及 1× MSAA。接收网格可读，含一个三角形子网格且 `baseVertex = 0`，接收器避免静态合批。刚体变换会使该实例的缓存失效，移动接收器需在新位置重新收敛。
+
+## 三路贡献与更新边界
+
+| 贡献 | 当前处理 | 降频实验的边界 |
+|---|---|---|
+| DiffuseGI | 同一个 `DiffuseGI.Resolved` 供顶点历史或屏幕对照使用，最终只合成所选路径 | 优先只降低顶点模式的 DiffuseGI 追踪和接收频率，跳过更新的帧继续显示顶点缓存 |
+| AO | 复用 `AOFeature.AOPass.RecordIntegrated` 和独立屏幕时域，沿用现有合成对场景与漫反射乘可见度的行为 | 每帧更新，观察移动遮挡物的接触变化 |
+| Specular GI | 复用 `SpecularGIFeature.SpecularGIPass.RecordIntegrated`、独立屏幕时域和现有 Fresnel 合成，小屋采用全局近似粗糙度 | 每帧更新，观察视角变化和反射响应 |
+
+三路读取同一份合成前的不透明颜色、深度与法线。追踪记录完毕后，顶点模式先绘制深度相等的 DiffuseGI 接收面，再由 `SSGIComposite` 应用 AO 与反射；屏幕模式把屏幕 DiffuseGI 一起交给同一个合成 Shader。三路接入是首阶段，顶点降频是下一阶段。方向性入射光与多次反弹在前两阶段建立对照后分别试验。
+
+在 Metal、960 × 640 的小屋对照中，三路各自开启均产生可测画面贡献。全部强度设为零时与 `Base Only` 的读回一致。开启 AO 和 Specular GI 前后，1,416 个顶点的漫反射历史均值及采样次数逐项一致。
 
 ## 验证结果
 
 Unity 6000.3.14f1 / URP 17.3 / Metal 下，已知颜色输入覆盖 1,416 个顶点中的 821 个，验证了两个共用网格的石板分别保存各自的颜色。西侧石板被遮挡时，36 个顶点的均值、样本数与最后观测帧保持原值，东侧仍有 29 个顶点接收样本。移开遮挡后，西侧有 34 个顶点恢复采样。切换真实 DiffuseGI 后，读回有 818 个顶点接收了非零间接光。
 
-四组 Play Mode 对照各采集 136 帧，共 544 个不同的 Unity 帧。相机轨迹、600 × 400 的渲染目标、Medium DDA 每像素 6 条射线和曝光固定。下表为同一 9 个世界空间地面点的线性亮度 RMS。静止列测量预热后的时间波动，转动列测量相邻帧亮度差。
+仅测 DiffuseGI 的四组 Play Mode 对照各采集 136 帧，共 544 个不同的 Unity 帧。相机轨迹、600 × 400 的渲染目标、Medium DDA 每像素 6 条射线和曝光固定。下表为同一 9 个世界空间地面点的线性亮度 RMS。静止列测量预热后的时间波动，转动列测量相邻帧亮度差。
 
 | 模式 | 静止 RMS | 转动 RMS |
 |---|---:|---:|

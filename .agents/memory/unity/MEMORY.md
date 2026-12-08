@@ -14,7 +14,7 @@
 
 ## 关键架构决策
 
-- **SSVGI 顶点接收原型（2026-12-08）**：中世纪小屋复用 DiffuseGI 空间 Resolve，按网格实例在 GPU 累积顶点历史。Metal 验证实例隔离、遮挡冻结和恢复。固定追踪预算下，静止和转镜头采样的亮度 RMS 均低于匹配时间常数的屏幕时域。见 [记录](2026-12-08-ssvgi-prototype.md)。
+- **SSVGI 顶点接收原型（2026-12-08）**：小屋接通三路 SSGI，DiffuseGI 可选顶点或屏幕历史，AO 与 Specular GI 各走屏幕时域。Metal 三路开关对照通过。固定预算下，顶点 DiffuseGI 的亮度 RMS 低于匹配时间常数的屏幕时域。见 [记录](2026-12-08-ssvgi-prototype.md)。
 
 - **PBRScene 双平面与单步视差（2026-12-08）**：投影选轴与单步偏移复用共享 HLSL。月下小屋的釉瓦与木板共四种材质接入底色、法线与高度。见 [记录](2026-12-08-pbrscene-projection-parallax.md)。
 

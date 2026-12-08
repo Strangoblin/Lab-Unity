@@ -15,7 +15,11 @@ namespace Mine.SSVGI
         public MeshFilter[] receivers = Array.Empty<MeshFilter>();
         public DisplayMode display = DisplayMode.VertexGI;
         public InputMode input = InputMode.DiffuseGI;
+        [Header("Contribution Strengths")]
         [Min(0)] public float intensity = 1;
+        [Range(0, 10)] public float aoIntensity;
+        [Range(0, 10)] public float specularIntensity;
+        [Header("Vertex History")]
         [Min(0.01f)] public float timeConstant = 0.5f;
         [Min(0.001f)] public float maxDepthError = 0.055f;
         [Min(0)] public float holdSeconds = 1.5f;

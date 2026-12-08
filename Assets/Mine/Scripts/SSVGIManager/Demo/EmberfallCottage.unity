@@ -1579,6 +1579,8 @@ MonoBehaviour:
   display: 0
   input: 0
   intensity: 2.65
+  aoIntensity: 0.7
+  specularIntensity: 0.45
   timeConstant: 0.5
   maxDepthError: 0.055
   holdSeconds: 1.5
