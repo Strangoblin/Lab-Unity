@@ -44,7 +44,7 @@ namespace Mine.SSSLutBaker
         //  菜单入口
         // ════════════════════════════════════════════════════════
 
-        [MenuItem("Tools/SSS Lut Baker...")]
+        [MenuItem("Tools/Baker/SSS Lut Baker...")]
         public static void ShowWindow()
         {
             var window = GetWindow<SSSLutBakerWindow>(false, "SSS Lut Baker", true);

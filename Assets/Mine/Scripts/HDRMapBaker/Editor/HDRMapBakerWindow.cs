@@ -56,7 +56,7 @@ namespace Mine.HDRMaps.Editor
         //  菜单入口
         // ════════════════════════════════════════════════════════
 
-        [MenuItem("Tools/HDR Map Baker...")]
+        [MenuItem("Tools/Baker/HDR Map Baker...")]
         public static void ShowWindow()
         {
             var window = GetWindow<HDRMapBakerWindow>(false, "HDR Map Baker", true);

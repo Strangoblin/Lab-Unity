@@ -12,7 +12,7 @@ namespace Mine.Rendering
     /// <summary>Applies a render pipeline, camera renderer, and Lighting Settings to a scene.</summary>
     public sealed class RendererSetter : EditorWindow
     {
-        private const string Menu = "Tools/Rendering/Renderer Setter";
+        private const string Menu = "Tools/Renderer Setter";
         private const string QualitySettingsPath = "ProjectSettings/QualitySettings.asset";
 
         [SerializeField] private SceneAsset _sceneAsset;
@@ -34,16 +34,17 @@ namespace Mine.Rendering
 
         private void OnGUI()
         {
-            _sceneAsset = (SceneAsset)EditorGUILayout.ObjectField("场景", _sceneAsset, typeof(SceneAsset), false);
-            _renderer = (ScriptableRendererData)EditorGUILayout.ObjectField("渲染器", _renderer, typeof(ScriptableRendererData), false);
-            _pipeline = (UniversalRenderPipelineAsset)EditorGUILayout.ObjectField("管线", _pipeline, typeof(UniversalRenderPipelineAsset), false);
-            _lighting = (LightingSettings)EditorGUILayout.ObjectField("光照", _lighting, typeof(LightingSettings), false);
+            EditorGUILayout.LabelField("Renderer Setter", EditorStyles.boldLabel);
+            _sceneAsset = (SceneAsset)EditorGUILayout.ObjectField("Scene", _sceneAsset, typeof(SceneAsset), false);
+            _renderer = (ScriptableRendererData)EditorGUILayout.ObjectField("Renderer", _renderer, typeof(ScriptableRendererData), false);
+            _pipeline = (UniversalRenderPipelineAsset)EditorGUILayout.ObjectField("Pipeline", _pipeline, typeof(UniversalRenderPipelineAsset), false);
+            _lighting = (LightingSettings)EditorGUILayout.ObjectField("Lighting", _lighting, typeof(LightingSettings), false);
 
             GUILayout.Space(8);
             bool canApply = _sceneAsset && _renderer && _pipeline && _lighting && !EditorApplication.isPlayingOrWillChangePlaymode;
             using (new EditorGUI.DisabledScope(!canApply))
             {
-                if (GUILayout.Button("应用到场景"))
+                if (GUILayout.Button("Set Scene Renderer", GUILayout.Height(32)))
                 {
                     try
                     {

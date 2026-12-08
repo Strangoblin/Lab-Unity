@@ -42,7 +42,7 @@ public sealed class RampBakerWindow : EditorWindow
     //  菜单入口
     // ════════════════════════════════════════════════════════
 
-    [MenuItem("Tools/Color Ramp Baker...")]
+    [MenuItem("Tools/Baker/Color Ramp Baker...")]
     public static void ShowWindow()
     {
         var window = GetWindow<RampBakerWindow>(false, "Color Ramp Baker", true);

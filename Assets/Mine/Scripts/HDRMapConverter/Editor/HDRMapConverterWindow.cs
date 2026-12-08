@@ -57,7 +57,7 @@ namespace Mine.HDRMaps.Editor
         //  菜单入口
         // ════════════════════════════════════════════════════════
 
-        [MenuItem("Tools/HDR Map Converter...")]
+        [MenuItem("Tools/Processor/HDR Map Converter...")]
         public static void ShowWindow()
         {
             var window = GetWindow<HDRMapConverterWindow>(false, "HDR Map Converter", true);

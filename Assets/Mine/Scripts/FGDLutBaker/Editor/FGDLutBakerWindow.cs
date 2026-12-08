@@ -43,7 +43,7 @@ public sealed class FGDLutBakerWindow : EditorWindow
     //  菜单入口
     // ════════════════════════════════════════════════════════
 
-    [MenuItem("Tools/FGD Lut Baker...")]
+    [MenuItem("Tools/Baker/FGD Lut Baker...")]
     public static void ShowWindow()
     {
         var window = GetWindow<FGDLutBakerWindow>(false, "FGD Lut Baker", true);

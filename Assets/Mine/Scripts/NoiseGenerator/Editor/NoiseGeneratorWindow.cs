@@ -95,7 +95,7 @@ public sealed class NoiseGeneratorWindow : EditorWindow
     //  菜单与生命周期
     // ═══════════════════════════════════════════════════════
 
-    [MenuItem("Tools/Noise Generator...")]
+    [MenuItem("Tools/Generator/Noise Generator...")]
     public static void ShowWindow()
     {
         var window = GetWindow<NoiseGeneratorWindow>(false, "Noise Generator", true);

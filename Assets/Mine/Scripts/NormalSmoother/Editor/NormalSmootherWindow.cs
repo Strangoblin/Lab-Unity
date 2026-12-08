@@ -67,7 +67,7 @@ namespace Mine.NormalSmoother
         //  菜单与生命周期
         // ════════════════════════════════════════════════════════
 
-        [MenuItem("Tools/Normal Smoother...")]
+        [MenuItem("Tools/Processor/Normal Smoother...")]
         public static void ShowWindow()
         {
             var window = GetWindow<NormalSmootherWindow>(false, "Normal Smoother", true);

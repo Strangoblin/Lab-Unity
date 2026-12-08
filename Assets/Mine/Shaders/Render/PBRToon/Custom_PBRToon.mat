@@ -81,7 +81,7 @@ Material:
     - _OutlineAlpha: 1
     - _OutlineBias: 1
     - _OutlineColor: 0.5
-    - _OutlineScale: 1
+    - _OutlineScale: 0.5
     - _RimIntensity: 0.5
     - _RimRange: 0.5
     - _RimStrength: 0.5

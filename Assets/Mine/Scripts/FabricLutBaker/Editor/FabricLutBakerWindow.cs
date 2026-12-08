@@ -42,7 +42,7 @@ namespace Mine.FabricLutBaker
         //  菜单入口
         // ════════════════════════════════════════════════════════
 
-        [MenuItem("Tools/Fabric Lut Baker...")]
+        [MenuItem("Tools/Baker/Fabric Lut Baker...")]
         public static void ShowWindow()
         {
             var window = GetWindow<FabricLutBakerWindow>(false, "Fabric Lut Baker", true);
