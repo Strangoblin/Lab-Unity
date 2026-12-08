@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **SSVGI 顶点接收方案（2026-12-08）**：独立原型复用 DiffuseGI 的空间 Resolve，通过同帧几何校验接收顶点样本，并按网格实例在 GPU 跨帧累积。方案阶段。见 [SSVGIManager](../../../Assets/Mine/Scripts/SSVGIManager/README.md)。
+
 - **PBRScene 双平面与单步视差（2026-12-08）**：投影选轴与单步偏移复用共享 HLSL。月下小屋的釉瓦与木板共四种材质接入底色、法线与高度。见 [记录](2026-12-08-pbrscene-projection-parallax.md)。
 
 - **Renderer Setter 场景配置（2026-12-07）**：`Tools → Rendering → Renderer Setter` 接收 Scene、Renderer Data、URP Asset 与 Lighting Settings，一次应用到场景。见 [记录](2026-12-07-renderer-setter.md)。
