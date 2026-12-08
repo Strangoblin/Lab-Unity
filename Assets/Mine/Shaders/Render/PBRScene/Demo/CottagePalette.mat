@@ -473,7 +473,10 @@ Material:
   m_Shader: {fileID: 4800000, guid: 258f5ba2279ef4db4a148e5910af4a16, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
+  m_ValidKeywords:
+  - _BIPLANAR
+  - _NORMALMAP
+  - _PARALLAXMAP
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
@@ -486,19 +489,28 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: 7c70f5e3d0442409991d44d11e52bc78, type: 3}
+        m_Scale: {x: 1.1415526, y: 0.63}
+        m_Offset: {x: 0.8653, y: 0.22}
+    - _HeightMap:
+        m_Texture: {fileID: 2800000, guid: 38c3089bd33f7477fb69a822a9127b87, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _NormalMap:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: b23d87eb290684263aa9477337156ab8, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _Metallic: 0
-    - _NormalScale: 1
+    - _NormalScale: 0.52
+    - _ParallaxDepth: 0.026
+    - _ProjectionScale: 1
+    - _ProjectionSharpness: 2
     - _Roughness: 0.66
-    - _UseNormalMap: 0
+    - _UseBiplanar: 1
+    - _UseNormalMap: 1
+    - _UseParallax: 1
     m_Colors:
     - _BaseColor: {r: 0.7411765, g: 0.50980395, b: 0.3764706, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 0}
@@ -641,7 +653,10 @@ Material:
   m_Shader: {fileID: 4800000, guid: 258f5ba2279ef4db4a148e5910af4a16, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
+  m_ValidKeywords:
+  - _BIPLANAR
+  - _NORMALMAP
+  - _PARALLAXMAP
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
@@ -654,19 +669,28 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: 7c70f5e3d0442409991d44d11e52bc78, type: 3}
+        m_Scale: {x: 1.1415526, y: 0.63}
+        m_Offset: {x: 0.8653, y: 0.22}
+    - _HeightMap:
+        m_Texture: {fileID: 2800000, guid: 38c3089bd33f7477fb69a822a9127b87, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _NormalMap:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: b23d87eb290684263aa9477337156ab8, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _Metallic: 0
-    - _NormalScale: 1
+    - _NormalScale: 0.59
+    - _ParallaxDepth: 0.029
+    - _ProjectionScale: 1
+    - _ProjectionSharpness: 2
     - _Roughness: 0.75
-    - _UseNormalMap: 0
+    - _UseBiplanar: 1
+    - _UseNormalMap: 1
+    - _UseParallax: 1
     m_Colors:
     - _BaseColor: {r: 0.5568628, g: 0.34509805, b: 0.3137255, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 0}
@@ -823,7 +847,10 @@ Material:
   m_Shader: {fileID: 4800000, guid: 258f5ba2279ef4db4a148e5910af4a16, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
+  m_ValidKeywords:
+  - _BIPLANAR
+  - _NORMALMAP
+  - _PARALLAXMAP
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
@@ -836,19 +863,28 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: 02b9eb3b468a5411faf2e5ccc96c3122, type: 3}
+        m_Scale: {x: 1.9, y: 2.25}
+        m_Offset: {x: 0, y: 0}
+    - _HeightMap:
+        m_Texture: {fileID: 2800000, guid: b74ae30464735445ebda62b697812015, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _NormalMap:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: e877ed6db015e420d9c016c60788ac0c, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _Metallic: 0.12
-    - _NormalScale: 1
+    - _NormalScale: 0.68
+    - _ParallaxDepth: 0.046
+    - _ProjectionScale: 1
+    - _ProjectionSharpness: 2
     - _Roughness: 0.43
-    - _UseNormalMap: 0
+    - _UseBiplanar: 1
+    - _UseNormalMap: 1
+    - _UseParallax: 1
     m_Colors:
     - _BaseColor: {r: 0.3529412, g: 0.5137255, b: 0.5764706, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 0}
@@ -865,7 +901,10 @@ Material:
   m_Shader: {fileID: 4800000, guid: 258f5ba2279ef4db4a148e5910af4a16, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
+  m_ValidKeywords:
+  - _BIPLANAR
+  - _NORMALMAP
+  - _PARALLAXMAP
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
@@ -878,19 +917,28 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: 02b9eb3b468a5411faf2e5ccc96c3122, type: 3}
+        m_Scale: {x: 1.9, y: 2.25}
+        m_Offset: {x: 0, y: 0}
+    - _HeightMap:
+        m_Texture: {fileID: 2800000, guid: b74ae30464735445ebda62b697812015, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _NormalMap:
-        m_Texture: {fileID: 0}
+        m_Texture: {fileID: 2800000, guid: e877ed6db015e420d9c016c60788ac0c, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _Metallic: 0.16
-    - _NormalScale: 1
+    - _NormalScale: 0.68
+    - _ParallaxDepth: 0.046
+    - _ProjectionScale: 1
+    - _ProjectionSharpness: 2
     - _Roughness: 0.34
-    - _UseNormalMap: 0
+    - _UseBiplanar: 1
+    - _UseNormalMap: 1
+    - _UseParallax: 1
     m_Colors:
     - _BaseColor: {r: 0.3254902, g: 0.43529412, b: 0.53333336, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 0}

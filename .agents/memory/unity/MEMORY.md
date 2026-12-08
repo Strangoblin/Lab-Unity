@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **PBRScene 双平面与单步视差（2026-12-08）**：投影选轴与单步偏移复用共享 HLSL。月下小屋的釉瓦与木板共四种材质接入底色、法线与高度。见 [记录](2026-12-08-pbrscene-projection-parallax.md)。
+
 - **Renderer Setter 场景配置（2026-12-07）**：`Tools → Rendering → Renderer Setter` 接收 Scene、Renderer Data、URP Asset 与 Lighting Settings，一次应用到场景。见 [记录](2026-12-07-renderer-setter.md)。
 
 - **PBRScene APV 烘焙分流（2026-12-07）**：小屋使用 APV 烘焙三盏固定灯，月光与檐下聚光走实时 BRDF。动态测试球和静态建筑共用探针，零 Lightmap。见 [记录](2026-12-07-pbrscene-apv.md)。
