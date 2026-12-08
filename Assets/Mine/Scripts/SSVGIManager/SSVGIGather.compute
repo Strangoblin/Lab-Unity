@@ -1,0 +1,114 @@
+#pragma kernel Gather
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+struct AnchorPair { float4 positionA, normalA, positionB, normalB; };
+struct VertexHistory
+{
+    float3 mean;
+    uint count;
+    uint lastFrame;
+    uint generation;
+    float lastTime;
+    float confidence;
+};
+
+StructuredBuffer<AnchorPair> _SSVGIAnchors;
+RWStructuredBuffer<VertexHistory> _SSVGIHistory;
+Texture2D<float> _SSVGIDepth;
+Texture2D<float4> _SSVGINormals;
+Texture2D<float4> _SSVGISignal;
+float4x4 _SSVGIView, _SSVGIViewProjection, _SSVGIInverseViewProjection;
+float4 _SSVGICameraPosition;
+float4 _SSVGICameraToEye;
+float4 _SSVGIViewport; // width, height, near, far
+float4 _SSVGITiming;   // seconds, observation interval, time constant, eye-depth tolerance cap
+int _SSVGIKnownColors;
+int _SSVGIVertexCount;
+int _SSVGIFrame;
+
+bool Observe(float4 anchor, float3 normalWS, out float4 observation)
+{
+    observation = 0;
+    if (anchor.w == 0)
+        return false;
+    float3 toEye = _SSVGICameraPosition.w > 0.5 ? _SSVGICameraToEye.xyz
+        : SafeNormalize(_SSVGICameraPosition.xyz - anchor.xyz);
+    if (dot(toEye, normalWS) <= 0.035)
+        return false;
+
+    float4 clip = mul(_SSVGIViewProjection, float4(anchor.xyz, 1));
+    float eyeDepth = -mul(_SSVGIView, float4(anchor.xyz, 1)).z;
+    if (clip.w <= 0 || eyeDepth <= _SSVGIViewport.z || eyeDepth >= _SSVGIViewport.w)
+        return false;
+    float2 uv = clip.xy / clip.w * 0.5 + 0.5;
+    #if UNITY_UV_STARTS_AT_TOP
+        uv.y = 1 - uv.y;
+    #endif
+    if (any(uv < 0) || any(uv >= 1))
+        return false;
+
+    int2 pixel = int2(uv * _SSVGIViewport.xy);
+    float rawDepth = _SSVGIDepth.Load(int3(pixel, 0));
+    #if UNITY_REVERSED_Z
+        if (rawDepth <= 0.000001)
+            return false;
+        float deviceDepth = rawDepth;
+    #else
+        if (rawDepth >= 0.999999)
+            return false;
+        float deviceDepth = lerp(UNITY_NEAR_CLIP_VALUE, 1, rawDepth);
+    #endif
+    float3 sampleNormal = _SSVGINormals.Load(int3(pixel, 0)).xyz;
+    if (dot(sampleNormal, sampleNormal) < 0.25 || dot(normalWS, normalize(sampleNormal)) < 0.82)
+        return false;
+
+    float2 pixelUV = (float2(pixel) + 0.5) / _SSVGIViewport.xy;
+    float3 visibleWS = ComputeWorldSpacePosition(pixelUV, deviceDepth, _SSVGIInverseViewProjection);
+    float visibleEye = -mul(_SSVGIView, float4(visibleWS, 1)).z;
+    float tolerance = min(_SSVGITiming.w, max(0.012, eyeDepth * 0.004));
+    if (abs(visibleEye - eyeDepth) > tolerance)
+        return false;
+
+    if (_SSVGIKnownColors != 0)
+        observation = anchor.x < 0 ? float4(0.80, 0.20, 0.05, 1) : float4(0.04, 0.30, 0.80, 1);
+    else
+        observation = _SSVGISignal.Load(int3(pixel, 0));
+    return all(isfinite(observation));
+}
+
+[numthreads(64, 1, 1)]
+void Gather(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)_SSVGIVertexCount)
+        return;
+    AnchorPair anchors = _SSVGIAnchors[id.x];
+    VertexHistory state = _SSVGIHistory[id.x];
+    uint generation = (uint)anchors.normalA.w;
+    bool reset = state.generation != generation;
+    if (reset)
+    {
+        state = (VertexHistory)0;
+        state.generation = generation;
+    }
+
+    float4 a, b;
+    bool validA = Observe(anchors.positionA, anchors.normalA.xyz, a);
+    bool validB = Observe(anchors.positionB, anchors.normalB.xyz, b);
+    uint validCount = (uint)validA + (uint)validB;
+    if (validCount == 0)
+    {
+        if (reset)
+            _SSVGIHistory[id.x] = state;
+        return;
+    }
+
+    float4 sample = ((validA ? a : 0) + (validB ? b : 0)) / validCount;
+    float weight = state.count < 8 ? rcp(state.count + 1.0)
+        : 1 - exp(-_SSVGITiming.y / max(_SSVGITiming.z, 0.01));
+    state.mean = lerp(state.mean, max(0, sample.rgb), weight);
+    state.confidence = lerp(state.confidence, saturate(sample.a), weight);
+    state.count = min(state.count + 1, 16777216u);
+    state.lastFrame = (uint)_SSVGIFrame;
+    state.lastTime = _SSVGITiming.x;
+    _SSVGIHistory[id.x] = state;
+}
