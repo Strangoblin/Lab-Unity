@@ -16,6 +16,16 @@ Shader "Render/PBRScene"
         [Normal] _NormalMap ("Normal Map", 2D) = "bump" {}
         _NormalScale ("Normal Strength", Range(0, 2)) = 1
 
+        [Header(Projection)]
+        [Toggle(_BIPLANAR)] _UseBiplanar ("Use Biplanar Mapping", Float) = 0
+        _ProjectionScale ("Projection Repeats per Meter", Range(0.1, 20)) = 1
+        _ProjectionSharpness ("Projection Blend Sharpness", Range(1, 8)) = 2
+
+        [Header(Parallax)]
+        [Toggle(_PARALLAXMAP)] _UseParallax ("Use Parallax", Float) = 0
+        [NoScaleOffset] _HeightMap ("Height Map", 2D) = "white" {}
+        _ParallaxDepth ("Parallax Depth", Range(0, 0.1)) = 0.015
+
         [Header(Emission)]
         [HDR] _EmissionColor ("Emission Color", Color) = (0, 0, 0, 0)
     }
@@ -26,6 +36,7 @@ Shader "Render/PBRScene"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/MetaInput.hlsl"
     #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
     #include "Assets/Mine/Special/HLSL/RenderProcessor.hlsl"
+    #include "Assets/Mine/Special/HLSL/CustomProcessor.hlsl"
 
     TEXTURE2D(_BaseMap);
     SAMPLER(sampler_BaseMap);
@@ -40,6 +51,11 @@ Shader "Render/PBRScene"
         float _UseNormalMap;
         float4 _NormalMap_ST;
         half _NormalScale;
+        float _UseBiplanar;
+        float _ProjectionScale;
+        float _ProjectionSharpness;
+        float _UseParallax;
+        float _ParallaxDepth;
         half4 _EmissionColor;
     CBUFFER_END
 
@@ -63,7 +79,7 @@ Shader "Render/PBRScene"
         float4 positionCS : SV_POSITION;
         float3 positionWS : TEXCOORD0;
         float3 normalWS : TEXCOORD1;
-        #if defined(_NORMALMAP)
+        #if !defined(_BIPLANAR) && (defined(_NORMALMAP) || defined(_PARALLAXMAP))
             float4 tangentWS : TEXCOORD2;
         #endif
         float2 uv : TEXCOORD3;
@@ -80,6 +96,8 @@ Shader "Render/PBRScene"
         UNITY_VERTEX_OUTPUT_STEREO
     };
 
+    #include "PBRSceneSurface.hlsl"
+
     // ════════════════════════════════════════════════════════════
     //  颜色与深度 Pass 共用几何和可选切线基
     // ════════════════════════════════════════════════════════════
@@ -95,7 +113,7 @@ Shader "Render/PBRScene"
         output.normalWS = TransformObjectToWorldNormal(input.normalOS);
         output.uv = input.uv;
         output.fogFactor = ComputeFogFactor(output.positionCS.z);
-        #if defined(_NORMALMAP)
+        #if !defined(_BIPLANAR) && (defined(_NORMALMAP) || defined(_PARALLAXMAP))
             output.tangentWS = float4(TransformObjectToWorldDir(input.tangentOS.xyz),
                 input.tangentOS.w * GetOddNegativeScale());
         #endif
@@ -128,23 +146,6 @@ Shader "Render/PBRScene"
     }
 
     // ════════════════════════════════════════════════════════════
-    //  Forward 与 DepthNormals 共用法线贴图采样和变换
-    // ════════════════════════════════════════════════════════════
-    float3 SurfaceNormalWS(Varyings input)
-    {
-        float3 normalWS = NormalizeNormalPerPixel(input.normalWS);
-        #if defined(_NORMALMAP)
-            float2 uv = TRANSFORM_TEX(input.uv, _NormalMap);
-            float3 normalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uv), _NormalScale);
-            float3 tangentWS = normalize(input.tangentWS.xyz);
-            float3 bitangentWS = cross(normalWS, tangentWS) * input.tangentWS.w;
-            normalWS = NormalizeNormalPerPixel(TransformTangentToWorld(normalTS,
-                float3x3(tangentWS, bitangentWS, normalWS)));
-        #endif
-        return normalWS;
-    }
-
-    // ════════════════════════════════════════════════════════════
     //  光照贴图、空间探针或旧版 SH 提供烘焙光，统一输出给间接 BRDF
     // ════════════════════════════════════════════════════════════
     half3 SampleBakedGI(Varyings input, InputData inputData)
@@ -157,11 +158,6 @@ Shader "Render/PBRScene"
         #else
             return SampleSH(inputData.normalWS);
         #endif
-    }
-
-    half3 SurfaceAlbedo(float2 uv)
-    {
-        return SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, TRANSFORM_TEX(uv, _BaseMap)).rgb * _BaseColor.rgb;
     }
 
     // ════════════════════════════════════════════════════════════
@@ -196,14 +192,15 @@ Shader "Render/PBRScene"
         UNITY_SETUP_INSTANCE_ID(input);
         UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
-        half3 albedo = SurfaceAlbedo(input.uv);
         half metallic = saturate(_Metallic);
         half roughness = clamp(_Roughness, 0.05h, 1.0h);
 
         InputData inputData = (InputData)0;
         inputData.positionWS = input.positionWS;
-        inputData.normalWS = SurfaceNormalWS(input);
         inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+        PBRSceneSurface surface = PBRSceneSampleSurface(input, inputData.viewDirectionWS, true);
+        half3 albedo = surface.albedo;
+        inputData.normalWS = surface.normalWS;
         inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
         #if defined(_MAIN_LIGHT_SHADOWS_SCREEN)
             inputData.shadowCoord = ComputeScreenPos(TransformWorldToHClip(input.positionWS));
@@ -258,7 +255,8 @@ Shader "Render/PBRScene"
     {
         UNITY_SETUP_INSTANCE_ID(input);
         UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-        float3 normalWS = SurfaceNormalWS(input);
+        PBRSceneSurface surface = PBRSceneSampleSurface(input, GetWorldSpaceNormalizeViewDir(input.positionWS), false);
+        float3 normalWS = surface.normalWS;
         #if defined(_GBUFFER_NORMALS_OCT)
             float2 octNormal = PackNormalOctQuadEncode(normalWS);
             return half4(PackFloat2To888(saturate(octNormal * 0.5 + 0.5)), 0);
@@ -270,6 +268,9 @@ Shader "Render/PBRScene"
     struct MetaAttributes
     {
         float4 positionOS : POSITION;
+        #if defined(_BIPLANAR)
+            float3 normalOS : NORMAL;
+        #endif
         float2 uv : TEXCOORD0;
         float2 staticLightmapUV : TEXCOORD1;
         float2 dynamicLightmapUV : TEXCOORD2;
@@ -283,6 +284,10 @@ Shader "Render/PBRScene"
             float2 vizUV : TEXCOORD1;
             float4 lightCoord : TEXCOORD2;
         #endif
+        #if defined(_BIPLANAR)
+            float3 positionWS : TEXCOORD3;
+            float3 normalWS : TEXCOORD4;
+        #endif
     };
 
     // ════════════════════════════════════════════════════════════
@@ -293,6 +298,10 @@ Shader "Render/PBRScene"
         MetaVaryings output = (MetaVaryings)0;
         output.positionCS = UnityMetaVertexPosition(input.positionOS.xyz, input.staticLightmapUV, input.dynamicLightmapUV);
         output.uv = input.uv;
+        #if defined(_BIPLANAR)
+            output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
+            output.normalWS = TransformObjectToWorldNormal(input.normalOS);
+        #endif
         #if defined(EDITOR_VISUALIZATION)
             UnityEditorVizData(input.positionOS.xyz, input.uv, input.staticLightmapUV, input.dynamicLightmapUV,
                 output.vizUV, output.lightCoord);
@@ -304,7 +313,14 @@ Shader "Render/PBRScene"
     {
         half alpha = 1;
         BRDFData brdf;
-        InitializeBRDFData(SurfaceAlbedo(input.uv), saturate(_Metallic), half3(0, 0, 0),
+        #if defined(_BIPLANAR)
+            PBRSceneSurface surface = PBRSceneSampleBiplanar(input.positionWS,
+                NormalizeNormalPerPixel(input.normalWS), 0, true, false, false);
+            half3 albedo = surface.albedo;
+        #else
+            half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, TRANSFORM_TEX(input.uv, _BaseMap)).rgb * _BaseColor.rgb;
+        #endif
+        InitializeBRDFData(albedo, saturate(_Metallic), half3(0, 0, 0),
             1 - clamp(_Roughness, 0.05h, 1.0h), alpha, brdf);
         MetaInput meta = (MetaInput)0;
         meta.Albedo = brdf.diffuse + brdf.specular * brdf.roughness * 0.5h;
@@ -335,6 +351,8 @@ Shader "Render/PBRScene"
             #pragma multi_compile_instancing
             #pragma instancing_options renderinglayer
             #pragma shader_feature_local _NORMALMAP
+            #pragma shader_feature_local _BIPLANAR
+            #pragma shader_feature_local _PARALLAXMAP
             #pragma multi_compile_fog
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
@@ -390,6 +408,8 @@ Shader "Render/PBRScene"
             #pragma fragment FragNormals
             #pragma multi_compile_instancing
             #pragma shader_feature_local _NORMALMAP
+            #pragma shader_feature_local _BIPLANAR
+            #pragma shader_feature_local _PARALLAXMAP
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
             ENDHLSL
         }
@@ -404,6 +424,7 @@ Shader "Render/PBRScene"
             #pragma vertex VertMeta
             #pragma fragment FragMeta
             #pragma shader_feature EDITOR_VISUALIZATION
+            #pragma shader_feature_local _BIPLANAR
             ENDHLSL
         }
     }

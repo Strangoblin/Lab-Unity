@@ -11,11 +11,23 @@ float GetHeight(float2 heightUV)
 	return 1.0 - SAMPLE_TEXTURE2D(_HeightMap, sampler_HeightMap, heightUV).r;
 }
 
+// Positive return convention: subtract the offset from the undisplaced UV.
+float2 ParallaxOffsetFromDepth(float depth, float3 viewDirTS, float heightScale)
+{
+	float parallax = depth * heightScale;
+	return (viewDirTS.xy / max(viewDirTS.z, 0.1)) * parallax;
+}
+
 float2 GetParallaxOffsetSingle(float2 heightUV, float3 viewDirTS, float heightScale)
 {
-	float height = GetHeight(heightUV);
-	float parallax = height * heightScale;
-	return (viewDirTS.xy / max(viewDirTS.z, 0.1)) * parallax;
+	return ParallaxOffsetFromDepth(GetHeight(heightUV), viewDirTS, heightScale);
+}
+
+float2 GetParallaxOffsetSingleGrad(float2 heightUV, float2 uvDx, float2 uvDy,
+	float3 viewDirTS, float heightScale)
+{
+	float depth = 1.0 - SAMPLE_TEXTURE2D_GRAD(_HeightMap, sampler_HeightMap, heightUV, uvDx, uvDy).r;
+	return ParallaxOffsetFromDepth(depth, viewDirTS, heightScale);
 }
 
 float2 GetParallaxOffsetSteep(float2 heightUV, float3 viewDirTS, float heightScale, int layerCount)
@@ -84,7 +96,7 @@ float2 GetParallaxOffsetRelief(float2 heightUV, float3 viewDirTS, float heightSc
 	}
 
 	[unroll]
-	for (int i = 0; i < refineCount; i++)
+	for (int refinement = 0; refinement < refineCount; refinement++)
 	{
 		float2 midUV = lerp(lowUV, highUV, 0.5);
 		float midDepth = lerp(lowDepth, highDepth, 0.5);

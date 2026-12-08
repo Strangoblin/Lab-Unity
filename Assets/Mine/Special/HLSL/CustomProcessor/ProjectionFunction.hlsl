@@ -66,17 +66,13 @@ float3 HighCostTriplanarProjectionTex(Texture2D tex, SamplerState sam, float3 no
 }
 
 // ════════════════════════════════════════════════════════════
-// 双平面投影 — 选择法线最对齐的两个轴，分别采样后混合。
+// 双平面选轴 — 返回主轴、次轴与次轴权重，供同一表面的多张贴图复用。
 // ════════════════════════════════════════════════════════════
-float3 MidCostBiplanarProjectionTex(Texture2D tex, SamplerState sam, float3 normalWS, float3 positionWS, float sharpness, float scale)
+float ProjectionSelectBiplanar(float3 normalWS, float sharpness, out uint primaryAxis, out uint secondaryAxis)
 {
-    float3 positionUV = positionWS * scale;
-    float3 positionDx = ddx(positionUV);
-    float3 positionDy = ddy(positionUV);
-
     float3 alignment = abs(normalWS);
-    uint primaryAxis = alignment.x >= alignment.y ? 0u : 1u;
-    uint secondaryAxis = 1u - primaryAxis;
+    primaryAxis = alignment.x >= alignment.y ? 0u : 1u;
+    secondaryAxis = 1u - primaryAxis;
     if (alignment.z > alignment[primaryAxis])
     {
         secondaryAxis = primaryAxis;
@@ -92,12 +88,25 @@ float3 MidCostBiplanarProjectionTex(Texture2D tex, SamplerState sam, float3 norm
     float2 weights = max(float2(alignment[primaryAxis], alignment[secondaryAxis]) - threshold, 0.0);
     float secondaryWeight = 0.0;
     if (weights.y > 0.0)
-        secondaryWeight = pow(weights.y / weights.x, max(sharpness, 0.0));
+        secondaryWeight = pow(saturate(weights.y / weights.x), max(sharpness, 0.0));
+    return secondaryWeight / (1.0 + secondaryWeight);
+}
+
+// ════════════════════════════════════════════════════════════
+// 双平面投影 — 沿选中的两个轴采样后混合。
+// ════════════════════════════════════════════════════════════
+float3 MidCostBiplanarProjectionTex(Texture2D tex, SamplerState sam, float3 normalWS, float3 positionWS, float sharpness, float scale)
+{
+    float3 positionUV = positionWS * scale;
+    float3 positionDx = ddx(positionUV);
+    float3 positionDy = ddy(positionUV);
+    uint primaryAxis, secondaryAxis;
+    float secondaryWeight = ProjectionSelectBiplanar(normalWS, sharpness, primaryAxis, secondaryAxis);
 
     float3 remap = sign(normalWS) * float3(1, 1, -1);
     float3 primaryColor = ProjectionSampleAxis(tex, sam, positionUV, positionDx, positionDy, remap, primaryAxis);
     float3 secondaryColor = ProjectionSampleAxis(tex, sam, positionUV, positionDx, positionDy, remap, secondaryAxis);
-    return lerp(primaryColor, secondaryColor, secondaryWeight / (1.0 + secondaryWeight));
+    return lerp(primaryColor, secondaryColor, secondaryWeight);
 }
 
 #endif
