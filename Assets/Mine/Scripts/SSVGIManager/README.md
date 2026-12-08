@@ -1,8 +1,31 @@
-# Screen Space Vertex GI 原型设计
+# Screen Space Vertex GI 原型
 
 SSVGI 在每个接收实例的顶点上累积屏幕空间漫反射间接光。相机每帧提供一次观测，同一个顶点移动到另一屏幕坐标时仍读写自己的历史。目标是在相同的 SSGI 追踪预算下压低噪声和屏幕重投影拖影，同时量出顶点密度带来的细节损失。
 
 首轮使用独立的 `SSVGIManager`、验证场景、Renderer 配置和测试 Shader。测试材质提供固定反照率、深度和法线，单独展示间接漫反射。测试对象为静态不透明 `MeshRenderer`，相机为单台 Base Game Camera。第一轮只评估漫反射，镜面反射、AO、蒙皮、LOD 和多相机共享缓存各自另行验证。
+
+## 运行小屋示例
+
+1. 打开 [EmberfallCottage](Demo/EmberfallCottage.unity)。如果本机还没有 `SSVGI_Pipeline` Quality 档，在 **Tools → Renderer Setter** 中依次选中 `EmberfallCottage`、[SSVGI_Renderer](Demo/SSVGI_Renderer.asset)、[SSVGI_Pipeline](Demo/SSVGI_Pipeline.asset) 和 [SSVGI_Lighting](Demo/SSVGI_Lighting.lighting)，点击 **Set Scene Renderer**。已有该档时，在 Quality 中选中即可。
+2. 进入 Play，在 Game 视图观察。选中 Hierarchy 的 `SSVGI · Receiver history`，在 Inspector 的 **Display** 切换 `Vertex GI`、`Screen Temporal`、`Screen Current` 和 `Base Only`，分别观察顶点历史、像素时域、当前帧与基础光。`Samples` 和 `Age` 显示接收次数和最后观测的年龄。`Input → Known Colors` 只用于验证顶点接收。
+3. 比较炉火旁的细分地面与水晶旁的双三角形地面。要测试遮挡，启用 `Movable occluder · drag into view` 并将它移到西侧石板前，观察 `Samples` 与 `Age`，移开后看样本继续增长。
+
+验证配置使用单台全视口 Base Game Camera、Forward、世界空间法线及 1× MSAA。接收网格可读，含一个三角形子网格且 `baseVertex = 0`，接收器避免静态合批。刚体变换会使该实例的缓存失效，移动接收器需在新位置重新收敛。
+
+## 验证结果
+
+Unity 6000.3.14f1 / URP 17.3 / Metal 下，已知颜色输入覆盖 1,416 个顶点中的 821 个，验证了两个共用网格的石板分别保存各自的颜色。西侧石板被遮挡时，36 个顶点的均值、样本数与最后观测帧保持原值，东侧仍有 29 个顶点接收样本。移开遮挡后，西侧有 34 个顶点恢复采样。切换真实 DiffuseGI 后，读回有 818 个顶点接收了非零间接光。
+
+四组 Play Mode 对照各采集 136 帧，共 544 个不同的 Unity 帧。相机轨迹、600 × 400 的渲染目标、Medium DDA 每像素 6 条射线和曝光固定。下表为同一 9 个世界空间地面点的线性亮度 RMS。静止列测量预热后的时间波动，转动列测量相邻帧亮度差。
+
+| 模式 | 静止 RMS | 转动 RMS |
+|---|---:|---:|
+| 当前帧 DiffuseGI | 0.023272 | 0.034680 |
+| 屏幕时域，历史权重 0.900 | 0.003131 | 0.003104 |
+| 屏幕时域，历史权重 0.967，按 60 Hz 匹配 0.5 s | 0.001634 | 0.001656 |
+| 顶点时域，时间常数 0.5 s | 0.001047 | 0.001139 |
+
+关闭炉火后，顶点组的地面平均亮度从 0.20595 降到第 8、24、43 次观察的 0.20355、0.19988、0.19677。匹配时间常数的屏幕组在第 43 次观察时为 0.19654。顶点积分依然有光照响应延迟，双三角形地面也会丢失水晶周围的局部反光。运动列衡量该轨迹上的波动，拖影范围、光源出屏后的行为和 GPU 耗时尚待量化。原型仍执行全分辨率 DiffuseGI，并增加顶点接收和绘制。
 
 ## 1. 接入现有 DiffuseGI
 
@@ -58,4 +81,4 @@ flowchart LR
 | 遮挡与光照变化 | 被挡顶点保持原记录，遮挡物染色不得写入其缓存。移开遮挡后恢复接收。关掉发光面，记录表面亮度衰减至目标的时间。额外旋转相机让光源出屏，单独记录覆盖变化 |
 | 网格密度与开销 | 比较双三角形地板与细分网格的阴影漏色、亮斑保留程度、每帧接受率和 GPU 读写成本。Full-res Resolve 作为正确性基线，证明接收成立后再评估从低分辨率缓冲采样和分批更新 |
 
-实现顺序为常量输入验证顶点寻址与表面归属，接入真实 `DiffuseGI.Resolved`，最后跑静态及运动对照。每一步的证据都来自专用场景。本文件记录方案和验收条件，尚无原型运行数据。
+实现顺序为常量输入验证顶点寻址与表面归属，接入真实 `DiffuseGI.Resolved`，最后在专用场景跑静态及运动对照。结果见上文。

@@ -14,7 +14,7 @@
 
 ## 关键架构决策
 
-- **SSVGI 顶点接收方案（2026-12-08）**：独立原型复用 DiffuseGI 的空间 Resolve，通过同帧几何校验接收顶点样本，并按网格实例在 GPU 跨帧累积。方案阶段。见 [SSVGIManager](../../../Assets/Mine/Scripts/SSVGIManager/README.md)。
+- **SSVGI 顶点接收原型（2026-12-08）**：中世纪小屋复用 DiffuseGI 空间 Resolve，按网格实例在 GPU 累积顶点历史。Metal 验证实例隔离、遮挡冻结和恢复。固定追踪预算下，静止和转镜头采样的亮度 RMS 均低于匹配时间常数的屏幕时域。见 [记录](2026-12-08-ssvgi-prototype.md)。
 
 - **PBRScene 双平面与单步视差（2026-12-08）**：投影选轴与单步偏移复用共享 HLSL。月下小屋的釉瓦与木板共四种材质接入底色、法线与高度。见 [记录](2026-12-08-pbrscene-projection-parallax.md)。
 
