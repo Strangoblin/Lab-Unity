@@ -25,11 +25,15 @@ float4 _SSVGITiming;   // seconds, observation interval, time constant, eye-dept
 int _SSVGIKnownColors;
 int _SSVGIVertexCount;
 int _SSVGIFrame;
+int _SSVGICullingMask;
 
 bool Observe(float4 anchor, float3 normalWS, out float4 observation)
 {
     observation = 0;
     if (anchor.w == 0)
+        return false;
+    uint layer = (uint)anchor.w - 1u;
+    if (((uint)_SSVGICullingMask & (1u << layer)) == 0)
         return false;
     float3 toEye = _SSVGICameraPosition.w > 0.5 ? _SSVGICameraToEye.xyz
         : SafeNormalize(_SSVGICameraPosition.xyz - anchor.xyz);

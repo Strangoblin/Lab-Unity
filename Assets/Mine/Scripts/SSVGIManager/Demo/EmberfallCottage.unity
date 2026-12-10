@@ -1569,7 +1569,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4546d5a08adb24064a3d6f39f6076162, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Mine.SSVGI.SSVGIManager
-  samplingCamera: {fileID: 1188109644}
+  samplingCamera: {fileID: 0}
   receivers:
   - {fileID: 1792653935}
   - {fileID: 758210446}

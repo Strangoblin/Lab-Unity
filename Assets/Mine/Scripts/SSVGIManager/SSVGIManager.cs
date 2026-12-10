@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Mine.SSVGI
 {
@@ -11,6 +12,7 @@ namespace Mine.SSVGI
         public enum DisplayMode { VertexGI, ScreenTemporal, ScreenCurrent, BaseOnly, Samples, Age }
         public enum InputMode { DiffuseGI, KnownColors }
 
+        [Tooltip("Optional. Leave unassigned to use the Scene View and Base Game cameras automatically.")]
         public Camera samplingCamera;
         public MeshFilter[] receivers = Array.Empty<MeshFilter>();
         public DisplayMode display = DisplayMode.VertexGI;
@@ -27,12 +29,11 @@ namespace Mine.SSVGI
 
         // The offscreen validation driver uses a fixed observation clock.
         public float StepSecondsOverride { get; set; }
-        public uint Frame { get; private set; }
-        public float SampleTime { get; private set; }
+        public uint Frame => _lastGameHistory?.frame ?? 0;
+        public float SampleTime => _lastGameHistory?.sampleTime ?? 0;
 
         internal int VertexCount { get; private set; }
         internal GraphicsBuffer Anchors { get; private set; }
-        internal GraphicsBuffer History { get; private set; }
         internal IReadOnlyList<Receiver> Entries => _entries;
 
         [StructLayout(LayoutKind.Sequential)]
@@ -62,54 +63,109 @@ namespace Mine.SSVGI
             public Matrix4x4 matrix;
             public uint generation;
             public uint uploadedGeneration;
+            public int layer;
             public bool available;
+        }
+
+        internal sealed class CameraHistory
+        {
+            public readonly Camera camera;
+            public GraphicsBuffer vertices;
+            public uint frame;
+            public float sampleTime;
+            public double lastTime;
+            public DisplayMode previousDisplay;
+
+            public CameraHistory(Camera camera)
+            {
+                this.camera = camera;
+                ResetTime();
+            }
+
+            public void ResetTime()
+            {
+                frame = 0;
+                sampleTime = 0;
+                lastTime = Time.realtimeSinceStartupAsDouble;
+            }
+
+            public void ReleaseBuffer()
+            {
+                vertices?.Dispose();
+                vertices = null;
+            }
+
+            public void EnsureBuffer(int count)
+            {
+                if (vertices != null)
+                    return;
+                vertices = new GraphicsBuffer(GraphicsBuffer.Target.Structured, count, Marshal.SizeOf<VertexHistory>());
+                vertices.SetData(new VertexHistory[count]);
+            }
         }
 
         static readonly List<SSVGIManager> Owners = new();
         readonly List<Receiver> _entries = new();
+        readonly List<CameraHistory> _cameraHistories = new();
         MeshFilter[] _registered = Array.Empty<MeshFilter>();
         readonly HashSet<MeshFilter> _unsupported = new();
+        CameraHistory _lastGameHistory;
         InputMode _lastInput;
-        double _lastTime;
         bool _ready;
 
-        void OnEnable()
-        {
-            Owners.Add(this);
-            _lastTime = Time.realtimeSinceStartupAsDouble;
-        }
+        void OnEnable() => Owners.Add(this);
 
         void OnDisable()
         {
             Owners.Remove(this);
-            Release();
+            ReleaseGeometry();
+            _cameraHistories.Clear();
+            _lastGameHistory = null;
         }
 
         internal static SSVGIManager Find(Camera camera)
         {
+            var scene = camera.gameObject.scene;
+#if UNITY_EDITOR
+            if (camera.cameraType == CameraType.SceneView)
+            {
+                if (UnityEditor.SceneManagement.PrefabStageUtility.GetCurrentPrefabStage() != null)
+                    return null;
+                scene = SceneManager.GetActiveScene();
+            }
+#endif
+            SSVGIManager automatic = null;
             foreach (var owner in Owners)
-                if (owner && owner.samplingCamera == camera && owner.gameObject.scene == camera.gameObject.scene)
+            {
+                if (!owner || owner.gameObject.scene != scene)
+                    continue;
+                if (owner.samplingCamera == camera)
                     return owner;
-            return null;
+                if (!automatic && !owner.samplingCamera)
+                    automatic = owner;
+            }
+            return automatic;
         }
 
         public void ResetHistory()
         {
             foreach (var entry in _entries)
                 entry.generation++;
-            Frame = 0;
-            SampleTime = 0;
-            _lastTime = Time.realtimeSinceStartupAsDouble;
+            foreach (var history in _cameraHistories)
+                history.ResetTime();
         }
 
-        public VertexHistory[] ReadHistoryForValidation()
+        public VertexHistory[] ReadHistoryForValidation(Camera camera = null)
         {
-            var result = new VertexHistory[VertexCount];
-            History?.GetData(result);
+            var history = camera ? _cameraHistories.Find(item => item.camera == camera) : _lastGameHistory;
+            if (history?.vertices == null)
+                return Array.Empty<VertexHistory>();
+            var result = new VertexHistory[history.vertices.count];
+            history.vertices.GetData(result);
             return result;
         }
 
-        internal float BeginObservation()
+        internal float BeginObservation(Camera camera, out CameraHistory history)
         {
             bool rebuild = !_ready || receivers.Length != _registered.Length;
             for (int i = 0; !rebuild && i < receivers.Length; i++)
@@ -126,13 +182,38 @@ namespace Mine.SSVGI
                 ResetHistory();
             }
 
+            history = GetHistory(camera);
             double now = Time.realtimeSinceStartupAsDouble;
-            float dt = StepSecondsOverride > 0 ? StepSecondsOverride : (float)(now - _lastTime);
-            _lastTime = now;
+            float dt = StepSecondsOverride > 0 ? StepSecondsOverride : (float)(now - history.lastTime);
+            history.lastTime = now;
             dt = Mathf.Clamp(dt, 1f / 240f, 0.1f);
-            Frame++;
-            SampleTime += dt;
+            history.frame++;
+            history.sampleTime += dt;
             return dt;
+        }
+
+        CameraHistory GetHistory(Camera camera)
+        {
+            CameraHistory match = null;
+            for (int i = _cameraHistories.Count - 1; i >= 0; i--)
+            {
+                var history = _cameraHistories[i];
+                if (!history.camera)
+                {
+                    history.ReleaseBuffer();
+                    _cameraHistories.RemoveAt(i);
+                }
+                else if (history.camera == camera)
+                    match = history;
+            }
+            if (match == null)
+            {
+                match = new CameraHistory(camera);
+                _cameraHistories.Add(match);
+            }
+            if (camera.cameraType == CameraType.Game)
+                _lastGameHistory = match;
+            return match;
         }
 
         internal void RefreshReceivers()
@@ -141,7 +222,9 @@ namespace Mine.SSVGI
             {
                 var current = entry.renderer.localToWorldMatrix;
                 bool available = IsAvailable(entry.renderer);
-                if (entry.matrix == current && entry.generation == entry.uploadedGeneration && entry.available == available)
+                int layer = entry.renderer.gameObject.layer;
+                if (entry.matrix == current && entry.generation == entry.uploadedGeneration &&
+                    entry.available == available && entry.layer == layer)
                     continue;
                 if (entry.matrix != current)
                 {
@@ -149,16 +232,16 @@ namespace Mine.SSVGI
                     entry.generation++;
                 }
                 entry.available = available;
+                entry.layer = layer;
                 Upload(entry);
             }
         }
 
-        bool IsAvailable(MeshRenderer renderer) => renderer.enabled && renderer.gameObject.activeInHierarchy &&
-            (samplingCamera.cullingMask & (1 << renderer.gameObject.layer)) != 0;
+        static bool IsAvailable(MeshRenderer renderer) => renderer.enabled && renderer.gameObject.activeInHierarchy;
 
         void Rebuild()
         {
-            Release();
+            ReleaseGeometry();
             _registered = (MeshFilter[])receivers.Clone();
             _ready = true;
             var seen = new HashSet<MeshFilter>();
@@ -180,7 +263,7 @@ namespace Mine.SSVGI
                 {
                     filter = filter, renderer = renderer, mesh = mesh, offset = VertexCount,
                     matrix = renderer.localToWorldMatrix, generation = 1, localAnchors = BuildAnchors(mesh),
-                    available = IsAvailable(renderer)
+                    available = IsAvailable(renderer), layer = renderer.gameObject.layer
                 };
                 VertexCount += mesh.vertexCount;
                 _entries.Add(entry);
@@ -189,12 +272,8 @@ namespace Mine.SSVGI
             if (VertexCount == 0)
                 return;
             Anchors = new GraphicsBuffer(GraphicsBuffer.Target.Structured, VertexCount, Marshal.SizeOf<AnchorPair>());
-            History = new GraphicsBuffer(GraphicsBuffer.Target.Structured, VertexCount, Marshal.SizeOf<VertexHistory>());
-            History.SetData(new VertexHistory[VertexCount]);
             foreach (var entry in _entries)
                 Upload(entry);
-            Frame = 0;
-            SampleTime = 0;
         }
 
         static AnchorPair[] BuildAnchors(Mesh mesh)
@@ -254,7 +333,9 @@ namespace Mine.SSVGI
             Vector4 TransformPoint(Vector4 value)
             {
                 Vector3 position = entry.matrix.MultiplyPoint3x4(value);
-                return new Vector4(position.x, position.y, position.z, entry.available ? value.w : 0);
+                // Zero marks a missing anchor. Otherwise w stores layer + 1 for camera-specific filtering.
+                float layer = entry.available && value.w != 0 ? entry.layer + 1 : 0;
+                return new Vector4(position.x, position.y, position.z, layer);
             }
             Vector4 TransformNormal(Vector4 value)
             {
@@ -263,12 +344,15 @@ namespace Mine.SSVGI
             }
         }
 
-        void Release()
+        void ReleaseGeometry()
         {
             Anchors?.Dispose();
-            History?.Dispose();
             Anchors = null;
-            History = null;
+            foreach (var history in _cameraHistories)
+            {
+                history.ReleaseBuffer();
+                history.ResetTime();
+            }
             VertexCount = 0;
             _entries.Clear();
             _ready = false;

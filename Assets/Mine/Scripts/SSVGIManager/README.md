@@ -2,15 +2,17 @@
 
 SSVGI 在每个接收实例的顶点上累积屏幕空间漫反射间接光。相机每帧提供一次观测，同一个顶点移动到另一屏幕坐标时仍读写自己的历史。目标是在相同的 SSGI 追踪预算下压低噪声和屏幕重投影拖影，同时量出顶点密度带来的细节损失。
 
-原型使用独立的 `SSVGIManager`、验证场景、Renderer 配置和测试 Shader。测试对象为静态不透明 `MeshRenderer`，相机为单台 Base Game Camera。DiffuseGI 进入顶点或屏幕历史，AO 和 Specular GI 使用现有屏幕路径。
+原型使用独立的 `SSVGIManager`、验证场景、Renderer 配置和测试 Shader。测试对象为静态不透明 `MeshRenderer`。DiffuseGI 进入顶点或屏幕历史，AO 和 Specular GI 使用现有屏幕路径。
 
 ## 运行小屋示例
 
 1. 打开 [EmberfallCottage](Demo/EmberfallCottage.unity)。如果本机还没有 `SSVGI_Pipeline` Quality 档，在 **Tools → Renderer Setter** 中依次选中 `EmberfallCottage`、[SSVGI_Renderer](Demo/SSVGI_Renderer.asset)、[SSVGI_Pipeline](Demo/SSVGI_Pipeline.asset) 和 [SSVGI_Lighting](Demo/SSVGI_Lighting.lighting)，点击 **Set Scene Renderer**。已有该档时，在 Quality 中选中即可。
-2. 进入 Play，在 Game 视图观察。选中 Hierarchy 的 `SSVGI · Receiver history`，在 Inspector 的 **Display** 切换 `Vertex GI`、`Screen Temporal`、`Screen Current`，分别选择 DiffuseGI 的顶点历史、像素时域和当前帧。`Base Only` 关闭三路。**Contribution Strengths** 里的 `Intensity`、`AO Intensity`、`Specular Intensity` 分别控制三路贡献，设为 `0` 即关闭对应计算。`Samples`、`Age` 和 `Input → Known Colors` 用于观察顶点接收。
+2. 从 Scene View 直接预览，或进入 Play 在 Game View 观察。选中 Hierarchy 的 `SSVGI · Receiver history`，在 Inspector 的 **Display** 切换 `Vertex GI`、`Screen Temporal`、`Screen Current`，分别选择 DiffuseGI 的顶点历史、像素时域和当前帧。`Base Only` 关闭三路。**Contribution Strengths** 里的 `Intensity`、`AO Intensity`、`Specular Intensity` 分别控制三路贡献，设为 `0` 即关闭对应计算。`Samples`、`Age` 和 `Input → Known Colors` 用于观察顶点接收。
 3. 比较炉火旁的细分地面与水晶旁的双三角形地面。要测试遮挡，启用 `Movable occluder · drag into view` 并将它移到西侧石板前，观察 `Samples` 与 `Age`，移开后看样本继续增长。
 
-验证配置使用单台全视口 Base Game Camera、Forward、世界空间法线及 1× MSAA。接收网格可读，含一个三角形子网格且 `baseVertex = 0`，接收器避免静态合批。刚体变换会使该实例的缓存失效，移动接收器需在新位置重新收敛。
+**Sampling Camera** 默认为空。Base Game Camera 使用自己场景里的 Manager，Scene View 使用当前活动场景里的 Manager。需要仅给一台相机运行时，可显式指定。两种视图共用接收几何和配置，每台相机各自积累历史，因此切换视角会因屏幕可见性而产生差异。编辑态 Scene View 在实际重绘时积累。
+
+验证配置使用全视口、Forward、世界空间法线及 1× MSAA。接收网格可读，含一个三角形子网格且 `baseVertex = 0`，接收器避免静态合批。刚体变换会使该实例的缓存失效，移动接收器需在新位置重新收敛。
 
 ## 三路贡献与更新边界
 
@@ -55,7 +57,7 @@ flowchart LR
     B --> F[独立对照：原像素时域滤波]
 ```
 
-在验证 Renderer 中用 `AfterRenderingSkybox` 记录，保证颜色、深度与法线来自同一台相机的不透明阶段。顶点显示在追踪完成后执行，下一帧也从新绘制的不透明颜色开始，避免接收器自身的间接光反复进入追踪。相机的 `TextureHandle` 只在本次 RenderGraph 内流转，跨帧保存的是顶点 `GraphicsBuffer`。
+在验证 Renderer 中用 `AfterRenderingSkybox` 记录，保证颜色、深度与法线来自同一台相机的不透明阶段。顶点显示在追踪完成后执行，下一帧也从新绘制的不透明颜色开始，避免接收器自身的间接光反复进入追踪。相机的 `TextureHandle` 只在本次 RenderGraph 内流转，跨帧使用每台相机的顶点 `GraphicsBuffer`。
 
 ## 2. 顶点如何接收
 

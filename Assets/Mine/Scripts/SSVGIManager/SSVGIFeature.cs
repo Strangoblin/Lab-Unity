@@ -53,7 +53,7 @@ namespace Mine.SSVGI
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
         {
             var camera = renderingData.cameraData.camera;
-            if (_pass != null && camera.cameraType == CameraType.Game &&
+            if (_pass != null && (camera.cameraType == CameraType.Game || camera.cameraType == CameraType.SceneView) &&
                 renderingData.cameraData.renderType == CameraRenderType.Base && SSVGIManager.Find(camera))
                 renderer.EnqueuePass(_pass);
         }
@@ -75,13 +75,10 @@ namespace Mine.SSVGI
             readonly SSGITemporalFilter _temporal;
             readonly Material _display, _composite;
             readonly int _gatherKernel, _displayPass;
-            SSVGIManager.DisplayMode _previousMode;
-            Camera _previousCamera;
-
             sealed class GatherData
             {
                 public ComputeShader shader;
-                public int kernel, count, frame, known;
+                public int kernel, count, frame, known, cullingMask;
                 public BufferHandle anchors, history;
                 public TextureHandle depth, normals, signal;
                 public Matrix4x4 view, projection, inverse;
@@ -161,7 +158,7 @@ namespace Mine.SSVGI
                     return;
                 }
 
-                float dt = manager.BeginObservation();
+                float dt = manager.BeginObservation(camera, out var cameraHistory);
                 bool screenTemporal = manager.display == SSVGIManager.DisplayMode.ScreenTemporal;
                 bool screen = screenTemporal || manager.display == SSVGIManager.DisplayMode.ScreenCurrent;
                 bool known = manager.input == SSVGIManager.InputMode.KnownColors;
@@ -173,16 +170,15 @@ namespace Mine.SSVGI
                 bool useSpecular = !diagnostics && manager.specularIntensity > 0 && _specular != null;
                 bool useTemporal = screenTemporal || useAO || useSpecular;
 
-                if (_previousCamera != camera || _previousMode != manager.display || manager.Frame == 1)
+                if (cameraHistory.previousDisplay != manager.display || cameraHistory.frame == 1)
                     _temporal.InvalidateCamera(camera);
-                _previousMode = manager.display;
-                _previousCamera = camera;
+                cameraHistory.previousDisplay = manager.display;
 
                 // All traces read the opaque source before any receiver writes its history to camera color.
                 var source = scene.activeColorTexture;
                 if (useTemporal)
                     _temporal.BeginFrame(frameData);
-                int frameIndex = (int)manager.Frame;
+                int frameIndex = (int)cameraHistory.frame;
                 TextureHandle diffuse = TextureHandle.nullHandle;
                 if (known)
                 {
@@ -222,9 +218,10 @@ namespace Mine.SSVGI
                 if (!screen && diffuse.IsValid() && manager.VertexCount > 0)
                 {
                     manager.RefreshReceivers();
-                    var history = graph.ImportBuffer(manager.History);
-                    RecordGather(graph, scene, cameraData, manager, history, diffuse, dt, known);
-                    RecordDisplay(graph, scene, manager, history);
+                    cameraHistory.EnsureBuffer(manager.VertexCount);
+                    var history = graph.ImportBuffer(cameraHistory.vertices);
+                    RecordGather(graph, scene, cameraData, manager, cameraHistory, history, diffuse, dt, known);
+                    RecordDisplay(graph, scene, manager, cameraHistory, history);
                 }
 
                 var screenDiffuse = screen ? diffuse : TextureHandle.nullHandle;
@@ -233,7 +230,8 @@ namespace Mine.SSVGI
             }
 
             void RecordGather(RenderGraph graph, UniversalResourceData scene, UniversalCameraData cameraData,
-                SSVGIManager manager, BufferHandle history, TextureHandle signal, float dt, bool known)
+                SSVGIManager manager, SSVGIManager.CameraHistory cameraHistory, BufferHandle history,
+                TextureHandle signal, float dt, bool known)
             {
                 using var builder = graph.AddComputePass<GatherData>("SSVGI.VertexReceive", out var data);
                 var camera = cameraData.camera;
@@ -243,8 +241,9 @@ namespace Mine.SSVGI
                 data.shader = _feature.gatherShader;
                 data.kernel = _gatherKernel;
                 data.count = manager.VertexCount;
-                data.frame = (int)manager.Frame;
+                data.frame = (int)cameraHistory.frame;
                 data.known = known ? 1 : 0;
+                data.cullingMask = camera.cullingMask;
                 data.anchors = graph.ImportBuffer(manager.Anchors);
                 data.history = history;
                 data.depth = scene.cameraDepthTexture;
@@ -257,7 +256,7 @@ namespace Mine.SSVGI
                 data.camera = new Vector4(pos.x, pos.y, pos.z, camera.orthographic ? 1 : 0);
                 data.toEye = new Vector4(toEye.x, toEye.y, toEye.z, 0);
                 data.viewport = new Vector4(target.width, target.height, camera.nearClipPlane, camera.farClipPlane);
-                data.timing = new Vector4(manager.SampleTime, dt, manager.timeConstant, manager.maxDepthError);
+                data.timing = new Vector4(cameraHistory.sampleTime, dt, manager.timeConstant, manager.maxDepthError);
                 builder.UseBuffer(data.anchors, AccessFlags.Read);
                 builder.UseBuffer(data.history, AccessFlags.ReadWrite);
                 builder.UseTexture(data.depth, AccessFlags.Read);
@@ -283,30 +282,32 @@ namespace Mine.SSVGI
                     cmd.SetComputeIntParam(shader, "_SSVGIFrame", pass.frame);
                     cmd.SetComputeIntParam(shader, "_SSVGIVertexCount", pass.count);
                     cmd.SetComputeIntParam(shader, "_SSVGIKnownColors", pass.known);
+                    cmd.SetComputeIntParam(shader, "_SSVGICullingMask", pass.cullingMask);
                     cmd.DispatchCompute(shader, k, (pass.count + 63) / 64, 1, 1);
                 });
             }
 
-            void RecordDisplay(RenderGraph graph, UniversalResourceData scene, SSVGIManager manager, BufferHandle history)
+            void RecordDisplay(RenderGraph graph, UniversalResourceData scene, SSVGIManager manager,
+                SSVGIManager.CameraHistory cameraHistory, BufferHandle history)
             {
                 using var builder = graph.AddRasterRenderPass<DrawData>("SSVGI.DrawReceivers", out var data);
                 var entries = manager.Entries;
                 data.material = _display;
                 data.pass = _displayPass;
-                data.history = manager.History;
+                data.history = cameraHistory.vertices;
                 data.meshes = new Mesh[entries.Count];
                 data.transforms = new Matrix4x4[entries.Count];
                 data.offsets = new int[entries.Count];
                 int count = 0;
                 foreach (var entry in entries)
                 {
-                    if (!entry.available)
+                    if (!entry.available || (cameraHistory.camera.cullingMask & (1 << entry.layer)) == 0)
                         continue;
                     data.meshes[count] = entry.mesh;
                     data.transforms[count] = entry.matrix;
                     data.offsets[count++] = entry.offset;
                 }
-                data.display = new Vector4(manager.SampleTime, manager.holdSeconds,
+                data.display = new Vector4(cameraHistory.sampleTime, manager.holdSeconds,
                     manager.staleFadeSeconds, manager.display == SSVGIManager.DisplayMode.Samples ? -1 :
                     manager.display == SSVGIManager.DisplayMode.Age ? -2 : manager.intensity);
                 builder.UseBuffer(history, AccessFlags.Read);

@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **SSVGI 自动相机（2026-12-10）**：小屋 `Sampling Camera` 默认为空，Scene View 与同场景 Base Game Camera 共用接收几何并各自累积。Metal 验证两种视图与历史隔离。见 [记录](2026-12-10-ssvgi-auto-camera.md)。
+
 - **SSVGI 顶点接收原型（2026-12-08）**：小屋接通三路 SSGI，DiffuseGI 可选顶点或屏幕历史，AO 与 Specular GI 各走屏幕时域。Metal 三路开关对照通过。固定预算下，顶点 DiffuseGI 的亮度 RMS 低于匹配时间常数的屏幕时域。见 [记录](2026-12-08-ssvgi-prototype.md)。
 
 - **PBRScene 双平面与单步视差（2026-12-08）**：投影选轴与单步偏移复用共享 HLSL。月下小屋的釉瓦与木板共四种材质接入底色、法线与高度。见 [记录](2026-12-08-pbrscene-projection-parallax.md)。
