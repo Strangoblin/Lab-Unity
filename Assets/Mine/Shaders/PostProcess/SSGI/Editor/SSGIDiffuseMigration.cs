@@ -8,7 +8,6 @@ namespace Mine.Rendering.Editor
     internal static class SSGIDiffuseMigration
     {
         const string Menu = "Assets/Rendering/Split Legacy SSGI Diffuse GI";
-        const string VertexResources = "Assets/Mine/Scripts/SSVGIManager/";
 
         [MenuItem(Menu, true)]
         static bool CanMigrate() => Selection.activeObject is UniversalRendererData renderer &&
@@ -50,8 +49,11 @@ namespace Mine.Rendering.Editor
             diffuse.controls.performance = source.performance.diffuseGI;
             diffuse.controls.intensity = source.intensity.diffuseGI;
             diffuse.controls.receiverAlbedo = Color.white;
-            diffuse.controls.vertexGatherShader = AssetDatabase.LoadAssetAtPath<ComputeShader>(VertexResources + "SSVGIGather.compute");
-            diffuse.controls.vertexSurfaceShader = AssetDatabase.LoadAssetAtPath<Shader>(VertexResources + "SSVGISurface.shader");
+            using (var serializedDiffuse = new SerializedObject(diffuse))
+            {
+                SSGIInspector.AssignMissingVertexResources(serializedDiffuse.FindProperty(nameof(DiffuseGIFeature.controls)));
+                serializedDiffuse.ApplyModifiedPropertiesWithoutUndo();
+            }
             diffuse.SetActive(legacy.isActive);
 
             Undo.RegisterCompleteObjectUndo(new UnityEngine.Object[] { renderer, legacy }, "Split Legacy SSGI Diffuse GI");

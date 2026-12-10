@@ -49,19 +49,17 @@ public class DiffuseGIFeature : ScriptableRendererFeature
     [System.Serializable]
     public sealed class Controls : SSGIStandaloneControls
     {
-        [Header("Input and Output")]
+        public RenderPassEvent passEvent = RenderPassEvent.AfterRenderingSkybox;
         public DepthInput depthInput;
-        [Tooltip("Transparent-queue objects on these layers with a DepthOnly pass can block traced light.")]
         public LayerMask transparentOccluderLayers;
         public OutputMode output;
         public ComputeShader vertexGatherShader;
         public Shader vertexSurfaceShader;
 
-        [Header("Artistic")]
         [Range(0f, 10f)] public float intensity = 1f;
         [Range(0f, 4f)] public float distanceFalloff;
         [ColorUsage(false, false)]
-        public Color receiverAlbedo = new(0.8f, 0.8f, 0.8f, 1f);
+        public Color receiverAlbedo = Color.white;
 
         [Header("Debug")]
         public DebugMode debug = DebugMode.Off;
@@ -445,6 +443,7 @@ public class DiffuseGIFeature : ScriptableRendererFeature
         if (controls.temporalBlend > 0 && controls.temporalShader != null)
             inputs |= ScriptableRenderPassInput.Motion;
         _pass.ConfigureInput(inputs);
+        _pass.renderPassEvent = controls.passEvent;
         renderer.EnqueuePass(_pass);
     }
 

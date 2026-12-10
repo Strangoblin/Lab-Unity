@@ -1,13 +1,15 @@
 # SSGI — 屏幕空间漫反射
 
-新增入口在 Renderer 菜单中显示为 **SSGI (Diffuse GI)**，复用 `DiffuseGIFeature.cs` 和原追踪算法。它在 `AfterRenderingSkybox` 读取合成前的不透明颜色，在 URP 复制背景颜色和透明绘制之前完成漫反射合成。详见 [DiffuseGI 使用说明](DiffuseGI/DiffuseGI.md)。
+独立入口使用 `DiffuseGIFeature.cs` 和原追踪算法。面板沿用旧版分组，保留 **Resources、Trace、Technical · Modules、Performance、Intensity、Temporal、Event、Debug** 中的漫反射选项。详见 [DiffuseGI 使用说明](DiffuseGI/DiffuseGI.md)。
 
-| 选项 | 作用 |
+| Event 选项 | 作用 |
 |---|---|
+| **Pass Event** | 默认在 `AfterRenderingSkybox` 执行，先合成漫反射，再由 URP 复制透明材质使用的背景色 |
 | **Depth Input → Opaque** | 读取不透明深度，使用原追踪路径 |
-| **Depth Input → Include Transparent Depth** | 额外采集指定层的透明深度，用于阻挡通往不透明命中的光路 |
-| **Output → Screen** | 使用整屏 Resolve、可选屏幕历史和全屏合成 |
-| **Output → Vertex** | 写入已登记接收器的顶点历史，逐帧显示，并在缺少可用接收器或相机输入时回退到 Screen |
+| **Depth Input → Include Transparent Depth** | 额外采集透明深度，用于阻挡通往不透明命中的光路 |
+| **Input Mask** | 选择参与遮挡的透明物体层，在 `Opaque` 下禁用 |
+| **Color Output → Screen** | 使用整屏 Resolve、可选屏幕历史和全屏合成 |
+| **Color Output → Vertex** | 写入已登记接收器的顶点历史，逐帧显示，并在缺少可用接收器或相机输入时回退到 Screen |
 
 小屋 Renderer 默认使用 **Opaque + Vertex**，PC Renderer 已迁移到 **Opaque + Screen**，两者沿用各自的启用状态。对其他 Renderer，在 Project 中选中资产，使用 **Assets → Rendering → Split Legacy SSGI Diffuse GI** 迁移有效漫反射参数。旧 Feature 的漫反射强度随之归零，原 AO 和 Specular GI 参数随旧入口保留。迁移前先保存该 Renderer 的未保存编辑。
 
