@@ -1,14 +1,20 @@
 # DiffuseGI — 屏幕空间间接漫反射
 
-独立入口为 `DiffuseGIFeature.cs`，Shader 为 `PostProcess/DiffuseGI`；统一运行由 [SSGIFeature](../SSGI.md) 调度，合成语义见统一运行说明。
+独立入口为 `DiffuseGIFeature.cs`，Renderer 菜单名为 **SSGI (Diffuse GI)**，Shader 为 `PostProcess/DiffuseGI`。迁移与历史组合入口见 [SSGI](../SSGI.md)。
 
 ## 使用
 
-1. 在实际相机使用的 Universal Renderer Data 上添加 **Diffuse GI Feature**。
+1. 在实际相机使用的 Universal Renderer Data 上添加 **SSGI (Diffuse GI)**。已有旧组合入口时可使用迁移命令。
 2. 将本目录 `DiffuseGI.shader` 拖入 `settings.shader`，将共享 `SSGITemporal.shader` 拖入 `controls.temporalShader`；后者未指定时保留空间结果，累积仍需 Renderer 实际提供运动向量。
 3. 从 Medium 档、Intensity = 1 开始，在场景中放置受光彩色表面与邻近接收面，观察颜色串染。
 4. Debug 依次检查 Trace、Indirect、Confidence；Off 显示与原场景色相加的结果。
 5. Intensity = 0 且 Debug = Off 时完全跳过本效果。Debug 可独立查看未乘强度的结果。
+
+### 输入和输出
+
+- **Opaque** 使用现有不透明输入。**Include Transparent Depth** 额外绘制所选 `Transparent Occluder Layers` 中透明队列材质的 `DepthOnly` Pass，采集每像素最近一层。遮挡检查以分辨率档位的步进数为上限，仅在命中不透明表面后检测通往该命中的光路。透明层深度用于阻挡，接收点与命中颜色、法线仍来自不透明表面。未选层、缺资源或深度布局不兼容时使用不透明输入。
+- 透明遮挡图发布到 `TransparentFrameResources.DiffuseOccluderDepth`，与 Water 的折射轮廓及 IA 的深度合并各自独立。Hi-Z 仍由原不透明深度构建，透明层在有限步进中单独检查。薄几何、多层遮挡和真实透射仍受屏幕数据和单层深度限制。
+- **Screen** 执行整屏重建与可选时域。**Vertex** 需要 `SSVGIGather.compute`、`SSVGISurface.shader` 及活动的 `SSVGIManager`。顶点由 Manager 登记，调度沿用 `Vertex Update Rate`，合成强度和接收反照率由 Feature 控制。屏幕调试视图及 Vertex 缺接收器、资源或相机布局不兼容时走 Screen。输入层组选变更后，相应的屏幕历史失效或顶点缓存重建。
 
 Feature 在 `AfterRenderingSkybox` 执行，要求 RenderGraph 开启。输入为当前已绘制的场景色、深度和法线；使用 `ConfigureInput` 请求并在各 Pass 声明读依赖。普通 Game/SceneView 基础相机参与，Overlay、Preview 和 Reflection 相机跳过。不会通过读取已经加过本效果的输出形成同帧反馈。
 

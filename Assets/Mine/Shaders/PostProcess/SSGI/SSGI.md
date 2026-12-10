@@ -1,10 +1,23 @@
-# SSGI — AO、DiffuseGI 与 SpecularGI 统一管线
+# SSGI — 屏幕空间漫反射
 
-入口为 `SSGIFeature.cs`，Renderer 中只需启用一个 SSGI Feature。现有 AO、DiffuseGI、SpecularGI Feature 保留独立运行能力，供对照和回退；同一 Renderer 不应同时启用独立 Feature 与统一 Feature，否则效果会重复合成。
+新增入口在 Renderer 菜单中显示为 **SSGI (Diffuse GI)**，复用 `DiffuseGIFeature.cs` 和原追踪算法。它在 `AfterRenderingSkybox` 读取合成前的不透明颜色，在 URP 复制背景颜色和透明绘制之前完成漫反射合成。详见 [DiffuseGI 使用说明](DiffuseGI/DiffuseGI.md)。
+
+| 选项 | 作用 |
+|---|---|
+| **Depth Input → Opaque** | 读取不透明深度，使用原追踪路径 |
+| **Depth Input → Include Transparent Depth** | 额外采集指定层的透明深度，用于阻挡通往不透明命中的光路 |
+| **Output → Screen** | 使用整屏 Resolve、可选屏幕历史和全屏合成 |
+| **Output → Vertex** | 写入已登记接收器的顶点历史，逐帧显示，并在缺少可用接收器或相机输入时回退到 Screen |
+
+小屋 Renderer 默认使用 **Opaque + Vertex**，PC Renderer 已迁移到 **Opaque + Screen**，两者沿用各自的启用状态。对其他 Renderer，在 Project 中选中资产，使用 **Assets → Rendering → Split Legacy SSGI Diffuse GI** 迁移有效漫反射参数。旧 Feature 的漫反射强度随之归零，原 AO 和 Specular GI 参数随旧入口保留。迁移前先保存该 Renderer 的未保存编辑。
+
+## 历史组合入口
+
+`SSGIFeature.cs` 保留原 GUID 和序列化结构，现有资产会显示为 **SSGI (Legacy Composite)**。这项兼容入口已从 Add Renderer Feature 菜单隐藏。以下为旧组合路径、调试数据和此前验证记录。
 
 ## 帧内顺序
 
-整个 SSGI 是一个入队 Pass，事件由总面板 `Event → passEvent` 控制（默认 `BeforeRenderingPostProcessing` 550）。三个模块读同一事件处的场景色、深度、法线和运动向量，不从其它模块已合成的颜色再次追踪。事件早于透明深度合并的写回就看到未合并的 `_CameraDepthTexture`（只有不透明物），晚于则看到含透明面的版本；默认 550 配合 `TransparentDepthMergeFeature` 在 500 的合并，三个模块都能作用到透明表面上。
+旧组合入口以一个入队 Pass 运行，默认事件为 `BeforeRenderingPostProcessing`。组合入口的模块共享该事件处的场景色、深度、法线和运动向量。`TransparentDepthMergeFeature` 供 `IA_Renderer` 的交互相机使用，会影响其后读取同一相机深度拷贝的 Pass。
 
 ```text
 Opaque + Skybox

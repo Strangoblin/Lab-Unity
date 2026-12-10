@@ -14,7 +14,9 @@
 
 ## 关键架构决策
 
-- **SSVGI 纯漫反射验证（2026-12-10）**：小屋只比较 DiffuseGI 的顶点和屏幕输出。Metal 顶点截图与此前关掉 AO、Specular GI 的对照逐字节一致。正式接入优先保留统一调度，以顶点路径作为 DiffuseGI 分支。见 [记录](2026-12-10-ssvgi-diffuse-only.md)。
+- **独立 SSGI（2026-12-10）**：漫反射独立调度，输入支持 Opaque 和可选透明遮挡深度，输出支持 Screen 和 Vertex。PC Renderer 已迁移，小屋默认 Vertex，旧组合入口保留 AO 和 Specular GI。见 [记录](2026-12-10-ssgi-standalone.md)。
+
+- **SSVGI 纯漫反射验证（2026-12-10）**：小屋只比较 DiffuseGI 的顶点和屏幕输出。Metal 顶点截图与此前关掉 AO、Specular GI 的对照逐字节一致。见 [记录](2026-12-10-ssvgi-diffuse-only.md)。
 
 - **SSVGI 顶点 DiffuseGI 降频（2026-12-10）**：每帧、每两帧、每四帧可选，预热逐帧，按实际观测间隔更新顶点历史。Metal 小屋验证顶点写入频率、跳过帧缓存保持及移动失效。见 [记录](2026-12-10-ssvgi-update-rate.md)。
 

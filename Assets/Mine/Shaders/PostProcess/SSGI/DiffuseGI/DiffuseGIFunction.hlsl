@@ -56,6 +56,49 @@ float3 DiffuseGI_Direction(float2 xi, float3 normalWS)
 // ════════════════════════════════════════════════════════════════
 //  Gather — average all rays (including misses); alpha stores confidence only.
 // ════════════════════════════════════════════════════════════════
+#if defined(DIFFUSE_GI_TRANSPARENT_DEPTH) && defined(SCREENSPACETRACEFUNCTION_HLSL_INCLUDED)
+// Test the open segment to an opaque hit using the separate transparent layer.
+bool DiffuseGI_TransparentBlocks(float3 originWS, float3 directionWS, float distance,
+    ScreenTraceContext context, int stepCount)
+{
+    float bias = max(_GITraceParams.z, 0.001);
+    RayStepRay ray;
+    if (!RayStep_CreateRay(originWS, directionWS, float2(bias, distance - bias), ray))
+        return false;
+
+    RayStepProjectedRay projected;
+    if (!RayStep_ProjectRay(ray, context.worldToView, context.viewToClip, context.uvScaleBias,
+        context.clipPlanes, context.depthSize, projected))
+        return false;
+
+    float2 pixelSpan = abs(projected.pixelDelta) * (projected.progressRange.y - projected.progressRange.x);
+    int steps = clamp((int)ceil(max(pixelSpan.x, pixelSpan.y)), 1, stepCount);
+    RayStepDDAState start, increment;
+    RayStep_CreateDDA(projected, steps, start, increment);
+    [loop]
+    for (int i = 0; i < steps; ++i)
+    {
+        RayStepDDAState end = start;
+        RayStep_AdvanceDDA(end, increment, 1.0);
+        float2 uv = (start.pixel + end.pixel) * (0.5 / context.depthSize);
+        uv = uv * context.depthUvScaleBias.xy + context.depthUvScaleBias.zw;
+        int2 pixel = clamp((int2)floor(uv * context.depthTextureSize), 0, (int2)context.depthTextureSize - 1);
+        float depth = LOAD_TEXTURE2D_X(_GITransparentDepthTexture, pixel).r;
+        if (SST_IsSurface(depth))
+        {
+            float eye = SST_EyeDepth(depth);
+            float a = start.weightedEyeDepth / start.reciprocalW;
+            float b = end.weightedEyeDepth / end.reciprocalW;
+            float epsilon = min(0.01, max(0.001, eye * 0.0005));
+            if (eye >= min(a, b) - epsilon && eye <= max(a, b) + epsilon)
+                return true;
+        }
+        start = end;
+    }
+    return false;
+}
+#endif
+
 float4 DiffuseGI_Gather(float2 uv)
 {
     float rawDepth = SST_SampleDepth(uv);
@@ -102,6 +145,10 @@ float4 DiffuseGI_Gather(float2 uv)
         if (hit.distance < _GITraceParams.z
             || (SST_HitSurfaceIsClosed(hit.uv) && dot(hitNormalWS, -directionWS) <= 0.0))
             continue;
+        #if defined(DIFFUSE_GI_TRANSPARENT_DEPTH) && defined(SCREENSPACETRACEFUNCTION_HLSL_INCLUDED)
+        if (DiffuseGI_TransparentBlocks(originWS, directionWS, hit.distance, traceContext, stepCount))
+            continue;
+        #endif
         float2 edge = abs(hit.uv * 2.0 - 1.0);
         float confidence = saturate(1.0 - pow(max(edge.x, edge.y), 4.0));
         float attenuation = rcp(1.0 + hit.distance * hit.distance * max(_GITraceParams.w, 0.0));
