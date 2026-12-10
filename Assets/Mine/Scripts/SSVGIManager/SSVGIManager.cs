@@ -11,6 +11,7 @@ namespace Mine.SSVGI
     {
         public enum DisplayMode { VertexGI, ScreenTemporal, ScreenCurrent, BaseOnly, Samples, Age }
         public enum InputMode { DiffuseGI, KnownColors }
+        public enum VertexUpdateRate { EveryFrame = 1, Every2Frames = 2, Every4Frames = 4 }
 
         [Tooltip("Optional. Leave unassigned to use the Scene View and Base Game cameras automatically.")]
         public Camera samplingCamera;
@@ -21,6 +22,9 @@ namespace Mine.SSVGI
         [Min(0)] public float intensity = 1;
         [Range(0, 10)] public float aoIntensity;
         [Range(0, 10)] public float specularIntensity;
+        [Header("Performance")]
+        [Tooltip("Trace and refresh vertex DiffuseGI at this interval after the first eight observations.")]
+        public VertexUpdateRate vertexUpdateRate = VertexUpdateRate.EveryFrame;
         [Header("Vertex History")]
         [Min(0.01f)] public float timeConstant = 0.5f;
         [Min(0.001f)] public float maxDepthError = 0.055f;
@@ -33,6 +37,7 @@ namespace Mine.SSVGI
         public float SampleTime => _lastGameHistory?.sampleTime ?? 0;
 
         internal int VertexCount { get; private set; }
+        internal uint ReceiverRevision { get; private set; }
         internal GraphicsBuffer Anchors { get; private set; }
         internal IReadOnlyList<Receiver> Entries => _entries;
 
@@ -75,6 +80,11 @@ namespace Mine.SSVGI
             public float sampleTime;
             public double lastTime;
             public DisplayMode previousDisplay;
+            public uint vertexObservations;
+            public uint lastVertexFrame;
+            public uint observedReceiverRevision;
+            uint _vertexInterval;
+            float _lastVertexTime;
 
             public CameraHistory(Camera camera)
             {
@@ -87,6 +97,26 @@ namespace Mine.SSVGI
                 frame = 0;
                 sampleTime = 0;
                 lastTime = Time.realtimeSinceStartupAsDouble;
+                vertexObservations = 0;
+                PauseVertexUpdates();
+            }
+
+            public void PauseVertexUpdates() => lastVertexFrame = 0;
+
+            public bool NeedsVertexUpdate(uint interval, uint receiverRevision) =>
+                vertexObservations < 8 || lastVertexFrame == 0 || _vertexInterval != interval ||
+                observedReceiverRevision != receiverRevision || frame - lastVertexFrame >= interval;
+
+            public float RecordVertexObservation(uint interval, uint receiverRevision, float frameStep)
+            {
+                float elapsed = lastVertexFrame == 0 || _vertexInterval != interval
+                    ? frameStep : sampleTime - _lastVertexTime;
+                vertexObservations++;
+                lastVertexFrame = frame;
+                observedReceiverRevision = receiverRevision;
+                _lastVertexTime = sampleTime;
+                _vertexInterval = interval;
+                return Mathf.Max(frameStep, elapsed);
             }
 
             public void ReleaseBuffer()
@@ -165,6 +195,16 @@ namespace Mine.SSVGI
             return result;
         }
 
+        internal void PauseVertexUpdates(Camera camera)
+        {
+            foreach (var history in _cameraHistories)
+                if (history.camera == camera)
+                {
+                    history.PauseVertexUpdates();
+                    return;
+                }
+        }
+
         internal float BeginObservation(Camera camera, out CameraHistory history)
         {
             bool rebuild = !_ready || receivers.Length != _registered.Length;
@@ -218,6 +258,7 @@ namespace Mine.SSVGI
 
         internal void RefreshReceivers()
         {
+            bool changed = false;
             foreach (var entry in _entries)
             {
                 var current = entry.renderer.localToWorldMatrix;
@@ -234,7 +275,10 @@ namespace Mine.SSVGI
                 entry.available = available;
                 entry.layer = layer;
                 Upload(entry);
+                changed = true;
             }
+            if (changed)
+                ReceiverRevision++;
         }
 
         static bool IsAvailable(MeshRenderer renderer) => renderer.enabled && renderer.gameObject.activeInHierarchy;

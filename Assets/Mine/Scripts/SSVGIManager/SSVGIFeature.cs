@@ -154,6 +154,7 @@ namespace Mine.SSVGI
 
                 if (manager.display == SSVGIManager.DisplayMode.BaseOnly)
                 {
+                    manager.PauseVertexUpdates(camera);
                     _temporal.InvalidateCamera(camera);
                     return;
                 }
@@ -174,19 +175,29 @@ namespace Mine.SSVGI
                     _temporal.InvalidateCamera(camera);
                 cameraHistory.previousDisplay = manager.display;
 
+                bool useDiffuse = diagnostics || manager.intensity > 0;
+                bool showVertex = useDiffuse && !screen && manager.VertexCount > 0;
+                if (showVertex)
+                    manager.RefreshReceivers();
+                else
+                    cameraHistory.PauseVertexUpdates();
+                uint interval = known ? 1u : (uint)Mathf.Clamp((int)manager.vertexUpdateRate, 1, 4);
+                bool updateVertex = showVertex && cameraHistory.NeedsVertexUpdate(interval, manager.ReceiverRevision);
+
                 // All traces read the opaque source before any receiver writes its history to camera color.
                 var source = scene.activeColorTexture;
                 if (useTemporal)
                     _temporal.BeginFrame(frameData);
                 int frameIndex = (int)cameraHistory.frame;
                 TextureHandle diffuse = TextureHandle.nullHandle;
-                if (known)
+                if (known && updateVertex)
                 {
                     diffuse = source;
                 }
-                else if (diagnostics || manager.intensity > 0)
+                else if (updateVertex || (screen && useDiffuse))
                 {
-                    diffuse = _diffuse.RecordIntegrated(graph, frameData, source, frameIndex,
+                    int diffuseFrame = screen ? frameIndex : (int)(cameraHistory.vertexObservations + 1);
+                    diffuse = _diffuse.RecordIntegrated(graph, frameData, source, diffuseFrame,
                         _feature.quality, out var key);
                     if (screenTemporal && diffuse.IsValid())
                         diffuse = _temporal.Resolve(graph, frameData, diffuse, SSGITemporalFilter.Signal.DiffuseGI,
@@ -215,13 +226,19 @@ namespace Mine.SSVGI
                 if (useTemporal)
                     _temporal.CompleteFrame(graph, frameData);
 
-                if (!screen && diffuse.IsValid() && manager.VertexCount > 0)
-                {
-                    manager.RefreshReceivers();
+                if (updateVertex && diffuse.IsValid())
                     cameraHistory.EnsureBuffer(manager.VertexCount);
+
+                if (showVertex && cameraHistory.vertices != null)
+                {
                     var history = graph.ImportBuffer(cameraHistory.vertices);
-                    RecordGather(graph, scene, cameraData, manager, cameraHistory, history, diffuse, dt, known);
-                    RecordDisplay(graph, scene, manager, cameraHistory, history);
+                    if (updateVertex && diffuse.IsValid())
+                    {
+                        float observationStep = cameraHistory.RecordVertexObservation(interval, manager.ReceiverRevision, dt);
+                        RecordGather(graph, scene, cameraData, manager, cameraHistory, history, diffuse, observationStep, known);
+                    }
+                    if (cameraHistory.observedReceiverRevision == manager.ReceiverRevision)
+                        RecordDisplay(graph, scene, manager, cameraHistory, history);
                 }
 
                 var screenDiffuse = screen ? diffuse : TextureHandle.nullHandle;
