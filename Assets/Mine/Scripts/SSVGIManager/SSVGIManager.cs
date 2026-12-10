@@ -18,10 +18,8 @@ namespace Mine.SSVGI
         public MeshFilter[] receivers = Array.Empty<MeshFilter>();
         public DisplayMode display = DisplayMode.VertexGI;
         public InputMode input = InputMode.DiffuseGI;
-        [Header("Contribution Strengths")]
+        [Header("Diffuse GI")]
         [Min(0)] public float intensity = 1;
-        [Range(0, 10)] public float aoIntensity;
-        [Range(0, 10)] public float specularIntensity;
         [Header("Performance")]
         [Tooltip("Trace and refresh vertex DiffuseGI at this interval after the first eight observations.")]
         public VertexUpdateRate vertexUpdateRate = VertexUpdateRate.EveryFrame;

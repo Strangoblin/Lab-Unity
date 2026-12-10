@@ -2,41 +2,42 @@
 
 SSVGI 在每个接收实例的顶点上累积屏幕空间漫反射间接光。相机每帧提供一次观测，同一个顶点移动到另一屏幕坐标时仍读写自己的历史。目标是在相同的 SSGI 追踪预算下压低噪声和屏幕重投影拖影，同时量出顶点密度带来的细节损失。
 
-原型使用独立的 `SSVGIManager`、验证场景、Renderer 配置和测试 Shader。测试对象为静态不透明 `MeshRenderer`。DiffuseGI 进入顶点或屏幕历史，AO 和 Specular GI 使用现有屏幕路径。
+原型使用独立的 `SSVGIManager`、验证场景、Renderer 配置和测试 Shader。测试对象为静态不透明 `MeshRenderer`。小屋专门比较 DiffuseGI 的顶点历史、屏幕历史和当前帧输出。
 
 ## 运行小屋示例
 
 1. 打开 [EmberfallCottage](Demo/EmberfallCottage.unity)。如果本机还没有 `SSVGI_Pipeline` Quality 档，在 **Tools → Renderer Setter** 中依次选中 `EmberfallCottage`、[SSVGI_Renderer](Demo/SSVGI_Renderer.asset)、[SSVGI_Pipeline](Demo/SSVGI_Pipeline.asset) 和 [SSVGI_Lighting](Demo/SSVGI_Lighting.lighting)，点击 **Set Scene Renderer**。已有该档时，在 Quality 中选中即可。
-2. 从 Scene View 直接预览，或进入 Play 在 Game View 观察。选中 Hierarchy 的 `SSVGI · Receiver history`，在 Inspector 的 **Display** 切换 `Vertex GI`、`Screen Temporal`、`Screen Current`，分别选择 DiffuseGI 的顶点历史、像素时域和当前帧。`Base Only` 关闭三路。**Contribution Strengths** 里的 `Intensity`、`AO Intensity`、`Specular Intensity` 分别控制三路贡献，设为 `0` 即关闭对应计算。`Samples`、`Age` 和 `Input → Known Colors` 用于观察顶点接收。
+2. 从 Scene View 直接预览，或进入 Play 在 Game View 观察。选中 Hierarchy 的 `SSVGI · Receiver history`，在 Inspector 的 **Display** 切换 `Vertex GI`、`Screen Temporal`、`Screen Current`，分别选择 DiffuseGI 的顶点历史、像素时域和当前帧。`Base Only` 显示基础色，**Diffuse GI → Intensity** 调整间接漫反射强度。`Samples`、`Age` 和 `Input → Known Colors` 用于观察顶点接收。
 3. 比较炉火旁的细分地面与水晶旁的双三角形地面。要测试遮挡，启用 `Movable occluder · drag into view` 并将它移到西侧石板前，观察 `Samples` 与 `Age`，移开后看样本继续增长。
 
 **Sampling Camera** 默认为空。Base Game Camera 使用自己场景里的 Manager，Scene View 使用当前活动场景里的 Manager。需要仅给一台相机运行时，可显式指定。两种视图共用接收几何和配置，每台相机各自积累历史，因此切换视角会因屏幕可见性而产生差异。编辑态 Scene View 在实际重绘时积累。
 
-**Vertex Update Rate** 提供每帧、每两帧和每四帧三档，默认每帧。进入顶点路径后，前八次相机观测逐帧执行。随后跳过的帧继续按当前几何显示历史，AO、Specular GI 和屏幕 DiffuseGI 对照正常逐帧计算。
+**Vertex Update Rate** 提供每帧、每两帧和每四帧三档，默认每帧。进入顶点路径后，前八次相机观测逐帧执行。随后跳过的帧继续按当前几何显示历史。两个屏幕 DiffuseGI 对照均逐帧计算。
 
 验证配置使用全视口、Forward、世界空间法线及 1× MSAA。接收网格可读，含一个三角形子网格且 `baseVertex = 0`，接收器避免静态合批。刚体变换会使该实例的缓存失效，移动接收器需在新位置重新收敛。
 
-## 三路贡献与更新边界
+## DiffuseGI 路径与更新边界
 
-| 贡献 | 当前处理 | 更新频率 |
-|---|---|---|
-| DiffuseGI | 同一个 `DiffuseGI.Resolved` 供顶点历史或屏幕对照使用，最终只合成所选路径 | 顶点模式可独立降低追踪和接收频率，逐帧显示历史 |
-| AO | 复用 `AOFeature.AOPass.RecordIntegrated` 和独立屏幕时域，沿用现有合成对场景与漫反射乘可见度的行为 | 每帧更新，保持接触遮蔽的响应 |
-| Specular GI | 复用 `SpecularGIFeature.SpecularGIPass.RecordIntegrated`、独立屏幕时域和现有 Fresnel 合成，小屋采用全局近似粗糙度 | 每帧更新，保持反射的视角响应 |
+同一个 `DiffuseGI.Resolved` 供顶点历史和屏幕对照使用。顶点模式通过深度相等的接收 Pass 加色。屏幕模式借用正式 `SSGIComposite` 的 DiffuseGI 分量。只有 `Screen Temporal` 在时域权重大于零时请求运动矢量。
 
-三路读取同一份合成前的不透明颜色、深度与法线。追踪记录完毕后，顶点模式先绘制深度相等的 DiffuseGI 接收面，再由 `SSGIComposite` 应用 AO 与反射；屏幕模式把屏幕 DiffuseGI 一起交给同一个合成 Shader。
+在 Metal、960 × 640 的同机位对照中，纯 DiffuseGI 顶点画面与此前手动关闭 AO、Specular GI 的 PNG 逐字节一致。三个 DiffuseGI 模式分别有有效输出，隔帧档跳过时继续显示原顶点历史。
 
 每台相机分别记录显示帧、顶点观测序号和上一次观测的时刻。跳过的帧继续推进历史年龄，下一次更新按两次观测间的时间计算时域权重。重置缓存、切换更新频率或接收几何变化会触发下一帧观测。
 
 逐顶点缓存与网格密度绑定，双三角形地面继续作为细节上限的对照。当前实现保留运行时更新、遮挡时保持和陈旧淡出。长期固定的顶点烘焙需要稳定来源及可保存的基线，动态遮挡再需要能削减已烘焙反弹的更新方式，因此本轮沿用现有运行时路径。
 
-在 Metal、960 × 640 的小屋对照中，三路各自开启均产生可测画面贡献。全部强度设为零时与 `Base Only` 的读回一致。开启 AO 和 Specular GI 前后，1,416 个顶点的漫反射历史均值及采样次数逐项一致。
-
 ### 更新频率对照
 
-Metal、600 × 400、三路均开启的 Play Mode 对照各取 112 帧。每帧、每两帧、每四帧三档分别执行了 112、60、34 次顶点观测，包含八次逐帧预热。AO 和 Specular GI 在每个采集帧均写入各自的屏幕历史。隔帧档跳过帧的顶点读回逐项相同。每四帧档移动石板强制提前更新，关联的 36 个顶点进入新代次。
+此前在三路均开启时，Metal、600 × 400 的 Play Mode 对照各取 112 帧。每帧、每两帧、每四帧三档分别执行了 112、60、34 次顶点观测，包含八次逐帧预热。隔帧档跳过帧的顶点读回逐项相同。每四帧档移动石板强制提前更新，关联的 36 个顶点进入新代次。
 
-九个固定地面点的静止线性亮度 RMS 分别为 0.00200、0.00231、0.00247。每两帧档的转镜头帧间 RMS 从 0.00296 变为 0.00303。同尺寸三组相邻块的整次渲染请求同步墙钟中位数下降约 13% 至 25%，包括 1 × 1 像素回读等待。各档画质和 GPU 纯耗时仍需按目标设备及场景评估。
+九个固定地面点的静止线性亮度 RMS 分别为 0.00200、0.00231、0.00247。每两帧档的转镜头帧间 RMS 从 0.00296 变为 0.00303。同尺寸三组相邻块的整次渲染请求同步墙钟中位数下降约 13% 至 25%，包括 1 × 1 像素回读等待。这组耗时对应当时的三路配置。
+
+## 后续实验与正式接入
+
+- **先省整屏 Resolve。** 现有 Trace 和两级空间滤波已在低分辨率运行，顶点接收仍读取整屏 `DiffuseGI.Resolved`。可以在顶点锚点处对 `DiffuseGI.Filtered` 做局部深度和法线引导重建，比较粗细地面、薄遮挡物、墙角漏色和同步耗时。屏幕模式继续使用整屏 Resolve。
+- **再改变追踪起点。** 用可见且到期的锚点作为射线起点，复用项目 DDA / Hi-Z，限制每帧顶点和射线总数。将稀疏接收物与密集网格分别对照，保留低分辨率屏幕路径作为密集场景的基线。首轮可先用实例或网格区间控制更新密度。
+- **效果先验证方向，再验证多次反弹。** 小屋的粗网格继续用作空间精度上限。低阶方向性入射光用于改善法线细节和多方向观测。缓存反馈的多次反弹单独验证，追踪源用线性 HDR 的直接漫反射与自发光，并显式读取受控的上一轮间接光，以关灯后的衰减检验能量稳定性。
+- **正式 Renderer 保留统一调度。** 把顶点接收作为 `DiffuseGI` 的可选输出，与屏幕输出共用追踪输入。同一接收面只应用一路漫反射。顶点缓存有自己的生命周期，SSAO 与 SSR 继续按各自的时域处理。使用相同输入和阶段的模块可以继续共享历史深度、追踪资源及合成。任意材质接入还需明确反照率、接收面覆盖和屏幕回退，SSR 需要透明之后的颜色时再单独安排它的事件。
 
 ## 验证结果
 
@@ -92,7 +93,7 @@ flowchart LR
 | 重置和陈旧信息 | 注销、换 Mesh、拓扑变化、刚体位置变化或明确的场景/灯光重置使该区间失效。暂时遮挡保留缓存，长期未确认的历史在显示端随年龄渐淡。相机平移本身无需清空顶点历史 |
 | GPU 所有权 | Manager 持有缓存和释放时机。每帧 `ImportBuffer`，更新 Pass 声明 `ReadWrite`，显示声明 `Read`。每次分配中每顶点仅一个线程写，采样时仅读该槽的自身历史 |
 
-首轮固定单子网格、`baseVertex = 0`，采用 `SV_VertexID + baseOffset` 校对生产与消费路径，并关闭会改变受控顶点索引的网格合批。独立接收 Shader 在专用显示 Pass 读缓存，通过光栅插值传到片元。未收敛顶点通过样本数和历史年龄淡入，按有效顶点权重归一化，整组三点都无观测时退回测试材质的基础光。颜色在 HDR 下按反照率和强度乘一次，使用与不透明基础 Pass 一致的网格位置和只读深度测试，只在可见接收面加色。
+首轮固定单子网格、`baseVertex = 0`，采用 `SV_VertexID + baseOffset` 校对生产与消费路径，并关闭会改变受控顶点索引的网格合批。独立接收 Shader 在专用显示 Pass 读缓存，通过光栅插值传到片元。未收敛顶点通过样本数和历史年龄淡入，按有效顶点权重归一化，整组三点都无观测时退回测试材质的基础光。原型将缓存按强度缩放后直接加到 HDR 颜色，使用与不透明基础 Pass 一致的网格位置和只读深度测试，只在可见接收面加色。
 
 显示阶段需要分辨两个变化：快速转镜头时，已收敛的顶点可立即复用；光发生变化时，长时间积分仍会留下挂在表面上的旧亮色。验证时分别量化，并使用同一场景测试真实变暗。若来源离屏导致均值持续变暗，下一步给追踪端增加可用性诊断，将 `LEFT_VIEW` / `BUDGET` 与有效 `MISS` 单独记录后再考虑冻结更新。
 

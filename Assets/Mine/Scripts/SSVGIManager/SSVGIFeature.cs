@@ -12,18 +12,12 @@ namespace Mine.SSVGI
         public Shader compositeShader;
         public Shader temporalShader;
         public DiffuseGIFeature.Settings diffuse = new();
-        public AOFeature.Settings ambientOcclusion = new();
-        public SpecularGIFeature.Settings specular = new();
         [Header("Performance")]
         public SSGIQuality quality = SSGIQuality.Medium;
-        public SSGIQuality aoQuality = SSGIQuality.Medium;
-        public SSGIQuality specularQuality = SSGIQuality.Medium;
         [Header("Screen History")]
         [Range(0, 0.98f)] public float screenHistory = 0.85f;
-        [Range(0, 0.98f)] public float aoHistory = 0.85f;
-        [Range(0, 0.98f)] public float specularHistory = 0.5f;
 
-        Material _trace, _display, _composite, _aoMaterial;
+        Material _trace, _display, _composite;
         PrototypePass _pass;
 
         public override void Create()
@@ -34,9 +28,7 @@ namespace Mine.SSVGI
             _trace = CoreUtils.CreateEngineMaterial(diffuse.shader);
             _display = CoreUtils.CreateEngineMaterial(surfaceShader);
             _composite = CoreUtils.CreateEngineMaterial(compositeShader);
-            if (ambientOcclusion?.shader != null)
-                _aoMaterial = CoreUtils.CreateEngineMaterial(ambientOcclusion.shader);
-            _pass = new PrototypePass(this, _trace, _display, _composite, _aoMaterial);
+            _pass = new PrototypePass(this, _trace, _display, _composite);
         }
 
         protected override void Dispose(bool disposing)
@@ -46,16 +38,24 @@ namespace Mine.SSVGI
             CoreUtils.Destroy(_trace);
             CoreUtils.Destroy(_display);
             CoreUtils.Destroy(_composite);
-            CoreUtils.Destroy(_aoMaterial);
-            _aoMaterial = null;
         }
 
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
         {
             var camera = renderingData.cameraData.camera;
-            if (_pass != null && (camera.cameraType == CameraType.Game || camera.cameraType == CameraType.SceneView) &&
-                renderingData.cameraData.renderType == CameraRenderType.Base && SSVGIManager.Find(camera))
-                renderer.EnqueuePass(_pass);
+            if (_pass == null || renderingData.cameraData.renderType != CameraRenderType.Base ||
+                (camera.cameraType != CameraType.Game && camera.cameraType != CameraType.SceneView))
+                return;
+            var manager = SSVGIManager.Find(camera);
+            if (!manager)
+                return;
+
+            var inputs = ScriptableRenderPassInput.Color | ScriptableRenderPassInput.Depth | ScriptableRenderPassInput.Normal;
+            if (manager.display == SSVGIManager.DisplayMode.ScreenTemporal &&
+                manager.input == SSVGIManager.InputMode.DiffuseGI && manager.intensity > 0 && screenHistory > 0)
+                inputs |= ScriptableRenderPassInput.Motion;
+            _pass.ConfigureInput(inputs);
+            renderer.EnqueuePass(_pass);
         }
 
         sealed class PrototypePass : ScriptableRenderPass
@@ -63,15 +63,10 @@ namespace Mine.SSVGI
             static readonly int CompositeParamsID = Shader.PropertyToID("_SSGIParams");
             static readonly int ModuleFlagsID = Shader.PropertyToID("_SSGIModuleFlags");
             static readonly int DebugModeID = Shader.PropertyToID("_SSGIDebugMode");
-            static readonly int RoughnessID = Shader.PropertyToID("_SSGIRoughness");
-            static readonly int AOTextureID = Shader.PropertyToID("_SSGIAOTexture");
             static readonly int DiffuseTextureID = Shader.PropertyToID("_SSGIDiffuseTexture");
-            static readonly int SpecularTextureID = Shader.PropertyToID("_SSGISpecularTexture");
 
             readonly SSVGIFeature _feature;
             readonly DiffuseGIFeature.DiffuseGIPass _diffuse;
-            readonly AOFeature.AOPass _ao;
-            readonly SpecularGIFeature.SpecularGIPass _specular;
             readonly SSGITemporalFilter _temporal;
             readonly Material _display, _composite;
             readonly int _gatherKernel, _displayPass;
@@ -99,13 +94,11 @@ namespace Mine.SSVGI
             sealed class CompositeData
             {
                 public Material material;
-                public TextureHandle source, ao, diffuse, specular;
-                public Vector4 intensities, flags;
-                public float roughness;
+                public TextureHandle source, diffuse;
+                public float intensity;
             }
 
-            public PrototypePass(SSVGIFeature feature, Material trace, Material display, Material composite,
-                Material aoMaterial)
+            public PrototypePass(SSVGIFeature feature, Material trace, Material display, Material composite)
             {
                 _feature = feature;
                 _display = display;
@@ -114,22 +107,14 @@ namespace Mine.SSVGI
                 _gatherKernel = feature.gatherShader.FindKernel("Gather");
                 var traceControls = new SSGITraceControls();
                 _diffuse = new DiffuseGIFeature.DiffuseGIPass(trace, feature.diffuse, traceControls);
-                if (aoMaterial)
-                    _ao = new AOFeature.AOPass(aoMaterial, feature.ambientOcclusion);
-                if (feature.specular?.shader != null)
-                    _specular = new SpecularGIFeature.SpecularGIPass(feature.specular.shader, feature.specular, traceControls);
                 _temporal = new SSGITemporalFilter(feature.temporalShader);
                 renderPassEvent = RenderPassEvent.AfterRenderingSkybox;
                 requiresIntermediateTexture = true;
-                ConfigureInput(ScriptableRenderPassInput.Color | ScriptableRenderPassInput.Depth |
-                    ScriptableRenderPassInput.Normal | ScriptableRenderPassInput.Motion);
             }
 
             public void Release()
             {
                 _diffuse.Release();
-                _ao?.Release();
-                _specular?.Release();
                 _temporal.Release();
             }
 
@@ -167,9 +152,6 @@ namespace Mine.SSVGI
                     return;
                 bool diagnostics = known || manager.display == SSVGIManager.DisplayMode.Samples ||
                     manager.display == SSVGIManager.DisplayMode.Age;
-                bool useAO = !diagnostics && manager.aoIntensity > 0 && _ao != null;
-                bool useSpecular = !diagnostics && manager.specularIntensity > 0 && _specular != null;
-                bool useTemporal = screenTemporal || useAO || useSpecular;
 
                 if (cameraHistory.previousDisplay != manager.display || cameraHistory.frame == 1)
                     _temporal.InvalidateCamera(camera);
@@ -184,9 +166,9 @@ namespace Mine.SSVGI
                 uint interval = known ? 1u : (uint)Mathf.Clamp((int)manager.vertexUpdateRate, 1, 4);
                 bool updateVertex = showVertex && cameraHistory.NeedsVertexUpdate(interval, manager.ReceiverRevision);
 
-                // All traces read the opaque source before any receiver writes its history to camera color.
+                // Trace only the opaque source, before the vertex contribution is drawn.
                 var source = scene.activeColorTexture;
-                if (useTemporal)
+                if (screenTemporal)
                     _temporal.BeginFrame(frameData);
                 int frameIndex = (int)cameraHistory.frame;
                 TextureHandle diffuse = TextureHandle.nullHandle;
@@ -204,26 +186,7 @@ namespace Mine.SSVGI
                             _feature.screenHistory, key);
                 }
 
-                TextureHandle ao = TextureHandle.nullHandle;
-                if (useAO)
-                {
-                    ao = _ao.RecordIntegrated(graph, frameData, source, frameIndex, _feature.aoQuality);
-                    if (ao.IsValid())
-                        ao = _temporal.Resolve(graph, frameData, ao, SSGITemporalFilter.Signal.AO,
-                            _feature.aoHistory, _ao.HistoryKey(_feature.aoQuality, 0f));
-                }
-
-                TextureHandle specular = TextureHandle.nullHandle;
-                if (useSpecular)
-                {
-                    specular = _specular.RecordIntegrated(graph, frameData, source, frameIndex,
-                        _feature.specularQuality, _feature.specular.roughness, out var key);
-                    if (specular.IsValid())
-                        specular = _temporal.Resolve(graph, frameData, specular, SSGITemporalFilter.Signal.SpecularGI,
-                            _feature.specularHistory, key);
-                }
-
-                if (useTemporal)
+                if (screenTemporal)
                     _temporal.CompleteFrame(graph, frameData);
 
                 if (updateVertex && diffuse.IsValid())
@@ -241,9 +204,8 @@ namespace Mine.SSVGI
                         RecordDisplay(graph, scene, manager, cameraHistory, history);
                 }
 
-                var screenDiffuse = screen ? diffuse : TextureHandle.nullHandle;
-                if (screenDiffuse.IsValid() || ao.IsValid() || specular.IsValid())
-                    RecordComposite(graph, scene, manager, screenDiffuse, ao, specular);
+                if (screen && diffuse.IsValid())
+                    RecordScreenComposite(graph, scene, diffuse, manager.intensity);
             }
 
             void RecordGather(RenderGraph graph, UniversalResourceData scene, UniversalCameraData cameraData,
@@ -343,8 +305,7 @@ namespace Mine.SSVGI
                 });
             }
 
-            void RecordComposite(RenderGraph graph, UniversalResourceData scene, SSVGIManager manager,
-                TextureHandle diffuse, TextureHandle ao, TextureHandle specular)
+            void RecordScreenComposite(RenderGraph graph, UniversalResourceData scene, TextureHandle diffuse, float intensity)
             {
                 TextureDesc desc = graph.GetTextureDesc(scene.activeColorTexture);
                 desc.name = "SSVGI.Composite";
@@ -353,37 +314,19 @@ namespace Mine.SSVGI
                 using var builder = graph.AddRasterRenderPass<CompositeData>("SSVGI.Composite", out var data);
                 data.material = _composite;
                 data.source = scene.activeColorTexture;
-                data.ao = ao;
                 data.diffuse = diffuse;
-                data.specular = specular;
-                data.intensities = new Vector4(manager.aoIntensity, manager.intensity, manager.specularIntensity, 0);
-                data.flags = new Vector4(ao.IsValid() ? 1 : 0, diffuse.IsValid() ? 1 : 0, specular.IsValid() ? 1 : 0, 0);
-                data.roughness = specular.IsValid() ? _feature.specular.roughness : 0;
+                data.intensity = intensity;
                 builder.UseTexture(data.source, AccessFlags.Read);
                 builder.UseTexture(scene.cameraDepthTexture, AccessFlags.Read);
-                if (ao.IsValid())
-                    builder.UseTexture(ao, AccessFlags.Read);
-                if (diffuse.IsValid())
-                    builder.UseTexture(diffuse, AccessFlags.Read);
-                if (specular.IsValid())
-                {
-                    builder.UseTexture(specular, AccessFlags.Read);
-                    builder.UseTexture(scene.cameraNormalsTexture, AccessFlags.Read);
-                }
+                builder.UseTexture(diffuse, AccessFlags.Read);
                 builder.SetRenderAttachment(output, 0);
                 builder.AllowGlobalStateModification(true);
                 builder.SetRenderFunc((CompositeData pass, RasterGraphContext ctx) =>
                 {
-                    pass.material.SetVector(CompositeParamsID, pass.intensities);
-                    pass.material.SetVector(ModuleFlagsID, pass.flags);
+                    pass.material.SetVector(CompositeParamsID, new Vector4(0, pass.intensity, 0, 0));
+                    pass.material.SetVector(ModuleFlagsID, new Vector4(0, 1, 0, 0));
                     pass.material.SetFloat(DebugModeID, 0);
-                    pass.material.SetFloat(RoughnessID, pass.roughness);
-                    if (pass.ao.IsValid())
-                        ctx.cmd.SetGlobalTexture(AOTextureID, pass.ao);
-                    if (pass.diffuse.IsValid())
-                        ctx.cmd.SetGlobalTexture(DiffuseTextureID, pass.diffuse);
-                    if (pass.specular.IsValid())
-                        ctx.cmd.SetGlobalTexture(SpecularTextureID, pass.specular);
+                    ctx.cmd.SetGlobalTexture(DiffuseTextureID, pass.diffuse);
                     Blitter.BlitTexture(ctx.cmd, pass.source, new Vector4(1, 1, 0, 0), pass.material, 0);
                 });
                 scene.cameraColor = output;
