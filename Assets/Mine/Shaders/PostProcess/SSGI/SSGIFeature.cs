@@ -7,9 +7,6 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 
-// Empty renderer compatibility hides the legacy entry from Add Renderer Feature.
-[SupportedOnRenderer()]
-[DisallowMultipleRendererFeature("SSGI (Legacy Composite)")]
 public class SSGIFeature : ScriptableRendererFeature
 {
     public enum DebugMode { Off, AO, DiffuseGI, SpecularGI }

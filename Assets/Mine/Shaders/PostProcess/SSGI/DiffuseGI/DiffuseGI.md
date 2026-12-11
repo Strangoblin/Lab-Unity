@@ -1,22 +1,16 @@
 # DiffuseGI — 屏幕空间间接漫反射
 
-独立入口为 `DiffuseGIFeature.cs`，Renderer 菜单名为 **SSGI (Diffuse GI)**，Shader 为 `PostProcess/DiffuseGI`。迁移与历史组合入口见 [SSGI](../SSGI.md)。
+独立入口为 `DiffuseGIFeature.cs`，Shader 为 `PostProcess/DiffuseGI`；统一运行由 [SSGIFeature](../SSGI.md) 调度，合成语义见统一运行说明。
 
 ## 使用
 
-1. 在实际相机使用的 Universal Renderer Data 上添加 **SSGI (Diffuse GI)**。已有旧组合入口时可使用迁移命令。
+1. 在实际相机使用的 Universal Renderer Data 上添加 **Diffuse GI Feature**。
 2. 将本目录 `DiffuseGI.shader` 拖入 `settings.shader`，将共享 `SSGITemporal.shader` 拖入 `controls.temporalShader`；后者未指定时保留空间结果，累积仍需 Renderer 实际提供运动向量。
 3. 从 Medium 档、Intensity = 1 开始，在场景中放置受光彩色表面与邻近接收面，观察颜色串染。
 4. Debug 依次检查 Trace、Indirect、Confidence；Off 显示与原场景色相加的结果。
 5. Intensity = 0 且 Debug = Off 时完全跳过本效果。Debug 可独立查看未乘强度的结果。
 
-### 输入和输出
-
-- **Event → Depth Input** 的 **Opaque** 使用现有不透明输入。**Include Transparent Depth** 额外绘制 **Input Mask** 所选层中透明队列材质的 `DepthOnly` Pass，采集每像素最近一层。遮挡检查以分辨率档位的步进数为上限，仅在命中不透明表面后检测通往该命中的光路。透明层深度用于阻挡，接收点与命中颜色、法线仍来自不透明表面。未选层、缺资源或深度布局不兼容时使用不透明输入。
-- 透明遮挡图发布到 `TransparentFrameResources.DiffuseOccluderDepth`，与 Water 的折射轮廓及 IA 的深度合并各自独立。Hi-Z 仍由原不透明深度构建，透明层在有限步进中单独检查。薄几何、多层遮挡和真实透射仍受屏幕数据和单层深度限制。
-- **Event → Color Output** 的 **Screen** 执行整屏重建与可选时域。选择 **Vertex** 时，Inspector 为缺省的顶点 Shader 引用赋值。顶点由活动的 `SSVGIManager` 登记，调度沿用 `Vertex Update Rate`。屏幕调试视图及 Vertex 缺接收器、资源或相机布局不兼容时走 Screen。输入层组选变更后，相应的屏幕历史失效或顶点缓存重建。
-
-**Event → Pass Event** 默认为 `AfterRenderingSkybox`，要求 RenderGraph 开启。输入为当前已绘制的场景色、深度和法线。Feature 使用 `ConfigureInput` 请求并在各 Pass 声明读依赖。普通 Game/SceneView 基础相机参与，Overlay、Preview 和 Reflection 相机跳过。
+Feature 在 `AfterRenderingSkybox` 执行，要求 RenderGraph 开启。输入为当前已绘制的场景色、深度和法线；使用 `ConfigureInput` 请求并在各 Pass 声明读依赖。普通 Game/SceneView 基础相机参与，Overlay、Preview 和 Reflection 相机跳过。不会通过读取已经加过本效果的输出形成同帧反馈。
 
 > **事件选择（关键约束）**：URP 17 RenderGraph 按 `RecordCustomRenderGraphPasses(renderGraph, event)` 的调用点插入自定义 Feature，且**同一事件下自定义 Feature 先于 URP 内置 Pass 执行**（`UniversalRendererRenderGraph.cs:1275/1283/1287/1303`：`CopyColorPass` 与透明绘制 Pass 都排在同事件的自定义 Pass 之后）。选 `AfterRenderingSkybox` 因此同时满足两条硬约束：追踪输入只含“不透明几何 + 天空盒”；合成落在 `m_CopyColorPass` 写入 `_CameraOpaqueTexture` 之前。理由与实测见“事件排序”。
 
@@ -101,11 +95,11 @@ GI.a 为有效命中的置信度，独立于 RGB；滤波对 RGB/A 使用相同�
 
 `distanceFalloff = 0` 关闭额外衰减。启用后仅在命中贡献中乘一次 `1/(1 + hitDistance² × falloff)`；这是美术控制，不是沿真空射线传播辐亮度的物理衰减。
 
-当前 Forward 后处理采用统一接收反照率近似，默认为白色。已有的 `receiverAlbedo` 序列化值会在线性化后用于合成。直接使用已经受光的场景色会重复计入光照。
+当前 Forward 后处理没有逐像素材质反照率。统一 SSGI 使用白色近似；独立 DiffuseGI Feature 仍可用 `receiverAlbedo` 测试统一颜色近似，Inspector 色值在线性化后用于合成。不能用已经受光的场景色冒充 albedo，否则会重复乘光照。真正的材质反照率/金属遮罩需后续单独接入。
 
 ## 参数
 
-独立 SSGI 面板沿用旧组合入口的分组。Distance Falloff 和 Receiver Albedo 保留序列化值，默认分别为 0 和白色。
+统一 SSGI 面板中，DiffuseGI Settings 只包含 Technical；Performance、Intensity、Temporal 位于统一顶层。统一运行固定 Distance Falloff = 0、Receiver Albedo = 白色；这两项仅在独立 DiffuseGI Feature 的 Controls 中开放。
 
 | 分组 | 参数 | 默认值 | 含义 |
 |---|---|---|---|
@@ -116,12 +110,10 @@ GI.a 为有效命中的置信度，独立于 RGB；滤波对 RGB/A 使用相同�
 | Technical | normalBias | 0.03 | 起点沿接收法线的偏移，过大丢近接触 |
 | Technical | depthSigma | 0.15 | 四点上采样眼深尺度；低分辨率宽核沿用 Specular 的固定尺度 0.5 |
 | Performance | performance | Medium | 成本档位，见下表 |
-| Intensity | Diffuse GI | 1 | 合成强度 0–10，0 关闭（Debug Off 时） |
-| Temporal | Diffuse GI | 0.9 | Screen 的最大历史权重，0 关闭历史混合 |
-| Event | Pass Event | AfterRenderingSkybox | 帧内执行时机 |
-| Event | Depth Input | Opaque | 选择深度输入 |
-| Event | Input Mask | Nothing | 选择透明遮挡层 |
-| Event | Color Output | Screen | 选择屏幕或顶点输出 |
+| Performance | temporalBlend | 0.9 | 最大历史权重；0 关闭历史混合 |
+| Artistic | intensity | 1 | 合成强度 0–10，0 关闭（Debug Off 时） |
+| Artistic | distanceFalloff | 0 | 可选距离衰减，0 关闭 |
+| Artistic | receiverAlbedo | sRGB 0.8 | 统一接收反照率近似 |
 | Debug | debug | Off | Off / Trace / Indirect / Confidence |
 
 | 档位 | 宽高比例 | 像素数比例 | 每像素射线 | RAY/DDA 样本数 |

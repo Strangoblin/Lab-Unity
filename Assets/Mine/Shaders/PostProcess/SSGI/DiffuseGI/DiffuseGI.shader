@@ -13,7 +13,6 @@ Shader "PostProcess/DiffuseGI"
 
     TEXTURE2D_X(_GITexture);
     TEXTURE2D_X(_GITraceTexture);
-    TEXTURE2D_X_FLOAT(_GITransparentDepthTexture);
 
     CBUFFER_START(UnityPerMaterial)
         float4 _GITraceParams;
@@ -94,7 +93,6 @@ Shader "PostProcess/DiffuseGI"
             #pragma vertex Vert
             #pragma fragment Frag_Trace
             #pragma multi_compile_local_fragment _ SSGI_TRACE_RAY SSGI_TRACE_HIZ
-            #pragma multi_compile_local_fragment _ DIFFUSE_GI_TRANSPARENT_DEPTH
             #pragma multi_compile_local_fragment _ DIFFUSE_GI_LOW DIFFUSE_GI_MEDIUM DIFFUSE_GI_HIGH
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
             ENDHLSL

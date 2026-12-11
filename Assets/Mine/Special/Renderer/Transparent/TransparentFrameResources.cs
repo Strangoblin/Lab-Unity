@@ -7,7 +7,6 @@ namespace Mine.Rendering
     public sealed class TransparentFrameResources : ContextItem
     {
         public TextureHandle ColorBeforeTransparents { get; internal set; }
-        public TextureHandle DiffuseOccluderDepth { get; internal set; }
         public TextureHandle ViewTransmission { get; internal set; }
         public TextureHandle ShadowColor { get; internal set; }
         public TextureHandle ShadowDepth { get; internal set; }
@@ -18,7 +17,6 @@ namespace Mine.Rendering
         public override void Reset()
         {
             ColorBeforeTransparents = TextureHandle.nullHandle;
-            DiffuseOccluderDepth = TextureHandle.nullHandle;
             ViewTransmission = TextureHandle.nullHandle;
             ShadowColor = TextureHandle.nullHandle;
             ShadowDepth = TextureHandle.nullHandle;

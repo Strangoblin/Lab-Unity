@@ -14,7 +14,7 @@
 
 ## 关键架构决策
 
-- **独立 SSGI（2026-12-10）**：漫反射独立调度，面板沿用旧版分组。Event 中选择 Opaque 或透明遮挡深度及 Screen 或 Vertex 输出，默认时机为 AfterRenderingSkybox。PC Renderer 已迁移，小屋默认 Vertex，旧组合入口保留 AO 和 Specular GI。见 [记录](2026-12-10-ssgi-standalone.md)。
+- **SSGI 还原与合成顺序（2026-12-11）**：PC 恢复统一 `SSGIFeature`，小屋恢复 SSVGI 漫反射原型。Diffuse 和 Specular 读取同一份场景色并统一合成。PC 旧事件在透明绘制之后，后续接入顶点输出前先确定颜色、深度和法线的采集时点，以及反射是否采样已补入漫反射的命中颜色。见 [记录](2026-12-11-ssgi-restore.md)。拆分阶段的试验见 [历史记录](2026-12-10-ssgi-standalone.md)。
 
 - **SSVGI 纯漫反射验证（2026-12-10）**：小屋只比较 DiffuseGI 的顶点和屏幕输出。Metal 顶点截图与此前关掉 AO、Specular GI 的对照逐字节一致。见 [记录](2026-12-10-ssvgi-diffuse-only.md)。
 

@@ -7,8 +7,8 @@ SSVGI 在每个接收实例的顶点上累积屏幕空间漫反射间接光。�
 ## 运行小屋示例
 
 1. 打开 [EmberfallCottage](Demo/EmberfallCottage.unity)。如果本机还没有 `SSVGI_Pipeline` Quality 档，在 **Tools → Renderer Setter** 中依次选中 `EmberfallCottage`、[SSVGI_Renderer](Demo/SSVGI_Renderer.asset)、[SSVGI_Pipeline](Demo/SSVGI_Pipeline.asset) 和 [SSVGI_Lighting](Demo/SSVGI_Lighting.lighting)，点击 **Set Scene Renderer**。已有该档时，在 Quality 中选中即可。
-2. 从 Scene View 直接预览，或进入 Play 在 Game View 观察。小屋默认启用 [SSGI (Diffuse GI)](../../Shaders/PostProcess/SSGI/DiffuseGI/DiffuseGI.md) 的 **Opaque + Vertex**。在 Renderer Feature 的 **Output** 切换 Vertex 和 Screen，在 Hierarchy 的 `SSVGI · Receiver history` 调整顶点更新频率。
-3. 比较炉火旁的细分地面与水晶旁的双三角形地面。Renderer 里还保留了原型 Feature，关闭正式入口后启用原型，即可在 Manager 的 **Display** 使用 `Samples`、`Age` 或 `Known Colors` 检查顶点接收。启用 `Movable occluder · drag into view` 并移到西侧石板前，可以观察遮挡后样本保持、移开后恢复。
+2. 从 Scene View 直接预览，或进入 Play 在 Game View 观察。选中 Hierarchy 的 `SSVGI · Receiver history`，在 Inspector 的 **Display** 切换 `Vertex GI`、`Screen Temporal`、`Screen Current`，分别选择 DiffuseGI 的顶点历史、像素时域和当前帧。`Base Only` 显示基础色，**Diffuse GI → Intensity** 调整间接漫反射强度。`Samples`、`Age` 和 `Input → Known Colors` 用于观察顶点接收。
+3. 比较炉火旁的细分地面与水晶旁的双三角形地面。要测试遮挡，启用 `Movable occluder · drag into view` 并将它移到西侧石板前，观察 `Samples` 与 `Age`，移开后看样本继续增长。
 
 **Sampling Camera** 默认为空。Base Game Camera 使用自己场景里的 Manager，Scene View 使用当前活动场景里的 Manager。需要仅给一台相机运行时，可显式指定。两种视图共用接收几何和配置，每台相机各自积累历史，因此切换视角会因屏幕可见性而产生差异。编辑态 Scene View 在实际重绘时积累。
 

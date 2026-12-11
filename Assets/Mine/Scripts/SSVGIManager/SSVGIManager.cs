@@ -83,17 +83,6 @@ namespace Mine.SSVGI
             public uint observedReceiverRevision;
             uint _vertexInterval;
             float _lastVertexTime;
-            int _occluderLayers;
-
-            internal void SetOccluderLayers(int layers)
-            {
-                if (_occluderLayers == layers)
-                    return;
-                _occluderLayers = layers;
-                ReleaseBuffer();
-                vertexObservations = 0;
-                PauseVertexUpdates();
-            }
 
             public CameraHistory(Camera camera)
             {

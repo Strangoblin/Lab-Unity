@@ -98,7 +98,6 @@ Shader "SSVGI/PrototypeSurface"
             StructuredBuffer<VertexHistory> _SSVGIHistory;
             uint _SSVGIVertexBase;
             float4 _SSVGIDisplay; // time, hold, fade, intensity or debug mode
-            float4 _SSVGIReceiverAlbedo;
 
             struct GIVaryings { float4 positionCS : SV_POSITION; float4 color : TEXCOORD0; };
 
@@ -126,8 +125,7 @@ Shader "SSVGI/PrototypeSurface"
             {
                 float weight = input.color.w;
                 float3 mean = input.color.rgb / max(weight, 0.00001);
-                return float4(mean * _SSVGIReceiverAlbedo.rgb * smoothstep(0, 0.5, weight) *
-                    (_SSVGIDisplay.w < 0 ? 1 : _SSVGIDisplay.w), 0);
+                return float4(mean * smoothstep(0, 0.5, weight) * (_SSVGIDisplay.w < 0 ? 1 : _SSVGIDisplay.w), 0);
             }
             ENDHLSL
         }
