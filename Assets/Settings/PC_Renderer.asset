@@ -428,10 +428,11 @@ MonoBehaviour:
       ao: 0
       diffuseGI: 0.5
       specularGI: 0.5
-    diffuseDepthInput: 0
-    specularDepthInput: 1
-    diffuseColorOutput: 0
-    vertexGatherShader: {fileID: 7200000, guid: 9b43d00e6b3d94877bba5f33fed41cd7, type: 3}
-    vertexReceiverShader: {fileID: 4800000, guid: 5016937d3f964d0b810f8243d4c4eb0b, type: 3}
+    switches:
+      diffuseDepthInput: 0
+      specularDepthInput: 1
+      diffuseColorOutput: 0
+      vertexGatherShader: {fileID: 7200000, guid: 9b43d00e6b3d94877bba5f33fed41cd7, type: 3}
+      vertexReceiverShader: {fileID: 4800000, guid: 5016937d3f964d0b810f8243d4c4eb0b, type: 3}
     passEvent: 550
     debug: 0

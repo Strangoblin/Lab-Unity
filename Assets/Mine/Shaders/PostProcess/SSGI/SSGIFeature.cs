@@ -8,15 +8,14 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.RenderGraphModule.Util;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.Serialization;
 
 public class SSGIFeature : ScriptableRendererFeature
 {
     public enum DebugMode { Off, AO, DiffuseGI, SpecularGI }
-    public enum DepthInput { Opaque, [InspectorName("Opaque + Transparent")] OpaqueAndTransparent }
-    public enum DiffuseColorOutput { Screen, Vertex }
 
     [Serializable]
-    public class Settings
+    public class Settings : ISerializationCallbackReceiver
     {
         [Header("Resources")]
         public Shader compositeShader;
@@ -39,18 +38,51 @@ public class SSGIFeature : ScriptableRendererFeature
         [Header("Temporal")]
         public SSGITemporalControls temporal = new();
 
-        public DepthInput diffuseDepthInput = DepthInput.Opaque;
-        public DepthInput specularDepthInput = DepthInput.OpaqueAndTransparent;
-
-        public DiffuseColorOutput diffuseColorOutput = DiffuseColorOutput.Screen;
-        public ComputeShader vertexGatherShader;
-        public Shader vertexReceiverShader;
+        public SSGIBranchControls switches = new();
 
         [Header("Event")]
         public RenderPassEvent passEvent = RenderPassEvent.BeforeRenderingPostProcessing;
 
         [Header("Debug")]
         public DebugMode debug = DebugMode.Off;
+
+        // These fields read Renderer assets saved before the switches were grouped.
+        const int Unset = -1;
+        [SerializeField, HideInInspector, FormerlySerializedAs("diffuseDepthInput")]
+        int _legacyDiffuseDepthInput = Unset;
+        [SerializeField, HideInInspector, FormerlySerializedAs("specularDepthInput")]
+        int _legacySpecularDepthInput = Unset;
+        [SerializeField, HideInInspector, FormerlySerializedAs("diffuseColorOutput")]
+        int _legacyDiffuseColorOutput = Unset;
+        [SerializeField, HideInInspector, FormerlySerializedAs("vertexGatherShader")]
+        ComputeShader _legacyVertexGatherShader;
+        [SerializeField, HideInInspector, FormerlySerializedAs("vertexReceiverShader")]
+        Shader _legacyVertexReceiverShader;
+
+        public void OnBeforeSerialize() { }
+
+        public void OnAfterDeserialize()
+        {
+            switches ??= new SSGIBranchControls();
+            if (_legacyDiffuseDepthInput == Unset && _legacySpecularDepthInput == Unset &&
+                _legacyDiffuseColorOutput == Unset)
+                return;
+
+            if (_legacyDiffuseDepthInput != Unset)
+                switches.diffuseDepthInput = (SSGIBranchControls.DepthInput)_legacyDiffuseDepthInput;
+            if (_legacySpecularDepthInput != Unset)
+                switches.specularDepthInput = (SSGIBranchControls.DepthInput)_legacySpecularDepthInput;
+            if (_legacyDiffuseColorOutput != Unset)
+                switches.diffuseColorOutput = (SSGIBranchControls.DiffuseColorOutput)_legacyDiffuseColorOutput;
+            if (!ReferenceEquals(_legacyVertexGatherShader, null))
+                switches.vertexGatherShader = _legacyVertexGatherShader;
+            if (!ReferenceEquals(_legacyVertexReceiverShader, null))
+                switches.vertexReceiverShader = _legacyVertexReceiverShader;
+
+            _legacyDiffuseDepthInput = _legacySpecularDepthInput = _legacyDiffuseColorOutput = Unset;
+            _legacyVertexGatherShader = null;
+            _legacyVertexReceiverShader = null;
+        }
     }
 
     sealed class FrameInputs : ContextItem
@@ -136,11 +168,12 @@ public class SSGIFeature : ScriptableRendererFeature
             {
                 _diffuseMaterial = CoreUtils.CreateEngineMaterial(settings.diffuseGI.shader);
                 _diffusePass = new DiffuseGIFeature.DiffuseGIPass(_diffuseMaterial, settings.diffuseGI, settings.trace);
-                if (settings.vertexGatherShader && settings.vertexReceiverShader &&
-                    settings.vertexGatherShader.HasKernel("Gather"))
+                var switches = settings.switches;
+                if (switches.vertexGatherShader && switches.vertexReceiverShader &&
+                    switches.vertexGatherShader.HasKernel("Gather"))
                 {
-                    _vertexMaterial = CoreUtils.CreateEngineMaterial(settings.vertexReceiverShader);
-                    _vertexPass = new SSGIVertexPass(settings.vertexGatherShader, _vertexMaterial);
+                    _vertexMaterial = CoreUtils.CreateEngineMaterial(switches.vertexReceiverShader);
+                    _vertexPass = new SSGIVertexPass(switches.vertexGatherShader, _vertexMaterial);
                 }
             }
             if (settings.specularGI.shader != null)
@@ -166,8 +199,11 @@ public class SSGIFeature : ScriptableRendererFeature
             if (!opaqueColor.IsValid())
                 opaqueColor = scene;
 
-            bool diffuseUsesTransparents = DiffuseEnabled && _settings.diffuseDepthInput == DepthInput.OpaqueAndTransparent;
-            bool specularUsesTransparents = SpecularEnabled && _settings.specularDepthInput == DepthInput.OpaqueAndTransparent;
+            var switches = _settings.switches;
+            bool diffuseUsesTransparents = DiffuseEnabled &&
+                switches.diffuseDepthInput == SSGIBranchControls.DepthInput.OpaqueAndTransparent;
+            bool specularUsesTransparents = SpecularEnabled &&
+                switches.specularDepthInput == SSGIBranchControls.DepthInput.OpaqueAndTransparent;
             TextureHandle transparentDepth = diffuseUsesTransparents || specularUsesTransparents
                 ? SSGITransparentDepth.Get(graph, frameData, resources.cameraDepthTexture)
                 : default;
@@ -191,7 +227,7 @@ public class SSGIFeature : ScriptableRendererFeature
                 ao = _temporal.Resolve(graph, frameData, ao,
                     SSGITemporalFilter.Signal.AO, _settings.temporal.ao,
                     _aoPass.HistoryKey(_settings.performance.ao, 0f));
-            TextureHandle vertexDiffuse = _settings.diffuseColorOutput == DiffuseColorOutput.Vertex && diffuse.IsValid()
+            TextureHandle vertexDiffuse = switches.diffuseColorOutput == SSGIBranchControls.DiffuseColorOutput.Vertex && diffuse.IsValid()
                 ? RecordVertexDiffuse(graph, frameData, resources, diffuse, diffuseHistoryKey) : TextureHandle.nullHandle;
             if (diffuse.IsValid())
                 diffuse = _temporal.Resolve(graph, frameData, diffuse,
@@ -323,6 +359,7 @@ public class SSGIFeature : ScriptableRendererFeature
     public override void Create()
     {
         _pass?.Release();
+        settings.switches ??= new SSGIBranchControls();
         settings.trace ??= new SSGITraceControls();
         settings.trace.Initialize(settings.diffuseGI.traceBackend, settings.diffuseGI.experimentalHiZ,
             settings.diffuseGI.depthPyramidShader);

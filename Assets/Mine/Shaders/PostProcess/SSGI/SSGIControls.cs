@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════
-//  SSGI Controls — one owner for quality, intensity and temporal weights.
+//  SSGI Controls — serialized trace, branch, quality and lighting settings.
 // ════════════════════════════════════════════════════════════════
 using System;
 using UnityEngine;
@@ -29,6 +29,19 @@ public sealed class SSGITraceControls
         }
         _initialized = true;
     }
+}
+
+[Serializable]
+public sealed class SSGIBranchControls
+{
+    public enum DepthInput { Opaque, [InspectorName("Opaque + Transparent")] OpaqueAndTransparent }
+    public enum DiffuseColorOutput { Screen, Vertex }
+
+    public DepthInput diffuseDepthInput = DepthInput.Opaque;
+    public DepthInput specularDepthInput = DepthInput.OpaqueAndTransparent;
+    public DiffuseColorOutput diffuseColorOutput = DiffuseColorOutput.Screen;
+    public ComputeShader vertexGatherShader;
+    public Shader vertexReceiverShader;
 }
 
 [Serializable]
