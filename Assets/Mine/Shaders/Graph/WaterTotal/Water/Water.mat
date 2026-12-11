@@ -94,7 +94,7 @@ Material:
     - _CausticsIntensity: 1
     - _CausticsMeanDirect: 0.75
     - _CausticsMeanGrazing: 0.35
-    - _CausticsScale: 0.002
+    - _CausticsScale: 0.502
     - _CausticsSharpness: 1
     - _Cull: 2
     - _DIFFUSE: 1

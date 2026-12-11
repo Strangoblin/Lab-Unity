@@ -18,6 +18,19 @@ namespace Mine.Fields
     [ExecuteAlways]
     public sealed class WaveFieldProvider : FieldProvider
     {
+        private enum CausticsResolution
+        {
+            [InspectorName("256 × 256")] R256 = 256,
+            [InspectorName("512 × 512")] R512 = 512,
+        }
+
+        private enum CausticsGrid
+        {
+            [InspectorName("64 × 64")] G64 = 64,
+            [InspectorName("128 × 128")] G128 = 128,
+            [InspectorName("256 × 256")] G256 = 256,
+        }
+
         public override string FieldKey => WaveFieldBindings.Key;
         public override int FieldOrder => -100;
 
@@ -40,6 +53,19 @@ namespace Mine.Fields
         [SerializeField] private float   _choppyScale   = 0.3f;
         [SerializeField] private float   _heightScale   = 0.5f;
         [SerializeField] private float   _gravity       = 9.81f;
+
+        [Header("Caustics")]
+        [SerializeField] private bool _causticsEnabled = true;
+        [SerializeField] private CausticsResolution _causticsResolution = CausticsResolution.R512;
+        [SerializeField] private CausticsGrid _causticsGrid = CausticsGrid.G128;
+        [Tooltip("对生成网格使用连续的三次高度与坡度重建。")]
+        [SerializeField] private bool _causticsCubicHeight = true;
+        [Tooltip("虚拟接收平面深度，单位为细级 Wave 周期。")]
+        [SerializeField, Range(0.1f, 1.5f)] private float _causticsFocusDepthInTiles = 0.65f;
+        [Tooltip("打包 RGB 时对能量图使用的滤波 mip，越大越柔和。")]
+        [SerializeField, Range(0f, 2f)] private float _causticsFilter = 0.75f;
+        [Tooltip("打包进焦散图的彩边偏移，单位为焦散纹素，0 生成灰度。")]
+        [SerializeField, Range(0f, 2f)] private float _causticsDispersion = 0.65f;
 
         // ════════════════════════════════════════════════════════════
         //  Shader Property IDs
@@ -79,10 +105,12 @@ namespace Mine.Fields
         // ════════════════════════════════════════════════════════════
 
         private const int RESOLUTION = 256;
+        private const int CausticsWaveCascade = 2;
 
         private static readonly float[] s_DefaultDirectionality = { 3f, 1.6f, 0.7f };
 
         private Texture2D _noiseTex;
+        private WaterCausticsMap _causticsMap;
 
         private RenderTexture _pingA, _pingB;
         private RenderTexture _heightRaw, _choppyXRaw, _choppyYRaw;
@@ -120,6 +148,7 @@ namespace Mine.Fields
         {
             if (_spectrumDirty) GenerateInitialSpectra();
             DispatchFrame(time);
+            RenderCaustics();
         }
 
         protected override void OnValidate()
@@ -128,7 +157,34 @@ namespace Mine.Fields
             base.OnValidate();
         }
 
-        protected override void ReleaseField() => ReleaseAll();
+        protected override void ReleaseField()
+        {
+            _causticsMap?.Dispose();
+            _causticsMap = null;
+            ReleaseAll();
+        }
+
+        // ════════════════════════════════════════════════════════════
+        //  焦散 — 复用细级 FFT 快照，按 Wave 的生成设置更新共享纹理
+        // ════════════════════════════════════════════════════════════
+        private void RenderCaustics()
+        {
+            int resolution = (int)_causticsResolution;
+            int gridCells = (int)_causticsGrid;
+            if (_causticsMap != null && (!_causticsEnabled || !_causticsMap.Matches(resolution, gridCells)))
+            {
+                WaterCausticsMap.ResetGlobals();
+                _causticsMap.Dispose();
+                _causticsMap = null;
+            }
+            if (!_causticsEnabled) return;
+
+            _causticsMap ??= WaterCausticsMap.Create(resolution, gridCells);
+            _causticsMap?.Render(_cascades[CausticsWaveCascade].displacementTex,
+                                 Mathf.Max(0.01f, _cascadeScales[CausticsWaveCascade]),
+                                 _causticsFocusDepthInTiles, _causticsCubicHeight,
+                                 _causticsFilter, _causticsDispersion);
+        }
 
         // ════════════════════════════════════════════════════════════
         //  初始化
@@ -176,18 +232,19 @@ namespace Mine.Fields
                 _cascades[i] = new CascadeData
                 {
                     h0Tex = CreateRT($"Wave_C{i}_H0"), htTex = CreateRT($"Wave_C{i}_Ht"),
-                    displacementTex = CreateRT($"Wave_C{i}_Disp"), normalTex = CreateRT($"Wave_C{i}_Norm"),
+                    displacementTex = CreateRT($"Wave_C{i}_Disp", useMipMap: i == CausticsWaveCascade),
+                    normalTex = CreateRT($"Wave_C{i}_Norm"),
                 };
             }
         }
 
-        private static RenderTexture CreateRT(string name)
+        private static RenderTexture CreateRT(string name, bool useMipMap = false)
         {
             var rt = new RenderTexture(RESOLUTION, RESOLUTION, 0, RenderTextureFormat.ARGBFloat)
             {
                 name = name, enableRandomWrite = true,
                 wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear,
-                useMipMap = false, autoGenerateMips = false,
+                useMipMap = useMipMap, autoGenerateMips = false,
             };
             rt.Create();
             return rt;
@@ -306,6 +363,8 @@ namespace Mine.Fields
             Shader.SetGlobalFloat(WaveFieldBindings.ValidId, 1f);
             Shader.SetGlobalFloat(WaveFieldBindings.TimeId, SampleTime);
             Shader.SetGlobalFloat(WaveFieldBindings.VersionId, Version);
+            if (_causticsMap != null) _causticsMap.Publish();
+            else WaterCausticsMap.ResetGlobals();
         }
 
         public override void BindCompute(ComputeShader shader, int kernel)
@@ -321,7 +380,11 @@ namespace Mine.Fields
             shader.SetFloat(WaveFieldBindings.VersionId, Version);
         }
 
-        public override void ResetGlobals() => WaveFieldBindings.Instance.BindNeutralGlobals();
+        public override void ResetGlobals()
+        {
+            WaveFieldBindings.Instance.BindNeutralGlobals();
+            WaterCausticsMap.ResetGlobals();
+        }
 
         // ── 子步骤 ────────────────────────────────────────────────
 

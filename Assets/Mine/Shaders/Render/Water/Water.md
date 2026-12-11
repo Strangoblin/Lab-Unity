@@ -99,8 +99,21 @@ Object Space 顶点
 
 | 参数 | 类型 | 默认值 | 说明 |
 |---|---|---:|---|
-| `_CausticsScale` | Range(0, 0.01) | 0.001 | 反推残差匹配半径的基础尺度；0 = 关闭；越大光斑越宽越强 |
-| `_CausticsIntensity` | Range(0, 2) | 1 | 焦散附加亮度倍率 |
+| `_CausticsScale` | Range(0, 2) | 1 | 焦线滤波宽度，越大越柔和，0 关闭 |
+| `_CausticsIntensity` | Range(0, 2) | 1 | 最终焦散亮度倍率，0 关闭 |
+
+`WaveFieldProvider` 在 FFT 更新后直接交给 `WaterCausticsMap` 同帧的细级位移图
+`_WaveDisplacement2`。生成器读取低通 mip 的 Y 位移。质量档使用连续三次 B 样条重建高度和坡度，
+低成本路径用四邻点中心差分。垂直虚拟光经过该水面折射后落在离屏参考平面，
+变形网格加性绘制进单通道能量图。
+能量图使用细级 FFT 的世界周期，参考深度按该周期设定。离屏绘制保留翻折三角形并累积覆盖能量。
+设备支持时用 MSAA 处理亚像素焦线。染色 Pass 使用能量图的 mip 做预滤波，再按虚拟光下的固定纹理偏移
+将彩边写进 RGB HDR 图。生成只用 FFT 细级高度、虚拟网格和 RT。
+
+`Water_ProjectCaustics` 从折射后的水底世界坐标沿真实主光的水下传播方向反查该图。
+真实水深决定投影偏移与淡出。沿接收面像素覆盖选择 mip，规模控制额外柔化。每片元一次采样得到预打包的 RGB。
+焦散在进入水体衰减前加入背景。单张参考深度图保持相同的纹路形状。
+焦散共享真实细级波场的相位和世界坐标，真实水面仍叠加其他 FFT 级联、水平位移、材质高度倍率和交互波。
 
 ### Refraction / Interaction
 
@@ -243,14 +256,15 @@ HDR 全景多半是沙土色），于是浪尖会出现与环境无关的灰/土
 - 几何：Hull/Domain 细分，`_TessellationFactor` 固定。
 - 片元：3 次 FFT 法线采样 + 3 次 displacement alpha（泡沫）+ Scene Color/Depth/Normals + `unity_SpecCube0` 1 次采样。
 - 体积：无循环，两次 `exp`（透射率 + 覆盖率）与一次 `pow`。
-- 焦散关闭（`_CausticsScale = 0`）时 early return，不执行残差计算，也没有额外纹理采样。
+- 每次启用焦散的 Wave 更新生成一次共享焦散图。浅水片元读取一次 RGB 焦散纹理和一次接收面法线。
+- Wave 的 Caustics Enabled 控制离屏生成。单个材质关闭焦散时跳过片元读取。
 
 ## 维护约定
 
 - 渲染入口、结构体、Pass 保留在 `Water.shader`；Water 专属数学放在 `WaterFunction.hlsl`。
 - 跨效果通用函数继续放在 `Assets/Mine/Special/HLSL/`（`PBRFunction`、`ENVFunction`、`DepthDiffFunction`），不复制进私有库。
 - FFT 数据由 `FieldManager/Wave/WaveField.hlsl` 提供：位移 3 层级联、法线权重 `0.6/0.3/0.1`、泡沫权重 `0.5/0.3/0.2`。
-- `_CausticsScale` 在 0 时 early return；正值用 `max(scale, 1e-4)` 兜底，避免 0/0 带状伪影。
+- 焦散强度乘最终结果。规模用额外 mip 偏移控制焦线软硬。
 - **改 `.hlsl` 共享库后必须强制重导入**：`AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate)`，
   否则渲染继续用旧的着色器二进制，且 `GetShaderMessageCount == 0`，看不出任何异常（本轮实测：
   改了 `Water_EnvReflection` 后连“返回纯洋红”都不出现在画面里，强制重导入后立刻生效）。

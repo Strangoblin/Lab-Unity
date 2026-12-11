@@ -13,6 +13,10 @@
 
 TEXTURE2D_X(_TransparentColorBeforeTexture);
 TEXTURE2D_X_FLOAT(_TransparentOcclusionDepthTexture);
+TEXTURE2D(_WaterCausticsMap);
+SAMPLER(sampler_WaterCausticsMap);
+float4 _WaterCausticsMap_TexelSize;
+float _WaterCausticsTileSize;
 float4 _TransparentColorBeforeTexture_TexelSize;
 float4 _TransparentOcclusionDepthTexture_TexelSize;
 float _TransparentColorBeforeReady;
@@ -290,33 +294,35 @@ float ComputeFoam(float edge, float3 positionWS, float normalDiff)
 }
 
 // ════════════════════════════════════════════════════════════
-//  ComputeCaustics — 水面反推残差生成单点焦散
+//  Water_ProjectCaustics — 沿水下主光方向投影离屏焦散图
 // ════════════════════════════════════════════════════════════
-float ComputeCaustics(float3 positionWS, float3 mainLitDir,
-                      float3 scenePosWS, float sceneDepDf, float3 sceneNorWS)
+float3 Water_ProjectCaustics(float3 scenePosWS, float surfaceRefY, float2 screenUV,
+                             float3 lightDirWS, float3 lightDirWater)
 {
-    float  eta = 1.0 / 1.33;
-    float3 refractDir = refract(-mainLitDir, float3(0, 1, 0), eta);
-    float3 surfaceRay = refractDir * (positionWS.y - scenePosWS.y) / refractDir.y;
-    float3 surfaceHit = scenePosWS + surfaceRay;
-    float3 surfaceNor = ComputeFFTNormal(surfaceHit, float3(0, 1, 0));
-    surfaceNor = ComputeInteractionNormal(surfaceHit, surfaceNor);
-    float3 correctDir = refract(-mainLitDir, surfaceNor, eta);
-    float3 correctRay = correctDir * (positionWS.y - scenePosWS.y) / correctDir.y;
-    float3 correctHit = scenePosWS + correctRay;
-    float3 correctNor = ComputeFFTNormal(correctHit, float3(0, 1, 0));
-    correctNor = ComputeInteractionNormal(correctHit, correctNor);
+    float depth = surfaceRefY - scenePosWS.y;
+    float2 lightSlope = lightDirWater.xz / max(-lightDirWater.y, 0.1);
+    float2 causticsUV = (scenePosWS.xz - depth * lightSlope) / max(_WaterCausticsTileSize, 0.001);
+    float2 uvDX = ddx(causticsUV) * _WaterCausticsMap_TexelSize.zw;
+    float2 uvDY = ddy(causticsUV) * _WaterCausticsMap_TexelSize.zw;
+    float footprintSq = max(dot(uvDX, uvDX), dot(uvDY, uvDY));
+    float mip = 0.5 * log2(max(footprintSq, 1.0)) + 0.35 + 1.4 * clamp(_CausticsScale, 0.0, 2.0);
 
-    float eps = _CausticsScale * (1.0 + sceneDepDf);
+    float3 caustics = 0.0;
+    UNITY_BRANCH
+    if (depth > 0.0 && depth < _ScatterDepth && lightDirWS.y > 0.0
+        && _CausticsIntensity > 0.0 && _CausticsScale > 0.0 && _WaterCausticsTileSize > 0.0)
+    {
+        float3 energy = SAMPLE_TEXTURE2D_LOD(_WaterCausticsMap, sampler_WaterCausticsMap, causticsUV, mip).rgb;
+        // A unit value represents the uniform illumination of the virtual plane.
+        float3 focusedEnergy = max(energy - 1.0, 0.0);
+        float3 ridges = focusedEnergy / (focusedEnergy + 2.0);
 
-    float3 surfaceResidualVector = correctHit - surfaceHit;
-    float  surfaceResidualRadius = eps * 2.0;
-    float  confidence = rcp(1.0 + dot(surfaceResidualVector, surfaceResidualVector) / (surfaceResidualRadius * surfaceResidualRadius));
-    float  intensity = _CausticsIntensity * confidence;
-
-    float sceneNorDf = dot(mainLitDir, sceneNorWS) * 0.5 + 0.5;
-    intensity *= sceneNorDf * sceneDepDf;
-    return intensity;
+        float receiver = saturate(dot(lightDirWS, SampleSceneNormals(screenUV)) * 0.5 + 0.5);
+        float depthFade = smoothstep(0.0, 0.20, depth)
+                        * (1.0 - smoothstep(_ScatterDepth * 0.75, _ScatterDepth, depth));
+        caustics = ridges * (receiver * depthFade * _CausticsIntensity);
+    }
+    return caustics;
 }
 
 #endif // WATERFUNCTION_HLSL_INCLUDED

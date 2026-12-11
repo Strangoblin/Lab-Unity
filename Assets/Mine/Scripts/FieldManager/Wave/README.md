@@ -25,6 +25,7 @@ SampleWaveFoam(positionWS)             // 原始 0.5/0.3/0.2 泡沫混合
 ```
 
 - 纹理在 XZ 平面按 `positionWS.xz / _WavePatchSize` 采样，**无限重复**；与 Wind 的有限矩形不同。
+- 水面焦散在每次 FFT 更新后对细级位移纹理生成 mip，并读取 G 通道的低通高度。水面原有位移读取仍使用 mip 0。
 - 没有 producer 时绑定中性纹理并令 `_WaveFieldValid = 0`；消费者应乘该标记。
 - Compute 侧用 `FieldManager.BindCompute(WaveFieldBindings.Instance, shader, kernel)`。
 
@@ -127,6 +128,22 @@ foam         = max(crestFoam, jacobianFoam)
 
 > 场景会覆盖代码默认：RenderScene 使用 `200/100/50`、`1/0.5/0.25`、`height 0.2`、`choppy 0.1`；
 > WaterInteractionDemo 使用 `200/100/50`、`0.3/0.15/0.05`、`height 0.5`、`choppy 0.3`。
+
+### Caustics
+
+Wave Provider 的 **Caustics** 组选项用于共享离屏图。
+
+| 设置 | 默认 | 作用 |
+|---|---:|---|
+| Caustics Enabled | On | 启停生成，关闭时释放离屏资源 |
+| Caustics Resolution | 512 × 512 | 单通道能量图与 RGB 输出分辨率，低带宽可选 256 × 256 |
+| Caustics Grid | 128 × 128 | 较低档可选 64 × 64，近景可选 256 × 256 |
+| Caustics Cubic Height | On | B 样条重建连续坡度，关时使用较便宜的中心差分 |
+| Caustics Focus Depth In Tiles | 0.65 | 虚拟参考深度，以细级 Wave 世界周期计 |
+| Caustics Filter | 0.75 | RGB 打包前使用的能量图 mip，越高越柔和 |
+| Caustics Dispersion | 0.65 | RGB 偏移的纹素距离，0 输出灰度 |
+
+Water 的 Intensity 和 Scale 分别控制单个材质的最终亮度和额外 mip 偏移。预生成的 RGB 在投影时一次采样。
 
 ### 5.1 波长：`_windSpeed`
 

@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════
-//  Water.shader — FFT 位移、BRDF 界面、单步体积散射、泡沫与单点反推焦散
+//  Water.shader — FFT 位移、BRDF 界面、单步体积散射、泡沫与离屏焦散图
 //  私有功能库：Assets/Mine/Shaders/Render/Water/WaterFunction.hlsl
 // ═══════════════════════════════════════════════════════════════
 
@@ -30,7 +30,7 @@ Shader "Render/Water"
         _FoamIntensity("Foam Intensity", Range(0, 2)) = 1.0
         _FoamScale("Foam Scale", Range(0, 2)) = 1.0
         _CausticsIntensity("Caustics Intensity", Range(0, 2)) = 1.0
-        _CausticsScale("Caustics Scale", Range(0, 0.01)) = 0.001
+        _CausticsScale("Caustics Scale", Range(0, 2)) = 1.0
         _RefractionIntensity("Refraction Intensity", Range(0, 2)) = 1.0
         _NormalIntensity("Normal Intensity", Range(0, 2)) = 1.0
 
@@ -107,6 +107,7 @@ Shader "Render/Water"
         float3 tangentWS    : TEXCOORD2;
         float3 bitanentWS   : TEXCOORD3;
         float2 uv           : TEXCOORD4;
+        float  surfaceRefY  : TEXCOORD5;
     };
 
     // ════════════════════════════════════════════════════════════
@@ -177,6 +178,7 @@ Shader "Render/Water"
                           + patch[2].uv         * bary.z;
 
         float3 positionWS = TransformObjectToWorld(positionOS);                      // 位移前
+        output.surfaceRefY = positionWS.y;
         positionWS += ComputeFFTWave(positionWS);                                    // FFT（FieldManager 发布）
         positionWS += ComputeInteractionWave(positionWS);                            // 交互凹陷（正交交互 RT）
 
@@ -215,7 +217,6 @@ Shader "Render/Water"
         float2 screenUV = Water_SelectRefractionUV(
             Water_RefractionSS(positionWS, offsetWS), basicUV, basicRawDepth, sceneDepth);
         float3 scenePosWS = ComputeWorldSpacePosition(screenUV, Water_DepthToNDC(sceneDepth), UNITY_MATRIX_I_VP);
-        float3 sceneNorWS = SampleSceneNormals(screenUV);
         float  sceneDepDf = max(positionWS.y - scenePosWS.y, 0.0);
         float  pathLen    = Water_PathLength(sceneDepDf, refrDir);
 
@@ -240,14 +241,10 @@ Shader "Render/Water"
 
         float normalDiff = dot(normalWS, defaultNormalWS);
 
-        float caustics   = 0.0;
-        if (sceneDepDf > 0.0 && sceneDepDf < _ScatterDepth)
-        {
-            caustics = ComputeCaustics(positionWS, mainLight.direction, scenePosWS, sceneDepDf, sceneNorWS);
-        }
-
+        float3 caustics = Water_ProjectCaustics(scenePosWS, input.surfaceRefY, screenUV,
+                                                mainLight.direction, lightDirWater);
         float3 background = Water_SampleRefractionColor(screenUV);
-        background += caustics.xxx * mainLight.color;
+        background += caustics * mainLight.color;
         float3 waterColor = background * transmittance * (1.0 - coverage) + bodyRadiance * coverage;
 
         // ── 合成 ──
