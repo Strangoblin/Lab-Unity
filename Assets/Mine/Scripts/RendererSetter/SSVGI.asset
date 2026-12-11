@@ -1,0 +1,18 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 87c8c6b7eb0b4f309280a94168b99fee, type: 3}
+  m_Name: SSVGI
+  m_EditorClassIdentifier: Assembly-CSharp-Editor::Mine.Rendering.RendererSetterSettings
+  _scene: {fileID: 102900000, guid: 62db06a65c2604c4db2ca005c3bda42c, type: 3}
+  _renderer: {fileID: 11400000, guid: b3647c26078ea429789bd3d0a8ee24cc, type: 2}
+  _pipeline: {fileID: 11400000, guid: f678bc5dd0d9641dab33e001cfededa3, type: 2}
+  _lighting: {fileID: 4890085278179872738, guid: d8531367f671d4de0947880203b78957, type: 2}

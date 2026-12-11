@@ -5,6 +5,7 @@ using UnityEngine.SceneManagement;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using System;
+using System.IO;
 using System.Linq;
 
 namespace Mine.Rendering
@@ -13,15 +14,20 @@ namespace Mine.Rendering
     public sealed class RendererSetter : EditorWindow
     {
         private const string Menu = "Tools/Renderer Setter";
+        private const string DefaultSettingsPath = "Assets/Mine/Scripts/RendererSetter/RendererSettings.asset";
         private const string QualitySettingsPath = "ProjectSettings/QualitySettings.asset";
 
         [SerializeField] private SceneAsset _sceneAsset;
         [SerializeField] private ScriptableRendererData _renderer;
         [SerializeField] private UniversalRenderPipelineAsset _pipeline;
         [SerializeField] private LightingSettings _lighting;
+        [SerializeField] private string _settingsPath = DefaultSettingsPath;
 
+        private Vector2 _scrollPosition;
         private string _status;
         private MessageType _statusType;
+
+        private bool HasSettings => _sceneAsset && _renderer && _pipeline && _lighting;
 
         [MenuItem(Menu)]
         private static void ShowWindow()
@@ -29,39 +35,186 @@ namespace Mine.Rendering
             var window = GetWindow<RendererSetter>("Renderer Setter");
             if (!window._sceneAsset)
                 window._sceneAsset = AssetDatabase.LoadAssetAtPath<SceneAsset>(SceneManager.GetActiveScene().path);
-            window.minSize = new Vector2(420, 160);
+            window.minSize = new Vector2(420f, 210f);
         }
 
         private void OnGUI()
         {
+            _scrollPosition = EditorGUILayout.BeginScrollView(_scrollPosition);
             EditorGUILayout.LabelField("Renderer Setter", EditorStyles.boldLabel);
-            _sceneAsset = (SceneAsset)EditorGUILayout.ObjectField("Scene", _sceneAsset, typeof(SceneAsset), false);
-            _renderer = (ScriptableRendererData)EditorGUILayout.ObjectField("Renderer", _renderer, typeof(ScriptableRendererData), false);
-            _pipeline = (UniversalRenderPipelineAsset)EditorGUILayout.ObjectField("Pipeline", _pipeline, typeof(UniversalRenderPipelineAsset), false);
-            _lighting = (LightingSettings)EditorGUILayout.ObjectField("Lighting", _lighting, typeof(LightingSettings), false);
+            EditorGUILayout.Space(4f);
 
-            GUILayout.Space(8);
-            bool canApply = _sceneAsset && _renderer && _pipeline && _lighting && !EditorApplication.isPlayingOrWillChangePlaymode;
-            using (new EditorGUI.DisabledScope(!canApply))
+            using (new EditorGUILayout.VerticalScope("box"))
             {
-                if (GUILayout.Button("Set Scene Renderer", GUILayout.Height(32)))
-                {
-                    try
-                    {
-                        _status = Apply(_sceneAsset, _renderer, _pipeline, _lighting);
-                        _statusType = MessageType.Info;
-                    }
-                    catch (Exception error)
-                    {
-                        _status = error.Message;
-                        _statusType = MessageType.Error;
-                    }
-                }
+                _sceneAsset = (SceneAsset)EditorGUILayout.ObjectField("Scene", _sceneAsset, typeof(SceneAsset), false);
+                _renderer = (ScriptableRendererData)EditorGUILayout.ObjectField("Renderer", _renderer, typeof(ScriptableRendererData), false);
+                _pipeline = (UniversalRenderPipelineAsset)EditorGUILayout.ObjectField("Pipeline", _pipeline, typeof(UniversalRenderPipelineAsset), false);
+                _lighting = (LightingSettings)EditorGUILayout.ObjectField("Lighting", _lighting, typeof(LightingSettings), false);
             }
 
+            EditorGUILayout.Space(8f);
+            DrawPathRow();
+            EditorGUILayout.Space(4f);
+            DrawActionRow();
+
             if (!string.IsNullOrEmpty(_status))
+            {
+                EditorGUILayout.Space(8f);
                 EditorGUILayout.HelpBox(_status, _statusType);
+            }
+
+            EditorGUILayout.EndScrollView();
         }
+
+        private void DrawPathRow()
+        {
+            using var row = new EditorGUILayout.HorizontalScope();
+            _settingsPath = EditorGUILayout.TextField("Path", _settingsPath);
+            if (!GUILayout.Button("Browse", GUILayout.Width(64f)))
+                return;
+
+            if (!TryGetSettingsPath(out string path))
+                path = DefaultSettingsPath;
+            string directory = Path.GetDirectoryName(path);
+            if (!AssetDatabase.IsValidFolder(directory))
+                directory = "Assets";
+
+            string chosen = EditorUtility.SaveFilePanelInProject(titleContent.text, Path.GetFileName(path),
+                "asset", "Choose configuration path", directory);
+            if (!string.IsNullOrEmpty(chosen))
+                _settingsPath = chosen;
+        }
+
+        private void DrawActionRow()
+        {
+            using var row = new EditorGUILayout.HorizontalScope();
+            bool canSet = HasSettings && !EditorApplication.isPlayingOrWillChangePlaymode;
+            using (new EditorGUI.DisabledScope(!canSet))
+            {
+                if (GUILayout.Button("Set", GUILayout.Height(30f)))
+                    RunAction(() => Apply(_sceneAsset, _renderer, _pipeline, _lighting));
+            }
+
+            if (GUILayout.Button("Load", GUILayout.Height(30f)))
+                RunAction(LoadSettings);
+
+            using (new EditorGUI.DisabledScope(!HasSettings))
+            {
+                if (GUILayout.Button("Save", GUILayout.Height(30f)))
+                    RunAction(SaveSettings);
+            }
+        }
+
+        private void RunAction(Func<string> action)
+        {
+            try
+            {
+                _status = action();
+                _statusType = MessageType.Info;
+            }
+            catch (Exception error)
+            {
+                _status = error.Message;
+                _statusType = MessageType.Error;
+            }
+        }
+
+        private string LoadSettings()
+        {
+            string path = GetSettingsPath();
+            if (AssetDatabase.LoadMainAssetAtPath(path) is not RendererSetterSettings settings)
+                throw new InvalidOperationException($"未在此路径找到 Renderer Setter 配置：{path}");
+
+            _sceneAsset = settings.Scene;
+            _renderer = settings.Renderer;
+            _pipeline = settings.Pipeline;
+            _lighting = settings.Lighting;
+            return $"已加载配置：{path}";
+        }
+
+        private string SaveSettings()
+        {
+            string path = GetSettingsPath();
+            UnityEngine.Object existing = AssetDatabase.LoadMainAssetAtPath(path);
+            var settings = existing as RendererSetterSettings;
+            if (settings)
+            {
+                if (!AssetDatabase.IsOpenForEdit(settings))
+                    throw new InvalidOperationException($"配置无法写入：{path}");
+                if (!EditorUtility.DisplayDialog("Overwrite Asset", $"Overwrite the configuration at\n{path}?",
+                        "Overwrite", "Cancel"))
+                    return null;
+            }
+            else if (existing || File.Exists(path) || Directory.Exists(path))
+            {
+                throw new InvalidOperationException($"路径已被其他资产占用：{path}");
+            }
+
+            EditorGUIUtility.PingObject(SaveSettingsAsset(settings, path));
+            return $"已保存配置：{path}";
+        }
+
+        private RendererSetterSettings SaveSettingsAsset(RendererSetterSettings settings, string path)
+        {
+            if (settings)
+            {
+                Undo.RecordObject(settings, "Save Renderer Setter Settings");
+                settings.Set(_sceneAsset, _renderer, _pipeline, _lighting);
+                EditorUtility.SetDirty(settings);
+                AssetDatabase.SaveAssetIfDirty(settings);
+                return settings;
+            }
+
+            EnsureSettingsFolder(Path.GetDirectoryName(path));
+            settings = CreateInstance<RendererSetterSettings>();
+            settings.Set(_sceneAsset, _renderer, _pipeline, _lighting);
+            try
+            {
+                AssetDatabase.CreateAsset(settings, path);
+                if (!EditorUtility.IsPersistent(settings))
+                    throw new IOException($"无法创建配置：{path}");
+                return settings;
+            }
+            finally
+            {
+                if (!EditorUtility.IsPersistent(settings))
+                    DestroyImmediate(settings);
+            }
+        }
+
+        private string GetSettingsPath()
+        {
+            if (!TryGetSettingsPath(out string path))
+                throw new ArgumentException("Path 必须是 Assets/ 下的 .asset 文件路径。");
+            return path;
+        }
+
+        private bool TryGetSettingsPath(out string path)
+        {
+            path = _settingsPath?.Trim().Replace('\\', '/') ?? string.Empty;
+            char[] invalidCharacters = Path.GetInvalidFileNameChars();
+            return path.StartsWith("Assets/", StringComparison.Ordinal)
+                && path.EndsWith(".asset", StringComparison.OrdinalIgnoreCase)
+                && path.Split('/').All(segment => segment.Length > 0 && segment != "." && segment != ".."
+                    && segment.IndexOfAny(invalidCharacters) < 0)
+                && !string.IsNullOrEmpty(Path.GetFileNameWithoutExtension(path));
+        }
+
+        private static void EnsureSettingsFolder(string directory)
+        {
+            if (AssetDatabase.IsValidFolder(directory))
+                return;
+
+            string parent = Path.GetDirectoryName(directory);
+            EnsureSettingsFolder(parent);
+            string guid = AssetDatabase.CreateFolder(parent, Path.GetFileName(directory));
+            if (string.IsNullOrEmpty(guid) || !AssetDatabase.IsValidFolder(directory))
+                throw new IOException($"无法创建配置目录：{directory}");
+        }
+
+        // ════════════════════════════════════════════════════════════
+        //  场景应用 — 设置管线、相机 Renderer 和 Lighting Settings
+        // ════════════════════════════════════════════════════════════
 
         public static string Apply(SceneAsset sceneAsset, ScriptableRendererData renderer,
             UniversalRenderPipelineAsset pipeline, LightingSettings lighting)
