@@ -66,7 +66,7 @@ namespace Mine.Rendering
             var transparentResources = TransparentFrameResources.Get(frameData);
             TextureHandle opaqueDepth = cameraResources.cameraDepthTexture;
             if (_captureDepth && opaqueDepth.IsValid())
-                RecordDepth(graph, frameData, opaqueDepth);
+                transparentResources.OcclusionDepth = RecordDepth(graph, frameData, opaqueDepth);
 
             if (_captureColor && !cameraResources.isActiveTargetBackBuffer && cameraResources.activeColorTexture.IsValid())
                 transparentResources.ColorBeforeTransparents = RecordColor(graph, cameraResources.activeColorTexture);
@@ -77,7 +77,7 @@ namespace Mine.Rendering
                 transparentResources.ViewTransmission = RecordView(graph, frameData, opaqueDepth, visibleLayers);
         }
 
-        private static void RecordDepth(RenderGraph graph, ContextContainer frameData, TextureHandle depthReference)
+        private static TextureHandle RecordDepth(RenderGraph graph, ContextContainer frameData, TextureHandle depthReference)
         {
             var rendering = frameData.Get<UniversalRenderingData>();
             var camera = frameData.Get<UniversalCameraData>();
@@ -110,6 +110,7 @@ namespace Mine.Rendering
                 context.cmd.DrawRendererList(pass.contributors);
                 context.cmd.SetGlobalFloat(DepthReadyId, 1f);
             });
+            return occlusionDepth;
         }
 
         private static TextureHandle RecordColor(RenderGraph graph, TextureHandle source)

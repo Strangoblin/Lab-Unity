@@ -114,54 +114,6 @@ Shader "Render/ColoredGlass"
 
         Pass
         {
-            Name "SSGITransparentSurface"
-            Tags { "LightMode" = "SSGITransparentSurface" }
-
-            Cull Off
-            ZWrite On
-            ZTest LEqual
-
-            HLSLPROGRAM
-            #pragma target 3.5
-            #pragma vertex VertSSGISurface
-            #pragma fragment FragSSGISurface
-
-            struct SSGISurfaceAttributes
-            {
-                float4 positionOS : POSITION;
-                float3 normalOS : NORMAL;
-                float2 uv : TEXCOORD0;
-            };
-
-            struct SSGISurfaceVaryings
-            {
-                float4 positionCS : SV_POSITION;
-                float3 normalWS : TEXCOORD0;
-                float2 uv : TEXCOORD1;
-            };
-
-            SSGISurfaceVaryings VertSSGISurface(SSGISurfaceAttributes input)
-            {
-                SSGISurfaceVaryings output;
-                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
-                output.normalWS = TransformObjectToWorldNormal(input.normalOS);
-                output.uv = input.uv;
-                return output;
-            }
-
-            void FragSSGISurface(SSGISurfaceVaryings input, out half4 normal : SV_Target0,
-                out half4 radiance : SV_Target1)
-            {
-                half4 color = SampleGlass(input.uv);
-                clip(color.a - (1.0h / 255.0h));
-                normal = half4(normalize(input.normalWS), 1.0h);
-                radiance = color;
-            }
-            ENDHLSL
-        }
-
-        Pass
-        {
             Name "TransparentShadowColor"
             Tags { "LightMode" = "TransparentShadowColor" }
 

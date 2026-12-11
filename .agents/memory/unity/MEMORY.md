@@ -14,7 +14,9 @@
 
 ## 关键架构决策
 
-- **SSGI 深度输入与顶点输出（2026-12-11）**：统一 `SSGIFeature` 内按分量选择深度，Diffuse 可改为 Vertex。专用 GI Shader 写独立漫反射纹理，统一合成按有效覆盖混入。透明命中按配对数据决定取色或只遮挡。见 [实现与 Metal 对照](2026-12-11-ssgi-input-output.md)。
+- **SSGI 共享 TransparentDepth（2026-12-11）**：`Opaque + Transparent` 直接使用 `TransparentFeature` 当帧的遮挡深度。采集范围由 Transparent 管线管理，SSGI 面板移除了透明层掩码。早于采集或采集关闭时回退 Opaque。见 [实现与 Metal 对照](2026-12-11-ssgi-shared-transparent-depth.md)。
+
+- **SSGI 顶点输出（2026-12-11）**：统一 `SSGIFeature` 的 Diffuse 可选 Vertex。专用 GI Shader 写独立漫反射纹理，统一合成按有效覆盖混入。见 [首次接入与 Metal 对照](2026-12-11-ssgi-input-output.md)。该阶段的 SSGI 私有透明深度后来收敛到 Transparent 管线。
 
 - **SSGI 还原与合成顺序（2026-12-11）**：PC 恢复统一 `SSGIFeature`，小屋恢复 SSVGI 漫反射原型。Diffuse 和 Specular 读取同一份场景色并统一合成。PC 旧事件在透明绘制之后，后续接入顶点输出前先确定颜色、深度和法线的采集时点，以及反射是否采样已补入漫反射的命中颜色。见 [记录](2026-12-11-ssgi-restore.md)。拆分阶段的试验见 [历史记录](2026-12-10-ssgi-standalone.md)。
 

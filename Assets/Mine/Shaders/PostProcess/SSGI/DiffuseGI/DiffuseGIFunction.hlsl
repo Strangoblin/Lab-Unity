@@ -104,10 +104,8 @@ float4 DiffuseGI_Gather(float2 uv)
             continue;
         #if defined(SSGI_TRANSPARENT_DEPTH) && defined(SCREENSPACETRACEFUNCTION_HLSL_INCLUDED)
         float bias = max(_GITraceParams.z, 0.001);
-        int2 transparentPixel;
-        bool hasSurface;
         if (SSGI_TraceTransparent(originWS, directionWS, bias, hit.distance - bias, traceContext,
-            stepCount, transparentPixel, hasSurface))
+            stepCount))
             continue;
         #endif
         float2 edge = abs(hit.uv * 2.0 - 1.0);

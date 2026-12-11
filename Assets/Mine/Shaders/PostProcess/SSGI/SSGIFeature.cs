@@ -42,7 +42,6 @@ public class SSGIFeature : ScriptableRendererFeature
         [Header("Depth Input")]
         public DepthInput diffuseDepthInput = DepthInput.Opaque;
         public DepthInput specularDepthInput = DepthInput.OpaqueAndTransparent;
-        public LayerMask transparentLayers = ~0;
 
         [Header("Color Output")]
         public DiffuseColorOutput diffuseColorOutput = DiffuseColorOutput.Screen;
@@ -171,8 +170,8 @@ public class SSGIFeature : ScriptableRendererFeature
 
             bool diffuseUsesTransparents = DiffuseEnabled && _settings.diffuseDepthInput == DepthInput.OpaqueAndTransparent;
             bool specularUsesTransparents = SpecularEnabled && _settings.specularDepthInput == DepthInput.OpaqueAndTransparent;
-            var transparent = diffuseUsesTransparents || specularUsesTransparents
-                ? SSGITransparentDepth.Record(graph, frameData, resources.cameraDepthTexture, _settings.transparentLayers)
+            TextureHandle transparentDepth = diffuseUsesTransparents || specularUsesTransparents
+                ? SSGITransparentDepth.Get(graph, frameData, resources.cameraDepthTexture)
                 : default;
 
             _temporal.BeginFrame(frameData);
@@ -184,11 +183,11 @@ public class SSGIFeature : ScriptableRendererFeature
                     _settings.performance.ao) : TextureHandle.nullHandle;
             TextureHandle diffuse = DiffuseEnabled
                 ? _diffusePass.RecordIntegrated(graph, frameData, opaqueColor, frameIndex,
-                    _settings.performance.diffuseGI, out diffuseHistoryKey, diffuseUsesTransparents ? transparent : default) : TextureHandle.nullHandle;
+                    _settings.performance.diffuseGI, out diffuseHistoryKey, diffuseUsesTransparents ? transparentDepth : default) : TextureHandle.nullHandle;
             TextureHandle specular = SpecularEnabled
                 ? _specularPass.RecordIntegrated(graph, frameData, opaqueColor, frameIndex,
                     _settings.performance.specularGI, _settings.specularGI.roughness,
-                    out specularHistoryKey, specularUsesTransparents ? transparent : default) : TextureHandle.nullHandle;
+                    out specularHistoryKey, specularUsesTransparents ? transparentDepth : default) : TextureHandle.nullHandle;
 
             if (ao.IsValid())
                 ao = _temporal.Resolve(graph, frameData, ao,

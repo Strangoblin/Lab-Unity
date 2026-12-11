@@ -14,7 +14,7 @@
 ## 相机空间
 
 - HDR 快照 `_TransparentColorBeforeTexture` 复制天空和不透明画面的 HDR 颜色，供 Water 和 MaskRBR 使用。相机空间玻璃分支在设定的透明层内收集 `TransparentHDRColor`，输出 `_TransparentViewTransmission`。其 RGB 为线性透射率，A 为正眼空间深度，A 为零表示该像素无可见玻璃。SSL 用这份数据过滤玻璃后的体积光。
-- Depth 在 Renderer 的不透明层内收集 `TransparentDepth`，写入私有 `_TransparentOcclusionDepthTexture`。材质决定顶点位置、剔除、裁剪及深度状态，参与表面的颜色应已进入透明前快照。深度附件清为远平面并保留最近的已注册表面。Water 仅在折射回退时使用这份深度；水柱及焦散读取相机几何深度和法线。
+- Depth 在 Renderer 的不透明层内收集 `TransparentDepth`，写入私有 `_TransparentOcclusionDepthTexture`。材质决定顶点位置、剔除、裁剪及深度状态，参与表面的颜色应已进入透明前快照。深度附件清为远平面并保留最近的已注册表面。Water 在折射回退时使用这份深度，水柱及焦散读取相机几何深度和法线。SSGI 可在同帧读取同一份深度作为额外遮挡输入。
 - 全屏 HDR 快照通过 blit 获取，`TransparentHDRColor` 只供玻璃分支选择材质。两个主资源分别由 `_TransparentColorBeforeReady` 和 `_TransparentDepthReady` 标识当前相机可用，状态在相机结束时清零。
 
 ## 主光空间
@@ -29,7 +29,7 @@
 | `_TransparentShadowParams` | 光空间包围盒的中心 XY 和尺寸 ZW |
 | `_TransparentShadowDepth` | 最小深度、最大深度、配对可用状态、深度偏差 |
 
-RenderGraph 消费 Pass 通过 `TransparentFrameResources` 获取当前相机的 `ColorBeforeTransparents`、`ViewTransmission`、`ShadowColor` 或 `ShadowDepth`，并用 `UseTexture` 声明读依赖。场景材质通过同名全局资源采样。
+RenderGraph 消费 Pass 通过 `TransparentFrameResources` 获取当前相机的 `OcclusionDepth`、`ColorBeforeTransparents`、`ViewTransmission`、`ShadowColor` 或 `ShadowDepth`，并用 `UseTexture` 声明读依赖。场景材质通过同名全局资源采样。
 
 ## IA Renderer 的深度合并
 
