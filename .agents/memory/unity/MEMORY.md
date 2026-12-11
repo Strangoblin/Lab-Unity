@@ -14,6 +14,12 @@
 
 ## 关键架构决策
 
+- **Wave 焦散预滤波及 RGB（2026-12-11）**：Wave Provider Inspector 管理离屏图的启用、分辨率、网格、三次重建、参考深度、滤波和色散。共享 RT 打包 RGB，Water 每片元只采一次焦散图。Metal 验证了生成器、低分辨率切换、网格收敛和材质接收。见 [记录](2026-12-11-water-caustics-filter.md)。
+
+- **Water 焦散与 FFT 同源（2026-12-11）**：离屏生成直接读取同帧细级位移高度的 mip 2，使用与真实 FFT 相同的周期和世界坐标。Metal 上同帧直接输入逐像素相同，X/Z 平移一起移动，平场增量为零。见 [同源验证](2026-12-11-water-caustics-wave.md)、[离屏原型](2026-12-11-water-caustics-map.md) 和 [历史曲率方案](2026-12-11-water-height-caustics.md)。
+
+- **Renderer Setter 配置存取（2026-12-10）**：`Tools → Renderer Setter` 使用同一个 `Path` 保存和加载 Scene、Renderer、Pipeline、Lighting 引用。Set 应用面板配置。Unity 隔离项目验证持久化与覆盖时保留 GUID。见 [记录](2026-12-10-renderer-setter-settings.md)。
+
 - **SSGI Switches 参数组（2026-12-11）**：统一入口的两路 Depth Input、Diffuse Color Output 和 Vertex 资源集中序列化到 `SSGIBranchControls`。默认 Inspector 在 `Switches` 子面板显示。旧版平铺字段读取后迁入新组。见 [记录](2026-12-11-ssgi-switches.md)。原来的模块折叠栏布局见 [历史记录](2026-12-11-ssgi-module-inspector.md)。
 
 - **SSGI 共享 TransparentDepth（2026-12-11）**：`Opaque + Transparent` 直接使用 `TransparentFeature` 当帧的遮挡深度。采集范围由 Transparent 管线管理，SSGI 面板移除了透明层掩码。早于采集或采集关闭时回退 Opaque。见 [实现与 Metal 对照](2026-12-11-ssgi-shared-transparent-depth.md)。
