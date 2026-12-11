@@ -39,11 +39,9 @@ public class SSGIFeature : ScriptableRendererFeature
         [Header("Temporal")]
         public SSGITemporalControls temporal = new();
 
-        [Header("Depth Input")]
         public DepthInput diffuseDepthInput = DepthInput.Opaque;
         public DepthInput specularDepthInput = DepthInput.OpaqueAndTransparent;
 
-        [Header("Color Output")]
         public DiffuseColorOutput diffuseColorOutput = DiffuseColorOutput.Screen;
         public ComputeShader vertexGatherShader;
         public Shader vertexReceiverShader;

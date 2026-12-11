@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **SSGI 模块面板（2026-12-11）**：`Technical · Modules` 的 Diffuse GI 包含 Depth Input、Color Output 和顶点资源，Specular GI 包含自己的 Depth Input。统一 Inspector 复用原序列化路径。见 [记录](2026-12-11-ssgi-module-inspector.md)。
+
 - **SSGI 共享 TransparentDepth（2026-12-11）**：`Opaque + Transparent` 直接使用 `TransparentFeature` 当帧的遮挡深度。采集范围由 Transparent 管线管理，SSGI 面板移除了透明层掩码。早于采集或采集关闭时回退 Opaque。见 [实现与 Metal 对照](2026-12-11-ssgi-shared-transparent-depth.md)。
 
 - **SSGI 顶点输出（2026-12-11）**：统一 `SSGIFeature` 的 Diffuse 可选 Vertex。专用 GI Shader 写独立漫反射纹理，统一合成按有效覆盖混入。见 [首次接入与 Metal 对照](2026-12-11-ssgi-input-output.md)。该阶段的 SSGI 私有透明深度后来收敛到 Transparent 管线。

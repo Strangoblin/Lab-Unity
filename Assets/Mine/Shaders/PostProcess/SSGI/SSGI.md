@@ -4,7 +4,7 @@
 
 ## 输入、输出与帧内顺序
 
-`Depth Input` 分别配置两路追踪。Diffuse GI 默认 **Opaque**，Specular GI 默认 **Opaque + Transparent**。**Opaque + Transparent** 直接读取 `TransparentFeature` 发布的 `TransparentDepth`。两路的接收几何和滤波仍使用 URP 相机深度、法线与运动矢量。统一入口在 `AfterRenderingSkybox` 保留不透明 HDR 颜色。若合成也在该事件执行，直接读取当时的相机色。较晚的合成会读取同帧快照追踪，最终合成底图仍来自所选事件。
+在 `Technical · Modules` 下展开 `Diffuse GI` 或 `Specular GI`，即可配置各自的 `Depth Input`。Diffuse GI 默认 **Opaque**，Specular GI 默认 **Opaque + Transparent**。**Opaque + Transparent** 直接读取 `TransparentFeature` 发布的 `TransparentDepth`。两路的接收几何和滤波仍使用 URP 相机深度、法线与运动矢量。统一入口在 `AfterRenderingSkybox` 保留不透明 HDR 颜色。若合成也在该事件执行，直接读取当时的相机色。较晚的合成会读取同帧快照追踪，最终合成底图仍来自所选事件。
 
 | 选项 | 追踪行为 |
 |---|---|
@@ -15,7 +15,7 @@
 
 `TransparentDepth` 来自 Transparent 管线已有的 `Transparent.Depth` Pass。它在 Renderer 的不透明队列和不透明层中收集声明了 `TransparentDepth` LightMode 的材质，保留每像素最近层。SSGI 直接引用同相机的深度附件，用它检查有限步长射线的遮挡。材质范围由 Transparent 管线和 Renderer 控制。见 [TransparentFeature](../../../Special/Renderer/Transparent/README.md#相机空间)。
 
-`Color Output` 中 Diffuse 可选 **Screen / Vertex**，Specular 使用 **Screen**。Vertex 需要 `SSVGIManager`、接收网格、`SSVGIGather.compute` 和 `Hidden/SSGI/VertexDiffuse`。顶点历史在相机的不透明接收面上深度匹配后写独立纹理，RGB 为线性漫反射信号，A 为有效权重。统一合成按权重与 Screen 结果插值，资源、接收器或相机布局不支持时使用 Screen。顶点更新间隔控制历史写入，屏幕回退信号仍逐帧追踪。两种输出沿用现有统一合成的白色接收反照率近似。PC Renderer 已绑定顶点资源，出厂输出为 Screen。
+`Diffuse GI` 的 `Color Output` 可选 **Screen / Vertex**，顶点资源位于同一面板。Specular 使用 **Screen**。Vertex 需要 `SSVGIManager`、接收网格、`SSVGIGather.compute` 和 `Hidden/SSGI/VertexDiffuse`。顶点历史在相机的不透明接收面上深度匹配后写独立纹理，RGB 为线性漫反射信号，A 为有效权重。统一合成按权重与 Screen 结果插值，资源、接收器或相机布局不支持时使用 Screen。顶点更新间隔控制历史写入，屏幕回退信号仍逐帧追踪。两种输出沿用现有统一合成的白色接收反照率近似。PC Renderer 已绑定顶点资源，出厂输出为 Screen。
 
 ```text
 Opaque + Skybox → 不透明取色输入
