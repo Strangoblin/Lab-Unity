@@ -13,17 +13,18 @@ public class DiffuseGIFeature : ScriptableRendererFeature
     [System.Serializable]
     public class Settings
     {
-        [Header("Technical · Resources")]
+        [Header("Resources")]
         public Shader shader;
         [HideInInspector] public ComputeShader depthPyramidShader;
 
-        [Header("Technical · Geometry")]
-        [HideInInspector] public SSGITraceBackend traceBackend = SSGITraceBackend.DDA;
-        [HideInInspector] public bool experimentalHiZ;
+        [Header("Parameters")]
         [Range(0.1f, 50f)] public float maxDistance = 5f;
         [Range(0.001f, 1f)] public float thickness = 0.15f;
         [Range(0.001f, 0.5f)] public float normalBias = 0.03f;
         [Range(0.01f, 2f)] public float depthSigma = 0.15f;
+        [HideInInspector] public SSGITraceBackend traceBackend = SSGITraceBackend.DDA;
+        [HideInInspector] public bool experimentalHiZ;
+
 
         internal static readonly int TraceParamsID = Shader.PropertyToID("_GITraceParams");
         internal static readonly int FilterParamsID = Shader.PropertyToID("_GIFilterParams");
@@ -108,13 +109,6 @@ public class DiffuseGIFeature : ScriptableRendererFeature
             _controls = controls;
             _trace = trace;
             _temporal = controls != null ? new SSGITemporalFilter(controls.temporalShader) : null;
-            // 事件选择：采集输入只允许"不透明 + 天空盒"，且合成必须落在 URP 拷贝
-            // _CameraOpaqueTexture（AfterRenderingSkybox 处的颜色拷贝）之前。
-            // 同事件下自定义 Feature 先于 URP 内置 Pass 执行（URP 17 RenderGraph：
-            // RecordCustomRenderGraphPasses(AfterRenderingSkybox) 在 CopyColorPass 之前），
-            // 因此 AfterRenderingSkybox 同时满足"天空盒已绘制"与"早于颜色拷贝"。
-            // 旧值 BeforeRenderingTransparents 会让透明物体（水/雨）用未叠加 GI 的旧拷贝
-            // 做折射与混合，从而把 GI 结果覆盖掉。
             renderPassEvent = RenderPassEvent.AfterRenderingSkybox;
             requiresIntermediateTexture = true;
             ConfigureInput(ScriptableRenderPassInput.Color | ScriptableRenderPassInput.Depth | ScriptableRenderPassInput.Normal);

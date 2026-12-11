@@ -21,23 +21,16 @@ public class SSGIFeature : ScriptableRendererFeature
         public Shader compositeShader;
         public Shader temporalShader;
 
-        [Header("Trace")]
+        [Header("Technical")]
         public SSGITraceControls trace = new();
-
-        [Header("Technical · Modules")]
         public AOFeature.Settings ao = new();
         public DiffuseGIFeature.Settings diffuseGI = new();
         public SpecularGIFeature.Settings specularGI = new();
 
-        [Header("Performance")]
+        [Header("Artistic")]
         public SSGIPerformanceControls performance = new();
-
-        [Header("Intensity")]
         public SSGIIntensityControls intensity = new();
-
-        [Header("Temporal")]
         public SSGITemporalControls temporal = new();
-
         public SSGIBranchControls switches = new();
 
         [Header("Event")]

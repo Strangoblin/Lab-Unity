@@ -214,7 +214,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bb1155685d6ba4ecead2c505e01c5791, type: 3}
   m_Name: MotionFeature
   m_EditorClassIdentifier: Assembly-CSharp::Mine.Rendering.MotionFeature
-  m_Active: 1
+  m_Active: 0
   _shader: {fileID: 4800000, guid: 2ad7d6aca12f44858b8d2e4f0eba89c8, type: 3}
   _holdFrames: 1
   _relativeDepthTolerance: 0.01
@@ -354,7 +354,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a27b1152cd1f46608bf68490ed109fb2, type: 3}
   m_Name: Toon Outline Draw
   m_EditorClassIdentifier: Assembly-CSharp::Mine.ToonOutline.ToonOutlineDrawFeature
-  m_Active: 1
+  m_Active: 0
 --- !u!114 &4655793570601728598
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -401,33 +401,33 @@ MonoBehaviour:
     diffuseGI:
       shader: {fileID: 4800000, guid: 0f1271be0061c430aa91678b9a119c1b, type: 3}
       depthPyramidShader: {fileID: 7200000, guid: 855e73d9dac9a4e8b8208d1022f4f4f3, type: 3}
-      traceBackend: 0
-      experimentalHiZ: 1
       maxDistance: 5
       thickness: 0.15
       normalBias: 0.03
       depthSigma: 0.15
+      traceBackend: 0
+      experimentalHiZ: 1
     specularGI:
       shader: {fileID: 4800000, guid: 7e40b5124177242d0888a016bab66b64, type: 3}
       depthPyramidShader: {fileID: 0}
-      traceBackend: 0
-      experimentalHiZ: 0
       maxDistance: 50
       thickness: 0.05
       normalBias: 0.03
+      traceBackend: 0
+      experimentalHiZ: 0
       roughness: 1
     performance:
-      ao: 0
-      diffuseGI: 0
-      specularGI: 0
+      ao: 1
+      diffuseGI: 1
+      specularGI: 1
     intensity:
       ao: 1
       diffuseGI: 1
       specularGI: 1
     temporal:
       ao: 0
-      diffuseGI: 0.5
-      specularGI: 0.5
+      diffuseGI: 0.9
+      specularGI: 0.9
     switches:
       diffuseDepthInput: 0
       specularDepthInput: 1
@@ -436,3 +436,8 @@ MonoBehaviour:
       vertexReceiverShader: {fileID: 4800000, guid: 5016937d3f964d0b810f8243d4c4eb0b, type: 3}
     passEvent: 550
     debug: 0
+    _legacyDiffuseDepthInput: -1
+    _legacySpecularDepthInput: -1
+    _legacyDiffuseColorOutput: -1
+    _legacyVertexGatherShader: {fileID: 0}
+    _legacyVertexReceiverShader: {fileID: 0}

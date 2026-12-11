@@ -22,14 +22,15 @@ public class SpecularGIFeature : ScriptableRendererFeature
         public Shader shader;
         [HideInInspector] public ComputeShader depthPyramidShader;
 
-        [Header("Technical")]
-        [HideInInspector] public SSGITraceBackend traceBackend = SSGITraceBackend.DDA;
-        [HideInInspector] public bool experimentalHiZ;
+        [Header("Parameters")]
         [Range(1f, 200f)] public float maxDistance = 50f;
         [Range(0.001f, 0.5f)] public float thickness = 0.05f;
         [Range(0f, 0.2f)] public float normalBias = 0.03f;
+        [HideInInspector] public SSGITraceBackend traceBackend = SSGITraceBackend.DDA;
+        [HideInInspector] public bool experimentalHiZ;
 
-        [Header("Technical · Material Approximation")]
+
+        [Header("Material")]
         [Range(0f, 1f)] public float roughness = 0.1f;
 
         internal static readonly int TraceParamsID = Shader.PropertyToID("_TraceParams");

@@ -14,10 +14,10 @@ public class AOFeature : ScriptableRendererFeature
     [System.Serializable]
     public class Settings
     {
-        [Header("Technical · Resources")]
+        [Header("Resources")]
         public Shader shader;
 
-        [Header("Technical · Geometry")]
+        [Header("Parameters")]
         public Mode mode = Mode.HBAO;
         [Range(0.1f, 5f)] public float radius = 1f;
         [Range(0.001f, 0.5f)] public float bias = 0.02f;
