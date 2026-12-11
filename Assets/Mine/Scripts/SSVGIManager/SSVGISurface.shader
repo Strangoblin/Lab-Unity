@@ -85,41 +85,7 @@ Shader "SSVGI/PrototypeSurface"
             #pragma target 4.5
             #pragma vertex VertGI
             #pragma fragment FragGI
-
-            struct VertexHistory
-            {
-                float3 mean;
-                uint count;
-                uint lastFrame;
-                uint generation;
-                float lastTime;
-                float confidence;
-            };
-            StructuredBuffer<VertexHistory> _SSVGIHistory;
-            uint _SSVGIVertexBase;
-            float4 _SSVGIDisplay; // time, hold, fade, intensity or debug mode
-
-            struct GIVaryings { float4 positionCS : SV_POSITION; float4 color : TEXCOORD0; };
-
-            GIVaryings VertGI(float3 positionOS : POSITION, uint vertexId : SV_VertexID)
-            {
-                GIVaryings output;
-                output.positionCS = TransformObjectToHClip(positionOS);
-                VertexHistory history = _SSVGIHistory[_SSVGIVertexBase + vertexId];
-                float age = max(0, _SSVGIDisplay.x - history.lastTime);
-                if (_SSVGIDisplay.w < -1.5)
-                    output.color = float4(history.count > 0 ? lerp(float3(0.03, 0.3, 0.6), float3(0.65, 0.05, 0),
-                        saturate(age / 2)) : 0, 1);
-                else if (_SSVGIDisplay.w < 0)
-                    output.color = float4(saturate(history.count / 8.0) * float3(0.08, 0.7, 0.25), 1);
-                else
-                {
-                    float weight = saturate(history.count / 8.0)
-                        * (1 - saturate((age - _SSVGIDisplay.y) / max(0.01, _SSVGIDisplay.z)));
-                    output.color = float4(history.mean * weight, weight);
-                }
-                return output;
-            }
+            #include "SSVGIVertexHistory.hlsl"
 
             float4 FragGI(GIVaryings input) : SV_Target
             {

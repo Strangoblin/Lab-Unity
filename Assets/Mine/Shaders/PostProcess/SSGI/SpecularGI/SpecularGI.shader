@@ -14,6 +14,8 @@ Shader "PostProcess/SpecularGI"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
 
     TEXTURE2D_X(_SpecularGITexture);
+    TEXTURE2D_X(_SSGITransparentNormals);
+    TEXTURE2D_X(_SSGITransparentRadiance);
 
     CBUFFER_START(UnityPerMaterial)
         float4 _TraceParams;
@@ -30,6 +32,7 @@ Shader "PostProcess/SpecularGI"
     #include "Assets/Mine/Special/HLSL/RayProcessor.hlsl"
     #undef SCREEN_TRACE_LOAD_DEPTH
     #include "Assets/Mine/Shaders/PostProcess/SSGI/ScreenSpaceTrace.hlsl"
+    #include "Assets/Mine/Shaders/PostProcess/SSGI/SSGITransparentTrace.hlsl"
     #include "Assets/Mine/Shaders/PostProcess/SSGI/SpecularGI/SpecularGISampling.hlsl"
     #include "Assets/Mine/Shaders/PostProcess/SSGI/SpecularGI/SpecularGITrace.hlsl"
     #include "Assets/Mine/Shaders/PostProcess/SSGI/SpecularGI/SpecularGIFilter.hlsl"
@@ -66,6 +69,30 @@ Shader "PostProcess/SpecularGI"
             ? SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, screenResult.uv, 0).rgb
             : 0.0;
         float screenConfidence = screenResult.valid ? screenResult.confidence : 0.0;
+
+        #if defined(SSGI_TRANSPARENT_DEPTH)
+        ScreenTraceContext traceContext = SST_CreateTraceContext();
+        float bias = max(_TraceParams.z, 0.001);
+        float endDistance = screenResult.opaqueHit ? screenResult.distance - bias : _TraceParams.x;
+        int2 transparentPixel;
+        bool hasSurface;
+        if (SSGI_TraceTransparent(originWS, rayDirectionWS, bias, endDistance,
+            traceContext, (int)_TraceParams.w, transparentPixel, hasSurface))
+        {
+            screenConfidence = 0.0;
+            if (hasSurface)
+            {
+                float4 surface = LOAD_TEXTURE2D_X(_SSGITransparentRadiance, transparentPixel);
+                float3 normal = LOAD_TEXTURE2D_X(_SSGITransparentNormals, transparentPixel).xyz;
+                float2 hitUV = (float2(transparentPixel) + 0.5) / traceContext.depthTextureSize;
+                // A depth-only hit supplies visibility but no reflection color.
+                float facing = abs(dot(SafeNormalize(normal), -rayDirectionWS));
+                screenRadiance = surface.rgb;
+                screenConfidence = saturate(surface.a) * SpecularGI_EdgeConfidence(hitUV)
+                    * smoothstep(0.0, 0.1, facing);
+            }
+        }
+        #endif
 
         float3 skyRadiance = SpecularGI_SampleSky(rayDirectionWS);
         float3 radiance = lerp(skyRadiance, screenRadiance, screenConfidence);
@@ -137,6 +164,7 @@ Shader "PostProcess/SpecularGI"
             #pragma vertex Vert
             #pragma fragment Frag_Trace
             #pragma multi_compile_local_fragment _ SSGI_TRACE_RAY SSGI_TRACE_HIZ
+            #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_DEPTH
             ENDHLSL
         }
 

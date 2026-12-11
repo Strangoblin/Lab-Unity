@@ -10,6 +10,7 @@ struct SpecularTraceResult
     float distance;
     float confidence;
     bool valid;
+    bool opaqueHit;
 };
 
 float SpecularGI_EdgeConfidence(float2 uv)
@@ -35,6 +36,7 @@ SpecularTraceResult SpecularGI_TraceScreen(
     // 背面判定会把整片叶子判成假命中；这些像素不接受朝向衰减，只保留屏幕边缘衰减。
     float facing = SST_HitSurfaceIsClosed(hit.uv)
         ? saturate(dot(hitNormalWS, -directionWS)) : 1.0;
+    result.opaqueHit = true;
     result.uv = hit.uv;
     result.distance = hit.distance;
     result.confidence = SpecularGI_EdgeConfidence(hit.uv) * smoothstep(0.0, 0.1, facing);

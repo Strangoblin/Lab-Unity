@@ -14,6 +14,7 @@ Shader "PostProcess/SSGI/Composite"
 
     TEXTURE2D_X(_SSGIAOTexture);
     TEXTURE2D_X(_SSGIDiffuseTexture);
+    TEXTURE2D_X(_SSGIVertexDiffuseTexture);
     TEXTURE2D_X(_SSGISpecularTexture);
 
     CBUFFER_START(UnityPerMaterial)
@@ -44,6 +45,11 @@ Shader "PostProcess/SSGI/Composite"
         float3 diffuse = 0.0;
         if (_SSGIModuleFlags.y > 0.5)
             diffuse = max(SAMPLE_TEXTURE2D_X_LOD(_SSGIDiffuseTexture, sampler_PointClamp, uv, 0).rgb, 0.0);
+        if (_SSGIModuleFlags.w > 0.5)
+        {
+            float4 vertexDiffuse = SAMPLE_TEXTURE2D_X_LOD(_SSGIVertexDiffuseTexture, sampler_PointClamp, uv, 0);
+            diffuse = lerp(diffuse, max(vertexDiffuse.rgb, 0.0), saturate(vertexDiffuse.a));
+        }
         if (_SSGIDebugMode > 1.5 && _SSGIDebugMode < 2.5)
             return float4(diffuse, 1.0);
 

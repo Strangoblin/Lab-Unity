@@ -2,24 +2,32 @@
 
 入口为 `SSGIFeature.cs`，Renderer 中只需启用一个 SSGI Feature。现有 AO、DiffuseGI、SpecularGI Feature 保留独立运行能力，供对照和回退；同一 Renderer 不应同时启用独立 Feature 与统一 Feature，否则效果会重复合成。
 
-## 帧内顺序
+## 输入、输出与帧内顺序
 
-整个 SSGI 是一个入队 Pass，事件由总面板 `Event → passEvent` 控制（默认 `BeforeRenderingPostProcessing` 550）。三个模块读同一事件处的场景色、深度、法线和运动向量，不从其它模块已合成的颜色再次追踪。事件早于透明深度合并的写回就看到未合并的 `_CameraDepthTexture`（只有不透明物），晚于则看到含透明面的版本；默认 550 配合 `TransparentDepthMergeFeature` 在 500 的合并，三个模块都能作用到透明表面上。
+`Depth Input` 分别配置两路追踪。Diffuse GI 默认 **Opaque**，Specular GI 默认 **Opaque + Transparent**。`Transparent Layers` 限制参与捕获的透明队列物体。两路的接收几何和滤波仍使用 URP 相机深度、法线与运动矢量。统一入口在 `AfterRenderingSkybox` 保留不透明 HDR 颜色。若合成也在该事件执行，直接读取当时的相机色。较晚的合成会读取同帧快照追踪，最终合成底图仍来自所选事件。
+
+| 选项 | 追踪行为 |
+|---|---|
+| Diffuse · Opaque | 只使用不透明命中面及其颜色 |
+| Diffuse · Opaque + Transparent | 沿通向不透明命中面的线段检查透明遮挡，命中遮挡时贡献为零 |
+| Specular · Opaque | 从不透明颜色快照取色，未命中按原有置信度回退环境反射 |
+| Specular · Opaque + Transparent | 沿不透明命中之前的线段寻找透明面。配对表面数据提供法线和颜色，只有深度的命中回退环境反射 |
+
+透明数据在私有深度附件记录，既可用普通 `DepthOnly` 提供最近遮挡面，也可用 `SSGITransparentSurface` 提供配对的表面数据。后者在同一 Pass 写深度、`SV_Target0` 世界空间法线、`SV_Target1` 线性 HDR 颜色及 A 通道覆盖率。材质应沿用自身位置、裁剪和剔除规则。参见 [ColoredGlass](../../Render/ColorfulWindow/ColoredGlass.shader)。Water 的 `DepthOnly` 为未位移的参考面，按只有深度处理。当前透明追踪使用每像素最近层、有限步数和二值遮挡，Specular 用覆盖率调制取色置信度。独立交互深度合并仍由对应 Renderer 管理。
+
+`Color Output` 中 Diffuse 可选 **Screen / Vertex**，Specular 使用 **Screen**。Vertex 需要 `SSVGIManager`、接收网格、`SSVGIGather.compute` 和 `Hidden/SSGI/VertexDiffuse`。顶点历史在相机的不透明接收面上深度匹配后写独立纹理，RGB 为线性漫反射信号，A 为有效权重。统一合成按权重与 Screen 结果插值，资源、接收器或相机布局不支持时使用 Screen。顶点更新间隔控制历史写入，屏幕回退信号仍逐帧追踪。两种输出沿用现有统一合成的白色接收反照率近似。PC Renderer 已绑定顶点资源，出厂输出为 Screen。
 
 ```text
-Opaque + Skybox
-  ├─ AO: Trace → 双边滤波 → 全分辨率保边 Resolve ─┐
-  ├─ DiffuseGI: Gather → 两级宽核重建 → 全分辨率 Resolve ├→ 共享时域重投影
-  └─ SpecularGI: SSR → Cubemap → 空域 ───────┘
-              ↓
-        SSGI.Composite（写回 cameraColor 一次）
-              ↓
-        URP 后处理
+Opaque + Skybox → 不透明取色输入
+  ├─ AO → 屏幕时域 ──────────────────────────┐
+  ├─ DiffuseGI → 空间 Resolve → Screen 时域 ───┤
+  │                        └→ Vertex 收集与重建 ┤
+  └─ SpecularGI → 屏幕时域 ──────────────────┘
+                    ↓
+            SSGI.Composite → cameraColor
 ```
 
-曾经试过按模块拆成各自带事件的 Pass（AO/DiffuseGI 读未合并深度、SpecularGI 读合并后深度）：可行，但三份模块无法共用一份时域滤波——帧序号与深度历史会在一帧内推进多次，重投影直接错位；拆开后每帧最多写三份全分辨率深度历史，HiZ 金字塔也要按事件分版本重建。收益不足以抵消，因此保留单 Pass + 一个总事件。
-
-RenderGraph 在统一 Feature 内直接传递三张 `TextureHandle`，合成 Pass 对每张实际启用的纹理声明读依赖。`SSGITemporalFilter` 每相机只保留一对眼深度历史，每个启用的模块各保留一对颜色历史；三路复用同一个 Shader 的运动向量重投影、深度拒绝与失效判定；每路使用独立 Material，避免 RenderGraph 中不同 Blend 参数串用。Specular 默认采样 Unity 环境反射图并按 URP 解码 HDR，不再配置自定义 Cubemap，也不使用 `SampleSH`。
+`Event → passEvent` 仍由统一入口控制，默认 `BeforeRenderingPostProcessing`。需要让透明折射的背景看到统一 GI 时可选择 `AfterRenderingSkybox`，该事件早于 URP 的 `_CameraOpaqueTexture` 拷贝。两条追踪均从本帧基础取色输入开始。全屏时域、相机历史和最终合成由统一入口持有，`SSGITemporalFilter` 每相机只保留一对眼深度历史，每个启用的模块各保留一对颜色历史；三路复用同一个 Shader 的运动向量重投影、深度拒绝与失效判定；每路使用独立 Material，避免 RenderGraph 中不同 Blend 参数串用。Specular 默认采样 Unity 环境反射图并按 URP 解码 HDR，不再配置自定义 Cubemap，也不使用 `SampleSH`。
 
 DiffuseGI / SpecularGI 的低分辨率空间阶段共用家族私有 `SSGISpatialFilter.hlsl`：固定 5×5 重尾核、眼深尺度 0.5、法线幂 32。Specular 保留单遍 2/2/1 步幅；Diffuse 三档改为 Fine 步幅 1 → Coarse 步幅 2，后者读取前者输出，两级都以原相机几何作 guide。先连接相邻像素再扩大范围，不是单遍步幅 2 或 mip 金字塔。Diffuse 相较单遍增加一张低分辨率 RT、一次 Raster Pass，空间循环共 50 tap；没有改变采样、步进、时缓或增加方差图，不承诺 GPU 提速。两级配置写入本通道历史签名，旧单遍历史不可沿用。
 
@@ -33,7 +41,7 @@ DiffuseGI 同日后续采样试验保持两级核与预算，采用块级平移�
 
 统一入口在三路空间结果之后调用 `SSGITemporalFilter.Resolve`，将结果直接写入各自历史纹理的另一侧，再写一次全分辨率深度历史。当前档位使用 AO 0.85、DiffuseGI 0.9、SpecularGI 0.5 的最大历史权重；各值可单独调节至 0（关闭历史混合）。相机断帧、尺寸变化、明显矩阵跳变、运动向量缺失或前帧深度不匹配时，本帧直接采用空间结果。模块关闭再开启时也会检查其颜色历史是否仍在正确的双缓冲侧。
 
-采样帧计数与历史双缓冲计数分离；公共时域 Shader 可用且产生信号时，即使权重为 0 或运动向量不可用也推进采样序列。独立 Feature 需要指定 `SSGITemporal.shader` 才启用公共时域阶段。某路权重为 0 时直接使用空间结果，跳过该路历史写入并使旧历史失效；若所有路均为 0，也跳过共享深度历史写入。已有纹理不会因零权重释放，重新启用首帧拒绝历史，次帧在条件满足时恢复。三路强度均为 0 时统一 Pass 不入队，并使该相机历史失效；不改变其他 Feature 的输入请求。历史颜色为 AO 的 RHalf 与两路 GI 的 ARGBHalf，深度为 RHalf；透明几何本身仍不参与追踪（只有读了合并深度的模块会看到透明面）。
+采样帧计数与历史双缓冲计数分离；公共时域 Shader 可用且产生信号时，即使权重为 0 或运动向量不可用也推进采样序列。独立 Feature 需要指定 `SSGITemporal.shader` 才启用公共时域阶段。某路权重为 0 时直接使用空间结果，跳过该路历史写入并使旧历史失效；若所有路均为 0，也跳过共享深度历史写入。已有纹理不会因零权重释放，重新启用首帧拒绝历史，次帧在条件满足时恢复。三路强度均为 0 时统一 Pass 不入队，并使该相机历史失效；不改变其他 Feature 的输入请求。历史颜色为 AO 的 RHalf 与两路 GI 的 ARGBHalf，深度为 RHalf。透明分支开关和实际捕获层变化参与对应颜色信号的历史失效。
 
 各路历史按实际参数和深度布局比较配置签名。AO 包含模式、有效半径、偏移、角度、深度滤波、采样档位和独立模式的距离衰减；GI 包含后端、几何参数、采样档位和空间滤波。SpecularGI 包含 Roughness、默认环境纹理身份、更新计数和 HDR 解码参数，独立 DiffuseGI 包含 Distance Falloff。签名变化只拒绝受影响通道本帧的旧颜色，不清空或重新分配历史，也不改变共享深度双缓冲。Unity 纹理更新计数不保证覆盖所有原地 GPU 更新。深度描述符与 RTHandle/动态比例变化逐通道检查；只改最终合成强度、接收反照率或非零 Temporal Blend 不失效。
 
@@ -94,7 +102,7 @@ AO 固定乘到原场景色和新增 DiffuseGI。Forward 后处理无法拆出�
 
 2026-09-28 初次集成在 SampleScene 的 Main Camera 上，以同一个 256×144 离屏目标逐项切换模块，较全关基线的采样像素差异为 AO 1208、DiffuseGI 146、SpecularGI 1778、全开 1808；四个 Shader 强制导入均为 0 消息，Play Mode 运行无错误日志。该测试证明三路已接入真实管线，不代替 Game View 的主观画质检查。
 
-公共时域重构后四个 Shader 强制导入均为 0 消息，Play Mode 连续运行时相机历史推进到第 3 帧，三路颜色历史均已写入，且无错误日志。此检查不代替 Game View 的闪烁、拖影和快速镜头运动观测。SpecularGI 的追踪/空间阶段仍使用 Unsafe Pass；后续先用 Profiler 衡量中间 RT 与该 Pass 的开销。透明物体在合成后绘制，因此不会作为屏幕追踪的命中几何。
+公共时域重构后四个 Shader 强制导入均为 0 消息，Play Mode 连续运行时相机历史推进到第 3 帧，三路颜色历史均已写入，且无错误日志。此检查不代替 Game View 的闪烁、拖影和快速镜头运动观测。SpecularGI 的追踪/空间阶段仍使用 Unsafe Pass；后续先用 Profiler 衡量中间 RT 与该 Pass 的开销。该次历史验收使用不透明几何和旧版统一输入。
 
 ### 2026-10-12 DDA 接线验证
 

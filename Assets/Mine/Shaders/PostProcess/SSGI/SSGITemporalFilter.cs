@@ -20,9 +20,11 @@ internal sealed class SSGITemporalFilter
         readonly int _shaderId;
         readonly int _environmentId;
         readonly uint _environmentVersion;
+        readonly int _transparentLayers;
 
         public HistoryKey(SSGITraceBackend backend, Vector4 geometry, Vector4 spatial,
-            Vector4 sampling, int shaderId, int environmentId = 0, uint environmentVersion = 0)
+            Vector4 sampling, int shaderId, int environmentId = 0, uint environmentVersion = 0,
+            int transparentLayers = 0)
         {
             _backend = backend;
             _geometry = geometry;
@@ -31,12 +33,14 @@ internal sealed class SSGITemporalFilter
             _shaderId = shaderId;
             _environmentId = environmentId;
             _environmentVersion = environmentVersion;
+            _transparentLayers = transparentLayers;
         }
 
         public bool Equals(HistoryKey other) => _backend == other._backend
             && _geometry.Equals(other._geometry) && _spatial.Equals(other._spatial)
             && _sampling.Equals(other._sampling) && _shaderId == other._shaderId
-            && _environmentId == other._environmentId && _environmentVersion == other._environmentVersion;
+            && _environmentId == other._environmentId && _environmentVersion == other._environmentVersion
+            && _transparentLayers == other._transparentLayers;
     }
 
     sealed class CameraHistory

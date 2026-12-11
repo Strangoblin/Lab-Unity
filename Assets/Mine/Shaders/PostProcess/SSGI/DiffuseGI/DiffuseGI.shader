@@ -32,6 +32,7 @@ Shader "PostProcess/DiffuseGI"
     #include "Assets/Mine/Special/HLSL/RayProcessor.hlsl"
     #undef SCREEN_TRACE_LOAD_DEPTH
     #include "Assets/Mine/Shaders/PostProcess/SSGI/ScreenSpaceTrace.hlsl"
+    #include "Assets/Mine/Shaders/PostProcess/SSGI/SSGITransparentTrace.hlsl"
     #include "Assets/Mine/Shaders/PostProcess/SSGI/DiffuseGI/DiffuseGIFunction.hlsl"
 
     // ════════════════════════════════════════════════════════════
@@ -93,6 +94,7 @@ Shader "PostProcess/DiffuseGI"
             #pragma vertex Vert
             #pragma fragment Frag_Trace
             #pragma multi_compile_local_fragment _ SSGI_TRACE_RAY SSGI_TRACE_HIZ
+            #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_DEPTH
             #pragma multi_compile_local_fragment _ DIFFUSE_GI_LOW DIFFUSE_GI_MEDIUM DIFFUSE_GI_HIGH
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
             ENDHLSL

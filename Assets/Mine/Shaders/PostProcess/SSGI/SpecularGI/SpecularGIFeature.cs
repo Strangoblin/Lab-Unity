@@ -73,6 +73,7 @@ public class SpecularGIFeature : ScriptableRendererFeature
             public TextureHandle pyramid;
             public int pyramidMipCount;
             public Vector4 pyramidSize;
+            public SSGITransparentDepth.Input transparent;
         }
 
         sealed class CompositeData
@@ -130,15 +131,16 @@ public class SpecularGIFeature : ScriptableRendererFeature
 
         public TextureHandle RecordIntegrated(RenderGraph graph, ContextContainer frameData,
             TextureHandle source, int frameIndex, SSGIQuality performance, float roughness,
-            out SSGITemporalFilter.HistoryKey historyKey)
+            out SSGITemporalFilter.HistoryKey historyKey, SSGITransparentDepth.Input transparent = default)
         {
             return RecordSpatial(graph, frameData, source, frameIndex,
-                performance, roughness, out _, out historyKey);
+                performance, roughness, out _, out historyKey, transparent);
         }
 
         TextureHandle RecordSpatial(RenderGraph graph, ContextContainer frameData,
             TextureHandle inputSource, int frameIndex, SSGIQuality performance,
-            float roughness, out TextureHandle traceOutput, out SSGITemporalFilter.HistoryKey historyKey)
+            float roughness, out TextureHandle traceOutput, out SSGITemporalFilter.HistoryKey historyKey,
+            SSGITransparentDepth.Input transparent = default)
         {
             traceOutput = TextureHandle.nullHandle;
             historyKey = default;
@@ -201,6 +203,7 @@ public class SpecularGIFeature : ScriptableRendererFeature
                 data.frameIndex = frameIndex;
                 data.backend = backend;
                 data.pyramid = pyramid;
+                data.transparent = transparent;
                 data.pyramidMipCount = pyramidMipCount;
                 data.pyramidSize = new Vector4(camera.cameraTargetDescriptor.width, camera.cameraTargetDescriptor.height, 0f, 0f);
                 Texture environment = ReflectionProbe.defaultTexture;
@@ -208,7 +211,7 @@ public class SpecularGIFeature : ScriptableRendererFeature
                     new Vector4(data.roughness, pyramid.IsValid() ? 1f : 0f, data.spatialRadius, downsample),
                     ReflectionProbe.defaultTextureHDRDecodeValues, _material.shader.GetInstanceID(),
                     environment != null ? environment.GetInstanceID() : 0,
-                    environment != null ? environment.updateCount : 0u);
+                    environment != null ? environment.updateCount : 0u, transparent.layers);
 
                 builder.UseTexture(source, AccessFlags.Read);
                 builder.UseTexture(trace, AccessFlags.ReadWrite);
@@ -221,6 +224,7 @@ public class SpecularGIFeature : ScriptableRendererFeature
                     builder.UseTexture(pyramid, AccessFlags.Read);
                     builder.AllowGlobalStateModification(true);
                 }
+                transparent.DeclareReads(builder, sampleRadiance: true);
                 builder.UseAllGlobalTextures(true);
                 builder.SetRenderFunc((TraceData pass, UnsafeGraphContext context) =>
                 {
@@ -233,6 +237,8 @@ public class SpecularGIFeature : ScriptableRendererFeature
                     pass.material.SetInt(Settings.PyramidMipCountID, pass.pyramidMipCount);
                     pass.material.SetVector(Settings.PyramidSizeID, pass.pyramidSize);
                     CommandBuffer commandBuffer = CommandBufferHelpers.GetNativeCommandBuffer(context.cmd);
+                    CoreUtils.SetKeyword(pass.material, "SSGI_TRANSPARENT_DEPTH", pass.transparent.IsValid);
+                    pass.transparent.Bind(context.cmd, sampleRadiance: true);
                     if (pass.pyramid.IsValid())
                         commandBuffer.SetGlobalTexture(Settings.PyramidID, pass.pyramid);
                     Blitter.BlitCameraTexture(commandBuffer, pass.source, pass.trace, pass.material, 0);

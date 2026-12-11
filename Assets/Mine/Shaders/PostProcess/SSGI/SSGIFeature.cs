@@ -2,14 +2,18 @@
 //  SSGI Feature — shared opaque input and one lighting composite.
 // ════════════════════════════════════════════════════════════════
 using System;
+using Mine.SSVGI;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
+using UnityEngine.Rendering.RenderGraphModule.Util;
 using UnityEngine.Rendering.Universal;
 
 public class SSGIFeature : ScriptableRendererFeature
 {
     public enum DebugMode { Off, AO, DiffuseGI, SpecularGI }
+    public enum DepthInput { Opaque, [InspectorName("Opaque + Transparent")] OpaqueAndTransparent }
+    public enum DiffuseColorOutput { Screen, Vertex }
 
     [Serializable]
     public class Settings
@@ -35,11 +39,54 @@ public class SSGIFeature : ScriptableRendererFeature
         [Header("Temporal")]
         public SSGITemporalControls temporal = new();
 
+        [Header("Depth Input")]
+        public DepthInput diffuseDepthInput = DepthInput.Opaque;
+        public DepthInput specularDepthInput = DepthInput.OpaqueAndTransparent;
+        public LayerMask transparentLayers = ~0;
+
+        [Header("Color Output")]
+        public DiffuseColorOutput diffuseColorOutput = DiffuseColorOutput.Screen;
+        public ComputeShader vertexGatherShader;
+        public Shader vertexReceiverShader;
+
         [Header("Event")]
         public RenderPassEvent passEvent = RenderPassEvent.BeforeRenderingPostProcessing;
 
         [Header("Debug")]
         public DebugMode debug = DebugMode.Off;
+    }
+
+    sealed class FrameInputs : ContextItem
+    {
+        public TextureHandle opaqueColor;
+
+        public override void Reset() => opaqueColor = TextureHandle.nullHandle;
+    }
+
+    sealed class OpaqueColorPass : ScriptableRenderPass
+    {
+        public OpaqueColorPass()
+        {
+            renderPassEvent = RenderPassEvent.AfterRenderingSkybox;
+            requiresIntermediateTexture = true;
+        }
+
+        public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
+        {
+            var resources = frameData.Get<UniversalResourceData>();
+            var source = resources.activeColorTexture;
+            if (resources.isActiveTargetBackBuffer || !source.IsValid())
+                return;
+
+            var desc = graph.GetTextureDesc(source);
+            desc.name = "SSGI.OpaqueColor";
+            desc.msaaSamples = MSAASamples.None;
+            desc.bindTextureMS = false;
+            desc.clearBuffer = false;
+            var snapshot = graph.CreateTexture(desc);
+            graph.AddBlitPass(source, snapshot, Vector2.one, Vector2.zero, passName: desc.name);
+            frameData.GetOrCreate<FrameInputs>().opaqueColor = snapshot;
+        }
     }
 
     sealed class SSGIPass : ScriptableRenderPass
@@ -50,6 +97,7 @@ public class SSGIFeature : ScriptableRendererFeature
             public TextureHandle scene;
             public TextureHandle ao;
             public TextureHandle diffuse;
+            public TextureHandle vertexDiffuse;
             public TextureHandle specular;
             public Vector4 parameters;
             public Vector4 flags;
@@ -59,6 +107,7 @@ public class SSGIFeature : ScriptableRendererFeature
 
         static readonly int AOTextureID = Shader.PropertyToID("_SSGIAOTexture");
         static readonly int DiffuseTextureID = Shader.PropertyToID("_SSGIDiffuseTexture");
+        static readonly int VertexDiffuseTextureID = Shader.PropertyToID("_SSGIVertexDiffuseTexture");
         static readonly int SpecularTextureID = Shader.PropertyToID("_SSGISpecularTexture");
         static readonly int ParamsID = Shader.PropertyToID("_SSGIParams");
         static readonly int ModuleFlagsID = Shader.PropertyToID("_SSGIModuleFlags");
@@ -69,6 +118,8 @@ public class SSGIFeature : ScriptableRendererFeature
         readonly Material _compositeMaterial;
         readonly Material _aoMaterial;
         readonly Material _diffuseMaterial;
+        readonly Material _vertexMaterial;
+        readonly SSGIVertexPass _vertexPass;
         readonly AOFeature.AOPass _aoPass;
         readonly DiffuseGIFeature.DiffuseGIPass _diffusePass;
         readonly SpecularGIFeature.SpecularGIPass _specularPass;
@@ -88,6 +139,12 @@ public class SSGIFeature : ScriptableRendererFeature
             {
                 _diffuseMaterial = CoreUtils.CreateEngineMaterial(settings.diffuseGI.shader);
                 _diffusePass = new DiffuseGIFeature.DiffuseGIPass(_diffuseMaterial, settings.diffuseGI, settings.trace);
+                if (settings.vertexGatherShader && settings.vertexReceiverShader &&
+                    settings.vertexGatherShader.HasKernel("Gather"))
+                {
+                    _vertexMaterial = CoreUtils.CreateEngineMaterial(settings.vertexReceiverShader);
+                    _vertexPass = new SSGIVertexPass(settings.vertexGatherShader, _vertexMaterial);
+                }
             }
             if (settings.specularGI.shader != null)
                 _specularPass = new SpecularGIFeature.SpecularGIPass(settings.specularGI.shader, settings.specularGI, settings.trace);
@@ -108,6 +165,16 @@ public class SSGIFeature : ScriptableRendererFeature
                 return;
 
             TextureHandle scene = resources.activeColorTexture;
+            TextureHandle opaqueColor = frameData.GetOrCreate<FrameInputs>().opaqueColor;
+            if (!opaqueColor.IsValid())
+                opaqueColor = scene;
+
+            bool diffuseUsesTransparents = DiffuseEnabled && _settings.diffuseDepthInput == DepthInput.OpaqueAndTransparent;
+            bool specularUsesTransparents = SpecularEnabled && _settings.specularDepthInput == DepthInput.OpaqueAndTransparent;
+            var transparent = diffuseUsesTransparents || specularUsesTransparents
+                ? SSGITransparentDepth.Record(graph, frameData, resources.cameraDepthTexture, _settings.transparentLayers)
+                : default;
+
             _temporal.BeginFrame(frameData);
             int frameIndex = _temporal.FrameIndex;
             SSGITemporalFilter.HistoryKey diffuseHistoryKey = default;
@@ -115,18 +182,20 @@ public class SSGIFeature : ScriptableRendererFeature
             TextureHandle ao = _settings.intensity.ao > 0f && _aoPass != null
                 ? _aoPass.RecordIntegrated(graph, frameData, scene, frameIndex,
                     _settings.performance.ao) : TextureHandle.nullHandle;
-            TextureHandle diffuse = _settings.intensity.diffuseGI > 0f && _diffusePass != null
-                ? _diffusePass.RecordIntegrated(graph, frameData, scene, frameIndex,
-                    _settings.performance.diffuseGI, out diffuseHistoryKey) : TextureHandle.nullHandle;
-            TextureHandle specular = _settings.intensity.specularGI > 0f && _specularPass != null
-                ? _specularPass.RecordIntegrated(graph, frameData, scene, frameIndex,
+            TextureHandle diffuse = DiffuseEnabled
+                ? _diffusePass.RecordIntegrated(graph, frameData, opaqueColor, frameIndex,
+                    _settings.performance.diffuseGI, out diffuseHistoryKey, diffuseUsesTransparents ? transparent : default) : TextureHandle.nullHandle;
+            TextureHandle specular = SpecularEnabled
+                ? _specularPass.RecordIntegrated(graph, frameData, opaqueColor, frameIndex,
                     _settings.performance.specularGI, _settings.specularGI.roughness,
-                    out specularHistoryKey) : TextureHandle.nullHandle;
+                    out specularHistoryKey, specularUsesTransparents ? transparent : default) : TextureHandle.nullHandle;
 
             if (ao.IsValid())
                 ao = _temporal.Resolve(graph, frameData, ao,
                     SSGITemporalFilter.Signal.AO, _settings.temporal.ao,
                     _aoPass.HistoryKey(_settings.performance.ao, 0f));
+            TextureHandle vertexDiffuse = _settings.diffuseColorOutput == DiffuseColorOutput.Vertex && diffuse.IsValid()
+                ? RecordVertexDiffuse(graph, frameData, resources, diffuse, diffuseHistoryKey) : TextureHandle.nullHandle;
             if (diffuse.IsValid())
                 diffuse = _temporal.Resolve(graph, frameData, diffuse,
                     SSGITemporalFilter.Signal.DiffuseGI, _settings.temporal.diffuseGI, diffuseHistoryKey);
@@ -149,6 +218,7 @@ public class SSGIFeature : ScriptableRendererFeature
                 data.scene = scene;
                 data.ao = ao;
                 data.diffuse = diffuse;
+                data.vertexDiffuse = vertexDiffuse;
                 data.specular = specular;
                 data.parameters = new Vector4(
                     Mathf.Clamp(_settings.intensity.ao, 0f, 10f),
@@ -156,7 +226,7 @@ public class SSGIFeature : ScriptableRendererFeature
                     Mathf.Clamp(_settings.intensity.specularGI, 0f, 10f),
                     0f);
                 data.flags = new Vector4(ao.IsValid() ? 1f : 0f, diffuse.IsValid() ? 1f : 0f,
-                    specular.IsValid() ? 1f : 0f, 0f);
+                    specular.IsValid() ? 1f : 0f, vertexDiffuse.IsValid() ? 1f : 0f);
                 data.roughness = Mathf.Clamp01(_settings.specularGI.roughness);
                 data.debug = (float)_settings.debug;
 
@@ -167,6 +237,8 @@ public class SSGIFeature : ScriptableRendererFeature
                     builder.UseTexture(ao, AccessFlags.Read);
                 if (diffuse.IsValid())
                     builder.UseTexture(diffuse, AccessFlags.Read);
+                if (vertexDiffuse.IsValid())
+                    builder.UseTexture(vertexDiffuse, AccessFlags.Read);
                 if (specular.IsValid())
                     builder.UseTexture(specular, AccessFlags.Read);
                 builder.SetRenderAttachment(output, 0, AccessFlags.Write);
@@ -181,6 +253,8 @@ public class SSGIFeature : ScriptableRendererFeature
                         context.cmd.SetGlobalTexture(AOTextureID, pass.ao);
                     if (pass.diffuse.IsValid())
                         context.cmd.SetGlobalTexture(DiffuseTextureID, pass.diffuse);
+                    if (pass.vertexDiffuse.IsValid())
+                        context.cmd.SetGlobalTexture(VertexDiffuseTextureID, pass.vertexDiffuse);
                     if (pass.specular.IsValid())
                         context.cmd.SetGlobalTexture(SpecularTextureID, pass.specular);
                     Blitter.BlitTexture(context.cmd, pass.scene, new Vector4(1f, 1f, 0f, 0f), pass.material, 0);
@@ -190,9 +264,45 @@ public class SSGIFeature : ScriptableRendererFeature
             resources.cameraColor = output;
         }
 
-        public bool HasEnabledModule => (_aoPass != null && _settings.intensity.ao > 0f)
-            || (_diffusePass != null && _settings.intensity.diffuseGI > 0f)
-            || (_specularPass != null && _settings.intensity.specularGI > 0f);
+        TextureHandle RecordVertexDiffuse(RenderGraph graph, ContextContainer frameData, UniversalResourceData resources,
+            TextureHandle diffuse, SSGITemporalFilter.HistoryKey traceKey)
+        {
+            var camera = frameData.Get<UniversalCameraData>();
+            if (_vertexPass == null || !_vertexPass.SupportsDiffuse ||
+                !SSGIVertexPass.SupportsCamera(graph, resources, camera))
+                return TextureHandle.nullHandle;
+
+            var manager = SSVGIManager.Find(camera.camera);
+            if (!manager)
+                return TextureHandle.nullHandle;
+
+            float dt = manager.BeginObservation(camera.camera, out var history);
+            manager.RefreshReceivers();
+            if (!SSGIVertexPass.HasReceivers(manager, camera.camera))
+            {
+                history.PauseVertexUpdates();
+                return TextureHandle.nullHandle;
+            }
+
+            history.SetTraceKey(traceKey);
+            uint interval = (uint)Mathf.Clamp((int)manager.vertexUpdateRate, 1, 4);
+            bool update = history.NeedsVertexUpdate(interval, manager.ReceiverRevision);
+            if (update)
+                history.EnsureBuffer(manager.VertexCount);
+
+            var vertices = graph.ImportBuffer(history.vertices);
+            if (update)
+            {
+                float step = history.RecordVertexObservation(interval, manager.ReceiverRevision, dt);
+                _vertexPass.RecordGather(graph, resources, camera, manager, history, vertices, diffuse, step, false);
+            }
+            return _vertexPass.RecordDiffuse(graph, resources, manager, history, vertices);
+        }
+
+        bool DiffuseEnabled => _diffusePass != null && _settings.intensity.diffuseGI > 0f;
+        bool SpecularEnabled => _specularPass != null && _settings.intensity.specularGI > 0f;
+        public bool HasLightingTrace => DiffuseEnabled || SpecularEnabled;
+        public bool HasEnabledModule => (_aoPass != null && _settings.intensity.ao > 0f) || HasLightingTrace;
 
         public void InvalidateCamera(Camera camera) => _temporal.InvalidateCamera(camera);
 
@@ -204,12 +314,14 @@ public class SSGIFeature : ScriptableRendererFeature
             _temporal.Release();
             CoreUtils.Destroy(_aoMaterial);
             CoreUtils.Destroy(_diffuseMaterial);
+            CoreUtils.Destroy(_vertexMaterial);
             CoreUtils.Destroy(_compositeMaterial);
         }
     }
 
     public Settings settings = new();
     SSGIPass _pass;
+    OpaqueColorPass _opaqueColorPass;
 
     public override void Create()
     {
@@ -218,12 +330,14 @@ public class SSGIFeature : ScriptableRendererFeature
         settings.trace.Initialize(settings.diffuseGI.traceBackend, settings.diffuseGI.experimentalHiZ,
             settings.diffuseGI.depthPyramidShader);
         _pass = settings.compositeShader != null ? new SSGIPass(settings) : null;
+        _opaqueColorPass = _pass != null ? new OpaqueColorPass() : null;
     }
 
     protected override void Dispose(bool disposing)
     {
         _pass?.Release();
         _pass = null;
+        _opaqueColorPass = null;
     }
 
     public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
@@ -238,6 +352,8 @@ public class SSGIFeature : ScriptableRendererFeature
             return;
         }
         _pass.renderPassEvent = settings.passEvent;
+        if (_pass.HasLightingTrace && settings.passEvent > RenderPassEvent.AfterRenderingSkybox)
+            renderer.EnqueuePass(_opaqueColorPass);
         renderer.EnqueuePass(_pass);
     }
 }

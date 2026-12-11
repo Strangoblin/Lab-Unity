@@ -102,6 +102,14 @@ float4 DiffuseGI_Gather(float2 uv)
         if (hit.distance < _GITraceParams.z
             || (SST_HitSurfaceIsClosed(hit.uv) && dot(hitNormalWS, -directionWS) <= 0.0))
             continue;
+        #if defined(SSGI_TRANSPARENT_DEPTH) && defined(SCREENSPACETRACEFUNCTION_HLSL_INCLUDED)
+        float bias = max(_GITraceParams.z, 0.001);
+        int2 transparentPixel;
+        bool hasSurface;
+        if (SSGI_TraceTransparent(originWS, directionWS, bias, hit.distance - bias, traceContext,
+            stepCount, transparentPixel, hasSurface))
+            continue;
+        #endif
         float2 edge = abs(hit.uv * 2.0 - 1.0);
         float confidence = saturate(1.0 - pow(max(edge.x, edge.y), 4.0));
         float attenuation = rcp(1.0 + hit.distance * hit.distance * max(_GITraceParams.w, 0.0));

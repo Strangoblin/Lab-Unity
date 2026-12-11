@@ -21,7 +21,7 @@ namespace Mine.SSVGI
         [Header("Diffuse GI")]
         [Min(0)] public float intensity = 1;
         [Header("Performance")]
-        [Tooltip("Trace and refresh vertex DiffuseGI at this interval after the first eight observations.")]
+        [Tooltip("Refresh vertex DiffuseGI history at this interval after the first eight observations.")]
         public VertexUpdateRate vertexUpdateRate = VertexUpdateRate.EveryFrame;
         [Header("Vertex History")]
         [Min(0.01f)] public float timeConstant = 0.5f;
@@ -83,6 +83,8 @@ namespace Mine.SSVGI
             public uint observedReceiverRevision;
             uint _vertexInterval;
             float _lastVertexTime;
+            bool _hasTraceKey;
+            SSGITemporalFilter.HistoryKey _traceKey;
 
             public CameraHistory(Camera camera)
             {
@@ -115,6 +117,18 @@ namespace Mine.SSVGI
                 _lastVertexTime = sampleTime;
                 _vertexInterval = interval;
                 return Mathf.Max(frameStep, elapsed);
+            }
+
+            internal void SetTraceKey(SSGITemporalFilter.HistoryKey key)
+            {
+                if (_hasTraceKey && _traceKey.Equals(key))
+                    return;
+
+                _hasTraceKey = true;
+                _traceKey = key;
+                ReleaseBuffer();
+                vertexObservations = 0;
+                PauseVertexUpdates();
             }
 
             public void ReleaseBuffer()
