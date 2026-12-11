@@ -1928,7 +1928,7 @@ MonoBehaviour:
   m_RequiresOpaqueTextureOption: 2
   m_CameraType: 0
   m_Cameras: []
-  m_RendererIndex: -1
+  m_RendererIndex: 0
   m_VolumeLayerMask:
     serializedVersion: 2
     m_Bits: 1
@@ -3338,6 +3338,9 @@ MonoBehaviour:
   _moveForce: 20
   _maxSpeed: 8
   _stopDamping: 0.9
+  _jumpHeight: 1.25
+  _ascentGravityScale: 0.65
+  _fallGravityScale: 2.4
   _cameraTransform: {fileID: 0}
 --- !u!54 &662254747
 Rigidbody:
