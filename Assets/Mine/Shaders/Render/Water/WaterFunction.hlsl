@@ -17,6 +17,9 @@ TEXTURE2D(_WaterCausticsMap);
 SAMPLER(sampler_WaterCausticsMap);
 float4 _WaterCausticsMap_TexelSize;
 float _WaterCausticsTileSize;
+TEXTURE2D(_WaterLocalCausticsMap);
+SAMPLER(sampler_WaterLocalCausticsMap);
+float4 _WaterLocalCausticsParams; // published center XZ, inverse extent (zero if inactive), resolution
 float4 _TransparentColorBeforeTexture_TexelSize;
 float4 _TransparentOcclusionDepthTexture_TexelSize;
 float _TransparentColorBeforeReady;
@@ -294,6 +297,38 @@ float ComputeFoam(float edge, float3 positionWS, float normalDiff)
 }
 
 // ════════════════════════════════════════════════════════════
+//  Water_CausticsEnergy — 仅在交互域外沿 8% 混合两张能量图
+// ════════════════════════════════════════════════════════════
+float3 Water_CausticsEnergy(float2 sourceXZ, float footprintSq)
+{
+    float bias = 0.35 + 1.4 * clamp(_CausticsScale, 0.0, 2.0);
+    float4 domain = _WaterLocalCausticsParams;
+    float2 centered = (sourceXZ - domain.xy) * domain.z;
+    float edge = 0.5 - max(abs(centered.x), abs(centered.y));
+    float3 localEnergy = 1.0;
+    float weight = 0.0;
+    UNITY_BRANCH
+    if (domain.z > 0.0 && edge > 0.0)
+    {
+        float density = domain.z * domain.w;
+        float mip = 0.5 * log2(max(footprintSq * density * density, 1.0)) + bias;
+        localEnergy = SAMPLE_TEXTURE2D_LOD(_WaterLocalCausticsMap, sampler_WaterLocalCausticsMap, centered + 0.5, mip).rgb;
+        weight = smoothstep(0.0, 0.08, edge);
+    }
+
+    // A flat surface transmits unit energy outside the interaction area when FFT is disabled.
+    float3 baseEnergy = 1.0;
+    UNITY_BRANCH
+    if (_WaterCausticsTileSize > 0.0 && weight < 1.0)
+    {
+        float density = _WaterCausticsMap_TexelSize.z / _WaterCausticsTileSize;
+        float mip = 0.5 * log2(max(footprintSq * density * density, 1.0)) + bias;
+        baseEnergy = SAMPLE_TEXTURE2D_LOD(_WaterCausticsMap, sampler_WaterCausticsMap, sourceXZ / _WaterCausticsTileSize, mip).rgb;
+    }
+    return lerp(baseEnergy, localEnergy, weight);
+}
+
+// ════════════════════════════════════════════════════════════
 //  Water_ProjectCaustics — 沿水下主光方向投影离屏焦散图
 // ════════════════════════════════════════════════════════════
 float3 Water_ProjectCaustics(float3 scenePosWS, float surfaceRefY, float2 screenUV,
@@ -301,18 +336,18 @@ float3 Water_ProjectCaustics(float3 scenePosWS, float surfaceRefY, float2 screen
 {
     float depth = surfaceRefY - scenePosWS.y;
     float2 lightSlope = lightDirWater.xz / max(-lightDirWater.y, 0.1);
-    float2 causticsUV = (scenePosWS.xz - depth * lightSlope) / max(_WaterCausticsTileSize, 0.001);
-    float2 uvDX = ddx(causticsUV) * _WaterCausticsMap_TexelSize.zw;
-    float2 uvDY = ddy(causticsUV) * _WaterCausticsMap_TexelSize.zw;
+    float2 sourceXZ = scenePosWS.xz - depth * lightSlope;
+    float2 uvDX = ddx(sourceXZ);
+    float2 uvDY = ddy(sourceXZ);
     float footprintSq = max(dot(uvDX, uvDX), dot(uvDY, uvDY));
-    float mip = 0.5 * log2(max(footprintSq, 1.0)) + 0.35 + 1.4 * clamp(_CausticsScale, 0.0, 2.0);
 
     float3 caustics = 0.0;
     UNITY_BRANCH
     if (depth > 0.0 && depth < _ScatterDepth && lightDirWS.y > 0.0
-        && _CausticsIntensity > 0.0 && _CausticsScale > 0.0 && _WaterCausticsTileSize > 0.0)
+        && _CausticsIntensity > 0.0 && _CausticsScale > 0.0
+        && (_WaterCausticsTileSize > 0.0 || _WaterLocalCausticsParams.z > 0.0))
     {
-        float3 energy = SAMPLE_TEXTURE2D_LOD(_WaterCausticsMap, sampler_WaterCausticsMap, causticsUV, mip).rgb;
+        float3 energy = Water_CausticsEnergy(sourceXZ, footprintSq);
         // A unit value represents the uniform illumination of the virtual plane.
         float3 focusedEnergy = max(energy - 1.0, 0.0);
         float3 ridges = focusedEnergy / (focusedEnergy + 2.0);

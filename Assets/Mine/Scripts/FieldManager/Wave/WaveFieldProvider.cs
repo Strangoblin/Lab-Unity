@@ -1,3 +1,4 @@
+using Mine.Interaction;
 using UnityEngine;
 
 namespace Mine.Fields
@@ -39,6 +40,8 @@ namespace Mine.Fields
         // ════════════════════════════════════════════════════════════
 
         [Header("Compute Shaders")]
+        [Tooltip("关闭 FFT 后保留交互水面与局部焦散。")]
+        [SerializeField] private bool _fftEnabled = true;
         [SerializeField] private ComputeShader _fftCS;
 
         [Header("Cascade (3 级)")]
@@ -66,6 +69,13 @@ namespace Mine.Fields
         [SerializeField, Range(0f, 2f)] private float _causticsFilter = 0.75f;
         [Tooltip("打包进焦散图的彩边偏移，单位为焦散纹素，0 生成灰度。")]
         [SerializeField, Range(0f, 2f)] private float _causticsDispersion = 0.65f;
+
+        [Header("Interaction Caustics")]
+        [SerializeField] private bool _interactionCausticsEnabled = true;
+        [SerializeField] private CausticsResolution _interactionCausticsResolution = CausticsResolution.R256;
+        [SerializeField] private CausticsGrid _interactionCausticsGrid = CausticsGrid.G128;
+        [Tooltip("交互高度与坡度对局部折射的影响。0 释放局部图，保留全局焦散。")]
+        [SerializeField, Range(0f, 4f)] private float _interactionCausticsStrength = 1f;
 
         // ════════════════════════════════════════════════════════════
         //  Shader Property IDs
@@ -124,6 +134,7 @@ namespace Mine.Fields
         private int _kInitSpectrum, _kTimeEvolve, _kPrepareChoppy, _kIFFT2D, _kMergeOutput;
 
         private bool _spectrumDirty;
+        private bool _causticsDirty;
 
         // ════════════════════════════════════════════════════════════
         //  生命周期
@@ -131,24 +142,38 @@ namespace Mine.Fields
 
         protected override bool InitializeField()
         {
-            if (_fftCS == null || _cascadeScales == null || _cascadeScales.Length != 3
+            if ((_fftEnabled && _fftCS == null) || _cascadeScales == null || _cascadeScales.Length != 3
                 || _cascadeAmplitudes == null || _cascadeAmplitudes.Length != 3)
             {
                 Debug.LogError("WaveFieldProvider requires WaveField.compute and three cascade scales/amplitudes.", this);
                 return false;
             }
+            if (_fftEnabled) InitializeFFT();
+#if UNITY_EDITOR
+            UniversalInteractionManager.PreviewUpdated += RefreshPreviewCaustics;
+#endif
+            return true;
+        }
+
+        private void InitializeFFT()
+        {
             InitKernels();
             CreateNoiseTexture();
             CreateRenderTextures();
             GenerateInitialSpectra();
-            return true;
         }
 
         protected override void SimulateField(float time, float deltaTime)
         {
+            _causticsDirty = true;
+            if (!_fftEnabled || _fftCS == null)
+            {
+                if (_cascades != null) ReleaseAll();
+                return;
+            }
+            if (_cascades == null) InitializeFFT();
             if (_spectrumDirty) GenerateInitialSpectra();
             DispatchFrame(time);
-            RenderCaustics();
         }
 
         protected override void OnValidate()
@@ -159,6 +184,9 @@ namespace Mine.Fields
 
         protected override void ReleaseField()
         {
+#if UNITY_EDITOR
+            UniversalInteractionManager.PreviewUpdated -= RefreshPreviewCaustics;
+#endif
             _causticsMap?.Dispose();
             _causticsMap = null;
             ReleaseAll();
@@ -167,23 +195,64 @@ namespace Mine.Fields
         // ════════════════════════════════════════════════════════════
         //  焦散 — 复用细级 FFT 快照，按 Wave 的生成设置更新共享纹理
         // ════════════════════════════════════════════════════════════
+        // Both field managers have finished Update. Never bind last frame's interaction center to new heights.
+        private void LateUpdate()
+        {
+            if (IsReady && _causticsDirty) RenderCaustics();
+        }
+
+#if UNITY_EDITOR
+        private void RefreshPreviewCaustics()
+        {
+            // Editor simulation can step without an ExecuteAlways.Update. Reuse the latest FFT mip pyramid.
+            if (IsReady && _causticsEnabled && _interactionCausticsEnabled) RenderCaustics();
+        }
+#endif
+
         private void RenderCaustics()
         {
-            int resolution = (int)_causticsResolution;
-            int gridCells = (int)_causticsGrid;
-            if (_causticsMap != null && (!_causticsEnabled || !_causticsMap.Matches(resolution, gridCells)))
+            var manager = UniversalInteractionManager.Instance;
+            WaterInteractionProcessor water = null;
+            if (_causticsEnabled && _interactionCausticsEnabled && _interactionCausticsStrength > 0f
+                && UniversalInteractionManager.HasActiveManager)
+                water = UniversalInteractionManager.GetProcessor("water") as WaterInteractionProcessor;
+
+            var height = water != null ? water.HeightTexture : null;
+            var center = height != null ? manager.PublishedCenter : Vector3.zero;
+            UpdateCaustics(height, new Vector2(center.x, center.z), height != null ? manager.AreaSize : 0f);
+        }
+
+        private void UpdateCaustics(RenderTexture height, Vector2 center, float areaSize)
+        {
+            var wave = _cascades != null ? _cascades[CausticsWaveCascade].displacementTex : null;
+            if (!_causticsEnabled || (wave == null && height == null))
             {
                 WaterCausticsMap.ResetGlobals();
-                _causticsMap.Dispose();
+                _causticsMap?.Dispose();
                 _causticsMap = null;
+                _causticsDirty = false;
+                return;
             }
-            if (!_causticsEnabled) return;
 
-            _causticsMap ??= WaterCausticsMap.Create(resolution, gridCells);
-            _causticsMap?.Render(_cascades[CausticsWaveCascade].displacementTex,
-                                 Mathf.Max(0.01f, _cascadeScales[CausticsWaveCascade]),
-                                 _causticsFocusDepthInTiles, _causticsCubicHeight,
-                                 _causticsFilter, _causticsDispersion);
+            var settings = new WaterCausticsMap.Settings
+            {
+                resolution = (int)_causticsResolution,
+                grid = (int)_causticsGrid,
+                localResolution = (int)_interactionCausticsResolution,
+                localGrid = (int)_interactionCausticsGrid,
+                period = Mathf.Max(0.01f, _cascadeScales[CausticsWaveCascade]),
+                focusDepth = _causticsFocusDepthInTiles,
+                cubic = _causticsCubicHeight,
+                filter = _causticsFilter,
+                dispersion = _causticsDispersion,
+                strength = _interactionCausticsStrength,
+            };
+            _causticsMap ??= WaterCausticsMap.Create();
+            if (_causticsMap != null)
+                _causticsMap.Render(settings, wave, height, center, areaSize, _causticsDirty);
+            else
+                WaterCausticsMap.ResetGlobals();
+            _causticsDirty = false;
         }
 
         // ════════════════════════════════════════════════════════════
@@ -354,6 +423,15 @@ namespace Mine.Fields
         // ════════════════════════════════════════════════════════════
         protected override void PublishField()
         {
+#if UNITY_EDITOR
+            // A domain reload or an inspector edit can publish a field without a following LateUpdate.
+            if (!Application.isPlaying && _causticsDirty) RenderCaustics();
+#endif
+            if (_cascades == null)
+            {
+                WaveFieldBindings.Instance.BindNeutralGlobals();
+                return;
+            }
             for (int c = 0; c < 3; c++)
             {
                 Shader.SetGlobalTexture(WaveFieldBindings.DisplacementIds[c], _cascades[c].displacementTex);
@@ -363,12 +441,15 @@ namespace Mine.Fields
             Shader.SetGlobalFloat(WaveFieldBindings.ValidId, 1f);
             Shader.SetGlobalFloat(WaveFieldBindings.TimeId, SampleTime);
             Shader.SetGlobalFloat(WaveFieldBindings.VersionId, Version);
-            if (_causticsMap != null) _causticsMap.Publish();
-            else WaterCausticsMap.ResetGlobals();
         }
 
         public override void BindCompute(ComputeShader shader, int kernel)
         {
+            if (_cascades == null)
+            {
+                WaveFieldBindings.Instance.BindNeutral(shader, kernel);
+                return;
+            }
             for (int c = 0; c < 3; c++)
             {
                 shader.SetTexture(kernel, WaveFieldBindings.DisplacementIds[c], _cascades[c].displacementTex);
@@ -442,6 +523,7 @@ namespace Mine.Fields
                 for (int i = 0; i < _cascades.Length; i++)
                 { Rel(ref _cascades[i].h0Tex); Rel(ref _cascades[i].htTex); Rel(ref _cascades[i].displacementTex); Rel(ref _cascades[i].normalTex); }
 
+            _cascades = null;
             if (_noiseTex != null)
             { if (Application.isPlaying) Destroy(_noiseTex); else DestroyImmediate(_noiseTex); _noiseTex = null; }
         }

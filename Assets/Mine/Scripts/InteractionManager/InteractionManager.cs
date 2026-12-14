@@ -71,6 +71,7 @@ namespace Mine.Interaction
 
         public int Resolution => _resolution;
         public float AreaSize => _areaSize;
+        public Vector3 PublishedCenter => _lastAreaPos;
 
         public Matrix4x4 OrthoViewMatrix       => _orthoV;
         public Matrix4x4 OrthoProjectionMatrix => _orthoP;
@@ -178,6 +179,7 @@ namespace Mine.Interaction
         private const double MaxCatchUpSeconds  = 0.25;   // 单次 update 最多补这么多，防止卡顿后雪崩
         private double _editorAccumulator;
         private double _lastEditorTime;
+        public static event System.Action PreviewUpdated;
 
         private void EditorTick()
         {
@@ -219,7 +221,11 @@ namespace Mine.Interaction
             }
 
             // 只重绘 lastActiveSceneView 时，分屏/多 Scene 视图会停在旧画面。
-            if (stepped) SceneView.RepaintAll();
+            if (stepped)
+            {
+                PreviewUpdated?.Invoke();
+                SceneView.RepaintAll();
+            }
         }
 #endif
 

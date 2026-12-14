@@ -8,12 +8,16 @@ Shader "Water/WaterCausticsGenerator"
 
     TEXTURE2D(_CausticsWaveDisplacement);
     SAMPLER(sampler_CausticsWaveDisplacement);
+    TEXTURE2D(_CausticsInteractionHeight);
+    SAMPLER(sampler_CausticsInteractionHeight);
     TEXTURE2D(_CausticsEnergy);
     SAMPLER(sampler_CausticsEnergy);
 
     CBUFFER_START(UnityPerMaterial)
         float4 _CausticsWaveParams; // patch size (m), mip texel (UV), mip, maximum ray offset (UV)
-        float4 _CausticsTraceParams; // reference depth in tiles, cubic height enabled
+        float4 _CausticsTraceParams; // depth in periods, cubic height, interaction gain, FFT available
+        float4 _CausticsDomain;      // center XZ, world size, grid cells
+        float4 _CausticsInteractionParams; // local to capture UV offset, interaction texel size, unused
         float4 _CausticsResolveParams; // energy filter mip, dispersion in texels
         float _CausticsGeneratorResolution;
     CBUFFER_END
@@ -108,23 +112,57 @@ Shader "Water/WaterCausticsGenerator"
     }
 
     // ════════════════════════════════════════════════════════════
-    //  Caustics_Vert — refract the vertical light through the band-limited wave.
+    //  Interaction heights are nonperiodic. The simulation already absorbs waves at the boundary.
+    // ════════════════════════════════════════════════════════════
+    float Caustics_InteractionHeight(float2 uv)
+    {
+        float h = SAMPLE_TEXTURE2D_LOD(_CausticsInteractionHeight, sampler_CausticsInteractionHeight, uv, 0).r;
+        return all(abs(uv - 0.5) <= 0.5) ? h : 0.0;
+    }
+
+    float3 Caustics_InteractionSurface(float2 uv)
+    {
+        float2 dx = float2(_CausticsInteractionParams.z, 0);
+        float2 slope = float2(Caustics_InteractionHeight(uv + dx) - Caustics_InteractionHeight(uv - dx),
+                              Caustics_InteractionHeight(uv + dx.yx) - Caustics_InteractionHeight(uv - dx.yx));
+        slope /= 2.0 * _CausticsInteractionParams.z * _CausticsDomain.z;
+        return float3(Caustics_InteractionHeight(uv), slope) * _CausticsTraceParams.z;
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  Caustics_Vert — combine world-space height and slope before refraction.
     // ════════════════════════════════════════════════════════════
     Varyings Caustics_Vert(Attributes input)
     {
         float2 uv = input.positionOS.xy;
         float patchSize = _CausticsWaveParams.x;
-        float3 surface;
+        float areaSize = _CausticsDomain.z;
+        float2 waveUV = uv;
+        float3 surface = 0;
         UNITY_BRANCH
-        if (_CausticsTraceParams.y > 0.5)
-            surface = Caustics_CubicSurface(uv);
-        else
-            surface = Caustics_LinearSurface(uv);
-
-        float2 slope = surface.yz / (_CausticsWaveParams.y * patchSize);
+        if (_CausticsTraceParams.z > 0.0)
+        {
+            // Keep vertices on a world lattice when the window shifts by one interaction texel.
+            float2 cell = _CausticsDomain.xy * (_CausticsDomain.w / areaSize);
+            uv += (round(cell) - cell) / _CausticsDomain.w;
+            waveUV = (_CausticsDomain.xy + (uv - 0.5) * areaSize) / patchSize;
+            surface = Caustics_InteractionSurface(uv + _CausticsInteractionParams.xy);
+        }
+        UNITY_BRANCH
+        if (_CausticsTraceParams.w > 0.5)
+        {
+            float3 wave;
+            UNITY_BRANCH
+            if (_CausticsTraceParams.y > 0.5)
+                wave = Caustics_CubicSurface(waveUV);
+            else
+                wave = Caustics_LinearSurface(waveUV);
+            surface += float3(wave.x, wave.yz / (_CausticsWaveParams.y * patchSize));
+        }
+        float2 slope = surface.yz;
         float3 normal = normalize(float3(-slope.x, 1.0, -slope.y));
         float3 ray = refract(float3(0.0, -1.0, 0.0), normal, 1.0 / 1.333);
-        float rayDepthInTiles = max(_CausticsTraceParams.x + surface.x / patchSize, 0.0);
+        float rayDepthInTiles = max(_CausticsTraceParams.x * patchSize + surface.x, 0.0) / areaSize;
         float2 offsetUV = ray.xz * (rayDepthInTiles / -ray.y);
         float maxOffsetUV = _CausticsWaveParams.w;
         float2 clip = (uv + clamp(offsetUV, -maxOffsetUV, maxOffsetUV)) * 2.0 - 1.0;

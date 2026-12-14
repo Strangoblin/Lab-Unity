@@ -18,6 +18,7 @@ namespace Mine.Interaction
     public class WaterInteractionProcessor : InteractionProcessor
     {
         public override string InteractionKey => "water";
+        public RenderTexture HeightTexture => _waterTex;
 
         [Header("Compute")]
         [SerializeField] private ComputeShader _computeShader;
@@ -101,6 +102,9 @@ namespace Mine.Interaction
             _waterPTex = CreateRT("_InteractionWaterPTex", Resolution);
             // 上一帧穿透深度：物体交互取帧间差值，静止的物体 delta = 0
             _originPrevTex = CreateRT("_InteractionOriginPrevTex", Resolution);
+            ClearRT(_waterTex);
+            ClearRT(_waterPTex);
+            ClearRT(_originPrevTex);
             _primed = false;   // 新 RT 是空的，第一帧只能记录深度，不能拿来算差值
             _bound  = false;
             return true;

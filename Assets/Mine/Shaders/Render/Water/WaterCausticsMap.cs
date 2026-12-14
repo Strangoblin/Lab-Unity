@@ -19,129 +19,131 @@ namespace Mine
         private static readonly int s_EnergyId = Shader.PropertyToID("_CausticsEnergy");
         private static readonly int s_ResolveParamsId = Shader.PropertyToID("_CausticsResolveParams");
 
-        private readonly Material _material;
-        private readonly Mesh _grid;
-        private readonly RenderTexture _energy;
-        private readonly RenderTexture _map;
-        private readonly RenderTexture _multisampleTarget;
-        private readonly int _resolution;
-        private readonly int _gridCells;
-        private readonly float _maxOffsetUV;
-        private readonly MaterialPropertyBlock _properties = new MaterialPropertyBlock();
-        private readonly CommandBuffer _commands = new CommandBuffer { name = "Water Caustics Map" };
-        private int _accumulatePass = -1;
-        private int _resolvePass = -1;
-        private bool _ready;
-        private float _tileSize;
+        private static readonly int s_LocalMapId = Shader.PropertyToID("_WaterLocalCausticsMap");
+        private static readonly int s_LocalParamsId = Shader.PropertyToID("_WaterLocalCausticsParams");
+        private static readonly int s_DomainId = Shader.PropertyToID("_CausticsDomain");
+        private static readonly int s_InteractionId = Shader.PropertyToID("_CausticsInteractionHeight");
+        private static readonly int s_InteractionParamsId = Shader.PropertyToID("_CausticsInteractionParams");
 
-        public static WaterCausticsMap Create(int resolution, int gridCells)
+        internal struct Settings
+        {
+            public int resolution, grid, localResolution, localGrid;
+            public float period, focusDepth, filter, dispersion, strength;
+            public bool cubic;
+        }
+
+        // One set of draw state, two independently sized receiver planes.
+        private readonly Material _material;
+        private readonly MaterialPropertyBlock _properties = new MaterialPropertyBlock();
+        private readonly CommandBuffer _commands = new CommandBuffer { name = "Water Caustics" };
+        private int _accumulatePass = -1, _resolvePass = -1;
+        private Tile _global, _local;
+
+        public static WaterCausticsMap Create()
         {
             var shader = Resources.Load<Shader>("WaterCausticsGenerator");
-            return shader != null && shader.isSupported ? new WaterCausticsMap(shader, resolution, gridCells) : null;
+            return shader != null && shader.isSupported ? new WaterCausticsMap(shader) : null;
         }
 
-        private WaterCausticsMap(Shader shader, int resolution, int gridCells)
+        private WaterCausticsMap(Shader shader)
         {
-            _resolution = resolution;
-            _gridCells = gridCells;
             _material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
-            int supportedGridCells = SystemInfo.supports32bitsIndexBuffer ? gridCells : Mathf.Min(gridCells, 128);
-            int borderCells = supportedGridCells / 8;
-            _grid = CreateGrid(supportedGridCells, borderCells);
-            _maxOffsetUV = (borderCells - 1f) / supportedGridCells;
-
-            var format = GraphicsFormat.R16_SFloat;
-            if (!SystemInfo.IsFormatSupported(format, GraphicsFormatUsage.Render)
-                || !SystemInfo.IsFormatSupported(format, GraphicsFormatUsage.Blend))
-                format = GraphicsFormat.R16G16B16A16_SFloat;
-
-            var descriptor = new RenderTextureDescriptor(resolution, resolution, format, 0)
-            {
-                msaaSamples = 1,
-                useMipMap = true,
-                autoGenerateMips = false,
-            };
-            var colorDescriptor = descriptor;
-            colorDescriptor.graphicsFormat = GraphicsFormat.R16G16B16A16_SFloat;
-            _map = CreateTarget(colorDescriptor, "Water_CausticsMap");
-            descriptor.mipCount = 3;
-            _energy = CreateTarget(descriptor, "Water_CausticsEnergy");
-
-            descriptor.useMipMap = false;
-            descriptor.mipCount = 1;
-            descriptor.msaaSamples = 4;
-            descriptor.msaaSamples = SystemInfo.GetRenderTextureSupportedMSAASampleCount(descriptor);
-            if (descriptor.msaaSamples > 1)
-            {
-                descriptor.bindMS = true;
-                _multisampleTarget = CreateTarget(descriptor, "Water_CausticsMSAA");
-            }
-
-            _properties.SetFloat(s_GeneratorResolutionId, resolution);
-            _properties.SetTexture(s_EnergyId, _energy);
         }
 
-        public bool Matches(int resolution, int gridCells) => _resolution == resolution && _gridCells == gridCells;
-
-        public void Render(RenderTexture waveDisplacement, float patchSize, float focusDepthInTiles,
-                           bool cubicHeight, float filterMip, float dispersion)
+        public void Render(in Settings settings, RenderTexture wave, RenderTexture interaction,
+                           Vector2 center, float areaSize, bool updateWave)
         {
             if (_accumulatePass < 0 || _resolvePass < 0 || _resolvePass >= _material.passCount)
             {
                 _accumulatePass = _material.FindPass("Accumulate");
                 _resolvePass = _material.FindPass("ResolveRgb");
             }
-            _ready = _accumulatePass >= 0 && _resolvePass >= 0
-                && waveDisplacement != null && waveDisplacement.IsCreated()
-                && waveDisplacement.useMipMap && patchSize > 0f
-                && (_energy.IsCreated() || _energy.Create()) && (_map.IsCreated() || _map.Create());
-            if (!_ready) return;
-
-            bool useMSAA = _multisampleTarget != null
-                && (_multisampleTarget.IsCreated() || _multisampleTarget.Create());
-            var target = useMSAA ? _multisampleTarget : _energy;
-            int mip = Mathf.Min(WaveHeightMip, waveDisplacement.mipmapCount - 1);
-            float stepUV = (1 << mip) / (float)waveDisplacement.width;
-            filterMip = Mathf.Clamp(filterMip, 0f, 2f);
-            _properties.SetTexture(s_WaveDisplacementId, waveDisplacement);
-            _properties.SetVector(s_WaveParamsId, new Vector4(patchSize, stepUV, mip, _maxOffsetUV));
-            _properties.SetVector(s_TraceParamsId, new Vector4(Mathf.Clamp(focusDepthInTiles, 0.1f, 1.5f),
-                                                              cubicHeight ? 1f : 0f, 0f, 0f));
-            _properties.SetVector(s_ResolveParamsId, new Vector4(filterMip, Mathf.Clamp(dispersion, 0f, 2f), 0f, 0f));
-            _commands.Clear();
-            _commands.GenerateMips(waveDisplacement);
-            _commands.SetRenderTarget(target, RenderBufferLoadAction.DontCare, RenderBufferStoreAction.Store);
-            _commands.ClearRenderTarget(false, true, Color.clear);
-            _commands.DrawMesh(_grid, Matrix4x4.identity, _material, 0, _accumulatePass, _properties);
-            if (useMSAA) _commands.ResolveAntiAliasedSurface(target, _energy);
-            if (filterMip > 0f) _commands.GenerateMips(_energy);
-
-            _commands.SetRenderTarget(_map, RenderBufferLoadAction.DontCare, RenderBufferStoreAction.Store);
-            _commands.DrawProcedural(Matrix4x4.identity, _material, _resolvePass, MeshTopology.Triangles, 3, 1, _properties);
-            _commands.GenerateMips(_map);
-
-            var previous = RenderTexture.active;
-            try
-            {
-                Graphics.ExecuteCommandBuffer(_commands);
-                _tileSize = patchSize;
-            }
-            finally
-            {
-                RenderTexture.active = previous;
-            }
-        }
-
-        public void Publish()
-        {
-            if (!_ready)
+            if (_accumulatePass < 0 || _resolvePass < 0)
             {
                 ResetGlobals();
                 return;
             }
-            Shader.SetGlobalTexture(s_MapId, _map);
-            Shader.SetGlobalVector(s_TexelSizeId, new Vector4(1f / _resolution, 1f / _resolution, _resolution, _resolution));
-            Shader.SetGlobalFloat(s_TileSizeId, _tileSize);
+
+            bool hasWave = wave != null && wave.IsCreated() && wave.useMipMap;
+            bool hasLocal = interaction != null && interaction.IsCreated() && areaSize > 0f && settings.strength > 0f;
+            _commands.Clear();
+            if (!hasWave) ReleaseTile(ref _global);
+            if (!hasLocal) ReleaseTile(ref _local);
+
+            bool drawGlobal = hasWave && (updateWave || _global == null || !_global.Map.IsCreated());
+            if (drawGlobal)
+            {
+                _commands.GenerateMips(wave);
+                EnsureTile(ref _global, settings.resolution, settings.grid, false);
+                Draw(_global, settings, wave, null, Vector2.zero, settings.period, 1f, Vector2.zero);
+            }
+
+            float density = 1f;
+            if (hasLocal)
+            {
+                // Convert settings in global texels to local texels without changing the optical depth.
+                density = settings.localResolution * settings.period / (settings.resolution * areaSize);
+                EnsureTile(ref _local, settings.localResolution, settings.localGrid, true);
+                // Anchor the coarsest prefilter mip to world space, not the moving capture window.
+                int lastMip = Mathf.CeilToInt(FilterMip(settings.filter, density));
+                float step = (1 << lastMip) * areaSize / settings.localResolution;
+                var captureCenter = center;
+                center = new Vector2(Mathf.Round(center.x / step), Mathf.Round(center.y / step)) * step;
+                var captureOffset = (center - captureCenter) / areaSize;
+                Draw(_local, settings, hasWave ? wave : null, interaction, center, areaSize, density, captureOffset);
+            }
+
+            if (drawGlobal || hasLocal)
+            {
+                var previous = RenderTexture.active;
+                try { Graphics.ExecuteCommandBuffer(_commands); }
+                finally { RenderTexture.active = previous; }
+            }
+
+            bool globalReady = _global != null && _global.Ready;
+            bool localReady = _local != null && _local.Ready;
+            float size = settings.resolution;
+            Shader.SetGlobalTexture(s_MapId, globalReady ? (Texture)_global.Map : Texture2D.blackTexture);
+            Shader.SetGlobalVector(s_TexelSizeId, new Vector4(1f / size, 1f / size, size, size));
+            Shader.SetGlobalFloat(s_TileSizeId, globalReady ? settings.period : 0f);
+            Shader.SetGlobalTexture(s_LocalMapId, localReady ? (Texture)_local.Map : Texture2D.blackTexture);
+            Shader.SetGlobalVector(s_LocalParamsId, localReady
+                ? new Vector4(center.x, center.y, 1f / areaSize, settings.localResolution)
+                : Vector4.zero);
+        }
+
+        private static float FilterMip(float filter, float density) => Mathf.Clamp(filter + Mathf.Log(density, 2f), 0f, 2f);
+
+        private void Draw(Tile tile, in Settings settings, RenderTexture wave, RenderTexture interaction,
+                          Vector2 center, float areaSize, float density, Vector2 captureOffset)
+        {
+            if (!tile.Prepare()) return;
+            bool hasWave = wave != null;
+            int mip = hasWave ? Mathf.Min(WaveHeightMip, wave.mipmapCount - 1) : 0;
+            float stepUV = hasWave ? (1 << mip) / (float)wave.width : 1f;
+            float filter = FilterMip(settings.filter, density);
+            float strength = interaction != null ? settings.strength : 0f;
+            _properties.SetTexture(s_WaveDisplacementId, hasWave ? (Texture)wave : Texture2D.blackTexture);
+            _properties.SetTexture(s_InteractionId, interaction != null ? (Texture)interaction : Texture2D.blackTexture);
+            _properties.SetVector(s_InteractionParamsId, new Vector4(captureOffset.x, captureOffset.y,
+                                                                     interaction != null ? 1f / interaction.width : 1f, 0f));
+            _properties.SetFloat(s_GeneratorResolutionId, tile.Map.width);
+            _properties.SetVector(s_WaveParamsId, new Vector4(settings.period, stepUV, mip, tile.MaxOffset));
+            _properties.SetVector(s_TraceParamsId, new Vector4(settings.focusDepth, settings.cubic ? 1f : 0f,
+                                                              strength, hasWave ? 1f : 0f));
+            _properties.SetVector(s_DomainId, new Vector4(center.x, center.y, areaSize, tile.Cells));
+            _properties.SetVector(s_ResolveParamsId, new Vector4(filter, settings.dispersion * density, 0f, 0f));
+            _properties.SetTexture(s_EnergyId, tile.Energy);
+
+            var target = tile.Target;
+            _commands.SetRenderTarget(target, RenderBufferLoadAction.DontCare, RenderBufferStoreAction.Store);
+            _commands.ClearRenderTarget(false, true, Color.clear);
+            _commands.DrawMesh(tile.Grid, Matrix4x4.identity, _material, 0, _accumulatePass, _properties);
+            if (target != tile.Energy) _commands.ResolveAntiAliasedSurface(target, tile.Energy);
+            if (filter > 0f) _commands.GenerateMips(tile.Energy);
+            _commands.SetRenderTarget(tile.Map, RenderBufferLoadAction.DontCare, RenderBufferStoreAction.Store);
+            _commands.DrawProcedural(Matrix4x4.identity, _material, _resolvePass, MeshTopology.Triangles, 3, 1, _properties);
+            _commands.GenerateMips(tile.Map);
         }
 
         public static void ResetGlobals()
@@ -149,27 +151,90 @@ namespace Mine
             Shader.SetGlobalTexture(s_MapId, Texture2D.blackTexture);
             Shader.SetGlobalVector(s_TexelSizeId, Vector4.one);
             Shader.SetGlobalFloat(s_TileSizeId, 0f);
+            Shader.SetGlobalTexture(s_LocalMapId, Texture2D.blackTexture);
+            Shader.SetGlobalVector(s_LocalParamsId, Vector4.zero);
         }
 
         public void Dispose()
         {
             _commands.Release();
-            Release(_multisampleTarget);
-            Release(_energy);
-            Release(_map);
-            Destroy(_grid);
+            ReleaseTile(ref _local);
+            ReleaseTile(ref _global);
             Destroy(_material);
         }
 
-        private static RenderTexture CreateTarget(RenderTextureDescriptor descriptor, string name)
+        private void ReleaseTile(ref Tile tile)
         {
-            return new RenderTexture(descriptor)
+            if (tile == null) return;
+            Release(tile.Msaa);
+            Release(tile.Energy);
+            Release(tile.Map);
+            var other = tile == _global ? _local : _global;
+            if (other == null || other.Grid != tile.Grid) Destroy(tile.Grid);
+            tile = null;
+        }
+
+        private void EnsureTile(ref Tile tile, int resolution, int cells, bool local)
+        {
+            if (!SystemInfo.supports32bitsIndexBuffer) cells = Mathf.Min(cells, 128);
+            if (tile != null && tile.Cells == cells && tile.Map.width == resolution) return;
+            ReleaseTile(ref tile);
+            var other = local ? _global : _local;
+            var shared = other != null && other.Cells == cells ? other.Grid : null;
+            tile = new Tile(resolution, cells, local, shared);
+        }
+
+        private sealed class Tile
+        {
+            public readonly Mesh Grid;
+            public readonly int Cells;
+            public readonly float MaxOffset;
+            public readonly RenderTexture Energy, Map, Msaa;
+            public RenderTexture Target { get; private set; }
+            public bool Ready { get; private set; }
+
+            public Tile(int resolution, int cells, bool local, Mesh shared)
             {
-                name = name,
-                hideFlags = HideFlags.HideAndDontSave,
-                filterMode = FilterMode.Trilinear,
-                wrapMode = TextureWrapMode.Repeat,
-            };
+                Cells = cells;
+                int border = cells / 8;
+                Grid = shared != null ? shared : CreateGrid(cells, border);
+                MaxOffset = (border - 1f) / cells;
+                var descriptor = new RenderTextureDescriptor(resolution, resolution, GraphicsFormat.R16G16B16A16_SFloat, 0)
+                {
+                    msaaSamples = 1, useMipMap = true, autoGenerateMips = false,
+                };
+                RenderTexture CreateTarget(string suffix) => new RenderTexture(descriptor)
+                {
+                    name = (local ? "Water_LocalCaustics" : "Water_Caustics") + suffix,
+                    hideFlags = HideFlags.HideAndDontSave,
+                    filterMode = FilterMode.Trilinear,
+                    wrapMode = local ? TextureWrapMode.Clamp : TextureWrapMode.Repeat,
+                };
+
+                Map = CreateTarget("Map");
+                const GraphicsFormat scalar = GraphicsFormat.R16_SFloat;
+                if (SystemInfo.IsFormatSupported(scalar, GraphicsFormatUsage.Render)
+                    && SystemInfo.IsFormatSupported(scalar, GraphicsFormatUsage.Blend))
+                    descriptor.graphicsFormat = scalar;
+                descriptor.mipCount = 3;
+                Energy = CreateTarget("Energy");
+                descriptor.useMipMap = false;
+                descriptor.mipCount = 1;
+                descriptor.msaaSamples = 4;
+                descriptor.msaaSamples = SystemInfo.GetRenderTextureSupportedMSAASampleCount(descriptor);
+                if (descriptor.msaaSamples > 1)
+                {
+                    descriptor.bindMS = true;
+                    Msaa = CreateTarget("MSAA");
+                }
+            }
+
+            public bool Prepare()
+            {
+                Ready = (Energy.IsCreated() || Energy.Create()) && (Map.IsCreated() || Map.Create());
+                Target = Msaa != null && (Msaa.IsCreated() || Msaa.Create()) ? Msaa : Energy;
+                return Ready;
+            }
         }
 
         private static Mesh CreateGrid(int gridCells, int borderCells)

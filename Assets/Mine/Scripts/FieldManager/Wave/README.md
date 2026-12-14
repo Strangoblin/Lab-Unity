@@ -131,7 +131,8 @@ foam         = max(crestFoam, jacobianFoam)
 
 ### Caustics
 
-Wave Provider 的 **Caustics** 组选项用于共享离屏图。
+Wave Provider 的 **Caustics** 组控制共享离屏图。运行时 FFT 在 Update 更新，
+Wave 在 LateUpdate 读取同帧交互高度并发布焦散。编辑模式在波场发布和交互预览补步结束时更新。
 
 | 设置 | 默认 | 作用 |
 |---|---:|---|
@@ -143,7 +144,19 @@ Wave Provider 的 **Caustics** 组选项用于共享离屏图。
 | Caustics Filter | 0.75 | RGB 打包前使用的能量图 mip，越高越柔和 |
 | Caustics Dispersion | 0.65 | RGB 偏移的纹素距离，0 输出灰度 |
 
-Water 的 Intensity 和 Scale 分别控制单个材质的最终亮度和额外 mip 偏移。预生成的 RGB 在投影时一次采样。
+### Interaction Caustics
+
+| 设置 | 默认 | 作用 |
+|---|---|---|
+| Interaction Caustics Enabled | On | 交互域内将涟漪与 FFT 高度、坡度合并后重新折射 |
+| Interaction Caustics Resolution | 256 × 256 | 局部能量和 RGB 图分辨率 |
+| Interaction Caustics Grid | 128 × 128 | 局部折射网格密度，支持 64、128、256 |
+| Interaction Caustics Strength | 1 | 交互高度与坡度倍率，0 释放局部图 |
+
+启用场景中的 UniversalInteractionManager 和 WaterInteractionProcessor 后自动读取高度。
+全局图使用 FFT 细级周期循环，局部图跟随交互域。两者共享参考深度，滤波和色散按世界纹素尺寸换算。
+关闭 **FFT Enabled** 可以单独保留交互波和局部焦散。关闭 Wave 组件或 Caustics Enabled 停止两种焦散。
+Water 的 Intensity 和 Scale 分别控制单个材质的最终亮度和额外 mip 偏移。交互域边界内侧 8% 混合两张 RGB 图，其他位置至多读取一张。
 
 ### 5.1 波长：`_windSpeed`
 
