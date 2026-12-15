@@ -46,7 +46,7 @@ namespace Mine.Rendering
         [Tooltip("Transparent glass layers included in the camera-space capture.")]
         public LayerMask viewLayerMask;
 
-        [Tooltip("Captures material-registered camera occlusion depth before transparency.")]
+        [Tooltip("Captures registered opaque occluders before transparency and adds transparent surfaces afterwards.")]
         public bool captureDepth = true;
 
         [FormerlySerializedAs("captureShadow")]
@@ -57,11 +57,13 @@ namespace Mine.Rendering
         public ShadowSettings shadow = new();
 
         private TransparentCameraPass _cameraPass;
+        private TransparentCameraPass.SurfaceDepthPass _surfaceDepthPass;
         private TransparentLightPass _lightPass;
 
         public override void Create()
         {
             _cameraPass = new TransparentCameraPass();
+            _surfaceDepthPass = new TransparentCameraPass.SurfaceDepthPass();
             _lightPass = new TransparentLightPass(shadow);
         }
 
@@ -77,6 +79,8 @@ namespace Mine.Rendering
             {
                 _cameraPass.ConfigureCapture(captureColor, captureDepth, viewLayers);
                 renderer.EnqueuePass(_cameraPass);
+                if (captureDepth)
+                    renderer.EnqueuePass(_surfaceDepthPass);
             }
         }
 

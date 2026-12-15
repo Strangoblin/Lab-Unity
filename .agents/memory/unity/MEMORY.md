@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **Water 共享深度（2026-12-15）** [队列顺序与 Metal 验证](2026-12-15-water-transparent-depth.md) 折射前收集不透明队列，折射后追加透明队列。Water 使用无波浪的原始网格。
+
 - **Wave 焦散预滤波及 RGB（2026-12-11）**：Wave Provider Inspector 管理离屏图的启用、分辨率、网格、三次重建、参考深度、滤波和色散。共享 RT 打包 RGB，Water 每片元只采一次焦散图。Metal 验证了生成器、低分辨率切换、网格收敛和材质接收。见 [记录](2026-12-11-water-caustics-filter.md)。
 
 - **Water 焦散与 FFT 同源（2026-12-11）**：离屏生成直接读取同帧细级位移高度的 mip 2，使用与真实 FFT 相同的周期和世界坐标。Metal 上同帧直接输入逐像素相同，X/Z 平移一起移动，平场增量为零。见 [同源验证](2026-12-11-water-caustics-wave.md)、[离屏原型](2026-12-11-water-caustics-map.md) 和 [历史曲率方案](2026-12-11-water-height-caustics.md)。

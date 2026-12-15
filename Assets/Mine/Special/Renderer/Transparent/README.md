@@ -5,7 +5,7 @@
 | 分区 | 固定 LightMode | 输出 | 时机 |
 |---|---|---|---|
 | HDR Color | `TransparentHDRColor` | 全分辨率 HDR 快照；可选相机空间玻璃透射色和眼空间深度 | `BeforeRenderingTransparents` |
-| Depth | `TransparentDepth` | 材质主动声明的折射遮挡深度 | `BeforeRenderingTransparents` |
+| Depth | `TransparentDepth` | 材质主动声明的相机空间遮挡深度 | `BeforeRenderingTransparents` 和 `AfterRenderingTransparents` |
 | Shadow Color | `TransparentShadowColor` | 主光空间 RGB 透射率 | 默认 `BeforeRenderingOpaques` |
 | Shadow Depth | `TransparentShadowDepth` | 主光空间归一化深度 | 默认 `BeforeRenderingOpaques` |
 
@@ -14,7 +14,9 @@
 ## 相机空间
 
 - HDR 快照 `_TransparentColorBeforeTexture` 复制天空和不透明画面的 HDR 颜色，供 Water 和 MaskRBR 使用。相机空间玻璃分支在设定的透明层内收集 `TransparentHDRColor`，输出 `_TransparentViewTransmission`。其 RGB 为线性透射率，A 为正眼空间深度，A 为零表示该像素无可见玻璃。SSL 用这份数据过滤玻璃后的体积光。
-- Depth 在 Renderer 的不透明层内收集 `TransparentDepth`，写入私有 `_TransparentOcclusionDepthTexture`。材质决定顶点位置、剔除、裁剪及深度状态，参与表面的颜色应已进入透明前快照。深度附件清为远平面并保留最近的已注册表面。Water 在折射回退时使用这份深度，水柱及焦散读取相机几何深度和法线。SSGI 可在同帧读取同一份深度作为额外遮挡输入。
+- Depth 收集所有队列中声明 `LightMode="TransparentDepth"` 的可见材质，沿用 Renderer 对各队列的层设置。材质决定顶点位置、剔除、裁剪及深度状态。
+- `Transparent.Depth` 在透明绘制前清空私有深度附件并写入不透明队列的遮挡面。Water 折射在此时读取 `_TransparentOcclusionDepthTexture`，避免把自身当作前景。水柱及焦散仍读取相机几何深度和法线。
+- `Transparent.Depth.Surfaces` 在透明绘制后把透明队列的遮挡面写入同一附件，保留每像素最近层。后续 SSGI 可直接读取合并结果。该过程不写主相机深度。
 - 全屏 HDR 快照通过 blit 获取，`TransparentHDRColor` 只供玻璃分支选择材质。两个主资源分别由 `_TransparentColorBeforeReady` 和 `_TransparentDepthReady` 标识当前相机可用，状态在相机结束时清零。
 
 ## 主光空间

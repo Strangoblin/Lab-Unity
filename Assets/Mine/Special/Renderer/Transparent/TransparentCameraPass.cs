@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════
-//  Transparent Feature — camera-space resources before transparency.
+//  Transparent Feature — camera-space resources around transparency.
 // ════════════════════════════════════════════════════════════════
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -77,7 +77,8 @@ namespace Mine.Rendering
                 transparentResources.ViewTransmission = RecordView(graph, frameData, opaqueDepth, visibleLayers);
         }
 
-        private static TextureHandle RecordDepth(RenderGraph graph, ContextContainer frameData, TextureHandle depthReference)
+        private static RendererListHandle CreateDepthList(RenderGraph graph, ContextContainer frameData,
+            FilteringSettings filtering)
         {
             var rendering = frameData.Get<UniversalRenderingData>();
             var camera = frameData.Get<UniversalCameraData>();
@@ -85,8 +86,13 @@ namespace Mine.Rendering
             var drawing = RenderingUtils.CreateDrawingSettings(DepthTag, rendering, camera, lights,
                 camera.defaultOpaqueSortFlags);
             drawing.perObjectData = PerObjectData.None;
-            var filtering = new FilteringSettings(RenderQueueRange.opaque, rendering.opaqueLayerMask);
+            return graph.CreateRendererList(new RendererListParams(rendering.cullResults, drawing, filtering));
+        }
 
+        private static TextureHandle RecordDepth(RenderGraph graph, ContextContainer frameData, TextureHandle depthReference)
+        {
+            var rendering = frameData.Get<UniversalRenderingData>();
+            var filtering = new FilteringSettings(RenderQueueRange.opaque, rendering.opaqueLayerMask);
             TextureDesc depth = graph.GetTextureDesc(depthReference);
             depth.name = "Transparent.Depth";
             depth.depthBufferBits = DepthBits.Depth32;
@@ -100,7 +106,7 @@ namespace Mine.Rendering
             TextureHandle occlusionDepth = graph.CreateTexture(depth);
 
             using var builder = graph.AddRasterRenderPass<OcclusionDepthData>(depth.name, out var data);
-            data.contributors = graph.CreateRendererList(new RendererListParams(rendering.cullResults, drawing, filtering));
+            data.contributors = CreateDepthList(graph, frameData, filtering);
             builder.UseRendererList(data.contributors);
             builder.SetRenderAttachmentDepth(occlusionDepth, AccessFlags.Write);
             builder.SetGlobalTextureAfterPass(occlusionDepth, OcclusionDepthId);
@@ -111,6 +117,32 @@ namespace Mine.Rendering
                 context.cmd.SetGlobalFloat(DepthReadyId, 1f);
             });
             return occlusionDepth;
+        }
+
+        // Water samples the opaque contributors during refraction. Append transparent
+        // surfaces only after that draw, preserving the nearest depth for later readers.
+        internal sealed class SurfaceDepthPass : ScriptableRenderPass
+        {
+            public SurfaceDepthPass()
+            {
+                renderPassEvent = RenderPassEvent.AfterRenderingTransparents;
+            }
+
+            public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
+            {
+                var depth = TransparentFrameResources.Get(frameData).OcclusionDepth;
+                var rendering = frameData.Get<UniversalRenderingData>();
+                if (!depth.IsValid() || rendering.transparentLayerMask.value == 0)
+                    return;
+
+                var filtering = new FilteringSettings(RenderQueueRange.transparent, rendering.transparentLayerMask);
+                using var builder = graph.AddRasterRenderPass<OcclusionDepthData>("Transparent.Depth.Surfaces", out var data);
+                data.contributors = CreateDepthList(graph, frameData, filtering);
+                builder.UseRendererList(data.contributors);
+                builder.SetRenderAttachmentDepth(depth, AccessFlags.ReadWrite);
+                builder.SetRenderFunc(static (OcclusionDepthData pass, RasterGraphContext context) =>
+                    context.cmd.DrawRendererList(pass.contributors));
+            }
         }
 
         private static TextureHandle RecordColor(RenderGraph graph, TextureHandle source)

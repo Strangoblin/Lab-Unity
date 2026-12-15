@@ -13,7 +13,7 @@
 | Specular · Opaque | 从不透明颜色快照取色，未命中按原有置信度回退环境反射 |
 | Specular · Opaque + Transparent | 沿不透明命中之前的线段检查共享遮挡深度，命中遮挡时回退环境反射 |
 
-`TransparentDepth` 来自 Transparent 管线已有的 `Transparent.Depth` Pass。它在 Renderer 的不透明队列和不透明层中收集声明了 `TransparentDepth` LightMode 的材质，保留每像素最近层。SSGI 直接引用同相机的深度附件，用它检查有限步长射线的遮挡。材质范围由 Transparent 管线和 Renderer 控制。见 [TransparentFeature](../../../Special/Renderer/Transparent/README.md#相机空间)。
+Transparent 管线按 `TransparentDepth` LightMode 收集所有队列的遮挡面。`Transparent.Depth` 在透明绘制前写入不透明队列，`Transparent.Depth.Surfaces` 在 `AfterRenderingTransparents` 将 Water 等透明队列的深度写入同一附件，保留每像素最近层。SSGI 默认在两次写入后直接读取该附件。若提前到透明绘制前，只能使用当时已写入的深度。水面仅参与射线遮挡，追踪取色仍来自不透明快照。见 [TransparentFeature](../../../Special/Renderer/Transparent/README.md#相机空间)。
 
 `Switches` 的 `Diffuse Color Output` 可选 **Screen / Vertex**，顶点资源位于同一组。Specular 使用 **Screen**。Vertex 需要 `SSVGIManager`、接收网格、`SSVGIGather.compute` 和 `Hidden/SSGI/VertexDiffuse`。顶点历史在相机的不透明接收面上深度匹配后写独立纹理，RGB 为线性漫反射信号，A 为有效权重。统一合成按权重与 Screen 结果插值，资源、接收器或相机布局不支持时使用 Screen。顶点更新间隔控制历史写入，屏幕回退信号仍逐帧追踪。两种输出沿用现有统一合成的白色接收反照率近似。PC Renderer 已绑定顶点资源，出厂输出为 Screen。
 

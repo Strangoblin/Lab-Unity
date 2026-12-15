@@ -258,6 +258,16 @@ Shader "Render/Water"
 
         return half4(color, 1);
     }
+
+    float4 DepthOnlyVert(WaterAttributes input) : SV_POSITION
+    {
+        return TransformObjectToHClip(input.positionOS);
+    }
+
+    half4 DepthOnlyFrag() : SV_Target
+    {
+        return 0;
+    }
     ENDHLSL
 
     SubShader
@@ -315,16 +325,23 @@ Shader "Render/Water"
             HLSLPROGRAM
             #pragma vertex DepthOnlyVert
             #pragma fragment DepthOnlyFrag
+            ENDHLSL
+        }
 
-            float4 DepthOnlyVert(WaterAttributes input) : SV_POSITION
-            {
-                return TransformObjectToHClip(input.positionOS);
-            }
+        // 折射完成后写入共享遮挡深度。与交互参照共用原始网格，不细分、不叠加波浪。
+        Pass
+        {
+            Name "TransparentDepth"
+            Tags { "LightMode" = "TransparentDepth" }
 
-            half4 DepthOnlyFrag() : SV_Target
-            {
-                return 0;
-            }
+            Cull Back
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+
+            HLSLPROGRAM
+            #pragma vertex DepthOnlyVert
+            #pragma fragment DepthOnlyFrag
             ENDHLSL
         }
     }
