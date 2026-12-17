@@ -14,6 +14,10 @@ SSVGI 在每个接收实例的顶点上累积屏幕空间漫反射间接光。�
 
 **Vertex Update Rate** 提供每帧、每两帧和每四帧三档，默认每帧。进入顶点路径后，前八次相机观测逐帧执行。随后跳过的帧继续按当前几何显示历史。两个屏幕 DiffuseGI 对照均逐帧计算。
 
+正式 [SSGIFeature 的漫反射隔帧更新](../../Shaders/PostProcess/SSGI/SSGI.md#漫反射隔帧更新) 由 **Performance → Diffuse Update Rate** 控制。Auto 在有效 Vertex 路径沿用本组件设置。显式档位也能对 Screen 生效。统一入口在跳帧时重投影 Screen 历史，继续覆盖没有可用顶点历史的像素。
+
+在 Edit Mode 执行 `unityctl script execute -t 60 -f Assets/Mine/Scripts/SSVGIManager/Validation~/SSGIUpdateRate.cs`，用小屋预览和 PC Renderer 内存副本检查实际追踪序号、跳帧缓存与 AO、Specular 的逐帧运行。16 次请求中，逐帧、两帧、四帧档分别追踪 16、12、10 次。
+
 验证配置使用全视口、Forward、世界空间法线及 1× MSAA。接收网格可读，含一个三角形子网格且 `baseVertex = 0`，接收器避免静态合批。刚体变换会使该实例的缓存失效，移动接收器需在新位置重新收敛。
 
 ## DiffuseGI 路径与更新边界

@@ -47,8 +47,12 @@ public sealed class SSGIBranchControls
 [Serializable]
 public sealed class SSGIPerformanceControls
 {
+    public enum UpdateRate { Auto = 0, EveryFrame = 1, Every2Frames = 2, Every4Frames = 4 }
+
     public SSGIQuality ao = SSGIQuality.Medium;
     public SSGIQuality diffuseGI = SSGIQuality.Medium;
+    [Tooltip("Auto follows SSVGIManager for Vertex and updates Screen every frame. Explicit rates apply to both outputs after eight observations.")]
+    public UpdateRate diffuseUpdateRate = UpdateRate.Auto;
     public SSGIQuality specularGI = SSGIQuality.Medium;
 }
 

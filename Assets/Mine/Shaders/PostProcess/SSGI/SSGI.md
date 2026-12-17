@@ -15,7 +15,15 @@
 
 Transparent 管线按 `TransparentDepth` LightMode 收集所有队列的遮挡面。`Transparent.Depth` 在透明绘制前写入不透明队列，`Transparent.Depth.Surfaces` 在 `AfterRenderingTransparents` 将 Water 等透明队列的深度写入同一附件，保留每像素最近层。SSGI 默认在两次写入后直接读取该附件。若提前到透明绘制前，只能使用当时已写入的深度。水面仅参与射线遮挡，追踪取色仍来自不透明快照。见 [TransparentFeature](../../../Special/Renderer/Transparent/README.md#相机空间)。
 
-`Switches` 的 `Diffuse Color Output` 可选 **Screen / Vertex**，顶点资源位于同一组。Specular 使用 **Screen**。Vertex 需要 `SSVGIManager`、接收网格、`SSVGIGather.compute` 和 `Hidden/SSGI/VertexDiffuse`。顶点历史在相机的不透明接收面上深度匹配后写独立纹理，RGB 为线性漫反射信号，A 为有效权重。统一合成按权重与 Screen 结果插值，资源、接收器或相机布局不支持时使用 Screen。顶点更新间隔控制历史写入，屏幕回退信号仍逐帧追踪。两种输出沿用现有统一合成的白色接收反照率近似。PC Renderer 已绑定顶点资源，出厂输出为 Screen。
+`Switches` 的 `Diffuse Color Output` 可选 **Screen / Vertex**，顶点资源位于同一组。Specular 使用 **Screen**。Vertex 需要 `SSVGIManager`、接收网格、`SSVGIGather.compute` 和 `Hidden/SSGI/VertexDiffuse`。顶点历史在相机的不透明接收面上深度匹配后写独立纹理，RGB 为线性漫反射信号，A 为有效权重。统一合成按权重与 Screen 结果插值，资源、接收器或相机布局不支持时使用 Screen。两种输出沿用现有统一合成的白色接收反照率近似。PC Renderer 已绑定顶点资源，出厂输出为 Screen。
+
+### 漫反射隔帧更新
+
+`Performance → Diffuse Update Rate` 控制统一入口的 DiffuseGI 追踪、空间重建和顶点采集。默认 `Auto` 在 Vertex 接收可用时跟随场景中 `SSVGIManager.vertexUpdateRate`，Screen 或无可用接收器时逐帧更新。显式选择 `Every Frame`、`Every 2 Frames` 或 `Every 4 Frames` 会覆盖该设置，同时适用于 Screen 和 Vertex。AO、Specular GI 和最后的合成仍逐帧运行。
+
+每台相机独立计数。隔帧档前八次逐帧预热，随后每两帧档在第 10、12 帧更新，每四帧档在第 12、16 帧更新。切换隔帧档、追踪参数或输出路径会重新预热。重置顶点历史、接收器变换或重新启用时，下一次渲染立即观测。采样序号只在实际追踪时推进。
+
+跳过追踪时，顶点按当前几何重绘，屏幕回退由 `SSGI.DiffuseGI.Reproject` 复用上一帧漫反射。相机跳切、缺少运动矢量或历史不可用时立即重新追踪。重投影越界或深度不匹配的像素在下一次追踪前可能缺少屏幕漫反射。为避免用黑色污染下一帧，这些像素在漫反射历史中以负 alpha 标记。快速运动或透明表面占比高时建议选择每帧更新，现有重投影仍使用相机深度与运动矢量。
 
 ```text
 Opaque + Skybox → 不透明取色输入
@@ -39,9 +47,9 @@ DiffuseGI 同日后续采样试验保持两级核与预算，采用块级平移�
 
 ## 时域历史
 
-统一入口在三路空间结果之后调用 `SSGITemporalFilter.Resolve`，将结果直接写入各自历史纹理的另一侧，再写一次全分辨率深度历史。当前档位使用 AO 0.85、DiffuseGI 0.9、SpecularGI 0.5 的最大历史权重；各值可单独调节至 0（关闭历史混合）。相机断帧、尺寸变化、明显矩阵跳变、运动向量缺失或前帧深度不匹配时，本帧直接采用空间结果。模块关闭再开启时也会检查其颜色历史是否仍在正确的双缓冲侧。
+统一入口对各路空间结果分别调用 `SSGITemporalFilter.Resolve`，将结果直接写入各自历史纹理的另一侧，再写一次全分辨率深度历史。当前档位使用 AO 0.85、DiffuseGI 0.9、SpecularGI 0.5 的最大历史权重；各值可单独调节至 0（关闭历史混合）。相机断帧、尺寸变化、明显矩阵跳变、运动向量缺失或前帧深度不匹配时，本帧直接采用空间结果。模块关闭再开启时也会检查其颜色历史是否仍在正确的双缓冲侧。
 
-采样帧计数与历史双缓冲计数分离；公共时域 Shader 可用且产生信号时，即使权重为 0 或运动向量不可用也推进采样序列。独立 Feature 需要指定 `SSGITemporal.shader` 才启用公共时域阶段。某路权重为 0 时直接使用空间结果，跳过该路历史写入并使旧历史失效；若所有路均为 0，也跳过共享深度历史写入。已有纹理不会因零权重释放，重新启用首帧拒绝历史，次帧在条件满足时恢复。三路强度均为 0 时统一 Pass 不入队，并使该相机历史失效；不改变其他 Feature 的输入请求。历史颜色为 AO 的 RHalf 与两路 GI 的 ARGBHalf，深度为 RHalf。有效透明深度的启用状态参与对应颜色信号的历史失效。
+采样帧计数与历史双缓冲计数分离；公共时域 Shader 可用且产生信号时，即使权重为 0 或运动向量不可用也推进采样序列。独立 Feature 需要指定 `SSGITemporal.shader` 才启用公共时域阶段。逐帧模式下某路权重为 0 时直接使用空间结果，跳过该路历史写入并使旧历史失效；若所有路均为 0，也跳过共享深度历史写入。隔帧模式下 DiffuseGI 即使权重为 0 也保留颜色与深度供跳帧重投影，更新帧仍直接采用空间结果。已有纹理不会因零权重释放，重新启用首帧拒绝历史，次帧在条件满足时恢复。三路强度均为 0 时统一 Pass 不入队，并使该相机历史失效；不改变其他 Feature 的输入请求。历史颜色为 AO 的 RHalf 与两路 GI 的 ARGBHalf，深度为 RHalf。有效透明深度的启用状态参与对应颜色信号的历史失效。
 
 各路历史按实际参数和深度布局比较配置签名。AO 包含模式、有效半径、偏移、角度、深度滤波、采样档位和独立模式的距离衰减；GI 包含后端、几何参数、采样档位和空间滤波。SpecularGI 包含 Roughness、默认环境纹理身份、更新计数和 HDR 解码参数，独立 DiffuseGI 包含 Distance Falloff。签名变化只拒绝受影响通道本帧的旧颜色，不清空或重新分配历史，也不改变共享深度双缓冲。Unity 纹理更新计数不保证覆盖所有原地 GPU 更新。深度描述符与 RTHandle/动态比例变化逐通道检查；只改最终合成强度、接收反照率或非零 Temporal Blend 不失效。
 

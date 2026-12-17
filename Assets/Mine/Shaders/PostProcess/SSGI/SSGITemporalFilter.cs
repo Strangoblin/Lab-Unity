@@ -59,6 +59,11 @@ internal sealed class SSGITemporalFilter
         public int height;
         public int frameIndex;
         public int sampleIndex;
+        public int diffuseSamples;
+        public int diffuseAge;
+        public int diffuseSettings;
+        public int diffuseInterval;
+        public bool reuseDiffuse;
         public bool produced;
         public int targetWidth;
         public int targetHeight;
@@ -124,6 +129,8 @@ internal sealed class SSGITemporalFilter
             width = 0;
             height = 0;
             frameIndex = 0;
+            diffuseSamples = diffuseAge = diffuseInterval = 0;
+            reuseDiffuse = false;
             lastFrame = -1;
             stable = false;
         }
@@ -131,6 +138,7 @@ internal sealed class SSGITemporalFilter
 
     sealed class ResolveData
     {
+        public bool reuse;
         public Material material;
         public TextureHandle current;
         public TextureHandle historyColor;
@@ -153,6 +161,7 @@ internal sealed class SSGITemporalFilter
     static readonly int PreviousViewID = Shader.PropertyToID("_SSGIPreviousViewMatrix");
     static readonly int BlendID = Shader.PropertyToID("_SSGITemporalBlend");
     static readonly int ValidID = Shader.PropertyToID("_SSGIHistoryValid");
+    static readonly int ReuseID = Shader.PropertyToID("_SSGIReuseHistory");
 
     readonly Dictionary<int, CameraHistory> _histories = new();
     // RenderGraph records each signal separately; queued draws must not share mutable uniforms.
@@ -216,23 +225,55 @@ internal sealed class SSGITemporalFilter
         for (int channel = 0; channel < 3; ++channel)
             history.written[channel] = false;
         history.produced = false;
+        history.reuseDiffuse = false;
         _active = history;
     }
 
-    public TextureHandle Resolve(RenderGraph graph, ContextContainer frameData,
-        TextureHandle current, Signal signal, float blend, HistoryKey historyKey = default)
+    // Advance once per camera request, including multiple requests in one Unity frame.
+    public bool ScheduleDiffuse(RenderGraph graph, UniversalResourceData resources, int interval,
+        int settings, bool force, out int sample)
     {
-        if (_active == null || !current.IsValid())
-            return current;
+        sample = FrameIndex;
+        if (_active == null)
+            return true;
 
-        int channel = (int)signal;
-        _active.produced = true;
-        if (blend <= 0f)
+        const int channel = (int)Signal.DiffuseGI;
+        var h = _active;
+        if (interval <= 1)
         {
-            _active.valid[channel] = false;
-            return current;
+            h.diffuseInterval = interval;
+            h.diffuseSamples = 0;
+            if (interval == 0)
+                h.valid[channel] = false;
+            return interval == 1;
         }
-        UniversalResourceData resources = frameData.Get<UniversalResourceData>();
+
+        PrepareHistory(graph, resources, Signal.DiffuseGI);
+        if (h.diffuseInterval != interval || h.diffuseSettings != settings || !h.valid[channel])
+        {
+            h.diffuseInterval = interval;
+            h.diffuseSettings = settings;
+            h.diffuseSamples = 0;
+            h.valid[channel] = false;
+        }
+        h.diffuseAge++;
+        h.reuseDiffuse = !force && h.diffuseSamples >= 8 && h.diffuseAge < interval
+            && CanReproject(channel);
+        if (h.reuseDiffuse)
+            return false;
+
+        sample = h.diffuseSamples++;
+        h.diffuseAge = 0;
+        return true;
+    }
+
+    bool CanReproject(int channel) => _active.stable && _active.valid[channel]
+        && _active.lastSignalFrame[channel] >= 0 && Time.frameCount - _active.lastSignalFrame[channel] <= 2
+        && _active.lastColorSide[channel] == (_active.frameIndex & 1);
+
+    void PrepareHistory(RenderGraph graph, UniversalResourceData resources, Signal signal)
+    {
+        int channel = (int)signal;
         _active.Ensure(_active.targetWidth, _active.targetHeight, _cameraId);
         _active.EnsureColor(signal, _cameraId);
         TextureDesc depth = graph.GetTextureDesc(resources.cameraDepthTexture);
@@ -240,27 +281,48 @@ internal sealed class SSGITemporalFilter
         Vector4 rtScale = RTHandles.rtHandleProperties.rtHandleScale;
         var scale = new Vector4(rtScale.x, rtScale.y,
             ScalableBufferManager.widthScaleFactor, ScalableBufferManager.heightScaleFactor);
-        if (!historyKey.Equals(_active.keys[channel])
-            || !layout.Equals(_active.depthLayouts[channel]) || !scale.Equals(_active.depthScales[channel]))
+        if (!layout.Equals(_active.depthLayouts[channel]) || !scale.Equals(_active.depthScales[channel]))
             _active.valid[channel] = false;
-        _active.keys[channel] = historyKey;
         _active.depthLayouts[channel] = layout;
         _active.depthScales[channel] = scale;
+    }
+
+    public TextureHandle Resolve(RenderGraph graph, ContextContainer frameData,
+        TextureHandle current, Signal signal, float blend, HistoryKey historyKey = default)
+    {
+        bool scheduled = signal == Signal.DiffuseGI && _active != null && _active.diffuseInterval > 1;
+        bool reuse = scheduled && _active.reuseDiffuse;
+        if (_active == null || (!current.IsValid() && !reuse))
+            return current;
+
+        int channel = (int)signal;
+        _active.produced = true;
+        if (blend <= 0f && !scheduled)
+        {
+            _active.valid[channel] = false;
+            return current;
+        }
+        UniversalResourceData resources = frameData.Get<UniversalResourceData>();
+        if (!scheduled)
+            PrepareHistory(graph, resources, signal);
+        if (!reuse && !historyKey.Equals(_active.keys[channel]))
+        {
+            _active.valid[channel] = false;
+            _active.keys[channel] = historyKey;
+        }
         int readSide = _active.frameIndex & 1;
         int writeSide = readSide ^ 1;
         TextureHandle historyColor = graph.ImportTexture(_active.color[channel, readSide]);
         TextureHandle historyDepth = graph.ImportTexture(_active.depth[readSide]);
         TextureHandle output = graph.ImportTexture(_active.color[channel, writeSide]);
-        bool channelConsecutive = _active.lastSignalFrame[channel] >= 0
-            && Time.frameCount - _active.lastSignalFrame[channel] <= 2;
-        bool historyValid = _active.stable && _active.valid[channel]
-            && channelConsecutive && _active.lastColorSide[channel] == readSide;
+        bool historyValid = CanReproject(channel);
 
         using (var builder = graph.AddRasterRenderPass<ResolveData>(
-                   $"SSGI.{signal}.Temporal", out var data))
+                   reuse ? "SSGI.DiffuseGI.Reproject" : $"SSGI.{signal}.Temporal", out var data))
         {
             data.material = _signalMaterials[channel];
-            data.current = current;
+            data.reuse = reuse;
+            data.current = reuse ? historyColor : current;
             data.historyColor = historyColor;
             data.historyDepth = historyDepth;
             data.motion = _motion.IsValid() ? _motion : current;
@@ -268,7 +330,8 @@ internal sealed class SSGITemporalFilter
             data.blend = Mathf.Clamp(blend, 0f, 0.98f);
             data.historyValid = historyValid ? 1f : 0f;
 
-            builder.UseTexture(current, AccessFlags.Read);
+            if (!reuse)
+                builder.UseTexture(current, AccessFlags.Read);
             builder.UseTexture(resources.cameraDepthTexture, AccessFlags.Read);
             builder.UseTexture(historyColor, AccessFlags.Read);
             builder.UseTexture(historyDepth, AccessFlags.Read);
@@ -281,6 +344,7 @@ internal sealed class SSGITemporalFilter
                 pass.material.SetMatrix(PreviousViewID, pass.previousViewMatrix);
                 pass.material.SetFloat(BlendID, pass.blend);
                 pass.material.SetFloat(ValidID, pass.historyValid);
+                pass.material.SetFloat(ReuseID, pass.reuse ? 1f : 0f);
                 context.cmd.SetGlobalTexture(HistoryColorID, pass.historyColor);
                 context.cmd.SetGlobalTexture(HistoryDepthID, pass.historyDepth);
                 context.cmd.SetGlobalTexture(MotionID, pass.motion);

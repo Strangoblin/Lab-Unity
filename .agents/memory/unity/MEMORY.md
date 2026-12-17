@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **SSGI 漫反射隔帧更新（2026-12-17）** [实现、历史功能核对与 Metal 验证](2026-12-17-ssgi-diffuse-cadence.md)。统一入口 Performance → Diffuse Update Rate 同时控制 Screen 和 Vertex 的漫反射追踪，Auto 仅在 Vertex 接收可用时跟随 Manager。跳帧用运动矢量重投影屏幕历史，顶点按当前几何重绘。
+
 - **Water 共享深度（2026-12-15）** [队列顺序与 Metal 验证](2026-12-15-water-transparent-depth.md) 折射前收集不透明队列，折射后追加透明队列。Water 使用无波浪的原始网格。
 
 - **Wave 焦散预滤波及 RGB（2026-12-11）**：Wave Provider Inspector 管理离屏图的启用、分辨率、网格、三次重建、参考深度、滤波和色散。共享 RT 打包 RGB，Water 每片元只采一次焦散图。Metal 验证了生成器、低分辨率切换、网格收敛和材质接收。见 [记录](2026-12-11-water-caustics-filter.md)。

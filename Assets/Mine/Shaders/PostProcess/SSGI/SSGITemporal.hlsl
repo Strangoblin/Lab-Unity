@@ -6,7 +6,11 @@
 
 float4 SSGITemporal_Resolve(float2 uv)
 {
-    float4 current = SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, uv, 0);
+    // A skipped diffuse observation has no current signal. Mark newly exposed pixels
+    // so the next observation replaces them immediately instead of blending with black.
+    bool reuse = _SSGIReuseHistory > 0.5;
+    float4 current = reuse ? float4(0, 0, 0, -1)
+        : SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, uv, 0);
     if (_SSGIHistoryValid < 0.5)
         return current;
 
@@ -28,6 +32,10 @@ float4 SSGITemporal_Resolve(float2 uv)
 
     float threshold = max(0.05, expectedDepth * 0.05);
     float confidence = 1.0 - saturate(abs(expectedDepth - historyDepth) / threshold);
+    if (history.a < 0.0)
+        return current;
+    if (reuse)
+        return confidence > 0.0 ? history : current;
     float weight = _SSGITemporalBlend * confidence;
     return lerp(current, history, weight);
 }

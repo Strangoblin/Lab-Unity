@@ -19,6 +19,7 @@ Shader "PostProcess/SSGITemporal"
 
     CBUFFER_START(UnityPerMaterial)
         float _SSGIHistoryValid;
+        float _SSGIReuseHistory;
         float _SSGITemporalBlend;
         float4x4 _SSGIPreviousViewMatrix;
     CBUFFER_END
