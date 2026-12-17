@@ -14,9 +14,9 @@ SSVGI 在每个接收实例的顶点上累积屏幕空间漫反射间接光。�
 
 **Vertex Update Rate** 提供每帧、每两帧和每四帧三档，默认每帧。进入顶点路径后，前八次相机观测逐帧执行。随后跳过的帧继续按当前几何显示历史。两个屏幕 DiffuseGI 对照均逐帧计算。
 
-正式 [SSGIFeature 的漫反射隔帧更新](../../Shaders/PostProcess/SSGI/SSGI.md#漫反射隔帧更新) 由 **Performance → Diffuse Update Rate** 控制。Auto 在有效 Vertex 路径沿用本组件设置。显式档位也能对 Screen 生效。统一入口在跳帧时重投影 Screen 历史，继续覆盖没有可用顶点历史的像素。
+正式 [SSGIFeature 的漫反射输出](../../Shaders/PostProcess/SSGI/SSGI.md#漫反射输出与运动矢量) 提供 **Screen、Vertex、Hybrid**。纯 Vertex 只在有顶点历史的接收面上加光，跳帧时直接重绘。Hybrid 保留原来的屏幕回退。**Performance → Diffuse Update Rate** 设为 Auto 时，Vertex 和 Hybrid 在接收器可用时跟随本组件。显式档位也能对 Screen 生效。
 
-在 Edit Mode 执行 `unityctl script execute -t 60 -f Assets/Mine/Scripts/SSVGIManager/Validation~/SSGIUpdateRate.cs`，用小屋预览和 PC Renderer 内存副本检查实际追踪序号、跳帧缓存与 AO、Specular 的逐帧运行。16 次请求中，逐帧、两帧、四帧档分别追踪 16、12、10 次。
+在 Edit Mode 执行 `unityctl script execute -t 60 -f Assets/Mine/Scripts/SSVGIManager/Validation~/SSGIUpdateRate.cs`，用小屋预览和 PC Renderer 内存副本检查三种输出的 Motion 请求、合成输入、实际追踪序号、跳帧缓存与 AO、Specular 的逐帧运行。16 次请求中，逐帧、两帧、四帧档分别追踪 16、12、10 次。
 
 验证配置使用全视口、Forward、世界空间法线及 1× MSAA。接收网格可读，含一个三角形子网格且 `baseVertex = 0`，接收器避免静态合批。刚体变换会使该实例的缓存失效，移动接收器需在新位置重新收敛。
 
@@ -41,7 +41,7 @@ SSVGI 在每个接收实例的顶点上累积屏幕空间漫反射间接光。�
 - **先省整屏 Resolve。** 现有 Trace 和两级空间滤波已在低分辨率运行，顶点接收仍读取整屏 `DiffuseGI.Resolved`。可以在顶点锚点处对 `DiffuseGI.Filtered` 做局部深度和法线引导重建，比较粗细地面、薄遮挡物、墙角漏色和同步耗时。屏幕模式继续使用整屏 Resolve。
 - **再改变追踪起点。** 用可见且到期的锚点作为射线起点，复用项目 DDA / Hi-Z，限制每帧顶点和射线总数。将稀疏接收物与密集网格分别对照，保留低分辨率屏幕路径作为密集场景的基线。首轮可先用实例或网格区间控制更新密度。
 - **效果先验证方向，再验证多次反弹。** 小屋的粗网格继续用作空间精度上限。低阶方向性入射光用于改善法线细节和多方向观测。缓存反馈的多次反弹单独验证，追踪源用线性 HDR 的直接漫反射与自发光，并显式读取受控的上一轮间接光，以关灯后的衰减检验能量稳定性。
-- **正式 Renderer 走统一合成。** `SSGIFeature` 的 `Switches → Diffuse Color Output` 可选 Vertex。复用原型的收集和网格重绘，使用专用 GI Shader 把漫反射及权重写入独立纹理。合成根据权重与 Screen 结果插值，两个输出共用追踪输入。顶点路径沿用原型限定的接收网格和相机布局。见 [SSGI](../../Shaders/PostProcess/SSGI/SSGI.md#输入输出与帧内顺序)。
+- **正式 Renderer 走统一合成。** `SSGIFeature` 的 Vertex 和 Hybrid 共用原型的采集和网格重绘。专用 GI Shader 把漫反射及权重写入独立纹理。两者沿用原型限定的接收网格和相机布局。
 
 ## 验证结果
 

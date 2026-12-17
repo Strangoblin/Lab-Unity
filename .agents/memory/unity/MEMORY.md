@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **SSGI 输出拆分与 Motion（2026-12-17）** [行为与 Metal 回归](2026-12-17-ssgi-vertex-hybrid.md)。旧 Vertex 数值 1 兼容为 Hybrid。纯 Vertex 数值 2，只应用顶点贡献，漫反射无需 Motion。Screen、Hybrid 仅在屏幕时域或隔帧重投影需要时请求 Motion。
+
 - **SSGI 漫反射隔帧更新（2026-12-17）** [实现、历史功能核对与 Metal 验证](2026-12-17-ssgi-diffuse-cadence.md)。统一入口 Performance → Diffuse Update Rate 同时控制 Screen 和 Vertex 的漫反射追踪，Auto 仅在 Vertex 接收可用时跟随 Manager。跳帧用运动矢量重投影屏幕历史，顶点按当前几何重绘。
 
 - **Water 共享深度（2026-12-15）** [队列顺序与 Metal 验证](2026-12-15-water-transparent-depth.md) 折射前收集不透明队列，折射后追加透明队列。Water 使用无波浪的原始网格。

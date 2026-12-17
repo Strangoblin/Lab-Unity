@@ -11,6 +11,12 @@ internal sealed class SSGITemporalFilter
 {
     internal enum Signal { AO, DiffuseGI, SpecularGI }
 
+    internal static ScriptableRenderPassInput Inputs(bool motion)
+    {
+        var inputs = ScriptableRenderPassInput.Color | ScriptableRenderPassInput.Depth | ScriptableRenderPassInput.Normal;
+        return motion ? inputs | ScriptableRenderPassInput.Motion : inputs;
+    }
+
     internal readonly struct HistoryKey : System.IEquatable<HistoryKey>
     {
         readonly SSGITraceBackend _backend;

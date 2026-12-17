@@ -35,10 +35,12 @@ public sealed class SSGITraceControls
 public sealed class SSGIBranchControls
 {
     public enum DepthInput { Opaque, [InspectorName("Opaque + Transparent")] OpaqueAndTransparent }
-    public enum DiffuseColorOutput { Screen, Vertex }
+    // Serialized value 1 previously meant vertex lighting with screen fallback.
+    public enum DiffuseColorOutput { Screen = 0, Vertex = 2, Hybrid = 1 }
 
     public DepthInput diffuseDepthInput = DepthInput.Opaque;
     public DepthInput specularDepthInput = DepthInput.OpaqueAndTransparent;
+    [Tooltip("Screen uses screen GI. Vertex illuminates registered receivers only. Hybrid fills uncovered pixels with screen GI.")]
     public DiffuseColorOutput diffuseColorOutput = DiffuseColorOutput.Screen;
     public ComputeShader vertexGatherShader;
     public Shader vertexReceiverShader;
@@ -51,7 +53,7 @@ public sealed class SSGIPerformanceControls
 
     public SSGIQuality ao = SSGIQuality.Medium;
     public SSGIQuality diffuseGI = SSGIQuality.Medium;
-    [Tooltip("Auto follows SSVGIManager for Vertex and updates Screen every frame. Explicit rates apply to both outputs after eight observations.")]
+    [Tooltip("Auto follows SSVGIManager for Vertex and Hybrid with receivers. Screen updates every frame. Explicit rates apply to all modes after eight observations.")]
     public UpdateRate diffuseUpdateRate = UpdateRate.Auto;
     public SSGIQuality specularGI = SSGIQuality.Medium;
 }

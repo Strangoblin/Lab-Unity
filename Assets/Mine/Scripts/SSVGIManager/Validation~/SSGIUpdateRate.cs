@@ -63,7 +63,7 @@ public static class Script
             // Let URP create the renderer before grabbing its materials.
             RenderPipeline.SubmitRenderRequest(camera, request);
             var report = new System.Text.StringBuilder();
-            foreach (var mode in new[] { Output.Screen, Output.Vertex })
+            foreach (var mode in new[] { Output.Screen, Output.Vertex, Output.Hybrid })
             foreach (var rate in new[] { Rate.Auto, Rate.EveryFrame, Rate.Every2Frames, Rate.Every4Frames })
             {
                 settings.switches.diffuseColorOutput = mode;
@@ -75,7 +75,7 @@ public static class Script
                 var diffuse = (Material)Field(pass, "_diffuseMaterial");
                 var ao = (Material)Field(pass, "_aoMaterial");
                 var specular = (Material)Field(Field(pass, "_specularPass"), "_material");
-                int interval = rate == Rate.Auto ? (mode == Output.Vertex ? 4 : 1) : (int)rate;
+                int interval = rate == Rate.Auto ? (mode == Output.Screen ? 1 : 4) : (int)rate;
                 int traces = 0;
                 var previous = Array.Empty<SSVGIManager.VertexHistory>();
                 for (int frame = 1; frame <= 16; frame++)
@@ -93,7 +93,7 @@ public static class Script
                         throw new InvalidOperationException($"{mode} {rate} frame {frame} unexpected trace sequence");
                     if (update)
                         traces++;
-                    if (mode != Output.Vertex)
+                    if (mode == Output.Screen)
                         continue;
                     var history = manager.ReadHistoryForValidation(camera);
                     if (!history.Any(h => h.count == traces) || (!update && !previous.SequenceEqual(history)))
@@ -102,6 +102,8 @@ public static class Script
                 }
                 report.AppendLine($"{mode} {rate} {traces}/16 diffuse traces");
             }
+            CheckInputs(feature, manager, camera, request);
+            report.AppendLine("Motion requests and composite inputs passed");
             return report.ToString();
         }
         finally
@@ -114,6 +116,71 @@ public static class Script
             Object.DestroyImmediate(renderer);
             Object.DestroyImmediate(feature);
         }
+    }
+
+    static void CheckInputs(SSGIFeature feature, SSVGIManager manager, Camera camera,
+        UniversalRenderPipeline.SingleCameraRequest request)
+    {
+        var settings = feature.settings;
+        if ((Output)1 != Output.Hybrid || (Output)0 != Output.Screen)
+            throw new InvalidOperationException("Existing renderer asset changed output");
+        settings.intensity.ao = settings.intensity.specularGI = 0;
+        settings.temporal.ao = settings.temporal.specularGI = 0;
+        settings.temporal.diffuseGI = 0.9f;
+        settings.performance.diffuseUpdateRate = Rate.Every4Frames;
+        manager.ResetHistory();
+        feature.Create();
+        var pass = (ScriptableRenderPass)Field(feature, "_pass");
+        var composite = (Material)Field(pass, "_compositeMaterial");
+        var trace = (Material)Field(pass, "_diffuseMaterial");
+
+        void Check(Output mode, bool motion, bool screen, bool vertex, bool? traced = null)
+        {
+            settings.switches.diffuseColorOutput = mode;
+            composite.SetVector("_SSGIModuleFlags", Vector4.zero);
+            trace.SetInt("_DiffuseGIFrameIndex", -99);
+            RenderPipeline.SubmitRenderRequest(camera, request);
+            var flags = composite.GetVector("_SSGIModuleFlags");
+            if (pass.input.HasFlag(ScriptableRenderPassInput.Motion) != motion ||
+                (flags.y > 0) != screen || (flags.w > 0) != vertex ||
+                (traced.HasValue && (trace.GetInt("_DiffuseGIFrameIndex") >= 0) != traced.Value))
+                throw new InvalidOperationException($"{mode} expected motion={motion}, screen={screen}, vertex={vertex}, trace={traced}, got {pass.input}, {flags}");
+        }
+
+        for (int i = 0; i < 12; i++)
+            Check(Output.Vertex, false, false, true, i < 8 || i == 11);
+        settings.temporal.ao = settings.temporal.specularGI = 0.85f;
+        Check(Output.Vertex, false, false, true);
+        settings.intensity.ao = 1;
+        Check(Output.Vertex, true, false, true);
+        settings.intensity.ao = 0;
+        settings.intensity.specularGI = 1;
+        Check(Output.Vertex, true, false, true);
+        settings.temporal.specularGI = 0;
+        Check(Output.Vertex, false, false, true);
+        settings.intensity.specularGI = 0;
+        settings.performance.diffuseUpdateRate = Rate.EveryFrame;
+        Check(Output.Screen, true, true, false);
+        Check(Output.Hybrid, true, true, true);
+        settings.temporal.diffuseGI = 0;
+        Check(Output.Screen, false, true, false);
+        Check(Output.Hybrid, false, true, true);
+        settings.performance.diffuseUpdateRate = Rate.Every2Frames;
+        Check(Output.Screen, true, true, false);
+        Check(Output.Hybrid, true, true, true);
+        settings.performance.diffuseUpdateRate = Rate.Auto;
+        Check(Output.Screen, false, true, false);
+        Check(Output.Hybrid, true, true, true);
+        manager.vertexUpdateRate = SSVGIManager.VertexUpdateRate.EveryFrame;
+        Check(Output.Hybrid, false, true, true);
+        manager.vertexUpdateRate = SSVGIManager.VertexUpdateRate.Every4Frames;
+        manager.receivers = Array.Empty<MeshFilter>();
+        Check(Output.Hybrid, false, true, false);
+        Check(Output.Vertex, false, false, false, false);
+        manager.enabled = false;
+        settings.temporal.diffuseGI = 0.9f;
+        Check(Output.Hybrid, true, true, false);
+        Check(Output.Vertex, false, false, false, false);
     }
 
     static object Field(object instance, string name) => instance.GetType()

@@ -81,6 +81,7 @@ namespace Mine.SSVGI
             public uint vertexObservations;
             public uint lastVertexFrame;
             public uint observedReceiverRevision;
+            public int? vertexOnlySettings;
             uint _vertexInterval;
             float _lastVertexTime;
             bool _hasTraceKey;
@@ -217,7 +218,7 @@ namespace Mine.SSVGI
                 }
         }
 
-        internal float BeginObservation(Camera camera, out CameraHistory history)
+        internal void EnsureGeometry()
         {
             bool rebuild = !_ready || receivers.Length != _registered.Length;
             for (int i = 0; !rebuild && i < receivers.Length; i++)
@@ -227,7 +228,11 @@ namespace Mine.SSVGI
                     entry.mesh.vertexCount != entry.localAnchors.Length;
             if (rebuild)
                 Rebuild();
+        }
 
+        internal float BeginObservation(Camera camera, out CameraHistory history)
+        {
+            EnsureGeometry();
             if (_lastInput != input)
             {
                 _lastInput = input;

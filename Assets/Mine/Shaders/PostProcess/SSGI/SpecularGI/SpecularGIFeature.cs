@@ -105,10 +105,6 @@ public class SpecularGIFeature : ScriptableRendererFeature
             _material = CoreUtils.CreateEngineMaterial(shader);
             _temporal = controls != null ? new SSGITemporalFilter(controls.temporalShader) : null;
             renderPassEvent = RenderPassEvent.AfterRenderingTransparents;
-            ConfigureInput(ScriptableRenderPassInput.Color
-                | ScriptableRenderPassInput.Depth
-                | ScriptableRenderPassInput.Normal
-                | ScriptableRenderPassInput.Motion);
         }
 
         public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
@@ -377,7 +373,9 @@ public class SpecularGIFeature : ScriptableRendererFeature
     public override void AddRenderPasses(
         ScriptableRenderer renderer, ref RenderingData renderingData)
     {
-        if (_pass != null)
-            renderer.EnqueuePass(_pass);
+        if (_pass == null || (controls.intensity <= 0f && controls.debug == Settings.DebugMode.Off))
+            return;
+        _pass.ConfigureInput(SSGITemporalFilter.Inputs(controls.temporalShader && controls.temporalBlend > 0f));
+        renderer.EnqueuePass(_pass);
     }
 }

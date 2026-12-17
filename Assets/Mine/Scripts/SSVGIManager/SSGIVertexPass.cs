@@ -22,11 +22,14 @@ namespace Mine.SSVGI
 
         public bool SupportsDiffuse => _diffusePass >= 0;
 
+        public static bool SupportsTarget(Camera camera, RenderTextureDescriptor target) =>
+            target.dimension == TextureDimension.Tex2D && target.msaaSamples == 1 &&
+            camera.rect == new Rect(0, 0, 1, 1) && !target.useDynamicScale;
+
         public static bool SupportsCamera(RenderGraph graph, UniversalResourceData resources, UniversalCameraData camera)
         {
             var target = camera.cameraTargetDescriptor;
-            if (target.dimension != TextureDimension.Tex2D || target.msaaSamples != 1 ||
-                camera.camera.rect != new Rect(0, 0, 1, 1) || target.useDynamicScale ||
+            if (!SupportsTarget(camera.camera, target) ||
                 !resources.activeDepthTexture.IsValid() || !resources.cameraDepthTexture.IsValid() ||
                 !resources.cameraNormalsTexture.IsValid())
                 return false;

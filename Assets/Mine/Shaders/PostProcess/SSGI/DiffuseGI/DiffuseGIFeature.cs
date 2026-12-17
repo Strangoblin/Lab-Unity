@@ -111,7 +111,6 @@ public class DiffuseGIFeature : ScriptableRendererFeature
             _temporal = controls != null ? new SSGITemporalFilter(controls.temporalShader) : null;
             renderPassEvent = RenderPassEvent.AfterRenderingSkybox;
             requiresIntermediateTexture = true;
-            ConfigureInput(ScriptableRenderPassInput.Color | ScriptableRenderPassInput.Depth | ScriptableRenderPassInput.Normal);
         }
 
         // ════════════════════════════════════════════════════════════
@@ -336,6 +335,7 @@ public class DiffuseGIFeature : ScriptableRendererFeature
         if (_pass == null || camera.renderType == CameraRenderType.Overlay
             || (camera.cameraType != CameraType.Game && camera.cameraType != CameraType.SceneView)) return;
         if (controls.intensity <= 0f && controls.debug == DebugMode.Off) return;
+        _pass.ConfigureInput(SSGITemporalFilter.Inputs(controls.temporalShader && controls.temporalBlend > 0f));
         renderer.EnqueuePass(_pass);
     }
 

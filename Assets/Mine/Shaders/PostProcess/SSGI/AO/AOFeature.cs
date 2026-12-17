@@ -97,8 +97,6 @@ public class AOFeature : ScriptableRendererFeature
             // 若晚于颜色拷贝，透明物体折射到的拷贝不含 AO，水面会盖回未遮蔽的亮度。
             renderPassEvent = RenderPassEvent.AfterRenderingSkybox;
             requiresIntermediateTexture = true;
-            ConfigureInput(ScriptableRenderPassInput.Color | ScriptableRenderPassInput.Depth
-                | ScriptableRenderPassInput.Normal | ScriptableRenderPassInput.Motion);
         }
 
         // ════════════════════════════════════════════════════════════
@@ -268,6 +266,7 @@ public class AOFeature : ScriptableRendererFeature
         if (_pass == null || camera.renderType == CameraRenderType.Overlay
             || (camera.cameraType != CameraType.Game && camera.cameraType != CameraType.SceneView)) return;
         if (controls.intensity <= 0f && controls.debug == DebugMode.Off) return;
+        _pass.ConfigureInput(SSGITemporalFilter.Inputs(controls.temporalShader && controls.temporalBlend > 0f));
         renderer.EnqueuePass(_pass);
     }
 
