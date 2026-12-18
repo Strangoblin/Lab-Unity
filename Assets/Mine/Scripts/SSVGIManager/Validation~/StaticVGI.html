@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>静态 VGI · 小屋视角实验</title>
+<style>
+  body { color-scheme:dark; margin:24px auto; padding:0 18px; max-width:960px; background:#10151d; color:#e4edf6; font:15px/1.55 system-ui }
+  h1 { font-size:22px; margin:0 }
+  header,nav,footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px }
+  p,a { color:#b7c6d8 }
+  nav { margin:14px 0 }
+  select,button { background:#242f40; font:inherit; padding:6px 10px; border:1px solid #53627a; border-radius:6px }
+  select,button,summary { cursor:pointer }
+  button[aria-pressed=true] { color:#111d26; background:#83e5cf }
+  img { width:100%; display:block; image-rendering:pixelated }
+  figure { margin:12px 0; overflow:hidden; border-radius:7px }
+  pre { white-space:pre-wrap; color:#b1c2d4; font-size:13px }
+  output { color:#84e4cf; font-variant-numeric:tabular-nums }
+</style>
+<header><h1>静态 VGI · 小屋视角实验</h1><a href="results.txt">完整数据</a></header>
+<nav>
+  <select aria-label="相机视角" id="view">
+    <option value="normal">原机位 · 正交</option>
+    <option value="distant">远景 · 正交范围 4 倍</option>
+    <option value="far">极远 · 正交范围 32 倍</option>
+    <option value="fine">极远 · 间距改为 4 px</option>
+    <option value="close">极近 · 水晶</option>
+    <option value="limited">极近 · 限额 1,024</option>
+    <option value="perspective-far">透视 · 距外墙 320</option>
+    <option value="perspective-near">透视 · 距水晶 1.6</option>
+  </select>
+  <output></output>
+</nav>
+<header>
+  <button data-img="-points">探针分布</button><button data-img="">合成画面</button>
+  <button data-img="-gi">VGI ×6</button><button data-img="-reference">屏幕参考 ×6</button>
+  <label>中心放大 <select id="zoom"><option>1</option><option>2</option><option>4</option><option>8</option><option>16</option></select> 倍</label>
+</header>
+<figure><img alt="小屋离屏实拍"></figure>
+<footer><span id="metrics"></span><span>960 × 640 · Metal</span></footer>
+<p>青色十字标出实际落点。间距默认为 8 像素，极远镜头自动放大中心区域。放大仅改变查看比例。VGI 取第 12 次观测，参考为第 13 至 28 帧的屏幕 GI 均值，两张间接光图都扣除底色。按左右方向键切换视角。</p>
+<details><summary>查看全部测试结果</summary><pre>RESULTS</pre></details>
+<script>
+const view = document.querySelector('#view');
+const zoom = document.querySelector('#zoom');
+const image = document.querySelector('img');
+const buttons = [...document.querySelectorAll('button')];
+const stats = document.querySelector('pre').textContent.split('\n');
+let layer = '-points';
+function show() {
+  const key = view.value;
+  const row = stats.find(s => s.startsWith(key+' '));
+  const data = Object.fromEntries(row.split(' ').slice(1).map(item=>item.split('=')));
+  document.querySelector('output').textContent = '驻留 '+data.active+' 点  ·  '+data.slots+' 格  ·  上限 '+data.budget;
+  document.querySelector('#metrics').textContent = '有点的实例 '+data.owners+'  ·  亮区覆盖 '+data.lit+'  ·  RGB 误差 '+data.RMSE;
+  image.src = key + layer + '.png';
+  image.style.transform = 'scale('+zoom.value+')';
+  buttons.forEach(b=>b.setAttribute('aria-pressed',b.dataset.img===layer));
+}
+buttons.forEach(b=>b.onclick=()=>{layer=b.dataset.img;show()});
+view.onchange=()=>{
+  zoom.value = ['far','fine','perspective-far'].includes(view.value) ? 16 : view.value==='distant' ? 4 : 1;
+  show();
+};
+zoom.onchange=show;
+document.onkeydown=e=>{
+  if(e.target.tagName==='SELECT' || !['ArrowLeft','ArrowRight'].includes(e.key)) return;
+  const n = view.options.length;
+  view.selectedIndex = (view.selectedIndex+(e.key==='ArrowLeft'?-1:1)+n)%n;
+  view.onchange();
+};
+show();
+</script>
+</html>
