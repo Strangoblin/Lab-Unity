@@ -95,6 +95,7 @@ Shader "PostProcess/DiffuseGI"
             #pragma fragment Frag_Trace
             #pragma multi_compile_local_fragment _ SSGI_TRACE_RAY SSGI_TRACE_HIZ
             #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_DEPTH
+            #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_NORMAL
             #pragma multi_compile_local_fragment _ DIFFUSE_GI_LOW DIFFUSE_GI_MEDIUM DIFFUSE_GI_HIGH
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
             ENDHLSL
@@ -106,6 +107,8 @@ Shader "PostProcess/DiffuseGI"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag_SpatialResolve
+            #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_DEPTH
+            #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_NORMAL
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
             ENDHLSL
         }
@@ -116,6 +119,8 @@ Shader "PostProcess/DiffuseGI"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag_Resolve
+            #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_DEPTH
+            #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_NORMAL
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
             ENDHLSL
         }

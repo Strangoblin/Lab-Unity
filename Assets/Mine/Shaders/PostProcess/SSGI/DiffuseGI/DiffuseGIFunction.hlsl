@@ -21,6 +21,20 @@ float3 DiffuseGI_SampleNormal(float2 uv)
     return normalWS;
 }
 
+bool DiffuseGI_Receiver(float2 uv, out float rawDepth, out float3 normalWS)
+{
+    float opaqueRaw = SST_SampleDepth(uv);
+    float3 opaqueNormal = DiffuseGI_SampleNormal(uv);
+#if defined(SSGI_TRANSPARENT_TRACE_INCLUDED) && defined(SCREEN_SPACE_TRACE_INCLUDED)
+    bool selected = SSGI_SelectReceiver(uv, opaqueRaw, opaqueNormal, rawDepth, normalWS);
+#else
+    rawDepth = opaqueRaw;
+    normalWS = opaqueNormal;
+    bool selected = SST_IsSurface(opaqueRaw);
+#endif
+    return selected && SST_IsSurface(rawDepth) && dot(normalWS, normalWS) > 0.25;
+}
+
 // ════════════════════════════════════════════════════════════════
 //  Pixel rotation with frame sequence when temporal history is active.
 // ════════════════════════════════════════════════════════════════
@@ -58,9 +72,9 @@ float3 DiffuseGI_Direction(float2 xi, float3 normalWS)
 // ════════════════════════════════════════════════════════════════
 float4 DiffuseGI_Gather(float2 uv)
 {
-    float rawDepth = SST_SampleDepth(uv);
-    float3 normalWS = DiffuseGI_SampleNormal(uv);
-    if (!SST_IsSurface(rawDepth) || dot(normalWS, normalWS) < 0.25)
+    float rawDepth;
+    float3 normalWS;
+    if (!DiffuseGI_Receiver(uv, rawDepth, normalWS))
         return 0.0;
     normalWS = normalize(normalWS);
     float3 originWS = SST_WorldPosition(uv, rawDepth) + normalWS * _GITraceParams.z;
@@ -122,9 +136,9 @@ float4 DiffuseGI_Gather(float2 uv)
 // ════════════════════════════════════════════════════════════════
 float DiffuseGI_GuideWeight(float2 sampleUV, float centerDepth, float3 centerNormal)
 {
-    float rawDepth = SST_SampleDepth(sampleUV);
-    float3 sampleNormal = DiffuseGI_SampleNormal(sampleUV);
-    if (!SST_IsSurface(rawDepth) || dot(sampleNormal, sampleNormal) < 0.25)
+    float rawDepth;
+    float3 sampleNormal;
+    if (!DiffuseGI_Receiver(sampleUV, rawDepth, sampleNormal))
         return 0.0;
     float depthDifference = abs(SST_EyeDepth(rawDepth) - centerDepth);
     float depthWeight = exp2(-depthDifference / max(_GIFilterParams.x, 0.0001));
@@ -137,9 +151,9 @@ float DiffuseGI_GuideWeight(float2 sampleUV, float centerDepth, float3 centerNor
 // ════════════════════════════════════════════════════════════════
 float4 DiffuseGI_SpatialResolve(float2 uv)
 {
-    float rawDepth = SST_SampleDepth(uv);
-    float3 normalWS = DiffuseGI_SampleNormal(uv);
-    if (!SST_IsSurface(rawDepth) || dot(normalWS, normalWS) < 0.25)
+    float rawDepth;
+    float3 normalWS;
+    if (!DiffuseGI_Receiver(uv, rawDepth, normalWS))
         return 0.0;
     normalWS = normalize(normalWS);
     float centerDepth = SST_EyeDepth(rawDepth);
@@ -152,9 +166,9 @@ float4 DiffuseGI_SpatialResolve(float2 uv)
 // ════════════════════════════════════════════════════════════════
 float4 DiffuseGI_Resolve(float2 uv)
 {
-    float rawDepth = SST_SampleDepth(uv);
-    float3 normalWS = DiffuseGI_SampleNormal(uv);
-    if (!SST_IsSurface(rawDepth) || dot(normalWS, normalWS) < 0.25)
+    float rawDepth;
+    float3 normalWS;
+    if (!DiffuseGI_Receiver(uv, rawDepth, normalWS))
         return 0.0;
     normalWS = normalize(normalWS);
     float centerDepth = SST_EyeDepth(rawDepth);

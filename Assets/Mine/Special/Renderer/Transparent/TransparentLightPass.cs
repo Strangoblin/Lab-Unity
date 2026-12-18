@@ -13,6 +13,7 @@ namespace Mine.Rendering
     {
         private static readonly ShaderTagId ShadowColorTag = new("TransparentShadowColor");
         private static readonly ShaderTagId ShadowDepthTag = new("TransparentShadowDepth");
+        private static readonly ShaderTagId LightModeTag = new("LightMode");
         private static readonly int ShadowColorId = Shader.PropertyToID("_TransparentShadowColorTexture");
         private static readonly int ShadowDepthId = Shader.PropertyToID("_TransparentShadowDepthTexture");
         private static readonly int WorldToLightId = Shader.PropertyToID("_TransparentShadowWorldToLight");
@@ -51,10 +52,7 @@ namespace Mine.Rendering
         public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
         {
             UniversalLightData lightData = frameData.Get<UniversalLightData>();
-
-            int layerMask = _settings.layerMask.value;
-            if (layerMask == 0
-                || lightData.mainLightIndex < 0
+            if (lightData.mainLightIndex < 0
                 || lightData.mainLightIndex >= lightData.visibleLights.Length)
             {
                 return;
@@ -67,8 +65,8 @@ namespace Mine.Rendering
             }
 
             Matrix4x4 worldToLight = mainLight.transform.worldToLocalMatrix;
-            if (!TryComputeBounds(worldToLight, layerMask, out Vector2 center, out Vector2 size,
-                    out float minZ, out float maxZ))
+            if (!TryComputeBounds(worldToLight, _captureColor, _captureDepth,
+                    out Vector2 center, out Vector2 size, out float minZ, out float maxZ))
             {
                 return;
             }
@@ -93,7 +91,7 @@ namespace Mine.Rendering
             var drawing = RenderingUtils.CreateDrawingSettings(tag, rendering, camera, lights, SortingCriteria.CommonOpaque);
             drawing.perObjectData = PerObjectData.None;
 
-            var filtering = new FilteringSettings(RenderQueueRange.all, _settings.layerMask);
+            var filtering = new FilteringSettings(RenderQueueRange.transparent, -1);
             var desc = new TextureDesc(_settings.resolution, _settings.resolution)
             {
                 format = format,
@@ -125,10 +123,10 @@ namespace Mine.Rendering
         }
 
         // ════════════════════════════════════════════════════════
-        //  TryComputeBounds — layer renderers → light-space XY/Z bounds.
+        //  TryComputeBounds — transparent capture-pass renderers → light-space XY/Z bounds.
         // ════════════════════════════════════════════════════════
-        bool TryComputeBounds(Matrix4x4 worldToLight, int mask, out Vector2 center, out Vector2 size,
-            out float minZ, out float maxZ)
+        bool TryComputeBounds(Matrix4x4 worldToLight, bool includeColor, bool includeDepth,
+            out Vector2 center, out Vector2 size, out float minZ, out float maxZ)
         {
             center = Vector2.zero;
             size = Vector2.zero;
@@ -145,7 +143,8 @@ namespace Mine.Rendering
                 FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             foreach (Renderer renderer in renderers)
             {
-                if (renderer == null || (mask & (1 << renderer.gameObject.layer)) == 0)
+                if (renderer == null || !renderer.enabled
+                    || !HasCapturePass(renderer, includeColor, includeDepth))
                     continue;
 
                 Bounds bounds = renderer.bounds;
@@ -178,6 +177,33 @@ namespace Mine.Rendering
             if (maxZ - minZ < 0.001f)
                 maxZ = minZ + 0.001f;
             return true;
+        }
+
+        static bool HasCapturePass(Renderer renderer, bool includeColor, bool includeDepth)
+        {
+            Material[] materials = renderer.sharedMaterials;
+            if (materials == null)
+                return false;
+
+            foreach (Material material in materials)
+            {
+                if (material == null || material.shader == null)
+                    continue;
+                int queue = material.renderQueue;
+                if (queue < 2501 || queue > 5000)
+                    continue;
+
+                Shader shader = material.shader;
+                int passCount = shader.passCount;
+                for (int pass = 0; pass < passCount; ++pass)
+                {
+                    ShaderTagId tag = shader.FindPassTagValue(pass, LightModeTag);
+                    if ((includeColor && tag.name == ShadowColorTag.name)
+                        || (includeDepth && tag.name == ShadowDepthTag.name))
+                        return true;
+                }
+            }
+            return false;
         }
     }
 }

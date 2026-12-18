@@ -11,6 +11,7 @@ Shader "PostProcess/SSGI/Composite"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
     #include "Assets/Mine/Shaders/PostProcess/SSGI/ScreenSpaceTrace.hlsl"
+    #include "Assets/Mine/Shaders/PostProcess/SSGI/SSGITransparentTrace.hlsl"
 
     TEXTURE2D_X(_SSGIAOTexture);
     TEXTURE2D_X(_SSGIDiffuseTexture);
@@ -32,9 +33,13 @@ Shader "PostProcess/SSGI/Composite"
         UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
         float2 uv = input.texcoord;
         float4 scene = SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_PointClamp, uv, 0);
-        float rawDepth = SST_SampleDepth(uv);
-        if (!SST_IsSurface(rawDepth))
+        float opaqueRawDepth = SST_SampleDepth(uv);
+        float3 opaqueNormalWS = SampleSceneNormals(uv);
+        float rawDepth;
+        float3 normalWS;
+        if (!SSGI_SelectReceiver(uv, opaqueRawDepth, opaqueNormalWS, rawDepth, normalWS))
             return scene;
+        normalWS = normalize(normalWS);
 
         float visibility = 1.0;
         if (_SSGIModuleFlags.x > 0.5)
@@ -66,7 +71,6 @@ Shader "PostProcess/SSGI/Composite"
         if (_SSGIModuleFlags.z > 0.5)
         {
             float3 positionWS = SST_WorldPosition(uv, rawDepth);
-            float3 normalWS = normalize(SampleSceneNormals(uv));
             float3 viewToCameraWS = GetWorldSpaceNormalizeViewDir(positionWS);
             float fresnel = 0.04 + 0.96 * pow(1.0 - saturate(dot(normalWS, viewToCameraWS)), 5.0);
             fresnel *= 1.0 - _SSGIRoughness * 0.5;
@@ -89,6 +93,8 @@ Shader "PostProcess/SSGI/Composite"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag_Composite
+            #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_DEPTH
+            #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_NORMAL
             ENDHLSL
         }
     }

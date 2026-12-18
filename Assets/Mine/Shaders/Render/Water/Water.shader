@@ -268,6 +268,26 @@ Shader "Render/Water"
     {
         return 0;
     }
+
+    struct NormalVaryings
+    {
+        float4 positionCS : SV_POSITION;
+        float3 normalWS   : TEXCOORD0;
+    };
+
+    NormalVaryings NormalVert(WaterAttributes input)
+    {
+        NormalVaryings output;
+        float3 positionWS = TransformObjectToWorld(input.positionOS);
+        output.positionCS = TransformWorldToHClip(positionWS);
+        output.normalWS   = TransformObjectToWorldNormal(input.normalOS);
+        return output;
+    }
+
+    half4 NormalFrag(NormalVaryings input) : SV_Target
+    {
+        return half4(normalize(input.normalWS), 1.0);
+    }
     ENDHLSL
 
     SubShader
@@ -342,6 +362,25 @@ Shader "Render/Water"
             HLSLPROGRAM
             #pragma vertex DepthOnlyVert
             #pragma fragment DepthOnlyFrag
+            ENDHLSL
+        }
+
+        // 法线捕获：与 TransparentDepth 一致，使用未细分的原始平面网格和法线。
+        Pass
+        {
+            Name "TransparentNormal"
+            Tags { "LightMode" = "TransparentNormal" }
+
+            Cull Back
+            ZWrite On
+            ZTest LEqual
+            Blend One Zero
+            ColorMask RGBA
+
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex NormalVert
+            #pragma fragment NormalFrag
             ENDHLSL
         }
     }

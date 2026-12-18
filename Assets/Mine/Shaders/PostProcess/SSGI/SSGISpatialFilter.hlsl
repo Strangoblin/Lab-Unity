@@ -20,11 +20,18 @@ float4 SSGISpatial_Resolve(float2 uv, float2 sourceTexelSize, float radius,
             float2 offset = float2(sampleX, sampleY);
             float2 sampleUV = saturate(uv + offset * sourceTexelSize * radius);
             float sampleRawDepth = SST_SampleDepth(sampleUV);
+            float3 sampleNormal = SampleSceneNormals(sampleUV);
+#if defined(SSGI_TRANSPARENT_TRACE_INCLUDED) && defined(SCREEN_SPACE_TRACE_INCLUDED)
+            float selectedRawDepth;
+            float3 selectedNormal;
+            SSGI_SelectReceiver(sampleUV, sampleRawDepth, sampleNormal, selectedRawDepth, selectedNormal);
+            sampleRawDepth = selectedRawDepth;
+            sampleNormal = selectedNormal;
+#endif
             if (!SST_IsSurface(sampleRawDepth))
                 continue;
             float4 sampleValue = SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, sampleUV, 0);
             float sampleDepth = SST_EyeDepth(sampleRawDepth);
-            float3 sampleNormal = SampleSceneNormals(sampleUV);
             if (normalizeSampleNormals)
             {
                 if (dot(sampleNormal, sampleNormal) < 0.25)

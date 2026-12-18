@@ -98,9 +98,6 @@ MonoBehaviour:
     jitterStrength: 0
     intensity: 0.25
     occludeWithClouds: 1
-    layerMask:
-      serializedVersion: 2
-      m_Bits: 256
     passEvent: 500
     debug: 0
 --- !u!114 &-4968987183116551271
@@ -263,9 +260,6 @@ MonoBehaviour:
     normalizedRadius: 0.05
     jitterStrength: 1
     intensity: 0.5
-    layerMask:
-      serializedVersion: 2
-      m_Bits: 4294967295
     passEvent: 400
     debug: 0
 --- !u!114 &1867104520618675128
@@ -283,20 +277,17 @@ MonoBehaviour:
   m_Active: 1
   captureColor: 1
   captureView: 1
-  viewLayerMask:
-    serializedVersion: 2
-    m_Bits: 256
   captureDepth: 1
-  captureShadowColor: 1
-  captureShadowDepth: 1
+  depthPassEvent: 500
+  captureNormal: 1
+  normalPassEvent: 500
   shadow:
+    captureColor: 1
+    captureDepth: 1
     resolution: 256
     padding: 1.25
     depthPadding: 10
     depthBias: 0.003
-    layerMask:
-      serializedVersion: 2
-      m_Bits: 256
     passEvent: 250
 --- !u!114 &2669520963029075480
 MonoBehaviour:
@@ -415,10 +406,11 @@ MonoBehaviour:
       normalBias: 0.03
       traceBackend: 0
       experimentalHiZ: 0
-      roughness: 1
+      roughness: 0
     performance:
       ao: 1
       diffuseGI: 1
+      diffuseUpdateRate: 0
       specularGI: 1
     intensity:
       ao: 1

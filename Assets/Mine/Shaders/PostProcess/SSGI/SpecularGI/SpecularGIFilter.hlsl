@@ -8,12 +8,13 @@
 
 float4 SpecularGI_SpatialResolve(float2 uv)
 {
-    float rawDepth = SST_SampleDepth(uv);
-    if (!SST_IsSurface(rawDepth))
+    float rawDepth;
+    float3 centerNormal;
+    if (!SpecularGI_Receiver(uv, rawDepth, centerNormal))
         return 0.0;
 
     float centerDepth = SST_EyeDepth(rawDepth);
-    float3 centerNormal = SampleSceneNormals(uv);
+    centerNormal = normalize(centerNormal);
     float4 center = SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, uv, 0);
     float4 resolved = SSGISpatial_Resolve(uv, _BlitTexture_TexelSize.xy, _SpatialRadius,
         centerDepth, centerNormal, 2.0, 32.0, false, center);
@@ -23,12 +24,13 @@ float4 SpecularGI_SpatialResolve(float2 uv)
 
 float4 SpecularGI_Upsample(float2 uv)
 {
-    float rawDepth = SST_SampleDepth(uv);
-    if (!SST_IsSurface(rawDepth))
+    float rawDepth;
+    float3 centerNormal;
+    if (!SpecularGI_Receiver(uv, rawDepth, centerNormal))
         return 0.0;
 
     float centerDepth = SST_EyeDepth(rawDepth);
-    float3 centerNormal = normalize(SampleSceneNormals(uv));
+    centerNormal = normalize(centerNormal);
     float2 pixel = uv * _BlitTexture_TexelSize.zw - 0.5;
     float2 basePixel = floor(pixel);
     float2 fraction = frac(pixel);
@@ -43,12 +45,13 @@ float4 SpecularGI_Upsample(float2 uv)
         if (any(sampleUV <= 0.0) || any(sampleUV >= 1.0))
             continue;
 
-        float sampleRawDepth = SST_SampleDepth(sampleUV);
-        if (!SST_IsSurface(sampleRawDepth))
+        float sampleRawDepth;
+        float3 sampleNormal;
+        if (!SpecularGI_Receiver(sampleUV, sampleRawDepth, sampleNormal))
             continue;
 
         float depthWeight = exp2(-abs(SST_EyeDepth(sampleRawDepth) - centerDepth) * 2.0);
-        float normalWeight = pow(saturate(dot(centerNormal, normalize(SampleSceneNormals(sampleUV)))), 32.0);
+        float normalWeight = pow(saturate(dot(centerNormal, normalize(sampleNormal))), 32.0);
         float2 bilinear = lerp(1.0 - fraction, fraction, offset);
         float weight = bilinear.x * bilinear.y * depthWeight * normalWeight;
         accumulated += SAMPLE_TEXTURE2D_X_LOD(

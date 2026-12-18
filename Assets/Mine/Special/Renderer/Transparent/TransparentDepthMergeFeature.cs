@@ -29,9 +29,6 @@ namespace Mine.Rendering
         public sealed class Settings
         {
             [Header("Technical")]
-            [Tooltip("Objects in the transparent queue that write depth. Layer 0 = nothing.")]
-            public LayerMask layerMask = -1;
-
             [Tooltip("URP pass tags drawn for depth. SRPDefaultUnlit covers Unlit / passes without a LightMode tag. DepthOnly suits materials whose pass already writes depth.")]
             public string[] shaderTags = { "UniversalForward", "UniversalForwardOnly", "SRPDefaultUnlit" };
 
@@ -122,7 +119,7 @@ namespace Mine.Rendering
                 }
 
                 TextureHandle depth = resources.cameraDepthTexture;
-                var filtering = new FilteringSettings(RenderQueueRange.transparent, _settings.layerMask);
+                var filtering = new FilteringSettings(RenderQueueRange.transparent, -1);
 
                 using var builder = graph.AddRasterRenderPass<PassData>("Transparent Depth Merge",
                     out PassData passData, profilingSampler);

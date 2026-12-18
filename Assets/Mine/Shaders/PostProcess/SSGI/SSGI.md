@@ -4,14 +4,16 @@
 
 ## 输入、输出与帧内顺序
 
-在统一 SSGI 的 `Switches` 参数组中配置 Diffuse 和 Specular 的 `Depth Input`。Diffuse GI 默认 **Opaque**，Specular GI 默认 **Opaque + Transparent**。**Opaque + Transparent** 直接读取 `TransparentFeature` 发布的 `TransparentDepth`。两路的接收几何和滤波仍使用 URP 相机深度、法线与运动矢量。统一入口在 `AfterRenderingSkybox` 保留不透明 HDR 颜色。若合成也在该事件执行，直接读取当时的相机色。较晚的合成会读取同帧快照追踪，最终合成底图仍来自所选事件。
+在统一 SSGI 的 `Switches` 参数组中配置 Diffuse 和 Specular 的 `Depth Input`。Diffuse GI 默认 **Opaque**，Specular GI 默认 **Opaque + Transparent**。**Opaque + Transparent** 读取 `TransparentFeature` 发布的 `TransparentDepth` 与 `TransparentNormal`。接收几何在没有透明法线时使用 URP 相机深度与法线；透明表面更近时改用透明接收面，滤波 guide 与 Composite 同步使用该接收面。统一入口在 `AfterRenderingSkybox` 保留不透明 HDR 颜色。若合成也在该事件执行，直接读取当时的相机色。较晚的合成会读取同帧快照追踪，最终合成底图仍来自所选事件。
 
 | 选项 | 追踪行为 |
 |---|---|
 | Diffuse · Opaque | 只使用不透明命中面及其颜色 |
-| Diffuse · Opaque + Transparent | 沿通向不透明命中面的线段检查共享遮挡深度，命中遮挡时贡献为零 |
+| Diffuse · Opaque + Transparent | 接收面优先使用更近的透明深度/法线，并沿射线检查共享遮挡深度，命中遮挡时贡献为零 |
 | Specular · Opaque | 从不透明颜色快照取色，未命中按原有置信度回退环境反射 |
-| Specular · Opaque + Transparent | 沿不透明命中之前的线段检查共享遮挡深度，命中遮挡时回退环境反射 |
+| Specular · Opaque + Transparent | 接收面优先使用更近的透明深度/法线，沿不透明命中之前的射线检查共享遮挡深度，命中遮挡时回退环境反射 |
+
+`Opaque + Transparent` 通过 `SSGI_SelectReceiver` 在 Trace、Spatial Resolve / Upsample、Diffuse Resolve 与统一 Composite 中选择透明接收面；`SSGI_TRANSPARENT_DEPTH` 控制深度遮挡，`SSGI_TRANSPARENT_NORMAL` 控制透明接收面，两者独立绑定。
 
 Transparent 管线按 `TransparentDepth` LightMode 收集所有队列的遮挡面。`Transparent.Depth` 在透明绘制前写入不透明队列，`Transparent.Depth.Surfaces` 在 `AfterRenderingTransparents` 将 Water 等透明队列的深度写入同一附件，保留每像素最近层。SSGI 默认在两次写入后直接读取该附件。若提前到透明绘制前，只能使用当时已写入的深度。水面仅参与射线遮挡，追踪取色仍来自不透明快照。见 [TransparentFeature](../../../Special/Renderer/Transparent/README.md#相机空间)。
 

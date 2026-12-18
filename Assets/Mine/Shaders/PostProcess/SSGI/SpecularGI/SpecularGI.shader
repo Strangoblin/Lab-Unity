@@ -31,6 +31,15 @@ Shader "PostProcess/SpecularGI"
     #undef SCREEN_TRACE_LOAD_DEPTH
     #include "Assets/Mine/Shaders/PostProcess/SSGI/ScreenSpaceTrace.hlsl"
     #include "Assets/Mine/Shaders/PostProcess/SSGI/SSGITransparentTrace.hlsl"
+
+    bool SpecularGI_Receiver(float2 uv, out float rawDepth, out float3 normalWS)
+    {
+        float opaqueRaw = SST_SampleDepth(uv);
+        float3 opaqueNormal = SampleSceneNormals(uv);
+        bool selected = SSGI_SelectReceiver(uv, opaqueRaw, opaqueNormal, rawDepth, normalWS);
+        return selected && dot(normalWS, normalWS) > 0.25;
+    }
+
     #include "Assets/Mine/Shaders/PostProcess/SSGI/SpecularGI/SpecularGISampling.hlsl"
     #include "Assets/Mine/Shaders/PostProcess/SSGI/SpecularGI/SpecularGITrace.hlsl"
     #include "Assets/Mine/Shaders/PostProcess/SSGI/SpecularGI/SpecularGIFilter.hlsl"
@@ -41,12 +50,13 @@ Shader "PostProcess/SpecularGI"
     half4 Frag_Trace(Varyings input) : SV_Target
     {
         float2 uv = input.texcoord;
-        float rawDepth = SST_SampleDepth(uv);
-        if (!SST_IsSurface(rawDepth))
+        float rawDepth;
+        float3 normalWS;
+        if (!SpecularGI_Receiver(uv, rawDepth, normalWS))
             return 0.0;
 
         float3 positionWS = SST_WorldPosition(uv, rawDepth);
-        float3 normalWS = normalize(SampleSceneNormals(uv));
+        normalWS = normalize(normalWS);
         float3 viewDirectionWS = -GetWorldSpaceNormalizeViewDir(positionWS);
         if (dot(normalWS, -viewDirectionWS) <= 0.0)
             return 0.0;
@@ -102,12 +112,13 @@ Shader "PostProcess/SpecularGI"
     {
         float2 uv = input.texcoord;
         float4 sceneColor = SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, uv, 0);
-        float rawDepth = SST_SampleDepth(uv);
-        if (!SST_IsSurface(rawDepth) || _Intensity <= 0.0)
+        float rawDepth;
+        float3 normalWS;
+        if (!SpecularGI_Receiver(uv, rawDepth, normalWS) || _Intensity <= 0.0)
             return sceneColor;
 
         float3 positionWS = SST_WorldPosition(uv, rawDepth);
-        float3 normalWS = normalize(SampleSceneNormals(uv));
+        normalWS = normalize(normalWS);
         float3 viewToCameraWS = GetWorldSpaceNormalizeViewDir(positionWS);
         float fresnel = 0.04 + 0.96 * pow(1.0 - saturate(dot(normalWS, viewToCameraWS)), 5.0);
         fresnel *= 1.0 - _Roughness * 0.5;
@@ -148,6 +159,7 @@ Shader "PostProcess/SpecularGI"
             #pragma fragment Frag_Trace
             #pragma multi_compile_local_fragment _ SSGI_TRACE_RAY SSGI_TRACE_HIZ
             #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_DEPTH
+            #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_NORMAL
             ENDHLSL
         }
 
@@ -158,6 +170,8 @@ Shader "PostProcess/SpecularGI"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag_Spatial
+            #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_DEPTH
+            #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_NORMAL
             ENDHLSL
         }
 
@@ -168,6 +182,8 @@ Shader "PostProcess/SpecularGI"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag_Upsample
+            #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_DEPTH
+            #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_NORMAL
             ENDHLSL
         }
 
@@ -178,6 +194,8 @@ Shader "PostProcess/SpecularGI"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag_Composite
+            #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_DEPTH
+            #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_NORMAL
             ENDHLSL
         }
 

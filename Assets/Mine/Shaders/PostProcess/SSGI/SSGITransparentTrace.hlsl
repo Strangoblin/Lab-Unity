@@ -5,9 +5,40 @@
 #ifndef SSGI_TRANSPARENT_TRACE_INCLUDED
 #define SSGI_TRANSPARENT_TRACE_INCLUDED
 
-#if defined(SSGI_TRANSPARENT_DEPTH) && defined(SCREENSPACETRACEFUNCTION_HLSL_INCLUDED)
+#if defined(SSGI_TRANSPARENT_DEPTH) && defined(SCREEN_SPACE_TRACE_INCLUDED)
 TEXTURE2D_X_FLOAT(_SSGITransparentDepth);
+#endif
+#if defined(SSGI_TRANSPARENT_NORMAL) && defined(SCREEN_SPACE_TRACE_INCLUDED)
+TEXTURE2D_X_FLOAT(_SSGITransparentNormal);
+#endif
 
+#if defined(SCREEN_SPACE_TRACE_INCLUDED)
+// Transparent surface wins the receiver mask when it is in front of the opaque depth.
+bool SSGI_SelectReceiver(float2 uv, float opaqueRawDepth, float3 opaqueNormalWS,
+    out float rawDepth, out float3 normalWS)
+{
+    rawDepth = opaqueRawDepth;
+    normalWS = opaqueNormalWS;
+#if defined(SSGI_TRANSPARENT_DEPTH) && defined(SSGI_TRANSPARENT_NORMAL)
+    float2 sampleUV = ClampAndScaleUVForBilinear(UnityStereoTransformScreenSpaceTex(uv),
+        _CameraDepthTexture_TexelSize.xy);
+    float transparentRaw = SAMPLE_TEXTURE2D_X_LOD(_SSGITransparentDepth, sampler_PointClamp, sampleUV, 0).r;
+    float4 transparentNormal = SAMPLE_TEXTURE2D_X_LOD(_SSGITransparentNormal, sampler_PointClamp, sampleUV, 0);
+    if (SST_IsSurface(transparentRaw) && transparentNormal.a > 0.5
+        && dot(transparentNormal.xyz, transparentNormal.xyz) > 0.25
+        && (!SST_IsSurface(opaqueRawDepth)
+            || SST_EyeDepth(transparentRaw) < SST_EyeDepth(opaqueRawDepth)))
+    {
+        rawDepth = transparentRaw;
+        normalWS = transparentNormal.xyz;
+        return true;
+    }
+#endif
+    return SST_IsSurface(opaqueRawDepth);
+}
+#endif
+
+#if defined(SSGI_TRANSPARENT_DEPTH) && defined(SCREENSPACETRACEFUNCTION_HLSL_INCLUDED)
 bool SSGI_TraceTransparent(float3 originWS, float3 directionWS, float minDistance, float maxDistance,
     ScreenTraceContext context, int stepCount)
 {

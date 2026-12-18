@@ -28,8 +28,10 @@ public class SSGIFeature : ScriptableRendererFeature
         public DiffuseGIFeature.Settings diffuseGI = new();
         public SpecularGIFeature.Settings specularGI = new();
 
-        [Header("Artistic")]
+        [Header("Performance")]
         public SSGIPerformanceControls performance = new();
+        
+        [Header("Artistic")]
         public SSGIIntensityControls intensity = new();
         public SSGITemporalControls temporal = new();
         public SSGIBranchControls switches = new();
@@ -126,6 +128,8 @@ public class SSGIFeature : ScriptableRendererFeature
             public Vector4 flags;
             public float roughness;
             public float debug;
+            public TextureHandle transparentDepth;
+            public TextureHandle transparentNormal;
         }
 
         static readonly int AOTextureID = Shader.PropertyToID("_SSGIAOTexture");
@@ -233,9 +237,13 @@ public class SSGIFeature : ScriptableRendererFeature
                 switches.diffuseDepthInput == SSGIBranchControls.DepthInput.OpaqueAndTransparent;
             bool specularUsesTransparents = SpecularEnabled &&
                 switches.specularDepthInput == SSGIBranchControls.DepthInput.OpaqueAndTransparent;
-            TextureHandle transparentDepth = diffuseUsesTransparents || specularUsesTransparents
-                ? SSGITransparentDepth.Get(graph, frameData, resources.cameraDepthTexture)
-                : default;
+            TextureHandle transparentDepth = default;
+            TextureHandle transparentNormal = default;
+            if (diffuseUsesTransparents || specularUsesTransparents)
+            {
+                transparentDepth = SSGITransparentDepth.Get(graph, frameData, resources.cameraDepthTexture);
+                transparentNormal = SSGITransparentDepth.GetNormal(graph, frameData, resources.cameraDepthTexture);
+            }
 
             _temporal.BeginFrame(frameData);
             int frameIndex = _temporal.FrameIndex;
@@ -244,11 +252,14 @@ public class SSGIFeature : ScriptableRendererFeature
                 ? _aoPass.RecordIntegrated(graph, frameData, scene, frameIndex,
                     _settings.performance.ao) : TextureHandle.nullHandle;
             TextureHandle diffuse = RecordDiffuse(graph, frameData, resources, opaqueColor,
-                diffuseUsesTransparents ? transparentDepth : default, out var vertexDiffuse);
+                diffuseUsesTransparents ? transparentDepth : default,
+                diffuseUsesTransparents ? transparentNormal : default, out var vertexDiffuse);
             TextureHandle specular = SpecularEnabled
                 ? _specularPass.RecordIntegrated(graph, frameData, opaqueColor, frameIndex,
                     _settings.performance.specularGI, _settings.specularGI.roughness,
-                    out specularHistoryKey, specularUsesTransparents ? transparentDepth : default) : TextureHandle.nullHandle;
+                    out specularHistoryKey,
+                    specularUsesTransparents ? transparentDepth : default,
+                    specularUsesTransparents ? transparentNormal : default) : TextureHandle.nullHandle;
 
             if (ao.IsValid())
                 ao = _temporal.Resolve(graph, frameData, ao,
@@ -284,8 +295,11 @@ public class SSGIFeature : ScriptableRendererFeature
                     specular.IsValid() ? 1f : 0f, vertexDiffuse.IsValid() ? 1f : 0f);
                 data.roughness = Mathf.Clamp01(_settings.specularGI.roughness);
                 data.debug = (float)_settings.debug;
+                data.transparentDepth = transparentDepth;
+                data.transparentNormal = transparentNormal;
 
                 builder.UseTexture(scene, AccessFlags.Read);
+                SSGITransparentDepth.DeclareRead(builder, transparentDepth, transparentNormal);
                 builder.UseTexture(resources.cameraDepthTexture, AccessFlags.Read);
                 builder.UseTexture(resources.cameraNormalsTexture, AccessFlags.Read);
                 if (ao.IsValid())
@@ -312,6 +326,9 @@ public class SSGIFeature : ScriptableRendererFeature
                         context.cmd.SetGlobalTexture(VertexDiffuseTextureID, pass.vertexDiffuse);
                     if (pass.specular.IsValid())
                         context.cmd.SetGlobalTexture(SpecularTextureID, pass.specular);
+                    CoreUtils.SetKeyword(pass.material, "SSGI_TRANSPARENT_DEPTH", pass.transparentDepth.IsValid());
+                    CoreUtils.SetKeyword(pass.material, "SSGI_TRANSPARENT_NORMAL", pass.transparentNormal.IsValid());
+                    SSGITransparentDepth.Bind(context.cmd, pass.transparentDepth, pass.transparentNormal);
                     Blitter.BlitTexture(context.cmd, pass.scene, new Vector4(1f, 1f, 0f, 0f), pass.material, 0);
                 });
             }
@@ -320,7 +337,7 @@ public class SSGIFeature : ScriptableRendererFeature
         }
 
         TextureHandle RecordDiffuse(RenderGraph graph, ContextContainer frameData, UniversalResourceData resources,
-            TextureHandle source, TextureHandle transparentDepth,
+            TextureHandle source, TextureHandle transparentDepth, TextureHandle transparentNormal,
             out TextureHandle vertexDiffuse)
         {
             vertexDiffuse = TextureHandle.nullHandle;
@@ -356,7 +373,7 @@ public class SSGIFeature : ScriptableRendererFeature
 
             int interval = DiffuseInterval(history != null ? manager : null);
             int settings = interval > 1
-                ? DiffuseScheduleKey(history != null, transparentDepth.IsValid()) : 0;
+                ? DiffuseScheduleKey(history != null, transparentDepth.IsValid(), transparentNormal.IsValid()) : 0;
             if (history != null)
             {
                 int? requested = vertexOnly ? settings : (int?)null;
@@ -372,7 +389,7 @@ public class SSGIFeature : ScriptableRendererFeature
             SSGITemporalFilter.HistoryKey key = default;
             TextureHandle diffuse = trace
                 ? _diffusePass.RecordIntegrated(graph, frameData, source, sample,
-                    _settings.performance.diffuseGI, out key, transparentDepth)
+                    _settings.performance.diffuseGI, out key, transparentDepth, transparentNormal)
                 : TextureHandle.nullHandle;
 
             if (history != null)
@@ -408,12 +425,12 @@ public class SSGIFeature : ScriptableRendererFeature
 
         // The effective trace key (including Hi-Z availability) only exists after recording.
         // Check requested inputs first so a change cannot wait for the next scheduled trace.
-        int DiffuseScheduleKey(bool vertex, bool depth)
+        int DiffuseScheduleKey(bool vertex, bool depth, bool normal)
         {
             var gi = _settings.diffuseGI;
             int geometry = HashCode.Combine(gi.maxDistance, gi.thickness, gi.normalBias, gi.depthSigma);
             return HashCode.Combine(geometry, _settings.trace.mode, _settings.trace.depthPyramidShader,
-                _settings.performance.diffuseGI, _settings.temporal.diffuseGI > 0f, vertex, depth);
+                _settings.performance.diffuseGI, _settings.temporal.diffuseGI > 0f, vertex, depth, normal);
         }
 
         bool AOEnabled => _aoPass != null && _settings.intensity.ao > 0f;

@@ -14,21 +14,27 @@ namespace Mine.Rendering
             EditorGUILayout.LabelField("HDR Color", EditorStyles.boldLabel);
             DrawCapture(nameof(TransparentFeature.captureColor), "Capture Snapshot");
             DrawCapture(nameof(TransparentFeature.captureView), "Capture Glass Transmission");
-            DrawLayerMask(serializedObject.FindProperty(nameof(TransparentFeature.viewLayerMask)));
 
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Depth", EditorStyles.boldLabel);
             DrawCapture(nameof(TransparentFeature.captureDepth));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(TransparentFeature.depthPassEvent)));
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("Shadow Color", EditorStyles.boldLabel);
-            DrawCapture(nameof(TransparentFeature.captureShadowColor));
+            EditorGUILayout.LabelField("Normal", EditorStyles.boldLabel);
+            DrawCapture(nameof(TransparentFeature.captureNormal));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(TransparentFeature.normalPassEvent)));
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("Shadow Depth", EditorStyles.boldLabel);
-            DrawCapture(nameof(TransparentFeature.captureShadowDepth));
+            EditorGUILayout.LabelField("Shadow", EditorStyles.boldLabel);
             SerializedProperty shadow = serializedObject.FindProperty(nameof(TransparentFeature.shadow));
-            DrawShadowSettings(shadow);
+            DrawShadowField(shadow, nameof(TransparentFeature.ShadowSettings.captureColor), "Capture Color");
+            DrawShadowField(shadow, nameof(TransparentFeature.ShadowSettings.captureDepth), "Capture Depth");
+            EditorGUILayout.PropertyField(shadow.FindPropertyRelative(nameof(TransparentFeature.ShadowSettings.resolution)));
+            EditorGUILayout.PropertyField(shadow.FindPropertyRelative(nameof(TransparentFeature.ShadowSettings.padding)));
+            EditorGUILayout.PropertyField(shadow.FindPropertyRelative(nameof(TransparentFeature.ShadowSettings.depthPadding)));
+            EditorGUILayout.PropertyField(shadow.FindPropertyRelative(nameof(TransparentFeature.ShadowSettings.depthBias)));
+            EditorGUILayout.PropertyField(shadow.FindPropertyRelative(nameof(TransparentFeature.ShadowSettings.passEvent)));
 
             serializedObject.ApplyModifiedProperties();
         }
@@ -39,26 +45,10 @@ namespace Mine.Rendering
             EditorGUILayout.PropertyField(capture, new GUIContent(label, capture.tooltip));
         }
 
-        private static void DrawLayerMask(SerializedProperty mask)
+        private static void DrawShadowField(SerializedProperty shadow, string fieldName, string label)
         {
-            EditorGUILayout.PropertyField(mask, new GUIContent("Layer Mask", mask.tooltip));
-        }
-
-        private static void DrawShadowSettings(SerializedProperty shadow)
-        {
-            shadow.isExpanded = EditorGUILayout.Foldout(shadow.isExpanded, "Shared Shadow Settings", true);
-            if (!shadow.isExpanded)
-                return;
-
-            using (new EditorGUI.IndentLevelScope())
-            {
-                DrawLayerMask(shadow.FindPropertyRelative(nameof(TransparentFeature.ShadowSettings.layerMask)));
-                EditorGUILayout.PropertyField(shadow.FindPropertyRelative(nameof(TransparentFeature.ShadowSettings.resolution)));
-                EditorGUILayout.PropertyField(shadow.FindPropertyRelative(nameof(TransparentFeature.ShadowSettings.padding)));
-                EditorGUILayout.PropertyField(shadow.FindPropertyRelative(nameof(TransparentFeature.ShadowSettings.depthPadding)));
-                EditorGUILayout.PropertyField(shadow.FindPropertyRelative(nameof(TransparentFeature.ShadowSettings.depthBias)));
-                EditorGUILayout.PropertyField(shadow.FindPropertyRelative(nameof(TransparentFeature.ShadowSettings.passEvent)));
-            }
+            SerializedProperty field = shadow.FindPropertyRelative(fieldName);
+            EditorGUILayout.PropertyField(field, new GUIContent(label, field.tooltip));
         }
     }
 }

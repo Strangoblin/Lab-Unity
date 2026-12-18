@@ -75,6 +75,7 @@ public class SpecularGIFeature : ScriptableRendererFeature
             public int pyramidMipCount;
             public Vector4 pyramidSize;
             public TextureHandle transparentDepth;
+            public TextureHandle transparentNormal;
         }
 
         sealed class CompositeData
@@ -128,16 +129,17 @@ public class SpecularGIFeature : ScriptableRendererFeature
 
         public TextureHandle RecordIntegrated(RenderGraph graph, ContextContainer frameData,
             TextureHandle source, int frameIndex, SSGIQuality performance, float roughness,
-            out SSGITemporalFilter.HistoryKey historyKey, TextureHandle transparentDepth = default)
+            out SSGITemporalFilter.HistoryKey historyKey, TextureHandle transparentDepth = default,
+            TextureHandle transparentNormal = default)
         {
             return RecordSpatial(graph, frameData, source, frameIndex,
-                performance, roughness, out _, out historyKey, transparentDepth);
+                performance, roughness, out _, out historyKey, transparentDepth, transparentNormal);
         }
 
         TextureHandle RecordSpatial(RenderGraph graph, ContextContainer frameData,
             TextureHandle inputSource, int frameIndex, SSGIQuality performance,
             float roughness, out TextureHandle traceOutput, out SSGITemporalFilter.HistoryKey historyKey,
-            TextureHandle transparentDepth = default)
+            TextureHandle transparentDepth = default, TextureHandle transparentNormal = default)
         {
             traceOutput = TextureHandle.nullHandle;
             historyKey = default;
@@ -201,6 +203,7 @@ public class SpecularGIFeature : ScriptableRendererFeature
                 data.backend = backend;
                 data.pyramid = pyramid;
                 data.transparentDepth = transparentDepth;
+                data.transparentNormal = transparentNormal;
                 data.pyramidMipCount = pyramidMipCount;
                 data.pyramidSize = new Vector4(camera.cameraTargetDescriptor.width, camera.cameraTargetDescriptor.height, 0f, 0f);
                 Texture environment = ReflectionProbe.defaultTexture;
@@ -208,7 +211,8 @@ public class SpecularGIFeature : ScriptableRendererFeature
                     new Vector4(data.roughness, pyramid.IsValid() ? 1f : 0f, data.spatialRadius, downsample),
                     ReflectionProbe.defaultTextureHDRDecodeValues, _material.shader.GetInstanceID(),
                     environment != null ? environment.GetInstanceID() : 0,
-                    environment != null ? environment.updateCount : 0u, transparentDepth.IsValid());
+                    environment != null ? environment.updateCount : 0u, transparentDepth.IsValid(),
+                    transparentNormal.IsValid());
 
                 builder.UseTexture(source, AccessFlags.Read);
                 builder.UseTexture(trace, AccessFlags.ReadWrite);
@@ -221,7 +225,7 @@ public class SpecularGIFeature : ScriptableRendererFeature
                     builder.UseTexture(pyramid, AccessFlags.Read);
                     builder.AllowGlobalStateModification(true);
                 }
-                SSGITransparentDepth.DeclareRead(builder, transparentDepth);
+                SSGITransparentDepth.DeclareRead(builder, transparentDepth, transparentNormal);
                 builder.UseAllGlobalTextures(true);
                 builder.SetRenderFunc((TraceData pass, UnsafeGraphContext context) =>
                 {
@@ -235,7 +239,8 @@ public class SpecularGIFeature : ScriptableRendererFeature
                     pass.material.SetVector(Settings.PyramidSizeID, pass.pyramidSize);
                     CommandBuffer commandBuffer = CommandBufferHelpers.GetNativeCommandBuffer(context.cmd);
                     CoreUtils.SetKeyword(pass.material, "SSGI_TRANSPARENT_DEPTH", pass.transparentDepth.IsValid());
-                    SSGITransparentDepth.Bind(context.cmd, pass.transparentDepth);
+                    CoreUtils.SetKeyword(pass.material, "SSGI_TRANSPARENT_NORMAL", pass.transparentNormal.IsValid());
+                    SSGITransparentDepth.Bind(context.cmd, pass.transparentDepth, pass.transparentNormal);
                     if (pass.pyramid.IsValid())
                         commandBuffer.SetGlobalTexture(Settings.PyramidID, pass.pyramid);
                     Blitter.BlitCameraTexture(commandBuffer, pass.source, pass.trace, pass.material, 0);
