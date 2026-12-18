@@ -3,8 +3,8 @@ Shader "InteractionManager/InteractorObject"
     // ═══════════════════════════════════════════════════════════════
     //  互动物体 Shader — 两个 Pass，两个相机各取一个：
     //
-    //  Pass 0 "InteractionCapture" (LightMode = InteractionCapture)
-    //      InteractionCaptureFeature 的颜色捕获用它：采样 _CameraDepthTexture，
+    //  Pass 0 "Interaction" (LightMode = Interaction)
+    //      InteractionFeature 的颜色捕获用它：采样 _CameraDepthTexture，
     //      输出穿透深度到交互 RT。只有挂了该 Feature 的正交相机会命中这个 Tag。
     //
     //  Pass 1 "Forward" (LightMode = UniversalForward)
@@ -16,7 +16,7 @@ Shader "InteractionManager/InteractorObject"
     Properties
     {
         // 物体互动强度。它缩放捕获到的穿透深度（1 = 1 m），所以是「物体推水有多重」的总音量，
-        // 与水体参数（WaterInteractionProcessor._clarity）完全解耦：换物体 = 换这个材质值。
+        // 物体强度独立于水面波纹的传播速度与消散速度。
         // 实测有效区间约 0.05~0.45：捕获值 saturate 到 0..1、水面输出钳位 ±1，
         // 再往上先下压饱和、后整体过冲（1 = 削顶，2 = 失真）。默认取 0.4 ≈ 未饱和的最大值。
         // 注意它同时是地面压痕的饱和点：press = d · _Intensity · _ContactGain（子集里恒为 5），
@@ -67,8 +67,8 @@ Shader "InteractionManager/InteractorObject"
 
         Pass
         {
-            Name "InteractionCapture"
-            Tags { "LightMode" = "InteractionCapture" }
+            Name "Interaction"
+            Tags { "LightMode" = "Interaction" }
 
             Cull Front
             ZWrite Off

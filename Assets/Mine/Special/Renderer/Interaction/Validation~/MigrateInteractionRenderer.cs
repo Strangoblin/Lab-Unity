@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════
-//  Migrate IA_Renderer — CustomRendererData (legacy) → UniversalRendererData + InteractionCaptureFeature.
+//  Migrate IA_Renderer — CustomRendererData (legacy) → UniversalRendererData + InteractionFeature.
 // ════════════════════════════════════════════════════════════════
 using System;
 using System.Text;
@@ -42,8 +42,8 @@ public class Script
         data.transparentLayerMask = 0;
         data.prepassLayerMask = 0;
 
-        var feature = ScriptableObject.CreateInstance<Mine.Rendering.InteractionCaptureFeature>();
-        feature.name = "Interaction Capture";
+        var feature = ScriptableObject.CreateInstance<Mine.Rendering.InteractionFeature>();
+        feature.name = "Interaction";
         feature.settings.copyDepth = copyDepth;
         feature.settings.copyColor = copyColor;
         feature.settings.copyNormal = copyNormal;

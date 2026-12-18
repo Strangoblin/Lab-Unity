@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════
-//  Interaction Capture Feature — orthographic interaction-camera capture.
+//  Interaction Feature — orthographic interaction-camera capture.
 // ════════════════════════════════════════════════════════════════
 using System.Collections.Generic;
 using UnityEngine;
@@ -14,39 +14,30 @@ namespace Mine.Rendering
     /// <summary>
     /// Interaction pipeline: captures the orthographic interaction camera's colour (and optional
     /// depth / normals) restricted to configured layers. Colour carries the penetration depth
-    /// written by <c>InteractionCapture</c> passes.
+    /// written by <c>Interaction</c> passes.
     /// </summary>
     /// <remarks>
     /// Attach this feature to a dedicated <see cref="UniversalRendererData"/> whose own layer masks are
     /// all empty: URP then draws no opaques, transparents or prepasses of its own, and this feature owns
     /// the camera target. Depth is published as <c>_InteractionDepthTexture</c>, normals as
-    /// <c>_CameraNormalTexture</c>, and the colour pass clears the camera target to transparent black
-    /// before drawing its own layer set.
+    /// <c>_CameraNormalTexture</c>, and both handles are also exposed on
+    /// <see cref="InteractionFrameResources"/> for RenderGraph consumers. The colour pass
+    /// clears the camera target to transparent black before drawing its own layer set.
     /// </remarks>
-    public sealed class InteractionCaptureFeature : ScriptableRendererFeature
+    public sealed class InteractionFeature : ScriptableRendererFeature
     {
         [System.Serializable]
         public sealed class Settings
         {
             [Header("Outputs")]
-            [Tooltip("Capture layer-restricted depth into _InteractionDepthTexture.")]
+            [Tooltip("Capture objects declaring DepthOnly into _InteractionDepthTexture.")]
             public bool copyDepth = true;
 
-            [Tooltip("Capture interaction geometry into the camera colour target.")]
+            [Tooltip("Capture objects declaring Interaction into the camera colour target.")]
             public bool copyColor = true;
 
-            [Tooltip("Capture layer-restricted normals into _CameraNormalTexture.")]
+            [Tooltip("Capture objects declaring DepthNormals into _CameraNormalTexture.")]
             public bool copyNormal = false;
-
-            [Header("Layers")]
-            [Tooltip("Objects whose depth is captured. Layer 0 = nothing.")]
-            public LayerMask depthLayerMask = -1;
-
-            [Tooltip("Objects drawn into the colour target. Layer 0 = nothing.")]
-            public LayerMask colorLayerMask = -1;
-
-            [Tooltip("Objects whose normals are captured. Layer 0 = nothing.")]
-            public LayerMask normalLayerMask = -1;
 
             [Header("Queue")]
             [Tooltip("Draw every queue and move the capture behind transparency instead of capturing opaque only.")]
@@ -108,13 +99,13 @@ namespace Mine.Rendering
 
         static RendererListHandle CreateList(RenderGraph graph, UniversalRenderingData renderingData,
             UniversalCameraData cameraData, UniversalLightData lightData, List<ShaderTagId> tags,
-            RenderQueueRange queue, LayerMask layerMask, SortingCriteria sorting)
+            RenderQueueRange queue, SortingCriteria sorting)
         {
             DrawingSettings drawSettings = RenderingUtils.CreateDrawingSettings(tags, renderingData,
                 cameraData, lightData, sorting);
             drawSettings.perObjectData = PerObjectData.None;
 
-            var filtering = new FilteringSettings(queue, layerMask);
+            var filtering = new FilteringSettings(queue, -1);
             var parameters = new RendererListParams(renderingData.cullResults, drawSettings, filtering);
             return graph.CreateRendererList(parameters);
         }
@@ -158,7 +149,7 @@ namespace Mine.Rendering
             public DepthCapturePass(Settings settings)
             {
                 _settings = settings;
-                profilingSampler = new ProfilingSampler("Interaction Capture Depth");
+                profilingSampler = new ProfilingSampler("Interaction Depth");
                 // Only private textures are written; the camera colour target is untouched.
                 requiresIntermediateTexture = false;
             }
@@ -173,21 +164,23 @@ namespace Mine.Rendering
                     ? RenderQueueRange.all
                     : RenderQueueRange.opaque;
 
-                if (_settings.copyDepth)
-                    RecordDepth(graph, renderingData, cameraData, lightData, queue);
-
-                if (_settings.copyNormal)
-                    RecordNormals(graph, renderingData, cameraData, lightData, queue);
+                InteractionFrameResources output = InteractionFrameResources.Get(frameData);
+                output.Depth = _settings.copyDepth
+                    ? RecordDepth(graph, renderingData, cameraData, lightData, queue)
+                    : TextureHandle.nullHandle;
+                output.Normals = _settings.copyNormal
+                    ? RecordNormals(graph, renderingData, cameraData, lightData, queue)
+                    : TextureHandle.nullHandle;
             }
 
-            void RecordDepth(RenderGraph graph, UniversalRenderingData renderingData,
+            TextureHandle RecordDepth(RenderGraph graph, UniversalRenderingData renderingData,
                 UniversalCameraData cameraData, UniversalLightData lightData, RenderQueueRange queue)
             {
                 TextureHandle depth = graph.CreateTexture(CreateDepthDesc(cameraData, "_InteractionDepthTexture"));
                 RendererListHandle list = CreateList(graph, renderingData, cameraData, lightData, DepthOnlyTags,
-                    queue, _settings.depthLayerMask, cameraData.defaultOpaqueSortFlags);
+                    queue, cameraData.defaultOpaqueSortFlags);
 
-                using var builder = graph.AddRasterRenderPass<PassData>("Interaction Capture Depth",
+                using var builder = graph.AddRasterRenderPass<PassData>("Interaction Depth",
                     out PassData passData, profilingSampler);
                 passData.list = list;
                 builder.UseRendererList(list);
@@ -201,9 +194,10 @@ namespace Mine.Rendering
                 builder.AllowGlobalStateModification(true);
                 builder.SetRenderFunc((PassData data, RasterGraphContext context) =>
                     context.cmd.DrawRendererList(data.list));
+                return depth;
             }
 
-            void RecordNormals(RenderGraph graph, UniversalRenderingData renderingData,
+            TextureHandle RecordNormals(RenderGraph graph, UniversalRenderingData renderingData,
                 UniversalCameraData cameraData, UniversalLightData lightData, RenderQueueRange queue)
             {
                 RenderTextureDescriptor cameraDesc = cameraData.cameraTargetDescriptor;
@@ -222,9 +216,9 @@ namespace Mine.Rendering
                 TextureHandle depth = graph.CreateTexture(CreateDepthDesc(cameraData, "_CameraNormalDepth"));
 
                 RendererListHandle list = CreateList(graph, renderingData, cameraData, lightData, DepthNormalTags,
-                    queue, _settings.normalLayerMask, cameraData.defaultOpaqueSortFlags);
+                    queue, cameraData.defaultOpaqueSortFlags);
 
-                using var builder = graph.AddRasterRenderPass<PassData>("Interaction Capture Normals",
+                using var builder = graph.AddRasterRenderPass<PassData>("Interaction Normals",
                     out PassData passData, profilingSampler);
                 passData.list = list;
                 builder.UseRendererList(list);
@@ -237,6 +231,7 @@ namespace Mine.Rendering
                 builder.AllowGlobalStateModification(true);
                 builder.SetRenderFunc((PassData data, RasterGraphContext context) =>
                     context.cmd.DrawRendererList(data.list));
+                return normals;
             }
         }
 
@@ -247,18 +242,9 @@ namespace Mine.Rendering
         {
             static readonly int CameraDepthTextureId = Shader.PropertyToID("_CameraDepthTexture");
 
-            // 每个物体只会被画一次，选哪个 Pass 由这张表决定——**表里靠后的 Tag 优先**。
-            // 实测（Unity 6.3 / URP 17）：InteractionCapture 放在最前时，带两个 Pass 的互动物体
-            // 永远被 UniversalForward 命中，捕获 RT 里存的是 Forward 的颜色（球是红色 → 恒 1.0），
-            // 于是穿透深度退化成一个二值圆盘：上下移动水面没反应、左右移动只剩边缘满幅阶跃。
-            // 把 InteractionCapture 放到最后，互动物体才会走捕获 Pass；
-            // 没有该 Pass 的普通物体不受影响，仍会落到前面几个标准 Tag。
             static readonly List<ShaderTagId> ForwardTags = new()
             {
-                new ShaderTagId("SRPDefaultUnlit"),
-                new ShaderTagId("UniversalForward"),
-                new ShaderTagId("UniversalForwardOnly"),
-                new ShaderTagId("InteractionCapture"),
+                new ShaderTagId("Interaction"),
             };
 
             readonly Settings _settings;
@@ -266,13 +252,17 @@ namespace Mine.Rendering
             sealed class PassData
             {
                 public RendererListHandle list;
+                public TextureHandle cameraDepth;
             }
 
             public ColorCapturePass(Settings settings)
             {
                 _settings = settings;
-                profilingSampler = new ProfilingSampler("Interaction Capture Color");
+                profilingSampler = new ProfilingSampler("Interaction Color");
                 requiresIntermediateTexture = false;
+                // The capture material samples _CameraDepthTexture, so this pass must request
+                // depth itself instead of relying on another feature or the renderer asset.
+                ConfigureInput(ScriptableRenderPassInput.Depth);
             }
 
             public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
@@ -285,6 +275,7 @@ namespace Mine.Rendering
                 if (!resources.activeColorTexture.IsValid())
                     return;
 
+                TextureHandle cameraDepth = resources.cameraDepthTexture;
                 RenderQueueRange queue = _settings.transparentMode
                     ? RenderQueueRange.transparent
                     : RenderQueueRange.opaque;
@@ -293,28 +284,32 @@ namespace Mine.Rendering
                     : cameraData.defaultOpaqueSortFlags;
 
                 RendererListHandle list = CreateList(graph, renderingData, cameraData, lightData, ForwardTags,
-                    queue, _settings.colorLayerMask, sorting);
+                    queue, sorting);
 
-                using var builder = graph.AddRasterRenderPass<PassData>("Interaction Capture Color",
+                using var builder = graph.AddRasterRenderPass<PassData>("Interaction Color",
                     out PassData passData, profilingSampler);
                 passData.list = list;
+                passData.cameraDepth = cameraDepth;
                 builder.UseRendererList(list);
 
                 builder.SetRenderAttachment(resources.activeColorTexture, 0, AccessFlags.Write);
-                // 参照面深度从全局 _CameraDepthTexture 读：TransparentDepthMergeFeature 会先把
-                // 透明表面（水面）合并进去。copyDepth 关掉时这个全局就是相机自己的深度附件
-                // （Renderer 用 CopyDepthMode.ForcePrepass），此时**不能**再把它挂成本 Pass 的
-                // 深度附件——同一个资源不能既当附件又当全局纹理采样。
-                // 深度附件原本只为交互物的 stencil 服务，本管线里没有 stencil 读者。
+                // 参照面深度来自 URP 的 _CameraDepthTexture 句柄：TransparentDepthMergeFeature
+                // 会先把透明表面（水面）合并进去。直接 UseTexture 这个句柄建立唯一依赖，
+                // 不再依赖之前某个 Pass 是否注册了同名全局。copyDepth 关掉时这个句柄是相机
+                // 自己的深度纹理（Renderer 用 CopyDepthMode.ForcePrepass），此时**不能**再
+                // 把 activeDepthTexture 挂成本 Pass 的深度附件——同一个资源不能既当附件又
+                // 当纹理采样。深度附件原本只为交互物的 stencil 服务，本管线里没有 stencil 读者。
                 if (_settings.copyDepth && resources.activeDepthTexture.IsValid())
                     builder.SetRenderAttachmentDepth(resources.activeDepthTexture, AccessFlags.ReadWrite);
-
-                builder.UseGlobalTexture(CameraDepthTextureId, AccessFlags.Read);
+                if (cameraDepth.IsValid())
+                    builder.UseTexture(cameraDepth, AccessFlags.Read);
 
                 builder.AllowGlobalStateModification(true);
                 builder.SetRenderFunc((PassData data, RasterGraphContext context) =>
                 {
                     context.cmd.ClearRenderTarget(RTClearFlags.Color, Color.clear, 1f, 0);
+                    if (data.cameraDepth.IsValid())
+                        context.cmd.SetGlobalTexture(CameraDepthTextureId, data.cameraDepth);
                     context.cmd.DrawRendererList(data.list);
                 });
             }

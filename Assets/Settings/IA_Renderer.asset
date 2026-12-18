@@ -10,22 +10,13 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 481ca827b225142ea94982437d543faa, type: 3}
-  m_Name: Interaction Capture
-  m_EditorClassIdentifier: Assembly-CSharp::Mine.Rendering.InteractionCaptureFeature
+  m_Name: Interaction
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.Rendering.InteractionFeature
   m_Active: 1
   settings:
     copyDepth: 0
     copyColor: 1
     copyNormal: 0
-    depthLayerMask:
-      serializedVersion: 2
-      m_Bits: 64
-    colorLayerMask:
-      serializedVersion: 2
-      m_Bits: 128
-    normalLayerMask:
-      serializedVersion: 2
-      m_Bits: 0
     transparentMode: 0
 --- !u!114 &-208944124894962953
 MonoBehaviour:
@@ -41,9 +32,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Mine.Rendering.TransparentDepthMergeFeature
   m_Active: 1
   settings:
-    layerMask:
-      serializedVersion: 2
-      m_Bits: 64
     shaderTags:
     - DepthOnly
     passEvent: 300

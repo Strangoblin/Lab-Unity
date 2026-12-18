@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════
-//  Interaction Capture Smoke Test — the feature must own the camera target.
+//  Interaction Smoke Test — the feature must own the camera target.
 // ════════════════════════════════════════════════════════════════
 using System;
 using System.Collections.Generic;
@@ -48,7 +48,7 @@ public class Script
 
         try
         {
-            Require(feature != null, $"{RendererPath} has no InteractionCaptureFeature.");
+            Require(feature != null, $"{RendererPath} has no InteractionFeature.");
 
             target = new RenderTexture(Width, Height, 24, RenderTextureFormat.RFloat, RenderTextureReadWrite.Linear)
             {
@@ -112,13 +112,13 @@ public class Script
         }
     }
 
-    private static InteractionCaptureFeature LoadFeature()
+    private static InteractionFeature LoadFeature()
     {
         var data = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RendererPath);
         if (data == null || data.rendererFeatures == null)
             return null;
         foreach (ScriptableRendererFeature feature in data.rendererFeatures)
-            if (feature is InteractionCaptureFeature capture) return capture;
+            if (feature is InteractionFeature capture) return capture;
         return null;
     }
 

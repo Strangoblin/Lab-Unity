@@ -7,7 +7,7 @@
 | 目录 | 职责 | 入口 |
 |---|---|---|
 | `Custom/` | 通用自定义管线能力 / 模板：可配置的 Depth / Normal / Color 层捕获，层掩码、pass tag、输出全局名与事件均可调；不挂任何 Renderer | `Mine.Rendering.CustomFeature`（[CustomFeature.cs](Custom/CustomFeature.cs)）、`Shaders/Custom.shader`（Shader 名 `Custom/Custom`），契约见 [README](Custom/README.md) |
-| `InteractionCapture/` | 互动管线：正交交互相机按层捕获 Color（含 `InteractionCapture` pass）与可选 Depth / Normal，输出到相机 `targetTexture` | `Mine.Rendering.InteractionCaptureFeature`（挂在 `Assets/Settings/IA_Renderer.asset`），契约见 [README](InteractionCapture/README.md) |
+| `Interaction/` | 互动管线：正交交互相机按层捕获 Color（含 `Interaction` pass）与可选 Depth / Normal，输出到相机 `targetTexture` | `Mine.Rendering.InteractionFeature`（挂在 `Assets/Settings/IA_Renderer.asset`），契约见 [README](Interaction/README.md) |
 | `Mask/` | 屏幕空间标量遮罩的共用 RenderGraph 描述符与对象录制 helper | `Mine.Rendering.ScreenMaskRenderer`，契约见 [README](Mask/README.md) |
 | `ScreenSpaceTrace/` | 按需构建的惰性深度金字塔服务与正眼深归约 Compute | `Mine.ScreenSpaceTrace.ScreenSpaceDepthPyramid`，契约见 [README](ScreenSpaceTrace/README.md) |
 | `Transparent/` | 透明前 HDR、相机空间玻璃数据和光空间透射的统一生产管线 | `Mine.Rendering.TransparentFeature`（挂在 `Assets/Settings/PC_Renderer.asset`），契约见 [README](Transparent/README.md) |
@@ -32,7 +32,7 @@
 - `RenderScene.unity` 里 `InteractionCamera` 的 Clear Flags 由 Skybox 改为 SolidColor（黑）：该相机输出 RFloat RT，Skybox 会污染 R 通道的按压深度；清屏值必须是 0。
 - 相机输出 RT 必须带深度缓冲：`_InteractionOriginTex` 的 Depth Stencil Format 由 None 改为 `D24_UNorm_S8_UInt`（92），`InteractionManager` 新建 RT 的 depth 由 0 改为 24。否则 Render Graph 每帧告警「output Render Texture must have a depth buffer」并回退默认深度格式（功能仍可用，但控制台会刷屏）。
 - 删除：`CustomRenderer.cs`、`CustomRendererData.cs`、`Editor/CustomRendererDataEditor.cs`；`Custom.shader` 随模块搬到 `Custom/Shaders/`（GUID 不变，无资产引用）。
-- 2026-11-05 改名：模块目录 `InteractionCapture/` → `Custom/`，`InteractionCaptureFeature` → `CustomFeature`（文件名与类名必须同时改，否则 Unity 认为脚本里没有同名类）；`.cs.meta` 的 GUID 随 `git mv` 保留，`IA_Renderer.asset` 里的子资产仍指向同一个 MonoScript，只需同步 `m_EditorClassIdentifier`。`Validation~` 无 `.meta`（`~` 后缀被 Unity 忽略）。2026-11-19 撤回该改名：互动实现迁回 `InteractionCapture/`，`Custom/` 恢复为通用模块（见上）。
+- 2026-11-05 改名：模块目录 `InteractionCapture/` → `Custom/`，`InteractionCaptureFeature` → `CustomFeature`（文件名与类名必须同时改，否则 Unity 认为脚本里没有同名类）；`.cs.meta` 的 GUID 随 `git mv` 保留，`IA_Renderer.asset` 里的子资产仍指向同一个 MonoScript，只需同步 `m_EditorClassIdentifier`。`Validation~` 无 `.meta`（`~` 后缀被 Unity 忽略）。2026-11-19 撤回该改名：互动实现迁回 `InteractionCapture/`，`Custom/` 恢复为通用模块（见上）。2026-12-15 `InteractionCapture` 系列更名为 `Interaction`：目录、`InteractionFeature`、`InteractionFrameResources`、Shader `LightMode` 与 `IA_Renderer` 显示名同步改名。
 - 遗留：`ProjectSettings.asset` 里 `URP_COMPATIBILITY_MODE` 仍在（`ProjectSettings/` 未入库）。它现在只让 URP 多编译一套兼容路径，没有工程代码依赖；删掉之前先全仓确认没有别处使用 `Setup` / `OnCameraSetup` / `ConfigureCameraTarget`。
 
 ## 2026-11-01 归并记录
