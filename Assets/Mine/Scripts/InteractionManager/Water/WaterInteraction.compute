@@ -29,7 +29,7 @@ RWTexture2D<float> _InteractionOriginPrevTex;
 float _WaveSpeed;        // 波速系数，推荐 0.05~0.4
 float _Damping;          // 本步保留率：CPU 已把「每秒衰减率」按 dt 换算好，帧率无关（1 = 不衰减）
 float _ObjectForce;      // 冲量增益，固定 1：物体强弱由物体材质 _Intensity 缩放穿透深度决定
-float _Viscosity;        // 粘稠度：速度阻尼（每步系数），由 clarity 派生并按子步长折算
+float _Viscosity;        // 波消散速度派生的速度阻尼，已按子步时长折算
 float _Sponge;           // 边界吸收带本子步的阻尼量（每秒吸收率 × subDt，帧率无关）
 int2  _DeltaPixels;      // 像素偏移 = -worldDelta / areaSize * resolution
 float2 _EdgeAbsorb;      // 本步域位移 / 淡出带宽 × 吸收系数（域不动 = 0）

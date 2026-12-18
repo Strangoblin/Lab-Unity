@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace Mine.Interaction
 {
@@ -15,7 +16,7 @@ namespace Mine.Interaction
     /// 可以与 Grass / Snow / Sand 子集共存于同一个 Manager。
     /// </summary>
     [AddComponentMenu("Mine/Interaction/Water Interaction Processor")]
-    public class WaterInteractionProcessor : InteractionProcessor
+    public class WaterInteractionProcessor : InteractionProcessor, ISerializationCallbackReceiver
     {
         public override string InteractionKey => "water";
         public RenderTexture HeightTexture => _waterTex;
@@ -24,30 +25,25 @@ namespace Mine.Interaction
         [SerializeField] private ComputeShader _computeShader;
 
         [Header("Water Look")]
-        [Tooltip("0 = 浑浊：反应慢、传播近、振幅小、余波很快散掉；\n" +
-                 "1 = 清澈：反应快、传播远、振幅大、余波停留久。\n" +
-                 "波速 / 每秒衰减 / 粘稠度 / 步进频率都由它派生，不要再单独调。\n" +
-                 "物体互动的强弱不在这里：那是每个物体自己材质的 _Intensity。")]
-        [SerializeField] [Range(0f, 1f)] private float _clarity = 0.5f;
+        [Tooltip("波传播速度。值越大，涟漪向外扩散越快，模拟子步数也可能增加。")]
+        [SerializeField, Range(0f, 1f)] private float _wavePropagationSpeed = 0.5f;
+        [Tooltip("波消散速度。值越大，波幅衰减越快，余波持续时间越短。")]
+        [SerializeField, Range(0f, 1f)] private float _waveDissipationSpeed = 0.5f;
 
-        // ── clarity → 三个物理量的映射 ─────────────────────────────
-        // 端点经过配平：clarity = 0.5 正好复现原来手调的那组
-        //   波速 0.15 / 每秒衰减 0.14（≈ 旧 0.995 每帧 @30 Hz）/ 粘稠度 0.08。
-        // 衰减与粘稠度用几何插值：两者都是「小值才有意义」的量，线性插值会让中间段衰减过猛。
-        const float kTurbidWaveSpeed = 0.08f, kClearWaveSpeed = 0.22f;
-        const float kTurbidDecay     = 0.80f, kClearDecay     = 0.025f;   // 每秒振幅衰减率
-        const float kTurbidViscosity = 0.40f, kClearViscosity = 0.016f;
+        [FormerlySerializedAs("_clarity"), SerializeField, HideInInspector]
+        private float _legacyClarity = -1f;
+
+        // ── 传播控制波动系数和步频，消散控制每秒衰减和速度阻尼 ─────
+        const float kMinWaveSpeed = 0.08f, kMaxWaveSpeed = 0.22f;
+        const float kMinDecay = 0.025f, kMaxDecay = 0.80f;
+        const float kMinViscosity = 0.016f, kMaxViscosity = 0.40f;
 
         // 冲量增益固定 1：物体互动的强弱归物体自己管（材质 `_Intensity` 缩放捕获到的穿透深度），
         // 水体只负责「怎么传」，不再替所有物体统一调音量。
         const float kObjectForce = 1f;
 
-        // 仿真的步进频率（步/秒）。隐式格式里波速 c 受 CFL 限制（五点拉普拉斯 c ≤ 0.25），
-        // 靠调 c 最多只能再快几个百分点；真正能乘上去的是步进频率：
-        //   传播速度 = √c × (面积/分辨率) × 步进频率
-        // 30 Hz / c=0.22 / 256 px @10 m 只有 0.55 m/s（跨 10 m 要 18 s），所以清澈端跑 120 步/s。
-        // 输出钳位与冲量注入都在第一子步完成，其余子步只推进波动方程。
-        const float kTurbidStepsPerSecond = 30f, kClearStepsPerSecond = 120f;
+        // 波动系数受稳定性限制，配合步频调节传播速度 ≈ √c × 纹素边长 × 实际步频。
+        const float kMinStepsPerSecond = 30f, kMaxStepsPerSecond = 120f;
         const int   kMaxSubsteps = 8;   // 帧长很长时（卡顿 / 慢速 Play）别把 dispatch 数量放大到失控
         // 端点系数（衰减 / 粘稠度）是在这个步频下手调的，子步折算都以它为基准。
         const float kReferenceStepsPerSecond = 30f;
@@ -81,6 +77,17 @@ namespace Mine.Interaction
         private bool _primed;                   // 上一帧深度 RT 还没有内容
         private bool _bound;
         int _kernel;
+
+        void ISerializationCallbackReceiver.OnBeforeSerialize() { }
+
+        void ISerializationCallbackReceiver.OnAfterDeserialize()
+        {
+            // 旧值越大，波传得越快、消散越慢。只在首次读取旧数据时拆分。
+            if (_legacyClarity < 0f) return;
+            _wavePropagationSpeed = Mathf.Clamp01(_legacyClarity);
+            _waveDissipationSpeed = 1f - _wavePropagationSpeed;
+            _legacyClarity = -1f;
+        }
 
         // ════════════════════════════════════════════════════════
         //  InteractionProcessor
@@ -147,25 +154,22 @@ namespace Mine.Interaction
             // 位移吸收按**帧**给一次（冲量只在第一子步注入，其余子步不再移动域）
             _computeShader.SetVector(s_EdgeAbsorbID, EdgeAbsorbPerStep(worldDelta, areaSize));
 
-            // 美术参数 → 物理量
-            float clarity = Mathf.Clamp01(_clarity);
-            float waveSpeed   = Mathf.Lerp(kTurbidWaveSpeed, kClearWaveSpeed, clarity);
-            float decayPerSec = ExpLerp(kTurbidDecay,     kClearDecay,     clarity);
-            float viscosity   = ExpLerp(kTurbidViscosity, kClearViscosity, clarity);
+            float propagation = Mathf.Clamp01(_wavePropagationSpeed);
+            float dissipation = Mathf.Clamp01(_waveDissipationSpeed);
+            float waveSpeed = Mathf.Lerp(kMinWaveSpeed, kMaxWaveSpeed, propagation);
+            float stepsPerSecond = Mathf.Lerp(kMinStepsPerSecond, kMaxStepsPerSecond, propagation);
+            float decayPerSec = ExpLerp(kMinDecay, kMaxDecay, dissipation);
+            float viscosity = ExpLerp(kMinViscosity, kMaxViscosity, dissipation);
 
-            // 本帧拆成几个子步：帧长 × 目标步频，四舍五入（最少 1 步）。
-            // 子步等分帧长，所以在任何帧率下每秒的步数都等于 stepsPerSecond，传播速度与帧率无关。
+            // 按目标步频拆分本帧，再用实际子步时长折算衰减。
             float dt             = Mathf.Max(deltaTime, 1e-4f);
-            float stepsPerSecond = Mathf.Lerp(kTurbidStepsPerSecond, kClearStepsPerSecond, clarity);
             int substeps         = Mathf.Clamp(Mathf.RoundToInt(stepsPerSecond * dt), 1, kMaxSubsteps);
             float subDt          = dt / substeps;
 
             // 每秒衰减率 → 单个子步的保留率；各子步连乘正好等于整帧的保留率。
             float retention = Mathf.Pow(1f - decayPerSec, subDt);
 
-            // 粘稠度是「每步」的速度阻尼（kernel 里 h_new -= γ·velocity），不是每秒量。
-            // 子步变多时必须按子步长折回，否则清澈端 4 子步 = 每秒被阻尼 4 次，
-            // 表现为「传播快了但一动就没了」。以 30 Hz 为标定基准，γ_step = 1 − (1−γ)^(30·subDt)。
+            // 将 30 Hz 标定的速度阻尼换算到当前子步，避免加快传播时重复施加整步阻尼。
             float viscosityStep = 1f - Mathf.Pow(1f - viscosity, subDt * kReferenceStepsPerSecond);
 
             // 像素空间系数，归一化到 areaSize=10 的行为不变

@@ -31,6 +31,7 @@ Material:
     - _DisplacementScale: 1
     - _Distortion: 0.25
     - _FoamIntensity: 1
+    - _FoamScale: 1
     - _HeightIntensity: 0.1
     - _IOR: 1.333
     - _InteractionHeightScale: 4

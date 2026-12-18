@@ -10,7 +10,7 @@
 
 ```
 UniversalInteractionManager              ← 总控：只管理共享输入与调度
-  ├── 正交相机 (InteractionCapture)      ← 渲染交互物体深度到 originRT
+  ├── 正交相机 (Interaction)             ← 渲染交互物体深度到 originRT
   ├── _InteractionOriginTex              ← 共享输入 RT
   ├── 正交矩阵 / 交互域全局量
   └── InteractionProcessor 注册表（静态，与 FieldManager / InstanceManager 同构）
@@ -53,7 +53,7 @@ UniversalInteractionManager              ← 总控：只管理共享输入与�
 
 ## 设置步骤
 
-1. `IA_Renderer`（`UniversalRendererData` + `InteractionCaptureFeature` + `TransparentDepthMergeFeature`，URP 自身层掩码全空，`CopyDepthMode = ForcePrepass`）已在 `PC_RPAsset` 的 Renderer List 里
+1. `IA_Renderer`（`UniversalRendererData` + `InteractionFeature` + `TransparentDepthMergeFeature`，URP 自身层掩码全空，`CopyDepthMode = ForcePrepass`）已在 `PC_RPAsset` 的 Renderer List 里
 2. 场景中创建正交相机子物体，挂载 `UniversalAdditionalCameraData`，Renderer Index 指向该 Renderer；Clear Flags 用 SolidColor（黑），不要用 Skybox
 3. 在 GameObject 上挂载 `UniversalInteractionManager`，拖入相机与 `_followTarget`
 4. **同一 GameObject 上挂载需要的每个子集**（`WaterInteractionProcessor` / `GrassInteractionProcessor` / …），拖入各自的 Compute Shader。它们会在 `OnEnable` 自动注册，不需要在 Manager 上逐个拖引用
@@ -295,12 +295,12 @@ sand   : min -0.79 / max +0.11       ← 坑 + 坑沿堆脊；0.79 → 0.61 → 
 
 | Pass | LightMode | 谁画 | 作用 |
 |------|-----------|------|------|
-| `InteractionCapture` | `InteractionCapture` | 交互相机（`InteractionCaptureFeature` 的颜色捕获列表，**排在最后**） | `Cull Front` + `ZTest Always`，采样 `_CameraDepthTexture` 输出穿透深度 |
+| `Interaction` | `Interaction` | 交互相机（`InteractionFeature` 的颜色捕获列表，**排在最后**） | `Cull Front` + `ZTest Always`，采样 `_CameraDepthTexture` 输出穿透深度 |
 | `Forward` | `UniversalForward` | 主相机（标准 URP 前向） | 输出 `_BaseColor`，就是物体正常的样子 |
 
-标准 URP 的前向 Pass 只认 `SRPDefaultUnlit / UniversalForward / UniversalForwardOnly`，所以主相机永远不会画到 `InteractionCapture`。
+标准 URP 的前向 Pass 只认 `SRPDefaultUnlit / UniversalForward / UniversalForwardOnly`，所以主相机永远不会画到 `Interaction`。
 
-**`ForwardTags` 里靠后的 Tag 优先，不是靠前的**（Unity 6.3 / URP 17 实测；文档写的是「第一个匹配的 Tag」）。把 `InteractionCapture` 排在最前时，带两个 Pass 的互动物体永远被 `UniversalForward` 命中，捕获 RT 里存的是 `_BaseColor` 的一整块颜色（球是红的 → 恒 1.0）。后果是把穿透深度退化成**二值圆盘**：上下移动时整片深度一起跳、被 `saturate` 吃掉（水面没反应），左右移动时只剩边缘 0↔1 的满幅阶跃（水面过冲）。现在的顺序是 `SRPDefaultUnlit → UniversalForward → UniversalForwardOnly → InteractionCapture`；没有该 Pass 的普通物体会落到前面几个标准 Tag，不受影响。
+**`ForwardTags` 里靠后的 Tag 优先，不是靠前的**（Unity 6.3 / URP 17 实测；文档写的是「第一个匹配的 Tag」）。把 `Interaction` 排在最前时，带两个 Pass 的互动物体永远被 `UniversalForward` 命中，捕获 RT 里存的是 `_BaseColor` 的一整块颜色（球是红的 → 恒 1.0）。后果是把穿透深度退化成**二值圆盘**：上下移动时整片深度一起跳、被 `saturate` 吃掉（水面没反应），左右移动时只剩边缘 0↔1 的满幅阶跃（水面过冲）。现在的顺序是 `SRPDefaultUnlit → UniversalForward → UniversalForwardOnly → Interaction`；没有该 Pass 的普通物体会落到前面几个标准 Tag，不受影响。
 
 **layer 7 必须进主渲染器**：`PC_Renderer.asset` 的不透明 / 透明层掩码原来只有 `119`（0,1,2,4,5,6），layer 7 被排除，主相机连 `UniversalForward` 都画不出来。现已改为 `247`（加上 7）。layer 7 现在的含义是「捕获相机要额外捕获它」，不再是「主相机看不见」。
 
@@ -321,7 +321,7 @@ sand   : min -0.79 / max +0.11       ← 坑 + 坑沿堆脊；0.79 → 0.61 → 
 
 为什么 DepthOnly Pass 必须**排除交互位移**：若参照面跟着位移一起下沉，就会形成「位移越深 → 参照越深 → 穿透越大 → 位移更深」的正反馈，水面会自激。用位移前的平面网格当参照，物理上也正好是「静止水面」这个定义。
 
-前置条件：`IA_Renderer` 的 `CopyDepthMode` 必须是 **ForcePrepass（2）**。`AfterTransparents`（1）只做颜色格式（`R32_SFloat`）的深度拷贝，不是深度附件，`SetRenderAttachmentDepth` 会直接报 `has a color format R32_SFloat`。另外 `InteractionCaptureFeature` 的颜色捕获排在 `AfterRenderingTransparents`，且 `copyDepth` 关闭时**不能**把 `_CameraDepthTexture` 同时挂成附件再采样。
+前置条件：`IA_Renderer` 的 `CopyDepthMode` 必须是 **ForcePrepass（2）**。`AfterTransparents`（1）只做颜色格式（`R32_SFloat`）的深度拷贝，不是深度附件，`SetRenderAttachmentDepth` 会直接报 `has a color format R32_SFloat`。另外 `InteractionFeature` 的颜色捕获排在 `AfterRenderingTransparents`，且 `copyDepth` 关闭时**不能**把 `_CameraDepthTexture` 同时挂成附件再采样。
 
 ### 水面接入交互 RT（Shader `Render/Water`）
 
@@ -421,21 +421,18 @@ delta = clamp(delta, -kMaxDelta, kMaxDelta);
 
 实测（静止探针，30 Hz）：单驱动 120 帧、以及「每帧多来一次不渲染的 `Process`」的旧 bug 形状 120 帧，`_InteractionWaterTex` 都是 `max 0.0000 / meanAbs 0.00000 / 非零 0.00%`；拖动 30 帧仍有 `-1.0000 ~ 1.0000`、`meanAbs 0.0483`、非零 9.63%。编辑模式实机采样 5 s：`origin` 恒为 1（捕获正常），`water` 单调衰减到 4e-5 后不再变化。
 
-### 水体表现：只暴露一个 `_clarity`
+### 水面波纹的传播与消散
 
-美术只调 `_clarity`（0 = 浑浊，1 = 清澈），其余三个物理量按曲线派生。0.5 复现原来手调的那一组（波速 0.15 / 每秒衰减 0.14 / 粘稠度 0.08），所以旧场景不填这个字段也是原来的手感。
+**Wave Propagation Speed** 控制涟漪向外扩散的速度，**Wave Dissipation Speed** 控制余波消失的速度。两个滑条都在 0 到 1 之间，0 表示最慢，1 表示最快。可以同时设置快速传播和快速消散。
 
-| 派生量 | 浑浊 0 | 清澈 1 | 插值 | 作用 |
-|---|---|---|---|---|
-| `c`（波速） | 0.08 | 0.22 | 线性 | 传播速度：清澈的波跑得远、来得快 |
-| `每秒衰减率` | 0.80 | 0.025 | 几何 | 每秒振幅衰减比例（0.14 ≈ 1 s 后剩 86%，与旧 `_Damping 0.995` @30 Hz 等价）；浑浊的余波一秒就散 |
-| `γ`（粘稠度） | 0.40 | 0.016 | 几何 | 速度阻尼 `h_new -= γ·(h_curr − h_prev)`：振幅快衰而传播速度不变 |
+| 滑条 | 派生量 | 0 | 1 | 插值 |
+|---|---|---:|---:|---|
+| Wave Propagation Speed | 波动系数（10 m 域） | 0.08 | 0.22 | 线性 |
+| Wave Propagation Speed | 目标步频（步/秒） | 30 | 120 | 线性 |
+| Wave Dissipation Speed | 每秒衰减率 | 0.025 | 0.80 | 几何 |
+| Wave Dissipation Speed | 速度阻尼（30 Hz 基准） | 0.016 | 0.40 | 几何 |
 
-两个插值方式不同是有意的：衰减和粘稠度都是「小值才有意义」的量，线性插值会让中间段衰减过猛；几何插值（中点取 √(ab)）让滑条中段的观感变化均匀。
-
-**衰减按秒算，不按帧算**：CPU 把「每秒衰减率」换算成本步保留率 `pow(1 − d, dt)` 再交给 compute。旧实现直接乘每帧保留率，同样一组值在 144 Hz 下比 30 Hz 衰减快好几倍，编辑器预览和真机手感对不上。
-
-想临时试极端观感（比如纯糖浆或纯清水）不要改派生式，直接改 `WaterInteractionProcessor` 里那对 `const` 端点。
+两项默认均为 0.5。旧场景首次读取时将 `_clarity` 映射为同值的传播速度和 `1 − _clarity` 的消散速度。此后两项独立保存。
 
 ### 物体互动强度：在物体自己的材质上
 
@@ -457,7 +454,7 @@ CSWave：delta = 本帧 − 上帧 → clamp(±0.03) → h += −delta × 1 × c
 
 **有效区间约 0.05–0.45**，材质默认 0.4（未饱和的最大值）。再往上被两处钳位吃掉：捕获值 `saturate` 到 0..1、水面输出 `clamp ±1`；超过 1 反而因为过冲失真。横划比下压更早饱和，因为水线是硬边——边沿像素的 `delta` 本来就等于整个穿透深度，`kMaxDelta = 0.03` 一削，`_Intensity` 只再影响 `contact`（`saturate(depth × 4)`，0.25 m 就满）。
 
-想调「这个物体推水有多重」就改它材质的 `_Intensity`，不要动 `_clarity`（那是水的性格）。
+修改物体材质的 `_Intensity` 可以单独控制该物体的推水强度。
 
 ### 贴地物体：`_ContactDepth` 虚拟下沉
 
@@ -481,21 +478,11 @@ d = max(0, fragEye + _ContactDepth × fullPress − sceneEye)
 
 同一个 `_ContactDepth = 0` 在球按老办法沉到 −0.40 m 时给出 RT 0.1588 → `press` 0.794，可见偏置与真实穿透完全可加。压满以上的偏置只会削平形状，建议 ≤ 0.5；想更深就调大 `_Intensity`（但它是全场共用的饱和点，见上一节）。
 
-#### 传播速度：能调的只有「步进频率」
+#### 传播速度与模拟子步
 
-波速 `c` 受显式五点拉普拉斯的 CFL 条件限制（`c ≤ 0.25`，再大直接发散），清澈端 0.22 已在 88% 上，没有余量。真正决定「波纹多久跑到对面」的是步进频率：
+传播速度近似等于 `√波动系数 × 世界纹素边长 × 实际步频`。例如 10 m 域、256² 贴图、系数 0.22 和 120 步/秒时，理论传播速度约为 2.2 m/s。
 
-```
-传播速度 = √c × (面积 / 分辨率) × 步进频率
-```
-
-30 Hz / c=0.22 / 256 px @10 m ≈ **0.55 m/s**（跨 10 m 要 18 s）——这就是「`_clarity` 拉满仍然觉得慢」的原因，不是参数没给够。所以清澈端每帧拆成多个子步、把步进频率提到 120 步/s：
-
-| | 浑浊 0 | 清澈 1 |
-|---|---|---|
-| 步进频率 | 30 步/s | 120 步/s |
-
-子步数 = `round(步进频率 × 帧长)`，最少 1、最多 8，各子步等分帧长（`subDt = dt / substeps`）。所以每秒步数等于标称值，**传播速度与帧率无关**：编辑模式 30 Hz 拆 4 步，运行时 60 fps 拆 2 步，效果一致。实测清澈端 54 px/s（2.12 m/s，原来 13 px/s），中段 17 px/s。
+每帧子步数取 `round(目标步频 × 帧长)`，限制在 1 到 8 之间。实际步频会受到帧率、取整和子步上限的影响。每步时长 `subDt = dt / substeps`，用于将消散系数折算到当前步频。
 
 三个「每步」系数必须随子步数折算，否则子步一多就被重复施加：
 
@@ -503,11 +490,11 @@ d = max(0, fragEye + _ContactDepth × fullPress − sceneEye)
 |---|---|
 | `_Damping` | `pow(1 − 每秒衰减率, subDt)`，各子步连乘 = 整帧 |
 | `_Viscosity` | `1 − (1 − γ)^(30·subDt)`，以 30 Hz 为标定基准 |
-| 边界淡出 | 每步 `pow(窗口, 1/子步数)`，连乘等于整帧乘一次窗口 |
+| 边界淡出 | 海绵带吸收率按 `subDt` 折算，移动域吸收只在首个子步施加 |
 
 输入只在第一子步消费：`_DeltaPixels`（帧间位移）用完清零，冲量也只注入一次（kernel 自己会把 `_InteractionOriginPrevTex` 更新成当帧深度，后续子步 `delta` 恒为 0）。
 
-代价是每帧多几次 256² 的 dispatch，可以忽略；真要更快就继续抬 `kClearStepsPerSecond`（最高受 `kMaxSubsteps × 帧率` 限制），或者降 `_resolution`（每像素代表更多米，速度按比例上升但涟漪变粗）。
+提高传播速度可能增加每帧的计算调度次数。消散速度不会改变子步数。
 
 ### 编辑模式预览（不进 Play 就能看）
 
@@ -521,7 +508,7 @@ d = max(0, fragEye + _ContactDepth × fullPress − sceneEye)
 - 观察方式：选中 `InteractorProbe`，用 Move 工具拖它，蓝色凹陷会跟着走并向外甩出一圈波纹。
 - 主相机和 Scene 视图里它就是那个橙色球；捕获相机单独看它时走的是另一个 Pass，两边互不干扰。
 - **水面板静止时是纯黑的**（调试 Shader 输出的是 `高度 × _BaseColor`，零高度就是黑），只有探针脚下和波纹处才有颜色——所以别把 Scene 视图拉太远。
-- 编辑模式下的模拟和 Play 模式用的是同一套参数，调 `_clarity` 可以实时看到区别。
+- 编辑模式与 Play 模式共用两项速度设置，运行预览时可分别调整。
 
 
 ### 验证记录（2026-11-04，Unity 6000.3.14f1 / URP 17.3.0 / Metal）
@@ -535,7 +522,7 @@ water       : min -0.657  centroid(185.8, 101.0)
 逐帧校验和  : -524.8 → -522.4 → -518.3 → -512.1 → -504.0 → -494.1 → -482.7 → -469.6
 ```
 
-- 捕获质心与探针像素坐标一致（差 < 1px）：正交相机 → `InteractionCaptureFeature` → `_InteractionOriginTex` 的空间映射正确。
+- 捕获质心与探针像素坐标一致（差 < 1px）：正交相机 → `InteractionFeature` → `_InteractionOriginTex` 的空间映射正确。
 - 波面凹陷质心与探针像素一致：`_InteractionOriginTex → Compute → _InteractionWaterTex` 的映射正确。
 - 校验和逐帧单调变化：`UniversalInteractionManager.Update` 每帧在跑 `Process`。
 - 主相机成图上能看到探针拖出的红/蓝同心波纹环，探针正下方是蓝色凹陷。
@@ -667,9 +654,8 @@ snow  压实 0.787 r0   外沿 0.052 = 峰值 6.6%，全场 min ≥ 0（没有�
 
 | 参数 | 默认值 | 说明 |
 |------|--------|------|
-| Clarity | 0.5 | **水体唯一的参数**。0 = 浑浊、1 = 清澈；波速 / 每秒衰减 / 粘稠度 / 步进频率都由它派生。物体互动强弱不在这里，见「物体互动强度」 |
-
-就这一个。原来的 Wave Speed / Damping / Object Force / Viscosity 是四个需要联调的手调量，删掉后不会再出现「不知道该调哪个」。
+| Wave Propagation Speed | 0.5 | 越大，涟漪向外传播越快 |
+| Wave Dissipation Speed | 0.5 | 越大，余波消散越快 |
 
 > **改完 compute 不用再重开场景**：`Process` 每次都会重绑纹理和 `_Resolution`。重新导入 compute 后 shader 内部实例会重建、旧绑定静默失效，以前的表现是 Dispatch 不报错但 RT 全零（偶发 `Property ... is not set`）。
 
@@ -686,7 +672,7 @@ snow  压实 0.787 r0   外沿 0.052 = 峰值 6.6%，全场 min ≥ 0（没有�
 | `_InteractionSnowTex` | SnowProcessor | 踩印量 0..1 |
 | `_InteractionSandTex` | SandProcessor | 带符号高度 −1..0.25 |
 | `_InteractionGrassValid` / `_InteractionSnowValid` / `_InteractionSandValid` | 各 Processor | 子集是否存在；0 时渲染侧不做任何位移 |
-| `_InteractionDepthTexture` | InteractionCaptureFeature（`copyDepth` 开启时） | 正交深度纹理；Demo 里关闭，参照面改由 `_CameraDepthTexture` 提供 |
+| `_InteractionDepthTexture` | InteractionFeature（`copyDepth` 开启时） | 正交深度纹理；Demo 里关闭，参照面改由 `_CameraDepthTexture` 提供 |
 
 ---
 
