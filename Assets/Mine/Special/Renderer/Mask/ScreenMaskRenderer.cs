@@ -52,10 +52,10 @@ namespace Mine.Rendering
         //  Objects — draw material passes or override solid geometry into coverage.
         // ════════════════════════════════════════════════════════════
         public static TextureHandle RecordObjects(RenderGraph graph, ContextContainer frameData,
-            TextureHandle sizeReference, TextureHandle depth, int layerMask, ShaderTagId[] shaderTags,
+            TextureHandle sizeReference, TextureHandle depth, ShaderTagId[] shaderTags,
             Material overrideMaterial, int overridePassIndex, string name, int outputGlobalID = -1,
             int transparentOverridePassIndex = -1, int transparentOccluderPassIndex = -1,
-            GraphicsFormat colorFormat = GraphicsFormat.R8_UNorm)
+            GraphicsFormat colorFormat = GraphicsFormat.R8_UNorm, ShaderTagId[] transparentOccluderTags = null)
         {
             if (shaderTags == null || shaderTags.Length == 0)
                 throw new System.ArgumentException("At least one shader tag is required.", nameof(shaderTags));
@@ -63,24 +63,21 @@ namespace Mine.Rendering
             UniversalRenderingData rendering = frameData.Get<UniversalRenderingData>();
             UniversalCameraData camera = frameData.Get<UniversalCameraData>();
             UniversalLightData lights = frameData.Get<UniversalLightData>();
-            DrawingSettings drawing = RenderingUtils.CreateDrawingSettings(
-                shaderTags[0], rendering, camera, lights, camera.defaultOpaqueSortFlags);
-            for (int i = 1; i < shaderTags.Length; i++)
-                drawing.SetShaderPassName(i, shaderTags[i]);
-            if (overrideMaterial != null)
-            {
-                drawing.overrideMaterial = overrideMaterial;
-                drawing.overrideMaterialPassIndex = overridePassIndex;
-            }
-            FilteringSettings filtering = new(RenderQueueRange.opaque,
-                rendering.opaqueLayerMask.value & layerMask);
+            DrawingSettings drawing = CreateDrawingSettings(shaderTags, rendering, camera, lights,
+                overrideMaterial, overridePassIndex);
+            FilteringSettings filtering = new(RenderQueueRange.opaque, -1);
             RendererListHandle rendererList = graph.CreateRendererList(
                 new RendererListParams(rendering.cullResults, drawing, filtering));
 
             RendererListHandle transparentList = CreateTransparentList(
-                graph, rendering, drawing, layerMask, transparentOverridePassIndex);
+                graph, rendering, drawing, transparentOverridePassIndex);
+            ShaderTagId[] occluderTags = transparentOccluderTags != null && transparentOccluderTags.Length > 0
+                ? transparentOccluderTags : shaderTags;
+            DrawingSettings occluderDrawing = transparentOccluderTags != null && transparentOccluderTags.Length > 0
+                ? CreateDrawingSettings(occluderTags, rendering, camera, lights, overrideMaterial, overridePassIndex)
+                : drawing;
             RendererListHandle transparentOccluders = CreateTransparentList(
-                graph, rendering, drawing, -1, transparentOccluderPassIndex);
+                graph, rendering, occluderDrawing, transparentOccluderPassIndex);
 
             TextureDesc descriptor = CreateDescriptor(graph, sizeReference, name);
             descriptor.colorFormat = colorFormat;
@@ -113,11 +110,26 @@ namespace Mine.Rendering
             return mask;
         }
 
-        private static RendererListHandle CreateTransparentList(RenderGraph graph,
-            UniversalRenderingData rendering, DrawingSettings drawing, int layerMask, int overridePassIndex)
+        static DrawingSettings CreateDrawingSettings(ShaderTagId[] shaderTags,
+            UniversalRenderingData rendering, UniversalCameraData camera, UniversalLightData lights,
+            Material overrideMaterial, int overridePassIndex)
         {
-            int visibleLayers = rendering.transparentLayerMask.value & layerMask;
-            if (overridePassIndex < 0 || visibleLayers == 0)
+            DrawingSettings drawing = RenderingUtils.CreateDrawingSettings(
+                shaderTags[0], rendering, camera, lights, camera.defaultOpaqueSortFlags);
+            for (int i = 1; i < shaderTags.Length; i++)
+                drawing.SetShaderPassName(i, shaderTags[i]);
+            if (overrideMaterial != null)
+            {
+                drawing.overrideMaterial = overrideMaterial;
+                drawing.overrideMaterialPassIndex = overridePassIndex;
+            }
+            return drawing;
+        }
+
+        private static RendererListHandle CreateTransparentList(RenderGraph graph,
+            UniversalRenderingData rendering, DrawingSettings drawing, int overridePassIndex)
+        {
+            if (overridePassIndex < 0)
                 return default;
 
             SortingSettings sorting = drawing.sortingSettings;
@@ -125,7 +137,7 @@ namespace Mine.Rendering
             drawing.sortingSettings = sorting;
             drawing.overrideMaterialPassIndex = overridePassIndex;
 
-            var filtering = new FilteringSettings(RenderQueueRange.transparent, visibleLayers);
+            var filtering = new FilteringSettings(RenderQueueRange.transparent, -1);
             return graph.CreateRendererList(new RendererListParams(rendering.cullResults, drawing, filtering));
         }
     }

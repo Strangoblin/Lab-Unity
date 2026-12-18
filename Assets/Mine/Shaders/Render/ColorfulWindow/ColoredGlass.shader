@@ -68,6 +68,28 @@ Shader "Render/ColoredGlass"
         {
             return TransparentShadow_NormalizeDepth(input.depthLS);
         }
+
+        struct MaskRBRAttributes
+        {
+            float4 positionOS : POSITION;
+        };
+
+        struct MaskRBRVaryings
+        {
+            float4 positionCS : SV_POSITION;
+        };
+
+        MaskRBRVaryings VertMaskRBR(MaskRBRAttributes input)
+        {
+            MaskRBRVaryings output;
+            output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+            return output;
+        }
+
+        half4 FragMaskRBR(MaskRBRVaryings input) : SV_Target
+        {
+            return 0;
+        }
         ENDHLSL
 
         Pass
@@ -197,6 +219,23 @@ Shader "Render/ColoredGlass"
             #pragma target 3.0
             #pragma vertex VertShadow
             #pragma fragment FragShadowDepth
+            ENDHLSL
+        }
+
+        // MaskRBR 的物体来源选择 Pass；实际绘制由 Feature 的覆盖材质完成。
+        Pass
+        {
+            Name "MaskRBR"
+            Tags { "LightMode" = "MaskRBR" }
+
+            Cull Off
+            ZWrite Off
+            ZTest Always
+
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex VertMaskRBR
+            #pragma fragment FragMaskRBR
             ENDHLSL
         }
     }

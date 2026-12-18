@@ -27,7 +27,7 @@ public sealed class MaskRBRFeature : ScriptableRendererFeature
         [Header("Technical")]
         public Shader shader;
         public Shader maskShader;
-        [Tooltip("Sky: visible background. Objects: objects selected by Layer Mask. SkyAndObjects: union of both.")]
+        [Tooltip("Sky: visible background. Objects: objects declaring LightMode=MaskRBR. SkyAndObjects: union of both.")]
         public SourceMode source = SourceMode.Sky;
 
         [Header("Performance")]
@@ -52,8 +52,6 @@ public sealed class MaskRBRFeature : ScriptableRendererFeature
         // Event groups the effect's frame scope: which visible objects feed the
         // mask (space) and when the pass runs (time), read as one pair.
         [Header("Event")]
-        [Tooltip("Visible opaque and transparent objects on these layers can produce rays. Ignored when Source is Sky.")]
-        public LayerMask layerMask = 0;
         [Tooltip("Runs no earlier than After Rendering Transparents to read selected transparent color. For cloud occlusion, run after SSC's buffer and before SSC's composite.")]
         public RenderPassEvent passEvent = RenderPassEvent.AfterRenderingTransparents;
 
@@ -113,7 +111,8 @@ public sealed class MaskRBRFeature : ScriptableRendererFeature
         const string LowKeyword = "_MASKRBR_QUALITY_LOW";
         const string HighKeyword = "_MASKRBR_QUALITY_HIGH";
 
-        static readonly ShaderTagId[] ObjectShaderTags =
+        static readonly ShaderTagId[] ObjectShaderTags = { new("MaskRBR") };
+        static readonly ShaderTagId[] SkyOccluderShaderTags =
         {
             new("UniversalForward"), new("UniversalForwardOnly"),
             new("SRPDefaultUnlit"), new("UniversalGBuffer")
@@ -124,10 +123,6 @@ public sealed class MaskRBRFeature : ScriptableRendererFeature
         // per distinct configuration instead of every frame.
         static RenderPassEvent? s_seenBuffer, s_seenComposite, s_seenConsumer;
         static bool s_warnedLateBuffer, s_warnedEarlyComposite;
-
-        // Source and layer mask are not independent: Sky ignores the mask, and an
-        // object source with Nothing renders an all-zero mask. Warn on transitions.
-        static bool s_warnedEmptyLayers;
 
         readonly Settings _settings;
         readonly Material _material;
@@ -148,7 +143,6 @@ public sealed class MaskRBRFeature : ScriptableRendererFeature
         // ════════════════════════════════════════════════════════════
         public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
         {
-            ValidateSourceLayers();
             ValidateCloudOrder();
             UniversalResourceData resources = frameData.Get<UniversalResourceData>();
             TextureHandle preTransparentColor = TransparentFrameResources.Get(frameData).ColorBeforeTransparents;
@@ -161,12 +155,11 @@ public sealed class MaskRBRFeature : ScriptableRendererFeature
             TextureHandle scene = resources.activeColorTexture;
             TextureHandle depth = resources.cameraDepthTexture;
             SourceMode sourceMode = _settings.source;
-            int layerMask = sourceMode == SourceMode.Sky ? 0 : _settings.layerMask.value;
             int skyOccluderPass = sourceMode == SourceMode.Objects ? -1 : TransparentSkyOccludersPass;
             TextureHandle objectMask = ScreenMaskRenderer.RecordObjects(graph, frameData, scene, depth,
-                layerMask, ObjectShaderTags, _maskMaterial, OpaqueObjectMaskPass, "MaskRBR.ObjectMask",
+                ObjectShaderTags, _maskMaterial, OpaqueObjectMaskPass, "MaskRBR.ObjectMask",
                 Settings.ObjectMaskTextureID, TransparentObjectMaskPass, skyOccluderPass,
-                GraphicsFormat.R8G8B8A8_UNorm);
+                GraphicsFormat.R8G8B8A8_UNorm, SkyOccluderShaderTags);
             TextureHandle mask = RecordMask(graph, scene, preTransparentColor, objectMask, depth, sourceMode);
 
             QualityMode quality = _settings.quality;
@@ -186,20 +179,6 @@ public sealed class MaskRBRFeature : ScriptableRendererFeature
 
             resources.cameraColor = RecordComposite(graph, scene, mask, rays, phaseParameters,
                 Mathf.Clamp01(_settings.intensity), (float)_settings.debug);
-        }
-
-        // ════════════════════════════════════════════════════════════
-        //  Source/layer guard — object sources with Nothing emit nothing.
-        // ════════════════════════════════════════════════════════════
-        void ValidateSourceLayers()
-        {
-            bool emptyLayers = _settings.source != SourceMode.Sky && _settings.layerMask.value == 0;
-            if (emptyLayers == s_warnedEmptyLayers)
-                return;
-            s_warnedEmptyLayers = emptyLayers;
-            if (emptyLayers)
-                Debug.LogWarning($"[MaskRBR] Source is {_settings.source} but Layer Mask is Nothing, "
-                    + "so no object can produce rays. Select object layers or switch Source to Sky.");
         }
 
         // ════════════════════════════════════════════════════════════

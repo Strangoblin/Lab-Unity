@@ -21,14 +21,15 @@ TextureDesc ScreenMaskRenderer.CreateDescriptor(
 TextureHandle ScreenMaskRenderer.RecordObjects(
     RenderGraph graph, ContextContainer frameData,
     TextureHandle sizeReference, TextureHandle depth,
-    int layerMask, ShaderTagId[] shaderTags,
+    ShaderTagId[] shaderTags,
     Material overrideMaterial, int overridePassIndex,
     string name, int outputGlobalID = -1,
     int transparentOverridePassIndex = -1, int transparentOccluderPassIndex = -1,
-    GraphicsFormat colorFormat = GraphicsFormat.R8_UNorm);
+    GraphicsFormat colorFormat = GraphicsFormat.R8_UNorm,
+    ShaderTagId[] transparentOccluderTags = null);
 ```
 
-`shaderTags` 为非空的有序 Pass 搜索列表；`layerMask` 与当前 Renderer 的 opaqueLayerMask 相交。`overrideMaterial=null` 时调用原材质 Pass，否则使用覆盖材质及其 Pass 索引。调用方持有材质并负责创建／释放，helper 没有运行时 Material 或长期纹理状态。
+`shaderTags` 为非空的有序 Pass 搜索列表，不再使用 Layer Mask；`transparentOccluderTags` 可选，用于天空遮挡透明轮廓使用独立的 Pass 列表。`overrideMaterial=null` 时调用原材质 Pass，否则使用覆盖材质及其 Pass 索引。调用方持有材质并负责创建／释放，helper 没有运行时 Material 或长期纹理状态。
 
 `outputGlobalID=-1` 不发布全局；传入 ID 时在生成 Pass 后发布调用方自己的名字，消费者须声明对应 `UseTexture`／`UseGlobalTexture` 依赖。Feature 跳过或切换相机后不能将旧全局值视为当前有效输出，不缓存跨帧 Handle。
 
@@ -37,7 +38,7 @@ TextureHandle ScreenMaskRenderer.RecordObjects(
 | 消费者 | 对象策略 | 保留在效果侧的流程 |
 | --- | --- | --- |
 | MaskBlur | `MaskBlur` 材质 Pass，保留 `_MaskBlurWeight` | 预乘场景颜色提取、H/V 滤波、柔光合成 |
-| MaskRBR | Forward／ForwardOnly／Unlit／GBuffer 搜索，覆盖材质 Pass 0 | 背景／物体联合 Pass 0、径向采样、主光 HG／角窗和合成 |
+| MaskRBR | 物体使用 `MaskRBR` Pass，天空遮挡透明轮廓使用标准 Forward/ForwardOnly/Unlit/GBuffer Pass，覆盖材质 Pass 0 | 背景／物体联合 Pass 0、径向采样、主光 HG／角窗和合成 |
 
 MaskRBR 的背景来源表示深度远平面／清屏区域，不保证该区域一定绘制了 Skybox。全屏联合沿用原 Pass 和绑定，只共用描述符与 HLSL 算子。原 Shader 菜单、Settings、全局纹理名、Pass 索引及 .meta／GUID 均保留；MaskRBRMask 是公共可见性函数的兼容消费壳。
 

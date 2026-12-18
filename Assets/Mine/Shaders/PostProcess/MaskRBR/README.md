@@ -13,14 +13,14 @@
 1. 在目标 Universal Renderer Data 添加 `MaskRBRFeature`。
    同一 Renderer 的 `TransparentFeature` 需要启用 HDR 快照（`Capture Color`）。
 2. `shader` 引用同目录 `MaskRBR.shader`（`PostProcess/MaskRBR`），`maskShader` 引用 `MaskRBRMask.shader`（`PostProcess/MaskRBRMask`）。两者采用序列化引用，保证构建包含 Shader。
-3. `source` 选择 Sky、Objects 或 SkyAndObjects；物体来源由 `layerMask` 选择，默认 Nothing。两者是主从关系而非并列关系，见下节。
+3. `source` 选择 Sky、Objects 或 SkyAndObjects；物体来源由 `LightMode="MaskRBR"` Pass 选择（当前 `ColoredGlass` 已声明），不需要 Layer Mask。
 4. 主方向光在相机前方时启用主体效果；缺少主光、主光位于相机背后或正交相机输出零光束。需要自由中心或手动焦点的旧 `focusMode`／`manualFocus` 已移除。
 5. 用 Debug 的 Mask 检查几何覆盖，用 Rays 检查最终光束的颜色和角度分布，再回到 Off 调整强度。
 
-## source 与 layerMask
+## source 与 Pass 选择
 
-- `Sky` 选择画面中露出的天空。先取相机深度的远平面／清屏区域，再扣掉相机和 Renderer 绘制的透明轮廓。`layerMask` 对该模式没有影响。
-- `Objects` 只选择 `layerMask` 指定的物体。两种队列分别与 Renderer 的 Opaque Layer Mask 和 Transparent Layer Mask 取交集，再使用相机剔除结果。空掩码输出全黑并提示一次。
+- `Sky` 选择画面中露出的天空。先取相机深度的远平面／清屏区域，再扣掉相机和 Renderer 绘制的透明轮廓（透明队列中使用标准 URP Forward/Unlit/GBuffer Pass 的可见物体会遮挡天空；不使用 Layer Mask）。
+- `Objects` 只选择声明 `LightMode="MaskRBR"` 的物体，覆盖不透明与透明队列并按相机剔除结果绘制。
 - `SkyAndObjects` 取两类覆盖的并集。透明物体遮住天空的区域由物体规则决定能否发光。
 
 ## 管线与复用
@@ -67,11 +67,10 @@
 | Artistic | halfAngle | 60 | 角窗半角（度，范围 1–90），限制接收角度 |
 | Artistic | anisotropy | 0.7 | HG 各向异性 g（范围 0–0.95），越大越前向 |
 | Artistic | intensity | 0.25 | 最终加光强度，0 关闭正式效果 |
-| Event | layerMask | Nothing | 选中不透明和透明物体的 Layer；`source = Sky` 时不参与 |
 | Event | passEvent | AfterRenderingTransparents | 运行时下限为 AfterRenderingTransparents；启用云遮光时需考虑 SSC 的前后顺序 |
 | Debug | debug | Off | Off / Mask / Rays |
 
-`Event` 组把两个适用范围并排列出：`layerMask` 决定**谁参与**（空间范围），`passEvent` 决定**何时执行**（帧内时机）。MaskRBR 的 `passEvent` 不是自由值：开启云遮光时它是偏序约束的一部分，见下节。
+`Event` 组只保留 `passEvent`（**何时执行**）；**谁参与**由材质上的 `MaskRBR` Pass 决定。MaskRBR 的 `passEvent` 不是自由值：开启云遮光时它是偏序约束的一部分，见下节。
 
 | Quality | 径向 tap 数／工作像素 | 分辨率 |
 | --- | --- | --- |
