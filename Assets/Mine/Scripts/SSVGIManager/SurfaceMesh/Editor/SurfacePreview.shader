@@ -62,12 +62,12 @@ Shader "Hidden/Mine/SurfaceMesh/CottagePreview"
                 float light = 0.42 + 0.58 * saturate(dot(n, normalize(float3(-0.45, 0.81, -0.5))));
                 float3 base = _Tint.rgb * light;
                 if (_View < 2) return float4(base, 1);
-                if (_View == 4) return float4(n * 0.5 + 0.5, 1);
+                if (_View == 5) return float4(n * 0.5 + 0.5, 1);
 
                 float3 dx = ddx(i.bary), dy = ddy(i.bary);
                 float3 distancePx = i.bary * rsqrt(max(dx * dx + dy * dy, 1e-12));
                 float3 background = (0.024 + base * 0.18) * float3(0.68, 0.86, 1);
-                if (_View == 3)
+                if (_View == 3 || _View == 4)
                 {
                     // Convert the three barycentric offsets to pixel distances.
                     float det = dx.x * dy.y - dx.y * dy.x;
@@ -76,7 +76,8 @@ Shader "Hidden/Mine/SurfaceMesh/CottagePreview"
                     float2 p = i.bary.x * u + i.bary.y * v;
                     float radius = min(length(p), min(length(p-u), length(p-v))) / max(abs(det), 1e-12);
                     float alpha = 1 - smoothstep(1.4, 2.5, radius);
-                    return float4(lerp(background, float3(0.1, 1, 0.76), alpha), 1);
+                    float3 marker = _View == 3 ? float3(0.1, 1, 0.76) : float3(1, 0.55, 0.08);
+                    return float4(lerp(background, marker, alpha), 1);
                 }
 
                 float d = min(distancePx.x, min(distancePx.y, distancePx.z));

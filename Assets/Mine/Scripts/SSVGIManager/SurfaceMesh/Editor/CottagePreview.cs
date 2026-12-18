@@ -11,7 +11,7 @@ namespace Mine.Surfaces.Editor
     public sealed class CottagePreview : IDisposable
     {
         public const string ScenePath = "Assets/Mine/Scripts/SSVGIManager/Demo/EmberfallCottage.unity";
-        public enum View { Original, Surface, Topology, Points, Normals }
+        public enum View { Original, Surface, Topology, Points, OriginalPoints, Normals }
 
         public sealed class Instance
         {
@@ -21,10 +21,10 @@ namespace Mine.Surfaces.Editor
             public Color Tint;
             public Mesh Original;
             public SurfaceMesh Surface;
-            internal Mesh Display;
+            internal Mesh Display, OriginalPoints;
         }
 
-        private readonly Dictionary<Mesh, (SurfaceMesh surface, Mesh display)> _templates = new();
+        private readonly Dictionary<Mesh, (SurfaceMesh surface, Mesh display, Mesh originalPoints)> _templates = new();
         private readonly List<Instance> _instances = new();
         private readonly Material _material;
         private readonly MaterialPropertyBlock _properties = new();
@@ -92,7 +92,7 @@ namespace Mine.Surfaces.Editor
             if (!_templates.TryGetValue(mesh, out var template))
             {
                 var surface = SurfaceMeshBuilder.Build(mesh);
-                template = (surface, CreateDisplayMesh(surface));
+                template = (surface, CreateDisplayMesh(surface), CreateDisplayMesh(null, mesh));
                 _templates.Add(mesh, template);
             }
 
@@ -101,14 +101,18 @@ namespace Mine.Surfaces.Editor
             {
                 Name = renderer.name, Matrix = renderer.localToWorldMatrix, Bounds = renderer.bounds,
                 Tint = mat && mat.HasProperty("_BaseColor") ? mat.GetColor("_BaseColor").linear : Color.gray,
-                Original = mesh, Surface = template.surface, Display = template.display
+                Original = mesh, Surface = template.surface, Display = template.display,
+                OriginalPoints = template.originalPoints
             });
         }
 
         public void Dispose()
         {
             foreach (var item in _templates.Values)
+            {
                 Object.DestroyImmediate(item.display);
+                Object.DestroyImmediate(item.originalPoints);
+            }
             _templates.Clear();
             _instances.Clear();
             Object.DestroyImmediate(_material);
@@ -118,9 +122,13 @@ namespace Mine.Surfaces.Editor
         //  预览 — 展开角点以传入重心坐标和对边类别，仅用于调试绘制
         // ════════════════════════════════════════════════════════════
 
-        private static Mesh CreateDisplayMesh(SurfaceMesh surface)
+        private static Mesh CreateDisplayMesh(SurfaceMesh surface, Mesh original = null)
         {
-            int count = surface.Corners.Count;
+            // 原始顶点直接按源索引展开，独立于表面重建结果。
+            var sourceIndices = original ? original.GetIndices(0, true) : null;
+            var sourcePositions = original ? original.vertices : null;
+            var sourceNormals = original ? original.normals : null;
+            int count = sourceIndices?.Length ?? surface.Corners.Count;
             var vertices = new Vector3[count];
             var normals = new Vector3[count];
             var bary = new Vector3[count];
@@ -128,14 +136,21 @@ namespace Mine.Surfaces.Editor
             var indices = new int[count];
             for (int i = 0; i < count; i++)
             {
+                bary[i][i % 3] = 1;
+                indices[i] = i;
+                if (sourceIndices != null)
+                {
+                    int id = sourceIndices[i];
+                    vertices[i] = sourcePositions[id];
+                    normals[i] = sourceNormals.Length == 0 ? Vector3.up : sourceNormals[id];
+                    continue;
+                }
                 var corner = surface.Corners[i];
                 vertices[i] = surface.Positions[corner.Point];
                 normals[i] = surface.Normals[corner.Point];
-                bary[i][i % 3] = 1;
                 int face = i - i % 3;
                 edges[i] = new Vector3((int)surface.Corners[face + 1].Edge,
                     (int)surface.Corners[face + 2].Edge, (int)surface.Corners[face].Edge);
-                indices[i] = i;
             }
 
             var mesh = new Mesh { hideFlags = HideFlags.HideAndDontSave, indexFormat = IndexFormat.UInt32 };
@@ -166,7 +181,8 @@ namespace Mine.Surfaces.Editor
                 _properties.SetMatrix("_NormalToWorld", item.Matrix.inverse.transpose);
                 _properties.SetVector("_Tint", item.Tint);
                 _properties.SetInt("_View", (int)view);
-                var mesh = view == View.Original ? item.Original : item.Display;
+                var mesh = view == View.Original ? item.Original :
+                    view == View.OriginalPoints ? item.OriginalPoints : item.Display;
                 cmd.DrawMesh(mesh, Matrix4x4.identity, _material, 0, 0, _properties);
             }
             Graphics.ExecuteCommandBuffer(cmd);

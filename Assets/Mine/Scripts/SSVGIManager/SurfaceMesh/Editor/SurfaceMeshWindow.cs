@@ -7,7 +7,7 @@ namespace Mine.Surfaces.Editor
     /// <summary>小屋静态表面检查器。窗口拥有快照和绘制目标，不操作当前场景。</summary>
     public sealed class SurfaceMeshWindow : EditorWindow
     {
-        private static readonly string[] Modes = { "原网格", "重建表面", "拓扑", "采样点", "世界法线" };
+        private static readonly string[] Modes = { "原网格", "重建表面", "拓扑", "重建采样点", "原始顶点", "世界法线" };
         private static readonly string[] Labels = { "内部", "重连", "开放", "硬边", "子网格", "歧义" };
         private static readonly Color32[] Colors =
         {
