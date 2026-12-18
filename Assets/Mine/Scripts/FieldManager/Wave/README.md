@@ -112,51 +112,61 @@ foam         = max(crestFoam, jacobianFoam)
 
 ## 5. 参数
 
-`WaveFieldProvider` 的序列化字段（Inspector）：
+Inspector 按以下顺序显示。表中列出代码默认值，场景可单独覆盖。
 
-| 字段 | 代码默认 | 单位 | 作用 |
-|---|---:|---|---|
-| `_fftCS` | — | — | `WaveField.compute` 引用 |
-| `_cascadeScales` | 40 / 8 / 1.6 | m | 三级 patch 尺寸；同时决定纹理世界周期与每波长采样数 |
-| `_cascadeAmplitudes` | 0.3 / 0.15 / 0.05 | — | 每级谱能量倍率；`RMS ∝ √A` |
-| `_cascadeDirectionality` | 3 / 1.6 / 0.7 | — | 每级 `cos^p` 方向瓣；3 ≈ 原 Phillips |
-| `_windSpeed` | 10 | m/s | 决定谱峰波长与总能量 |
-| `_windDirection` | (1, 0.3) | XZ | 风向 |
-| `_choppyScale` | 0.3 | — | 水平位移倍率 |
-| `_heightScale` | 0.5 | — | 垂直位移倍率 |
-| `_gravity` | 9.81 | m/s² | 深水色散 |
+### Resources
 
-> 场景会覆盖代码默认：RenderScene 使用 `200/100/50`、`1/0.5/0.25`、`height 0.2`、`choppy 0.1`；
-> WaterInteractionDemo 使用 `200/100/50`、`0.3/0.15/0.05`、`height 0.5`、`choppy 0.3`。
+| 字段 | 用途 |
+|---|---|
+| `_fftCS` | 引用 `WaveField.compute` |
 
-### Caustics
-
-Wave Provider 的 **Caustics** 组控制共享离屏图。运行时 FFT 在 Update 更新，
-Wave 在 LateUpdate 读取同帧交互高度并发布焦散。编辑模式在波场发布和交互预览补步结束时更新。
-
-| 设置 | 默认 | 作用 |
-|---|---:|---|
-| Caustics Enabled | On | 启停生成，关闭时释放离屏资源 |
-| Caustics Resolution | 512 × 512 | 单通道能量图与 RGB 输出分辨率，低带宽可选 256 × 256 |
-| Caustics Grid | 128 × 128 | 较低档可选 64 × 64，近景可选 256 × 256 |
-| Caustics Cubic Height | On | B 样条重建连续坡度，关时使用较便宜的中心差分 |
-| Caustics Focus Depth In Tiles | 0.65 | 虚拟参考深度，以细级 Wave 世界周期计 |
-| Caustics Filter | 0.75 | RGB 打包前使用的能量图 mip，越高越柔和 |
-| Caustics Dispersion | 0.65 | RGB 偏移的纹素距离，0 输出灰度 |
-
-### Interaction Caustics
+### Technical
 
 | 设置 | 默认 | 作用 |
 |---|---|---|
-| Interaction Caustics Enabled | On | 交互域内将涟漪与 FFT 高度、坡度合并后重新折射 |
-| Interaction Caustics Resolution | 256 × 256 | 局部能量和 RGB 图分辨率 |
-| Interaction Caustics Grid | 128 × 128 | 局部折射网格密度，支持 64、128、256 |
-| Interaction Caustics Strength | 1 | 交互高度与坡度倍率，0 释放局部图 |
+| Wave Enabled | On | 启用 FFT。关闭后仍可单独生成交互焦散 |
+| Caustics Enabled | On | 全局与局部焦散总开关，关闭时释放离屏资源 |
+| Interaction Caustics Enabled | On | 在交互域内合并涟漪与 FFT 高度、坡度后重新折射 |
+| Cascade Scales | 40 / 8 / 1.6 m | 三级波场的世界周期 |
+| Cascade Amplitudes | 0.3 / 0.15 / 0.05 | 每级谱能量倍率，波高 RMS 与倍率的平方根成正比 |
+| Cascade Directionality | 3 / 1.6 / 0.7 | 各级波浪的方向集中度 |
+| Gravity | 9.81 m/s² | 深水色散 |
 
-启用场景中的 UniversalInteractionManager 和 WaterInteractionProcessor 后自动读取高度。
-全局图使用 FFT 细级周期循环，局部图跟随交互域。两者共享参考深度，滤波和色散按世界纹素尺寸换算。
-关闭 **FFT Enabled** 可以单独保留交互波和局部焦散。关闭 Wave 组件或 Caustics Enabled 停止两种焦散。
-Water 的 Intensity 和 Scale 分别控制单个材质的最终亮度和额外 mip 偏移。交互域边界内侧 8% 混合两张 RGB 图，其他位置至多读取一张。
+### Performance
+
+| 设置 | 默认 | 作用 |
+|---|---|---|
+| Caustics Rebuilt | On | 使用三次 B 样条重建 FFT 高度和坡度，关闭后使用中心差分 |
+| Caustics Quality | Medium | 全局焦散图分辨率与折射网格密度 |
+| Interaction Caustics Quality | Medium | 交互焦散图分辨率与折射网格密度 |
+
+两组档位独立选择。旧场景按保存的网格密度迁移，原先单独设置的分辨率由档位决定。
+
+| 档位 | 能量图和 RGB 图 | 折射网格 |
+|---|---:|---:|
+| Low | 128 × 128 | 64 × 64 |
+| Medium | 256 × 256 | 128 × 128 |
+| High | 512 × 512 | 256 × 256 |
+
+不支持 32 位网格索引的设备上，High 保留 512² 贴图，网格回退到 128²。
+
+### Artistic
+
+| 设置 | 默认 | 作用 |
+|---|---|---|
+| Wind Speed | 10 m/s | 决定谱峰波长与总能量 |
+| Wind Direction | (1, 0.3) | XZ 平面风向 |
+| Choppy Scale | 0.3 | 水平位移倍率 |
+| Height Scale | 0.5 | 垂直位移倍率 |
+| Caustics Focus Depth In Tiles | 0.65 | 虚拟接收面深度，以细级 Wave 周期为单位 |
+| Caustics Filter | 0.75 | RGB 打包前使用的能量图 mip，越高越柔和 |
+| Caustics Dispersion | 0.65 | RGB 偏移的纹素距离，0 输出灰度 |
+
+运行时 FFT 在 Update 更新，Wave 在 LateUpdate 读取同帧交互高度并发布焦散。
+编辑模式在波场发布和交互预览补步结束时更新。启用场景中的 UniversalInteractionManager 和
+WaterInteractionProcessor 后自动读取高度。全局图按细级周期平铺，局部图跟随交互域。
+两者共享参考深度，滤波和色散按世界纹素尺寸换算。交互域边界内侧 8% 混合两张 RGB 图，
+其他位置至多读取一张。Water 材质的 Intensity 和 Scale 分别控制最终亮度和额外 mip 偏移。
 
 ### 5.1 波长：`_windSpeed`
 

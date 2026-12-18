@@ -1,5 +1,6 @@
 using Mine.Interaction;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace Mine.Fields
 {
@@ -19,17 +20,12 @@ namespace Mine.Fields
     [ExecuteAlways]
     public sealed class WaveFieldProvider : FieldProvider
     {
-        private enum CausticsResolution
+        // 保留旧网格枚举的序列化值。每格对应两个焦散纹素（单轴）。
+        private enum CausticsQuality
         {
-            [InspectorName("256 × 256")] R256 = 256,
-            [InspectorName("512 × 512")] R512 = 512,
-        }
-
-        private enum CausticsGrid
-        {
-            [InspectorName("64 × 64")] G64 = 64,
-            [InspectorName("128 × 128")] G128 = 128,
-            [InspectorName("256 × 256")] G256 = 256,
+            Low = 64,
+            Medium = 128,
+            High = 256,
         }
 
         public override string FieldKey => WaveFieldBindings.Key;
@@ -39,43 +35,34 @@ namespace Mine.Fields
         //  Inspector
         // ════════════════════════════════════════════════════════════
 
-        [Header("Compute Shaders")]
-        [Tooltip("关闭 FFT 后保留交互水面与局部焦散。")]
-        [SerializeField] private bool _fftEnabled = true;
+        [Header("Resources")]
         [SerializeField] private ComputeShader _fftCS;
 
-        [Header("Cascade (3 级)")]
-        [SerializeField] private float[] _cascadeScales    = { 40f, 8f, 1.6f };
-        [SerializeField] private float[] _cascadeAmplitudes = { 0.3f, 0.15f, 0.05f };
-        [Tooltip("每级的方向集中度。越大越接近单一方向涌浪；越小越接近多方向风浪。3 为原 Phillips 方向性。")]
-        [SerializeField] private float[] _cascadeDirectionality = { 3f, 1.6f, 0.7f };
-
-        [Header("波浪参数")]
-        [SerializeField] private float   _windSpeed     = 10f;
-        [SerializeField] private Vector2 _windDirection  = new Vector2(1f, 0.3f);
-        [SerializeField] private float   _choppyScale   = 0.3f;
-        [SerializeField] private float   _heightScale   = 0.5f;
-        [SerializeField] private float   _gravity       = 9.81f;
-
-        [Header("Caustics")]
+        [Header("Technical")]
+        [SerializeField] private bool _waveEnabled = true;
         [SerializeField] private bool _causticsEnabled = true;
-        [SerializeField] private CausticsResolution _causticsResolution = CausticsResolution.R512;
-        [SerializeField] private CausticsGrid _causticsGrid = CausticsGrid.G128;
-        [Tooltip("对生成网格使用连续的三次高度与坡度重建。")]
-        [SerializeField] private bool _causticsCubicHeight = true;
-        [Tooltip("虚拟接收平面深度，单位为细级 Wave 周期。")]
-        [SerializeField, Range(0.1f, 1.5f)] private float _causticsFocusDepthInTiles = 0.65f;
-        [Tooltip("打包 RGB 时对能量图使用的滤波 mip，越大越柔和。")]
-        [SerializeField, Range(0f, 2f)] private float _causticsFilter = 0.75f;
-        [Tooltip("打包进焦散图的彩边偏移，单位为焦散纹素，0 生成灰度。")]
-        [SerializeField, Range(0f, 2f)] private float _causticsDispersion = 0.65f;
-
-        [Header("Interaction Caustics")]
         [SerializeField] private bool _interactionCausticsEnabled = true;
-        [SerializeField] private CausticsResolution _interactionCausticsResolution = CausticsResolution.R256;
-        [SerializeField] private CausticsGrid _interactionCausticsGrid = CausticsGrid.G128;
-        [Tooltip("交互高度与坡度对局部折射的影响。0 释放局部图，保留全局焦散。")]
-        [SerializeField, Range(0f, 4f)] private float _interactionCausticsStrength = 1f;
+        [SerializeField] private float[] _cascadeScales = { 40f, 8f, 1.6f };
+        [SerializeField] private float[] _cascadeAmplitudes = { 0.3f, 0.15f, 0.05f };
+        [SerializeField] private float[] _cascadeDirectionality = { 3f, 1.6f, 0.7f };
+        [SerializeField] private float _gravity = 9.81f;
+
+
+        [Header("Performance")]
+        [SerializeField] private bool _causticsRebuilt = true;
+        [FormerlySerializedAs("_causticsGrid")]
+        [SerializeField] private CausticsQuality _causticsQuality = CausticsQuality.Medium;
+        [FormerlySerializedAs("_interactionCausticsGrid")]
+        [SerializeField] private CausticsQuality _interactionCausticsQuality = CausticsQuality.Medium;
+
+        [Header("Artistic")]
+        [SerializeField] private float _windSpeed = 10f;
+        [SerializeField] private Vector2 _windDirection = new Vector2(1f, 0.3f);
+        [SerializeField] private float _choppyScale = 0.3f;
+        [SerializeField] private float _heightScale = 0.5f;
+        [SerializeField, Range(0.1f, 1.5f)] private float _causticsFocusDepthInTiles = 0.65f;
+        [SerializeField, Range(0f, 2f)] private float _causticsFilter = 0.75f;
+        [SerializeField, Range(0f, 2f)] private float _causticsDispersion = 0.65f;
 
         // ════════════════════════════════════════════════════════════
         //  Shader Property IDs
@@ -142,13 +129,13 @@ namespace Mine.Fields
 
         protected override bool InitializeField()
         {
-            if ((_fftEnabled && _fftCS == null) || _cascadeScales == null || _cascadeScales.Length != 3
+            if ((_waveEnabled && _fftCS == null) || _cascadeScales == null || _cascadeScales.Length != 3
                 || _cascadeAmplitudes == null || _cascadeAmplitudes.Length != 3)
             {
                 Debug.LogError("WaveFieldProvider requires WaveField.compute and three cascade scales/amplitudes.", this);
                 return false;
             }
-            if (_fftEnabled) InitializeFFT();
+            if (_waveEnabled) InitializeFFT();
 #if UNITY_EDITOR
             UniversalInteractionManager.PreviewUpdated += RefreshPreviewCaustics;
 #endif
@@ -166,7 +153,7 @@ namespace Mine.Fields
         protected override void SimulateField(float time, float deltaTime)
         {
             _causticsDirty = true;
-            if (!_fftEnabled || _fftCS == null)
+            if (!_waveEnabled || _fftCS == null)
             {
                 if (_cascades != null) ReleaseAll();
                 return;
@@ -213,7 +200,7 @@ namespace Mine.Fields
         {
             var manager = UniversalInteractionManager.Instance;
             WaterInteractionProcessor water = null;
-            if (_causticsEnabled && _interactionCausticsEnabled && _interactionCausticsStrength > 0f
+            if (_causticsEnabled && _interactionCausticsEnabled
                 && UniversalInteractionManager.HasActiveManager)
                 water = UniversalInteractionManager.GetProcessor("water") as WaterInteractionProcessor;
 
@@ -234,18 +221,20 @@ namespace Mine.Fields
                 return;
             }
 
+            int grid = (int)_causticsQuality;
+            int localGrid = (int)_interactionCausticsQuality;
             var settings = new WaterCausticsMap.Settings
             {
-                resolution = (int)_causticsResolution,
-                grid = (int)_causticsGrid,
-                localResolution = (int)_interactionCausticsResolution,
-                localGrid = (int)_interactionCausticsGrid,
+                resolution = grid * 2,
+                grid = grid,
+                localResolution = localGrid * 2,
+                localGrid = localGrid,
                 period = Mathf.Max(0.01f, _cascadeScales[CausticsWaveCascade]),
                 focusDepth = _causticsFocusDepthInTiles,
-                cubic = _causticsCubicHeight,
+                cubic = _causticsRebuilt,
                 filter = _causticsFilter,
                 dispersion = _causticsDispersion,
-                strength = _interactionCausticsStrength,
+                strength = 1.0f,
             };
             _causticsMap ??= WaterCausticsMap.Create();
             if (_causticsMap != null)

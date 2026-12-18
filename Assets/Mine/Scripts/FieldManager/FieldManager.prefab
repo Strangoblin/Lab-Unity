@@ -1,5 +1,76 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!1 &1889937641918694945
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2740662538871985581}
+  - component: {fileID: 4584228454598799265}
+  m_Layer: 0
+  m_Name: Wave
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2740662538871985581
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1889937641918694945}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 537772059728330493}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4584228454598799265
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1889937641918694945}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 80f6d5c70ed134f5195078da3ec86dcc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.Fields.WaveFieldProvider
+  _fftCS: {fileID: 7200000, guid: 3eac42d9e489f4c3cbb17d9f696f189b, type: 3}
+  _waveEnabled: 1
+  _causticsEnabled: 1
+  _interactionCausticsEnabled: 1
+  _cascadeScales:
+  - 100
+  - 50
+  - 25
+  _cascadeAmplitudes:
+  - 0.6
+  - 0.3
+  - 0.1
+  _cascadeDirectionality:
+  - 3
+  - 1.6
+  - 0.7
+  _gravity: 9.81
+  _causticsRebuilt: 1
+  _causticsQuality: 128
+  _interactionCausticsQuality: 128
+  _windSpeed: 10
+  _windDirection: {x: 1, y: 1}
+  _choppyScale: 0
+  _heightScale: 1
+  _causticsFocusDepthInTiles: 0.65
+  _causticsFilter: 0.75
+  _causticsDispersion: 0.65
 --- !u!1 &3956094954505655313
 GameObject:
   m_ObjectHideFlags: 0
@@ -93,6 +164,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 8813539517873646528}
+  - {fileID: 2740662538871985581}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &359296610221814564
