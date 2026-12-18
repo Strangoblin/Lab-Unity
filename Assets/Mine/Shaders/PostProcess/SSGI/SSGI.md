@@ -51,7 +51,7 @@ Opaque + Skybox → 不透明取色输入
 
 `Event → passEvent` 仍由统一入口控制，默认 `BeforeRenderingPostProcessing`。需要让透明折射的背景看到统一 GI 时可选择 `AfterRenderingSkybox`，该事件早于 URP 的 `_CameraOpaqueTexture` 拷贝，也早于共享深度在 `BeforeRenderingTransparents` 的采集。共享深度尚未记录、关闭或布局不兼容时使用 Opaque。同事件下需让 TransparentFeature 先记录。两条追踪均从本帧基础取色输入开始。全屏时域、相机历史和最终合成由统一入口持有，`SSGITemporalFilter` 每相机只保留一对眼深度历史，每个启用的模块各保留一对颜色历史；三路复用同一个 Shader 的运动向量重投影、深度拒绝与失效判定；每路使用独立 Material，避免 RenderGraph 中不同 Blend 参数串用。Specular 默认采样 Unity 环境反射图并按 URP 解码 HDR，不再配置自定义 Cubemap，也不使用 `SampleSH`。
 
-DiffuseGI / SpecularGI 的低分辨率空间阶段共用家族私有 `SSGISpatialFilter.hlsl`：固定 5×5 重尾核、眼深尺度 0.5、法线幂 32。Specular 保留单遍 2/2/1 步幅；Diffuse 三档改为 Fine 步幅 1 → Coarse 步幅 2，后者读取前者输出，两级都以原相机几何作 guide。先连接相邻像素再扩大范围，不是单遍步幅 2 或 mip 金字塔。Diffuse 相较单遍增加一张低分辨率 RT、一次 Raster Pass，空间循环共 50 tap；没有改变采样、步进、时缓或增加方差图，不承诺 GPU 提速。两级配置写入本通道历史签名，旧单遍历史不可沿用。
+DiffuseGI / SpecularGI 的低分辨率空间阶段共用家族私有 `SSGISpatialFilter.hlsl`：固定 5×5 重尾核、法线幂 32；Diffuse 使用固定眼深尺度 0.5 与 Fine 步幅 1 → Coarse 步幅 2 两级重建，Specular 在 wrapper 层按粗糙度自适应半径与距离自适应眼深尺度，并将四点上采样升级为切平面距离引导与有效表面回退（详见 [SpecularGI](SpecularGI/SpecularGI.md#远景反射开发规划与测试场景)）。Diffuse 相较单遍增加一张低分辨率 RT、一次 Raster Pass，空间循环共 50 tap；没有改变采样、步进、时缓或增加方差图，不承诺 GPU 提速。两级配置写入本通道历史签名，旧单遍历史不可沿用。
 
 Diffuse 保留法线有效性/归一化和加权 confidence，Specular 保留原始法线权重/中心 fallback/中心 alpha；各自四点上采样不变，Diffuse 原 `depthSigma` 仍作严格上采样 guide。不共享方向、BRDF、环境回退或合成语义。多尺度可能平滑真实间接光细节，几何边缘和运动画质仍需人工确认，细节见 [DiffuseGI](DiffuseGI/DiffuseGI.md#共享空间重建)。
 

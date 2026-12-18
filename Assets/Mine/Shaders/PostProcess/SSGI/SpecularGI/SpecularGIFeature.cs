@@ -23,7 +23,7 @@ public class SpecularGIFeature : ScriptableRendererFeature
         [HideInInspector] public ComputeShader depthPyramidShader;
 
         [Header("Parameters")]
-        [Range(1f, 200f)] public float maxDistance = 50f;
+        [Range(1f, 2000f)] public float maxDistance = 50f;
         [Range(0.001f, 0.5f)] public float thickness = 0.05f;
         [Range(0f, 0.2f)] public float normalBias = 0.03f;
         [HideInInspector] public SSGITraceBackend traceBackend = SSGITraceBackend.DDA;
