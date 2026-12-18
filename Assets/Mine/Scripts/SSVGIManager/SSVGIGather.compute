@@ -1,4 +1,7 @@
 #pragma kernel Gather
+#pragma kernel StaticClear
+#pragma kernel StaticReproject
+#pragma kernel StaticGather
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
 struct AnchorPair { float4 positionA, normalA, positionB, normalB; };
@@ -26,6 +29,20 @@ int _SSVGIKnownColors;
 int _SSVGIVertexCount;
 int _SSVGIFrame;
 int _SSVGICullingMask;
+
+void AccumulateGI(inout VertexHistory state, float4 sample, float elapsed)
+{
+    float weight = state.count < 8 ? rcp(state.count + 1.0)
+        : 1 - exp(-elapsed / max(_SSVGITiming.z, 0.01));
+    state.mean = lerp(state.mean, max(0, sample.rgb), weight);
+    state.confidence = lerp(state.confidence, saturate(sample.a), weight);
+    state.count = min(state.count + 1, 16777216u);
+    state.lastFrame = (uint)_SSVGIFrame;
+    state.lastTime = _SSVGITiming.x;
+}
+
+#include "StaticSurface.hlsl"
+#include "StaticGather.hlsl"
 
 void Observe(float4 anchor, float3 normalWS, inout float4 sum, inout uint count)
 {
@@ -111,12 +128,6 @@ void Gather(uint3 id : SV_DispatchThreadID)
     }
 
     float4 sample = sum / validCount;
-    float weight = state.count < 8 ? rcp(state.count + 1.0)
-        : 1 - exp(-_SSVGITiming.y / max(_SSVGITiming.z, 0.01));
-    state.mean = lerp(state.mean, max(0, sample.rgb), weight);
-    state.confidence = lerp(state.confidence, saturate(sample.a), weight);
-    state.count = min(state.count + 1, 16777216u);
-    state.lastFrame = (uint)_SSVGIFrame;
-    state.lastTime = _SSVGITiming.x;
+    AccumulateGI(state, sample, _SSVGITiming.y);
     _SSVGIHistory[id.x] = state;
 }

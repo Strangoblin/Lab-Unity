@@ -13,18 +13,32 @@ namespace Mine.SSVGI
         public enum DisplayMode { VertexGI, ScreenTemporal, ScreenCurrent, BaseOnly, Samples, Age }
         public enum InputMode { DiffuseGI, KnownColors }
         public enum VertexUpdateRate { EveryFrame = 1, Every2Frames = 2, Every4Frames = 4 }
-        public enum ReceiverSampling { MeshVertices, SurfaceProbes }
+        public enum ReceiverSampling { MeshVertices, SurfaceProbes, StaticVGI }
         public enum ProbeDetail { Auto = -1, LOD0 = 0, LOD1 = 1, LOD2 = 2 }
 
         [Tooltip("Optional. Leave unassigned to use the Scene View and Base Game cameras automatically.")]
         public Camera samplingCamera;
         public MeshFilter[] receivers = Array.Empty<MeshFilter>();
-        [Tooltip("Surface Probes samples the registered static receivers in world space.")]
+        [Tooltip("Static VGI places persistent world-space points on visible surfaces. Surface Probes uses a prebuilt grid.")]
         public ReceiverSampling sampling = ReceiverSampling.MeshVertices;
+        [Header("Surface Probes")]
         [Tooltip("World-space spacing. Changes rebuild all static probes and clear their history.")]
         [Delayed] public float probeSpacing = 0.2f;
         [Tooltip("Auto uses projected spacing on orthographic cameras. Perspective uses LOD 0.")]
         public ProbeDetail probeLod = ProbeDetail.LOD0;
+        [Header("Static VGI")]
+        [Tooltip("Discover opaque static MeshRenderers in this scene. Disable to use Receivers only.")]
+        public bool discoverStatic = true;
+        public LayerMask staticLayers = ~0;
+        [Tooltip("Target pixel spacing. Empty screen regions do not request probes.")]
+        [Range(2, 32)] public int probePixels = 8;
+        [Tooltip("Upper bound per camera. Spacing increases if the visible region exceeds this budget.")]
+        [Range(1, 65536)] public int probeBudget = 16384;
+        [Tooltip("Maximum sampled slots per diffuse trace. Remaining slots rotate on subsequent traces.")]
+        [Range(1, 65536)] public int updatesPerObservation = 16384;
+        [Header("Prototype display")]
+        [Tooltip("Show occupied static probe positions on the prototype renderer.")]
+        public bool showStaticProbes;
         public DisplayMode display = DisplayMode.VertexGI;
         public InputMode input = InputMode.DiffuseGI;
         [Header("Diffuse GI")]
@@ -42,6 +56,9 @@ namespace Mine.SSVGI
         public float StepSecondsOverride { get; set; }
         public uint Frame => _lastGameHistory?.frame ?? 0;
         public float SampleTime => _lastGameHistory?.sampleTime ?? 0;
+
+        internal StaticReceiverRegistry StaticRegistry { get; private set; }
+        public void RefreshStaticReceivers() => StaticRegistry?.Invalidate();
 
         internal int VertexCount { get; private set; }
         internal uint ReceiverRevision { get; private set; }
@@ -95,6 +112,7 @@ namespace Mine.SSVGI
             public uint lastVertexFrame;
             public uint observedReceiverRevision;
             public int probeLevel;
+            public StaticProbeCache staticCache;
             public int? vertexOnlySettings;
             uint _vertexInterval;
             float _lastVertexTime;
@@ -148,6 +166,8 @@ namespace Mine.SSVGI
 
             public void ReleaseBuffer()
             {
+                staticCache?.Dispose();
+                staticCache = null;
                 vertices?.Dispose();
                 vertices = null;
             }
@@ -212,7 +232,7 @@ namespace Mine.SSVGI
                 entry.generation++;
             foreach (var history in _cameraHistories)
             {
-                if (ProbeGeometry != null)
+                if (ProbeGeometry != null || StaticRegistry != null)
                     history.ReleaseBuffer();
                 history.ResetTime();
             }
@@ -221,11 +241,26 @@ namespace Mine.SSVGI
         public VertexHistory[] ReadHistoryForValidation(Camera camera = null)
         {
             var history = camera ? _cameraHistories.Find(item => item.camera == camera) : _lastGameHistory;
+            if (history?.staticCache != null)
+                return Array.ConvertAll(history.staticCache.Read(), p => p.history);
             if (history?.vertices == null)
                 return Array.Empty<VertexHistory>();
             var result = new VertexHistory[history.vertices.count];
             history.vertices.GetData(result);
             return result;
+        }
+
+        public StaticProbe[] ReadStaticProbesForValidation(Camera camera) =>
+            _cameraHistories.Find(item => item.camera == camera)?.staticCache?.Read() ?? Array.Empty<StaticProbe>();
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct StaticProbe
+        {
+            public Vector3 position;
+            public uint owner;
+            public Vector3 normal;
+            public uint pixel;
+            public VertexHistory history;
         }
 
         internal void PauseVertexUpdates(Camera camera)
@@ -240,6 +275,19 @@ namespace Mine.SSVGI
 
         internal void EnsureGeometry()
         {
+            if (sampling == ReceiverSampling.StaticVGI)
+            {
+                if (StaticRegistry == null)
+                {
+                    ReleaseGeometry();
+                    StaticRegistry = new StaticReceiverRegistry();
+                }
+                if (StaticRegistry.Sync(this))
+                    ReceiverRevision++;
+                return;
+            }
+            if (StaticRegistry != null)
+                ReleaseGeometry();
             bool probes = sampling == ReceiverSampling.SurfaceProbes;
             bool rebuild = !_ready || receivers.Length != _registered.Length ||
                 probes != (ProbeGeometry != null) || (probes && _builtSpacing != Spacing);
@@ -317,7 +365,7 @@ namespace Mine.SSVGI
 
         internal void RefreshReceivers()
         {
-            if (ProbeGeometry != null)
+            if (StaticRegistry != null || ProbeGeometry != null)
                 return;
             bool changed = false;
             foreach (var entry in _entries)
@@ -464,6 +512,7 @@ namespace Mine.SSVGI
 
         void ReleaseGeometry()
         {
+            StaticRegistry = null;
             ProbeGeometry?.Dispose();
             ProbeGeometry = null;
             Anchors?.Dispose();

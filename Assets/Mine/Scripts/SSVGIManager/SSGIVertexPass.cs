@@ -5,7 +5,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace Mine.SSVGI
 {
-    internal sealed class SSGIVertexPass
+    internal sealed partial class SSGIVertexPass
     {
         readonly ComputeShader _gatherShader;
         readonly Material _display;
@@ -50,6 +50,8 @@ namespace Mine.SSVGI
 
         public static bool HasReceivers(SSVGIManager manager, Camera camera)
         {
+            if (manager.StaticRegistry != null)
+                return manager.StaticRegistry.Visible(camera);
             if (manager.VertexCount == 0)
                 return false;
             foreach (var entry in manager.Entries)

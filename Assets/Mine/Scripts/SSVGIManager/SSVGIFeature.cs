@@ -135,7 +135,10 @@ namespace Mine.SSVGI
                 cameraHistory.previousDisplay = manager.display;
 
                 bool useDiffuse = diagnostics || manager.intensity > 0;
-                bool showVertex = useDiffuse && !screen && manager.VertexCount > 0;
+                bool showVertex = useDiffuse && !screen && (manager.StaticRegistry != null
+                    ? manager.StaticRegistry.Visible(camera) : manager.VertexCount > 0);
+                if (!showVertex && manager.StaticRegistry != null)
+                    cameraHistory.ReleaseBuffer();
                 if (showVertex)
                     manager.RefreshReceivers();
                 else
@@ -166,6 +169,12 @@ namespace Mine.SSVGI
                 if (screenTemporal)
                     _temporal.CompleteFrame(graph, frameData);
 
+                if (showVertex && manager.StaticRegistry != null)
+                {
+                    _vertex.RecordStatic(graph, scene, cameraData, manager, cameraHistory, diffuse,
+                        interval, dt, known, false);
+                    return;
+                }
                 if (updateVertex && diffuse.IsValid())
                     cameraHistory.EnsureBuffer(manager.VertexCount);
 

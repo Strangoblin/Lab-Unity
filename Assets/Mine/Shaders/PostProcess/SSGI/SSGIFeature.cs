@@ -362,7 +362,11 @@ public class SSGIFeature : ScriptableRendererFeature
                 dt = manager.BeginObservation(camera.camera, out history);
                 manager.RefreshReceivers();
                 if (!SSGIVertexPass.HasReceivers(manager, camera.camera))
+                {
+                    if (manager.StaticRegistry != null)
+                        history.ReleaseBuffer();
                     history = null;
+                }
             }
             if (history == null)
             {
@@ -405,6 +409,13 @@ public class SSGIFeature : ScriptableRendererFeature
             TextureHandle diffuse, SSGITemporalFilter.HistoryKey key, uint interval, float dt)
         {
             // A camera cut or missing motion can force a Screen refresh between vertex observations.
+            if (manager.StaticRegistry != null)
+            {
+                if (diffuse.IsValid())
+                    history.SetTraceKey(key);
+                return _vertexPass.RecordStatic(graph, resources, camera, manager, history, diffuse,
+                    interval, dt, false, true, _settings.switches.diffuseColorOutput == DiffuseOutput.Hybrid);
+            }
             if (diffuse.IsValid())
             {
                 history.SetTraceKey(key);

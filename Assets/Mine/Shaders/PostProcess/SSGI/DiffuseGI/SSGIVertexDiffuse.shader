@@ -40,6 +40,35 @@ Shader "Hidden/SSGI/VertexDiffuse"
             #include "Assets/Mine/Scripts/SSVGIManager/SSVGIProbeHistory.hlsl"
             ENDHLSL
         }
+        Pass
+        {
+            Name "StaticOwner"
+            Tags { "LightMode"="SSVGIStaticOwner" }
+            ZTest Equal
+            ZWrite Off
+            Blend Off
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex VertStaticOwner
+            #pragma fragment FragStaticOwner
+            #include "Assets/Mine/Scripts/SSVGIManager/StaticResolve.hlsl"
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "StaticResolve"
+            Tags { "LightMode"="SSVGIStaticResolve" }
+            ZTest Always
+            ZWrite Off
+            Cull Off
+            Blend Off
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex VertStaticResolve
+            #pragma fragment ResolveStatic
+            #include "Assets/Mine/Scripts/SSVGIManager/StaticResolve.hlsl"
+            ENDHLSL
+        }
     }
     FallBack Off
 }

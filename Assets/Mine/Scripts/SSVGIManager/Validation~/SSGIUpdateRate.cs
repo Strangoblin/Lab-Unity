@@ -65,7 +65,7 @@ public static class Script
             // Let URP create the renderer before grabbing its materials.
             RenderPipeline.SubmitRenderRequest(camera, request);
             var report = new System.Text.StringBuilder();
-            foreach (var sampling in new[] { SSVGIManager.ReceiverSampling.MeshVertices, SSVGIManager.ReceiverSampling.SurfaceProbes })
+            foreach (SSVGIManager.ReceiverSampling sampling in Enum.GetValues(typeof(SSVGIManager.ReceiverSampling)))
             foreach (var mode in new[] { Output.Screen, Output.Vertex, Output.Hybrid })
             foreach (var rate in new[] { Rate.Auto, Rate.EveryFrame, Rate.Every2Frames, Rate.Every4Frames })
             {
@@ -115,6 +115,18 @@ public static class Script
             report.AppendLine(CheckProbeComposite(feature, manager, camera, request));
             CheckInputs(feature, manager, camera, request);
             report.AppendLine("Probe motion requests, skipped frames and composite inputs passed");
+            manager.enabled = true;
+            manager.receivers = receivers;
+            manager.sampling = SSVGIManager.ReceiverSampling.StaticVGI;
+            manager.discoverStatic = true;
+            float size = camera.orthographicSize;
+            camera.orthographicSize = size * 16;
+            report.AppendLine(CheckProbeComposite(feature, manager, camera, request, true));
+            camera.orthographicSize = size;
+            manager.discoverStatic = false;
+            report.AppendLine(CheckProbeComposite(feature, manager, camera, request));
+            CheckInputs(feature, manager, camera, request);
+            report.AppendLine("Static VGI motion requests, skipped frames and composite inputs passed");
             return report.ToString();
         }
         finally
@@ -130,7 +142,7 @@ public static class Script
     }
 
     static string CheckProbeComposite(SSGIFeature feature, SSVGIManager manager, Camera camera,
-        UniversalRenderPipeline.SingleCameraRequest request)
+        UniversalRenderPipeline.SingleCameraRequest request, bool far = false)
     {
         var settings = feature.settings;
         settings.intensity.ao = settings.intensity.specularGI = 0;
@@ -145,6 +157,15 @@ public static class Script
             var screen = Capture(Output.Screen);
             var vertex = Capture(Output.Vertex);
             var hybrid = Capture(Output.Hybrid);
+            if (far)
+            {
+                var lit = Enumerable.Range(0, vertex.Length).Where(i => Delta(screen[i], baseline[i]) > .005f).ToArray();
+                var missing = lit.Where(i => Delta(vertex[i], baseline[i]) < .001f).ToArray();
+                int restored = missing.Count(i => Delta(hybrid[i], baseline[i]) > .002f);
+                if (missing.Length == 0 || restored == 0)
+                    throw new Exception("Far Hybrid failed to recover light from Screen");
+                return $"Far Hybrid recovered {restored}/{missing.Length} low-signal pixels, Screen lit {lit.Length}";
+            }
             int probes = 0, fallback = 0;
             for (int i = 0; i < vertex.Length; i++)
             {
