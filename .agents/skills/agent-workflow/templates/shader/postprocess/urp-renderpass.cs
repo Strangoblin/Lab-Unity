@@ -110,12 +110,13 @@ public class YourEffectPass : ScriptableRenderPass
 //         [Header("Resources")]
 //         public Shader shader;
 //
-//         // ... 参数按 Technical → Performance → Artistic 分组 ...
+//         // ... 参数按 Technical → Artistic → Performance 分组 ...
 //
 //         [Header("Event")]
 //         [Tooltip("该 Pass 在帧内的位置；按它读写哪些纹理来决定。")]
 //         public RenderPassEvent passEvent = RenderPassEvent.AfterRenderingTransparents;
 //
+//         // 按需添加；不需要中间结果可视化时可整组删除
 //         [Header("Debug")]
 //         public bool debug;
 //     }

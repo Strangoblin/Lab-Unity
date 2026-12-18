@@ -14,8 +14,9 @@
 ### 2. 关键规范
 
 - `PropertyToID` 在 `Settings` 内以 `static readonly int` 预计算
-- 每个 Feature 配一个 Debug 开关，控制中间结果可视化
-- 每个 Feature 的面板在 `Debug` 之前保留 `[Header("Event")] public RenderPassEvent passEvent`，默认值等于改造前硬编码的事件；`AddRenderPasses` 里每帧 `pass.renderPassEvent = settings.passEvent` 后再 `EnqueuePass`，这样面板改动立刻生效
+- 面板常用顺序为 `Resources`（文件引用）→ `Technical`（正确性调节）→ `Artistic`（效果参数）→ `Performance`（三档）→ `Event`（管线时机）→ `Debug`（按需添加）
+- `Debug` 组按需选择性添加，控制中间结果可视化；不需要时整组省略
+- RendererFeature 的面板在 `Debug` 之前保留 `[Header("Event")] public RenderPassEvent passEvent`，默认值等于改造前硬编码的事件；`AddRenderPasses` 里每帧 `pass.renderPassEvent = settings.passEvent` 后再 `EnqueuePass`，这样面板改动立刻生效
 - `ConfigureInput` 声明所需纹理（Color / Depth / Normal）
 - RenderGraph 模式下使用 `UnsafePass` + `SetRenderFunc` + `PassData`
 

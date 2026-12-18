@@ -14,26 +14,27 @@
 两个都答「是」→ **不该逐个暴露**，划档位。给 8 个整数滑条，用户组合出的多数取值
 要么性能崩、要么画质崩；给 3 个档位，每档都是已知良态。**暴露形式本身就是信息。**
 
-## 三层 + Debug
+## 常用板块
 
-| 组 | 判定标准 | 改它的理由 | 暴露形式 | Header 名 |
-|---|---|---|---|---|
-| Technical | 几何、投影、深度偏移 | 正确性（漏光/痤疮/覆盖） | 连续可调 + `[Range]` | `Technical · <子域>` |
-| Performance | 纯成本，不需要微调 | 帧率 | **档位（枚举）** | `Performance` |
-| Artistic | 每个参数对应一个观感维度 | 画面好看与否 | 连续可调 | `Artistic` |
-| Event | 仅在 RendererFeature 上出现：Pass 在帧内的位置 | 决定能读写哪些纹理（深度/透明/法线） | `RenderPassEvent` 枚举 | `Event` |
-| Debug | 中间结果可视化 | 排障 | 枚举 / 布尔 | `Debug` |
+面板按固定顺序组织，按效果实际需要增删：
 
-`Debug` 与前三组**正交**：它不调效果，只改「显示什么」。每个 Feature 必须有一个。
+| 顺序 | 组 | 判定标准 | 改它的理由 | 暴露形式 | Header 名 |
+|---:|---|---|---|---|---|
+| 1 | Resources | Shader / ComputeShader / 材质 / 贴图 / LUT 等文件引用 | 效果存在的前提，不是可调参数 | 资源引用 | `Resources` |
+| 2 | Technical | 几何、投影、深度偏移 | 正确性（漏光/痤疮/覆盖） | 连续可调 + `[Range]` | `Technical` |
+| 3 | Artistic | 每个参数对应一个观感维度 | 画面好看与否 | 连续可调 | `Artistic` |
+| 4 | Performance | 纯成本，不需要微调 | 帧率 | **三档（枚举）** | `Performance` |
+| 5 | Event | 仅在 RendererFeature 上出现：Pass 在帧内的位置 | 决定能读写哪些纹理（深度/透明/法线） | `RenderPassEvent` 枚举 | `Event` |
+| 6 | Debug | 中间结果可视化 | 排障 | 枚举 / 布尔 | `Debug` |
 
-`Event` 排在 `Debug` 之前，默认值必须等于改造前硬编码的事件（默认行为不变），
+`Resources` 固定最前，集中放置素材引用，不与其他参数混排。
+`Debug` 与其它各组**正交**：它不调效果，只改「显示什么」；**按需选择性添加**，不需要时整组删除。
+
+`Event` 排在 `Debug` 之前（RendererFeature 场景），默认值必须等于改造前硬编码的事件（默认行为不变），
 并在 `AddRenderPasses` 里每帧 `pass.renderPassEvent = settings.passEvent` 后再入队，
 使面板改动在运行时立即生效。MonoBehaviour / VolumeComponent 没有 Pass，不设此组。
 
-带对象遮罩来源的后处理 Feature（MaskBlur / MaskRBR）把 `layerMask` 也放进 `Event` 组，
-与 `passEvent` 上下相邻：`layerMask` 是空间范围（谁参与），`passEvent` 是帧内时机（何时执行），
-两者合起来才是效果的适用范围。两者的失败模式相同——配置无效时效果静默消失，
-因此 `layerMask == 0` 也应在进入该状态时警告一次，而不是只在文档里写。
+对象来源选择统一使用材质 Pass 标签，不再把 `layerMask` 放进 `Event` 组；`Event` 只管理帧内时机。
 
 ## 规则
 
