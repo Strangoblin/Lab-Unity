@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using Mine.Surfaces;
 
 namespace Mine.SSVGI
 {
@@ -12,10 +13,18 @@ namespace Mine.SSVGI
         public enum DisplayMode { VertexGI, ScreenTemporal, ScreenCurrent, BaseOnly, Samples, Age }
         public enum InputMode { DiffuseGI, KnownColors }
         public enum VertexUpdateRate { EveryFrame = 1, Every2Frames = 2, Every4Frames = 4 }
+        public enum ReceiverSampling { MeshVertices, SurfaceProbes }
+        public enum ProbeDetail { Auto = -1, LOD0 = 0, LOD1 = 1, LOD2 = 2 }
 
         [Tooltip("Optional. Leave unassigned to use the Scene View and Base Game cameras automatically.")]
         public Camera samplingCamera;
         public MeshFilter[] receivers = Array.Empty<MeshFilter>();
+        [Tooltip("Surface Probes samples the registered static receivers in world space.")]
+        public ReceiverSampling sampling = ReceiverSampling.MeshVertices;
+        [Tooltip("World-space spacing. Changes rebuild all static probes and clear their history.")]
+        [Delayed] public float probeSpacing = 0.2f;
+        [Tooltip("Auto uses projected spacing on orthographic cameras. Perspective uses LOD 0.")]
+        public ProbeDetail probeLod = ProbeDetail.LOD0;
         public DisplayMode display = DisplayMode.VertexGI;
         public InputMode input = InputMode.DiffuseGI;
         [Header("Diffuse GI")]
@@ -37,6 +46,9 @@ namespace Mine.SSVGI
         internal int VertexCount { get; private set; }
         internal uint ReceiverRevision { get; private set; }
         internal GraphicsBuffer Anchors { get; private set; }
+        internal SSVGIProbeGeometry ProbeGeometry { get; private set; }
+        private float _builtSpacing;
+        private float Spacing => float.IsFinite(probeSpacing) ? Mathf.Clamp(probeSpacing, 0.05f, 1f) : 0.2f;
         internal IReadOnlyList<Receiver> Entries => _entries;
 
         [StructLayout(LayoutKind.Sequential)]
@@ -62,6 +74,7 @@ namespace Mine.SSVGI
             public MeshRenderer renderer;
             public Mesh mesh;
             public int offset;
+            public int sourceCount;
             public AnchorPair[] localAnchors;
             public Matrix4x4 matrix;
             public uint generation;
@@ -81,6 +94,7 @@ namespace Mine.SSVGI
             public uint vertexObservations;
             public uint lastVertexFrame;
             public uint observedReceiverRevision;
+            public int probeLevel;
             public int? vertexOnlySettings;
             uint _vertexInterval;
             float _lastVertexTime;
@@ -156,6 +170,8 @@ namespace Mine.SSVGI
         InputMode _lastInput;
         bool _ready;
 
+        void OnValidate() => probeSpacing = Spacing;
+
         void OnEnable() => Owners.Add(this);
 
         void OnDisable()
@@ -195,7 +211,11 @@ namespace Mine.SSVGI
             foreach (var entry in _entries)
                 entry.generation++;
             foreach (var history in _cameraHistories)
+            {
+                if (ProbeGeometry != null)
+                    history.ReleaseBuffer();
                 history.ResetTime();
+            }
         }
 
         public VertexHistory[] ReadHistoryForValidation(Camera camera = null)
@@ -220,17 +240,25 @@ namespace Mine.SSVGI
 
         internal void EnsureGeometry()
         {
-            bool rebuild = !_ready || receivers.Length != _registered.Length;
+            bool probes = sampling == ReceiverSampling.SurfaceProbes;
+            bool rebuild = !_ready || receivers.Length != _registered.Length ||
+                probes != (ProbeGeometry != null) || (probes && _builtSpacing != Spacing);
             for (int i = 0; !rebuild && i < receivers.Length; i++)
                 rebuild = receivers[i] != _registered[i];
             foreach (var entry in _entries)
-                rebuild |= !entry.filter || !entry.renderer || entry.filter.sharedMesh != entry.mesh ||
-                    entry.mesh.vertexCount != entry.localAnchors.Length;
+            {
+                if (rebuild)
+                    break;
+                rebuild = !entry.filter || !entry.renderer || entry.filter.sharedMesh != entry.mesh ||
+                    !entry.mesh || entry.mesh.vertexCount != entry.sourceCount ||
+                    (probes && (entry.matrix != entry.renderer.localToWorldMatrix ||
+                        entry.available != IsAvailable(entry.renderer) || entry.layer != entry.renderer.gameObject.layer));
+            }
             if (rebuild)
                 Rebuild();
         }
 
-        internal float BeginObservation(Camera camera, out CameraHistory history)
+        internal float BeginObservation(Camera camera, out CameraHistory history, int targetHeight = 0)
         {
             EnsureGeometry();
             if (_lastInput != input)
@@ -240,6 +268,20 @@ namespace Mine.SSVGI
             }
 
             history = GetHistory(camera);
+            if (ProbeGeometry != null)
+            {
+                int level = Mathf.Clamp((int)probeLod, 0, SurfaceSampleLod.MaxLevel);
+                if (probeLod == ProbeDetail.Auto && camera.orthographic)
+                {
+                    int height = targetHeight > 0 ? targetHeight : camera.scaledPixelHeight;
+                    level = SurfaceSampleLod.Select(Spacing * height / (2f * camera.orthographicSize), history.probeLevel);
+                }
+                if (history.probeLevel != level)
+                {
+                    history.probeLevel = level;
+                    history.PauseVertexUpdates();
+                }
+            }
             double now = Time.realtimeSinceStartupAsDouble;
             float dt = StepSecondsOverride > 0 ? StepSecondsOverride : (float)(now - history.lastTime);
             history.lastTime = now;
@@ -275,6 +317,8 @@ namespace Mine.SSVGI
 
         internal void RefreshReceivers()
         {
+            if (ProbeGeometry != null)
+                return;
             bool changed = false;
             foreach (var entry in _entries)
             {
@@ -304,7 +348,7 @@ namespace Mine.SSVGI
         {
             ReleaseGeometry();
             _registered = (MeshFilter[])receivers.Clone();
-            _ready = true;
+            bool probes = sampling == ReceiverSampling.SurfaceProbes;
             var seen = new HashSet<MeshFilter>();
             foreach (var filter in _registered)
             {
@@ -323,16 +367,29 @@ namespace Mine.SSVGI
                 var entry = new Receiver
                 {
                     filter = filter, renderer = renderer, mesh = mesh, offset = VertexCount,
-                    matrix = renderer.localToWorldMatrix, generation = 1, localAnchors = BuildAnchors(mesh),
+                    matrix = renderer.localToWorldMatrix, generation = 1, sourceCount = mesh.vertexCount,
+                    localAnchors = probes ? null : BuildAnchors(mesh),
                     available = IsAvailable(renderer), layer = renderer.gameObject.layer
                 };
                 VertexCount += mesh.vertexCount;
                 _entries.Add(entry);
             }
 
+            if (probes)
+            {
+                _builtSpacing = Spacing;
+                ProbeGeometry = new SSVGIProbeGeometry(_entries, _builtSpacing);
+                VertexCount = ProbeGeometry.Set.Count(0);
+            }
+            _ready = true;
             if (VertexCount == 0)
                 return;
             Anchors = new GraphicsBuffer(GraphicsBuffer.Target.Structured, VertexCount, Marshal.SizeOf<AnchorPair>());
+            if (probes)
+            {
+                ProbeGeometry.Upload(Anchors, _entries);
+                return;
+            }
             foreach (var entry in _entries)
                 Upload(entry);
         }
@@ -407,6 +464,8 @@ namespace Mine.SSVGI
 
         void ReleaseGeometry()
         {
+            ProbeGeometry?.Dispose();
+            ProbeGeometry = null;
             Anchors?.Dispose();
             Anchors = null;
             foreach (var history in _cameraHistories)

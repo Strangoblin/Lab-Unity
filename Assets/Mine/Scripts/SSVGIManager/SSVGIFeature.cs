@@ -121,7 +121,7 @@ namespace Mine.SSVGI
                     return;
                 }
 
-                float dt = manager.BeginObservation(camera, out var cameraHistory);
+                float dt = manager.BeginObservation(camera, out var cameraHistory, target.height);
                 bool screenTemporal = manager.display == SSVGIManager.DisplayMode.ScreenTemporal;
                 bool screen = screenTemporal || manager.display == SSVGIManager.DisplayMode.ScreenCurrent;
                 bool known = manager.input == SSVGIManager.InputMode.KnownColors;

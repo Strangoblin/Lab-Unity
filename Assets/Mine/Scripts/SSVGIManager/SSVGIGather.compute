@@ -27,57 +27,61 @@ int _SSVGIVertexCount;
 int _SSVGIFrame;
 int _SSVGICullingMask;
 
-bool Observe(float4 anchor, float3 normalWS, out float4 observation)
+void Observe(float4 anchor, float3 normalWS, inout float4 sum, inout uint count)
 {
-    observation = 0;
     if (anchor.w == 0)
-        return false;
+        return;
     uint layer = (uint)anchor.w - 1u;
     if (((uint)_SSVGICullingMask & (1u << layer)) == 0)
-        return false;
+        return;
     float3 toEye = _SSVGICameraPosition.w > 0.5 ? _SSVGICameraToEye.xyz
         : SafeNormalize(_SSVGICameraPosition.xyz - anchor.xyz);
     if (dot(toEye, normalWS) <= 0.035)
-        return false;
+        return;
 
     float4 clip = mul(_SSVGIViewProjection, float4(anchor.xyz, 1));
     float eyeDepth = -mul(_SSVGIView, float4(anchor.xyz, 1)).z;
     if (clip.w <= 0 || eyeDepth <= _SSVGIViewport.z || eyeDepth >= _SSVGIViewport.w)
-        return false;
+        return;
     float2 uv = clip.xy / clip.w * 0.5 + 0.5;
     #if UNITY_UV_STARTS_AT_TOP
         uv.y = 1 - uv.y;
     #endif
     if (any(uv < 0) || any(uv >= 1))
-        return false;
+        return;
 
     int2 pixel = int2(uv * _SSVGIViewport.xy);
     float rawDepth = _SSVGIDepth.Load(int3(pixel, 0));
     #if UNITY_REVERSED_Z
         if (rawDepth <= 0.000001)
-            return false;
+            return;
         float deviceDepth = rawDepth;
     #else
         if (rawDepth >= 0.999999)
-            return false;
+            return;
         float deviceDepth = lerp(UNITY_NEAR_CLIP_VALUE, 1, rawDepth);
     #endif
     float3 sampleNormal = _SSVGINormals.Load(int3(pixel, 0)).xyz;
     if (dot(sampleNormal, sampleNormal) < 0.25 || dot(normalWS, normalize(sampleNormal)) < 0.82)
-        return false;
+        return;
 
     float2 pixelUV = (float2(pixel) + 0.5) / _SSVGIViewport.xy;
     float3 visibleWS = ComputeWorldSpacePosition(pixelUV, deviceDepth, _SSVGIInverseViewProjection);
     float visibleEye = -mul(_SSVGIView, float4(visibleWS, 1)).z;
     float tolerance = min(_SSVGITiming.w, max(0.012, eyeDepth * 0.004));
     if (abs(visibleEye - eyeDepth) > tolerance)
-        return false;
+        return;
 
+    float4 observation;
     if (_SSVGIKnownColors != 0)
         observation = anchor.x < 0 ? float4(0.80, 0.20, 0.05, 1) : float4(0.04, 0.30, 0.80, 1);
     else
         observation = _SSVGISignal.Load(int3(pixel, 0));
-    return all(isfinite(observation));
+    if (all(isfinite(observation)))
+    {
+        sum += observation;
+        count++;
+    }
 }
 
 [numthreads(64, 1, 1)]
@@ -95,10 +99,10 @@ void Gather(uint3 id : SV_DispatchThreadID)
         state.generation = generation;
     }
 
-    float4 a, b;
-    bool validA = Observe(anchors.positionA, anchors.normalA.xyz, a);
-    bool validB = Observe(anchors.positionB, anchors.normalB.xyz, b);
-    uint validCount = (uint)validA + (uint)validB;
+    float4 sum = 0;
+    uint validCount = 0;
+    Observe(anchors.positionA, anchors.normalA.xyz, sum, validCount);
+    Observe(anchors.positionB, anchors.normalB.xyz, sum, validCount);
     if (validCount == 0)
     {
         if (reset)
@@ -106,7 +110,7 @@ void Gather(uint3 id : SV_DispatchThreadID)
         return;
     }
 
-    float4 sample = ((validA ? a : 0) + (validB ? b : 0)) / validCount;
+    float4 sample = sum / validCount;
     float weight = state.count < 8 ? rcp(state.count + 1.0)
         : 1 - exp(-_SSVGITiming.y / max(_SSVGITiming.z, 0.01));
     state.mean = lerp(state.mean, max(0, sample.rgb), weight);

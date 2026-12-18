@@ -35,6 +35,30 @@ namespace Mine.Surfaces
         public int Count(int level) => _counts[level];
         public float Radius(int level) => RadiusInCells * _spacing * (1 << level);
 
+        public static void AppendInstance(List<Probe> points, int instance, SurfaceMesh mesh,
+            Matrix4x4 matrix, SurfaceSampleLod lod)
+        {
+            var normalMatrix = matrix.inverse.transpose;
+            for (int j = 0; j < lod.Indices.Count; j++)
+            {
+                int id = lod.Indices[j];
+                var point = lod.Sampling.Points[id];
+                var position = matrix.MultiplyPoint3x4(mesh.Evaluate(point.Face, point.BC));
+                int a = point.Face * 3;
+                var origin = mesh.Positions[mesh.Corners[a].Point];
+                var normal = Vector3.Cross(mesh.Positions[mesh.Corners[a+1].Point] - origin,
+                    mesh.Positions[mesh.Corners[a+2].Point] - origin);
+                normal = normalMatrix.MultiplyVector(normal);
+                float length = normal.magnitude;
+                if (!(length > 0))
+                    throw new ArgumentException("Degenerate probe transform.", nameof(matrix));
+                int last = 0;
+                while (last < SurfaceSampleLod.MaxLevel && j < lod.Count(last + 1))
+                    last++;
+                points.Add(new Probe(position, normal / length, instance, id, last));
+            }
+        }
+
         // ════════════════════════════════════════════════════════════
         //  一点一探针 — 固定粗档前缀，位置、法线和源采样点身份原样保留
         // ════════════════════════════════════════════════════════════
@@ -129,11 +153,11 @@ namespace Mine.Surfaces
                         continue;
 
                     float shape = (1 - d2) * (1 - d2) * alignment / Mathf.Max(d2, 1e-6f);
-                    total += shape;
                     var value = light[j];
                     if (!(value.w > 0) || !float.IsFinite(value.w) || !float.IsFinite(value.x) ||
                         !float.IsFinite(value.y) || !float.IsFinite(value.z))
                         continue;
+                    total += shape;
                     float confidence = Mathf.Clamp01(value.w);
                     value.w = 1;
                     sum += value * (shape * confidence);

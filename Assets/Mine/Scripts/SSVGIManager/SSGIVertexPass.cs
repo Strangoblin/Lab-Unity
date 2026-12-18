@@ -10,6 +10,7 @@ namespace Mine.SSVGI
         readonly ComputeShader _gatherShader;
         readonly Material _display;
         readonly int _gatherKernel, _displayPass, _diffusePass;
+        readonly int _probePass, _probeDiffusePass;
 
         public SSGIVertexPass(ComputeShader gatherShader, Material display)
         {
@@ -18,6 +19,8 @@ namespace Mine.SSVGI
             _gatherKernel = gatherShader.FindKernel("Gather");
             _displayPass = display.FindPass("VertexGI");
             _diffusePass = display.FindPass("VertexDiffuse");
+            _probePass = display.FindPass("ProbeGI");
+            _probeDiffusePass = display.FindPass("ProbeDiffuse");
         }
 
         public bool SupportsDiffuse => _diffusePass >= 0;
@@ -47,6 +50,8 @@ namespace Mine.SSVGI
 
         public static bool HasReceivers(SSVGIManager manager, Camera camera)
         {
+            if (manager.VertexCount == 0)
+                return false;
             foreach (var entry in manager.Entries)
                 if (entry.available && (camera.cullingMask & (1 << entry.layer)) != 0)
                     return true;
@@ -68,11 +73,13 @@ namespace Mine.SSVGI
             public Material material;
             public int pass;
             public GraphicsBuffer history;
+            public GraphicsBuffer anchors, grid;
+            public Vector4 probeParams;
+            public int cullingMask;
             public Mesh[] meshes;
             public Matrix4x4[] transforms;
             public int[] offsets;
             public Vector4 display;
-
         }
 
         public void RecordGather(RenderGraph graph, UniversalResourceData scene, UniversalCameraData cameraData,
@@ -86,7 +93,7 @@ namespace Mine.SSVGI
             Vector3 toEye = -camera.transform.forward;
             data.shader = _gatherShader;
             data.kernel = _gatherKernel;
-            data.count = manager.VertexCount;
+            data.count = manager.ProbeGeometry?.Set.Count(cameraHistory.probeLevel) ?? manager.VertexCount;
             data.frame = (int)cameraHistory.frame;
             data.known = known ? 1 : 0;
             data.cullingMask = camera.cullingMask;
@@ -136,6 +143,8 @@ namespace Mine.SSVGI
         public TextureHandle RecordDiffuse(RenderGraph graph, UniversalResourceData scene, SSVGIManager manager,
             SSVGIManager.CameraHistory cameraHistory, BufferHandle history)
         {
+            if (manager.ProbeGeometry != null && _probeDiffusePass < 0)
+                return TextureHandle.nullHandle;
             var desc = graph.GetTextureDesc(scene.activeColorTexture);
             desc.name = "DiffuseGI.Vertex";
             desc.colorFormat = UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16B16A16_SFloat;
@@ -152,11 +161,26 @@ namespace Mine.SSVGI
             TextureHandle target = default)
         {
             bool diffuse = target.IsValid();
+            var probes = manager.ProbeGeometry;
+            int passIndex = probes == null ? (diffuse ? _diffusePass : _displayPass)
+                : (diffuse ? _probeDiffusePass : _probePass);
+            if (passIndex < 0)
+                return;
             using var builder = graph.AddRasterRenderPass<DrawData>(
-                diffuse ? "DiffuseGI.VertexResolve" : "SSVGI.DrawReceivers", out var data);
+                probes != null ? "DiffuseGI.ProbeResolve" :
+                    diffuse ? "DiffuseGI.VertexResolve" : "SSVGI.DrawReceivers", out var data);
             var entries = manager.Entries;
             data.material = _display;
-            data.pass = diffuse ? _diffusePass : _displayPass;
+            data.pass = passIndex;
+            data.grid = null;
+            if (probes != null)
+            {
+                data.grid = probes.Grid(cameraHistory.probeLevel, out data.probeParams);
+                data.anchors = manager.Anchors;
+                data.cullingMask = cameraHistory.camera.cullingMask;
+                builder.UseBuffer(graph.ImportBuffer(data.grid), AccessFlags.Read);
+                builder.UseBuffer(graph.ImportBuffer(data.anchors), AccessFlags.Read);
+            }
             data.history = cameraHistory.vertices;
             data.meshes = new Mesh[entries.Count];
             data.transforms = new Matrix4x4[entries.Count];
@@ -181,6 +205,13 @@ namespace Mine.SSVGI
                 var properties = new MaterialPropertyBlock();
                 properties.SetBuffer("_SSVGIHistory", pass.history);
                 properties.SetVector("_SSVGIDisplay", pass.display);
+                if (pass.grid != null)
+                {
+                    properties.SetBuffer("_SSVGIProbeGrid", pass.grid);
+                    properties.SetBuffer("_SSVGIAnchors", pass.anchors);
+                    properties.SetVector("_SSVGIProbeParams", pass.probeParams);
+                    properties.SetInteger("_SSVGIProbeMask", pass.cullingMask);
+                }
                 for (int i = 0; i < pass.meshes.Length && pass.meshes[i]; i++)
                 {
                     properties.SetInt("_SSVGIVertexBase", pass.offsets[i]);

@@ -95,6 +95,21 @@ Shader "SSVGI/PrototypeSurface"
             }
             ENDHLSL
         }
+        Pass
+        {
+            Name "ProbeGI"
+            Tags { "LightMode"="SSVGIProbeGI" }
+            ZTest Equal
+            ZWrite Off
+            Blend One One
+            ColorMask RGB
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex VertProbe
+            #pragma fragment FragProbeGI
+            #include "SSVGIProbeHistory.hlsl"
+            ENDHLSL
+        }
     }
     FallBack Off
 }

@@ -186,7 +186,8 @@ public static class Script
             set.Interpolate(mid, Vector3.down, 2, light) == Vector4.zero, "Valid black vs missing");
         Require((set.Interpolate(mid,Vector3.up,2,light)-light[0]).sqrMagnitude < 1e-8f, "Inactive probe");
         light[0] = Vector4.zero;
-        Require(set.Interpolate(mid, Vector3.up, 0, light).z > 0.999f, "Missing sample biased the result");
+        var nearby = set.Interpolate(Vector3.zero, Vector3.up, 0, light);
+        Require(nearby.z > 0.999f && Mathf.Abs(nearby.w - .25f) < 1e-6f, "Missing sample biased the result");
     }
 
     static void CheckCottageProbes(CottagePreview preview, System.Text.StringBuilder report)

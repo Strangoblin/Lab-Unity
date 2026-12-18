@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>静态小屋 · 漫反射 GI 对照</title>
+<style>
+  body { color-scheme:dark; background:#11161e; color:#f1f3f6; margin:24px auto; padding:0 16px; max-width:960px; font:15px/1.6 system-ui }
+  h1 { font-size:22px; margin:8px 0 }
+  header,footer { display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:space-between }
+  select,button { border:1px solid #465166; background:#242e3c; padding:6px; border-radius:5px; font:inherit }
+  button { cursor:pointer }
+  figure { margin:14px 0; aspect-ratio:3/2; position:relative; overflow:hidden; background:#000; touch-action:none; cursor:ew-resize }
+  img { position:absolute; width:100%; pointer-events:none; user-select:none }
+  #first { clip-path:inset(0 calc(100% - var(--x)) 0 0) }
+  figure::after { content:""; position:absolute; left:var(--x); height:100%; border-left:1px solid #fff9 }
+  p,a { color:#b5c6df }
+  input[type=range] { width:100%; accent-color:#74dfd2 }
+</style>
+<header>
+  <h1>静态小屋 · 漫反射 GI 对照</h1>
+  <label><input id="gi" type="checkbox" checked> 仅看间接光 ×6</label>
+</header>
+<header>
+  <label>左侧 <select id="left"></select></label>
+  <button id="swap">交换</button>
+  <label>右侧 <select id="right"></select></label>
+</header>
+<figure style="--x:50%">
+  <img id="second" alt="右侧渲染">
+  <img id="first" alt="左侧渲染">
+</figure>
+<input type="range" min="0" max="100" value="50" aria-label="分隔位置">
+<footer><span>在画面上拖动分隔线，观察水晶下方地面、窗框和屋顶。</span><a href="results.txt">查看数值</a></footer>
+<p>五个接收器为原场景配置。整屋在预览副本中临时登记 29 个接收器，间距 0.2。各组均显示第 12 次观测的结果，参考图为第 13 至 44 帧屏幕 GI 的均值。纯间接光图减去基础色后再放大。</p>
+<script>
+const options = {
+  vertices:'五个 · 原顶点', probes:'五个 · 探针 0.2', fine:'五个 · 探针 0.1', sparse:'五个 · 探针 0.4',
+  house0:'整屋 · LOD 0', house1:'整屋 · LOD 1', house2:'整屋 · LOD 2', screen:'参考 · 屏幕均值'
+};
+const [a,b] = document.querySelectorAll('select');
+const figure = document.querySelector('figure');
+const slider = document.querySelector('input[type=range]');
+const giOnly = document.querySelector('#gi');
+for (const select of [a,b]) {
+  for (const [key,label] of Object.entries(options)) select.add(new Option(label,key));
+  select.onchange = show;
+}
+b.value = 'probes';
+function show() {
+  const suffix = giOnly.checked ? '-gi.png' : '.png';
+  document.querySelector('#first').src = a.value + suffix;
+  document.querySelector('#second').src = b.value + suffix;
+}
+giOnly.onchange = show;
+document.querySelector('#swap').onclick = () => { [a.value,b.value] = [b.value,a.value]; show(); };
+slider.oninput = () => figure.style.setProperty('--x', slider.value + '%');
+figure.onpointerdown = event => { figure.setPointerCapture(event.pointerId); move(event); };
+figure.onpointermove = event => { if (figure.hasPointerCapture(event.pointerId)) move(event); };
+function move(event) {
+  const rect = figure.getBoundingClientRect();
+  slider.value = 100 * (event.clientX - rect.left) / rect.width;
+  slider.oninput();
+}
+show();
+</script>
+</html>

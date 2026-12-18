@@ -30,17 +30,7 @@ namespace Mine.Surfaces.Editor
                 if (selection >= 0 && selection != i)
                     continue;
                 var item = preview.Instances[i];
-                var lod = preview.GetSamples(i);
-                for (int j = 0; j < lod.Indices.Count; j++)
-                {
-                    int id = lod.Indices[j];
-                    var point = lod.Sampling.Points[id];
-                    var position = item.Matrix.MultiplyPoint3x4(item.Surface.Evaluate(point.Face, point.BC));
-                    int last = 0;
-                    while (last < SurfaceSampleLod.MaxLevel && j < lod.Count(last + 1))
-                        last++;
-                    points.Add(new SurfaceProbeSet.Probe(position, FaceCross(item, point.Face).normalized, i, id, last));
-                }
+                SurfaceProbeSet.AppendInstance(points, i, item.Surface, item.Matrix, preview.GetSamples(i));
             }
             Set = new SurfaceProbeSet(points, preview.Spacing);
         }

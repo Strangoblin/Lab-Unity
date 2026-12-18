@@ -45,6 +45,8 @@ public static class Script
             QualitySettings.renderPipeline = pipeline;
             var roots = scene.GetRootGameObjects();
             var manager = roots.Select(o => o.GetComponent<SSVGIManager>()).Single(m => m);
+            var receivers = manager.receivers;
+            manager.sampling = SSVGIManager.ReceiverSampling.MeshVertices;
             var camera = roots.Select(o => o.GetComponent<Camera>()).Single(c => c);
             camera.scene = scene;
             camera.overrideSceneCullingMask = EditorSceneManager.GetSceneCullingMask(scene);
@@ -63,9 +65,11 @@ public static class Script
             // Let URP create the renderer before grabbing its materials.
             RenderPipeline.SubmitRenderRequest(camera, request);
             var report = new System.Text.StringBuilder();
+            foreach (var sampling in new[] { SSVGIManager.ReceiverSampling.MeshVertices, SSVGIManager.ReceiverSampling.SurfaceProbes })
             foreach (var mode in new[] { Output.Screen, Output.Vertex, Output.Hybrid })
             foreach (var rate in new[] { Rate.Auto, Rate.EveryFrame, Rate.Every2Frames, Rate.Every4Frames })
             {
+                manager.sampling = sampling;
                 settings.switches.diffuseColorOutput = mode;
                 settings.performance.diffuseUpdateRate = rate;
                 settings.temporal.diffuseGI = rate == Rate.Every2Frames ? 0f : 0.9f;
@@ -100,10 +104,17 @@ public static class Script
                         throw new InvalidOperationException($"{rate} frame {frame} vertex history mismatch");
                     previous = history;
                 }
-                report.AppendLine($"{mode} {rate} {traces}/16 diffuse traces");
+                report.AppendLine($"{sampling} {mode} {rate} {traces}/16 diffuse traces");
             }
+            manager.sampling = SSVGIManager.ReceiverSampling.MeshVertices;
             CheckInputs(feature, manager, camera, request);
             report.AppendLine("Motion requests and composite inputs passed");
+            manager.enabled = true;
+            manager.receivers = receivers;
+            manager.sampling = SSVGIManager.ReceiverSampling.SurfaceProbes;
+            report.AppendLine(CheckProbeComposite(feature, manager, camera, request));
+            CheckInputs(feature, manager, camera, request);
+            report.AppendLine("Probe motion requests, skipped frames and composite inputs passed");
             return report.ToString();
         }
         finally
@@ -115,6 +126,63 @@ public static class Script
             Object.DestroyImmediate(pipeline);
             Object.DestroyImmediate(renderer);
             Object.DestroyImmediate(feature);
+        }
+    }
+
+    static string CheckProbeComposite(SSGIFeature feature, SSVGIManager manager, Camera camera,
+        UniversalRenderPipeline.SingleCameraRequest request)
+    {
+        var settings = feature.settings;
+        settings.intensity.ao = settings.intensity.specularGI = 0;
+        settings.temporal.diffuseGI = 0;
+        settings.performance.diffuseUpdateRate = Rate.EveryFrame;
+        var old = RenderTexture.active;
+        var target = request.destination;
+        var image = new Texture2D(target.width, target.height, TextureFormat.RGBAFloat, false, true);
+        try
+        {
+            var baseline = Capture(Output.Vertex, false);
+            var screen = Capture(Output.Screen);
+            var vertex = Capture(Output.Vertex);
+            var hybrid = Capture(Output.Hybrid);
+            int probes = 0, fallback = 0;
+            for (int i = 0; i < vertex.Length; i++)
+            {
+                if (Delta(vertex[i], screen[i]) < .005f)
+                    continue;
+                if (Delta(vertex[i], baseline[i]) > .005f && Delta(hybrid[i], vertex[i]) < .001f)
+                    probes++;
+                if (Delta(vertex[i], baseline[i]) < .001f && Delta(hybrid[i], screen[i]) < .001f)
+                    fallback++;
+            }
+            if (probes < 500 || fallback < 500)
+                throw new Exception($"Unexpected Hybrid output: probes {probes}, fallback {fallback}");
+            return $"Hybrid matched Vertex on {probes} lit pixels and Screen on {fallback} fallback pixels";
+        }
+        finally
+        {
+            RenderTexture.active = old;
+            Object.DestroyImmediate(image);
+        }
+
+        Color[] Capture(Output mode, bool enabled = true)
+        {
+            settings.intensity.diffuseGI = enabled ? 1 : 0;
+            settings.switches.diffuseColorOutput = mode;
+            manager.ResetHistory();
+            feature.Create();
+            for (int i = 0; i < 12; i++)
+                RenderPipeline.SubmitRenderRequest(camera, request);
+            RenderTexture.active = target;
+            image.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0, false);
+            RenderTexture.active = old;
+            return image.GetPixels();
+        }
+
+        float Delta(Color a, Color b)
+        {
+            var d = a - b;
+            return Mathf.Max(Mathf.Abs(d.r), Mathf.Abs(d.g), Mathf.Abs(d.b));
         }
     }
 
