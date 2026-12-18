@@ -45,6 +45,10 @@ namespace Mine.MotionController
         private static readonly int ShapeId = Shader.PropertyToID("_ToonMotionShape");
         private static readonly int PrevShapeId = Shader.PropertyToID("_ToonMotionPrevShape");
         private static readonly int PivotId = Shader.PropertyToID("_ToonMotionPivotOS");
+        private static readonly int PrevRow0Id = Shader.PropertyToID("_ToonMotionPrevRow0");
+        private static readonly int PrevRow1Id = Shader.PropertyToID("_ToonMotionPrevRow1");
+        private static readonly int PrevRow2Id = Shader.PropertyToID("_ToonMotionPrevRow2");
+        private static readonly int PrevRow3Id = Shader.PropertyToID("_ToonMotionPrevRow3");
         private static readonly Vector4 RestShape = new Vector4(1f, 0f, 0f, 0f);
 
         private Renderer _renderer;
@@ -62,6 +66,7 @@ namespace Mine.MotionController
         private Vector3 _elasticRateOS;
         private Vector3 _pendingElasticRateOS;
         private float _appliedFallStretch;
+        private Matrix4x4 _previousObjectToWorld;
 
         // ════════════════════════════════════════════════════════════
         // 生命周期 — 初始化、逐帧更新与还原
@@ -95,7 +100,8 @@ namespace Mine.MotionController
             _pivotOS.y = _originalBounds.min.y;
             _deformedBounds = CalculateBounds(_originalBounds);
             _renderer.localBounds = _deformedBounds;
-            WriteShape(RestShape, RestShape);
+            _previousObjectToWorld = _renderer.transform.localToWorldMatrix;
+            WriteShape(RestShape, RestShape, _previousObjectToWorld);
         }
 
         private void FixedUpdate()
@@ -135,8 +141,10 @@ namespace Mine.MotionController
             float extraStretch = Mathf.Min(_appliedFallStretch, MaxScaleY / springScaleY - 1f);
 
             Vector4 nextShape = new Vector4(springScaleY * (1f + extraStretch), bend.x, bend.y, extraStretch);
-            WriteShape(nextShape, _shape);
+            Matrix4x4 objectToWorld = _renderer.transform.localToWorldMatrix;
+            WriteShape(nextShape, _shape, _previousObjectToWorld);
             _shape = nextShape;
+            _previousObjectToWorld = objectToWorld;
         }
 
         private void OnDisable()
@@ -148,7 +156,7 @@ namespace Mine.MotionController
             if (_renderer == null)
                 return;
 
-            WriteShape(RestShape, RestShape);
+            WriteShape(RestShape, RestShape, _renderer.transform.localToWorldMatrix);
             if (_renderer.localBounds.Equals(_deformedBounds))
             {
                 _renderer.ResetLocalBounds();
@@ -298,12 +306,16 @@ namespace Mine.MotionController
             return deltaTime > 0f ? (transform.position - _lastPositionWS) / deltaTime : Vector3.zero;
         }
 
-        private void WriteShape(Vector4 shape, Vector4 previousShape)
+        private void WriteShape(Vector4 shape, Vector4 previousShape, Matrix4x4 previousObjectToWorld)
         {
             _renderer.GetPropertyBlock(_block);
             _block.SetVector(ShapeId, shape);
             _block.SetVector(PrevShapeId, previousShape);
             _block.SetVector(PivotId, new Vector4(_pivotOS.x, _pivotOS.y, _pivotOS.z, _originalBounds.size.y));
+            _block.SetVector(PrevRow0Id, previousObjectToWorld.GetRow(0));
+            _block.SetVector(PrevRow1Id, previousObjectToWorld.GetRow(1));
+            _block.SetVector(PrevRow2Id, previousObjectToWorld.GetRow(2));
+            _block.SetVector(PrevRow3Id, previousObjectToWorld.GetRow(3));
             _renderer.SetPropertyBlock(_block);
         }
 

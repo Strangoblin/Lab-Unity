@@ -7,8 +7,8 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: ToonOutline
-  m_Shader: {fileID: 4800000, guid: d236fd062a0e145a581cb3314b06411a, type: 3}
+  m_Name: Toon
+  m_Shader: {fileID: 4800000, guid: 0a726802fa9f407db6762320e3d349e1, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -23,20 +23,30 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _LineMap:
         m_Texture: {fileID: 2800000, guid: cdbfb4478ef624b00ac16aeff1de56d1, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _BandThreshold: 0.4
     - _Cutoff: 0.711
     - _LineRepeatPx: 80
     - _MinMotionPx: 0.01
     - _OutlineWidth: 0.187
     - _RimStart: 0
     - _SpeedlineDensity: 1
+    - _UseVertexSoftness: 0
     m_Colors:
     - _BaseColor: {r: 0.19999996, g: 0.56999993, b: 0.68, a: 1}
     - _LineColor: {r: 0, g: 0, b: 0, a: 1}
+    - _ShadeColor: {r: 0.22, g: 0.29, b: 0.43, a: 1}
+    - _ToonMotionPivotOS: {r: 0, g: 0, b: 0, a: 0}
+    - _ToonMotionPrevShape: {r: 1, g: 0, b: 0, a: 0}
+    - _ToonMotionShape: {r: 1, g: 0, b: 0, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

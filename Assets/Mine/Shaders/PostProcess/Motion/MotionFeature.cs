@@ -7,7 +7,7 @@ using UnityEngine.Scripting.APIUpdating;
 
 namespace Mine.Rendering
 {
-    /// <summary>Stable velocity for the current camera. RG is screen UV displacement per frame.</summary>
+    /// <summary>Stable world motion for the current camera. RG is screen UV displacement per frame.</summary>
     public sealed class MotionFrameResources : ContextItem
     {
         public TextureHandle StableMotion { get; internal set; }
@@ -133,6 +133,7 @@ namespace Mine.Rendering
             private static readonly int k_HoldFramesId = Shader.PropertyToID("_MotionHoldFrames");
             private static readonly int k_DepthToleranceId = Shader.PropertyToID("_MotionDepthTolerance");
             private static readonly Vector4 k_BlitScaleBias = new Vector4(1f, 1f, 0f, 0f);
+            private static readonly ShaderTagId k_WorldMotionTag = new ShaderTagId("ToonWorldMotion");
             private readonly Material _material;
             private readonly MotionFeature _feature;
 
@@ -151,6 +152,11 @@ namespace Mine.Rendering
                 public Vector2 resolutionScale;
             }
 
+            private sealed class WorldMotionPassData
+            {
+                public RendererListHandle rendererList;
+            }
+
             public MotionPass(Material material, MotionFeature feature)
             {
                 _material = material;
@@ -158,19 +164,52 @@ namespace Mine.Rendering
                 // Publish before consumers at BeforeRenderingTransparents, independent of feature list order.
                 renderPassEvent = RenderPassEvent.BeforeRenderingTransparents - 1;
 
-                // URP schedules motion vectors alongside the depth copy. Request depth here to
-                // bring both passes forward when the renderer usually copies depth after transparents.
-                ConfigureInput(ScriptableRenderPassInput.Motion | ScriptableRenderPassInput.Depth);
+                // Depth supplies history continuity and brings the depth copy forward for the stable pass.
+                ConfigureInput(ScriptableRenderPassInput.Depth);
             }
 
             public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
             {
                 var resources = frameData.Get<UniversalResourceData>();
-                if (!resources.motionVectorColor.IsValid() || !resources.cameraDepthTexture.IsValid())
+                if (!resources.activeDepthTexture.IsValid() || !resources.cameraDepthTexture.IsValid())
                     return;
 
+                TextureHandle worldMotion = RecordWorldMotion(renderGraph, frameData, resources.activeDepthTexture);
                 frameData.GetOrCreate<MotionFrameResources>().StableMotion = RecordStableMotion(renderGraph,
-                    frameData.Get<UniversalCameraData>(), resources.motionVectorColor, resources.cameraDepthTexture);
+                    frameData.Get<UniversalCameraData>(), worldMotion, resources.cameraDepthTexture);
+            }
+
+            private TextureHandle RecordWorldMotion(RenderGraph graph, ContextContainer frameData, TextureHandle depth)
+            {
+                TextureDesc descriptor = graph.GetTextureDesc(depth);
+                descriptor.name = "Toon World Motion";
+                descriptor.colorFormat = GraphicsFormat.R16G16B16A16_SFloat;
+                descriptor.filterMode = FilterMode.Point;
+                descriptor.wrapMode = TextureWrapMode.Clamp;
+                descriptor.clearBuffer = true;
+                descriptor.clearColor = Color.clear;
+                descriptor.msaaSamples = MSAASamples.None;
+                descriptor.bindTextureMS = false;
+                descriptor.memoryless = RenderTextureMemoryless.None;
+                descriptor.discardBuffer = false;
+                TextureHandle worldMotion = graph.CreateTexture(descriptor);
+
+                var renderingData = frameData.Get<UniversalRenderingData>();
+                var cameraData = frameData.Get<UniversalCameraData>();
+                var lightData = frameData.Get<UniversalLightData>();
+                var drawing = CreateDrawingSettings(k_WorldMotionTag, renderingData, cameraData, lightData,
+                    cameraData.defaultOpaqueSortFlags);
+                var filtering = new FilteringSettings(RenderQueueRange.opaque);
+
+                using var builder = graph.AddRasterRenderPass<WorldMotionPassData>("Toon World Motion", out var passData);
+                passData.rendererList = graph.CreateRendererList(
+                    new RendererListParams(renderingData.cullResults, drawing, filtering));
+                builder.UseRendererList(passData.rendererList);
+                builder.SetRenderAttachment(worldMotion, 0, AccessFlags.Write);
+                builder.SetRenderAttachmentDepth(depth, AccessFlags.Read);
+                builder.SetRenderFunc(static (WorldMotionPassData data, RasterGraphContext context) =>
+                    context.cmd.DrawRendererList(data.rendererList));
+                return worldMotion;
             }
 
             private TextureHandle RecordStableMotion(RenderGraph graph, UniversalCameraData cameraData,

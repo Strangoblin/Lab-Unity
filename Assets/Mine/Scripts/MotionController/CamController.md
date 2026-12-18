@@ -11,7 +11,9 @@
 
 `RigidbodyMover` 的「跳跃」组可调整目标高度、上升重力倍率和下降重力倍率。默认目标高度为 1.25 m，上升用 0.65 倍重力，下降用 2.4 倍重力。空格每按一次只尝试一次起跳，刚体需要处于地面支撑上。
 
-在物体上添加 `MotionController`，并给它的 Renderer 使用 [`Render/ToonMotion`](../../Shaders/Render/ToonMotion/ToonMotion.shader) 材质。组件默认查找同节点的 Renderer 和最近的父级 Rigidbody。Renderer 在子节点时，可以在 Inspector 指定它。用 Rigidbody 碰撞触发回弹时，把组件挂在接收碰撞回调的 Rigidbody 节点上。
+在物体上添加 `MotionController`，并给它的 Renderer 使用 [`Render/Toon`](../../Shaders/Render/Toon/Toon.shader) 材质。该 Shader 同时提供顶点形变、Toon 光照与运动 LIC 描边；形变在 `ToonMotion.hlsl`，描边在 `ToonOutline.hlsl`。组件默认查找同节点的 Renderer 和最近的父级 Rigidbody。Renderer 在子节点时，可以在 Inspector 指定它。用 Rigidbody 碰撞触发回弹时，把组件挂在接收碰撞回调的 Rigidbody 节点上。
+
+`Assets/Mine/Shaders/Render/Toon/ToonDemo.unity` 沿用 `ToonMotionTest` 的手动控制（WASD/方向键移动、空格跳跃、鼠标绕看与滚轮缩放）和跟随相机，仅把相机 Renderer 索引设为 2（`ToonOutlineDemoRenderer`，MotionFeature 与 ToonOutlineDrawFeature 均启用）并补齐描边材质参数。运动速度线使用 `MotionFeature` 自绘的 `ToonWorldMotion` Pass：在当前相机下投影形变前后世界位置生成屏幕 UV 位移，不再依赖 URP 相机运动矢量，因此跟随相机不会抵消速度线。进入 Play Mode 后手动移动或跳跃胶囊即可同时观察形变、Toon 光照与运动描边。
 
 进入 Play Mode 后，让物体起步、反向或从地面上方落下。沿输入方向加速时身体后倾。挂有 `RigidbodyMover` 时使用它的移动意图，其他物体使用实际运动方向。`Shape Blend Time` 调节水平回正与接续速度。
 
