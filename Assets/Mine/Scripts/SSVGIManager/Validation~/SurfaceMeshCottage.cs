@@ -61,6 +61,7 @@ public static class Script
         Require(coarse.Positions.Count == 4 && coarse.Corners.Count(c => c.Edge == Edge.Open) == 4, "Terrace");
         var fine = preview.Instances.Single(i => i.Original.vertexCount == 675).Surface;
         Require(fine.Positions.Count == 675 && fine.Corners.Count(c => c.Edge == Edge.Open) == 100, "Fine terrace");
+        var uniform = CheckSampling(preview);
 
         var output = "tmp/sessions/" + DateTime.Now.ToString("yyyy-MM-dd") + "-surface-" + Guid.NewGuid().ToString("N").Substring(0,8) + "/output";
         Directory.CreateDirectory(output);
@@ -68,6 +69,7 @@ public static class Script
         var image = new Texture2D(target.width, target.height, TextureFormat.RGBA32, false);
         var old = RenderTexture.active;
         var report = new System.Text.StringBuilder();
+        report.AppendLine(uniform);
         try
         {
             Color32[] original = null;
@@ -102,6 +104,45 @@ public static class Script
         report.AppendLine($"{vertices} vertices, {triangles} triangles, {points} points, edges={string.Join(",", totals)}");
         report.AppendLine(output);
         return report.ToString();
+    }
+
+    static string CheckSampling(CottagePreview preview)
+    {
+        const float spacing = 0.2f;
+        int points = 0, patches = 0, empty = 0;
+        float area = 0;
+        var terrace = new System.Collections.Generic.List<Vector3[]>();
+        foreach (var item in preview.Instances)
+        {
+            var s = item.Surface;
+            var grid = SurfaceSampling.Build(s, item.Matrix, spacing);
+            points += grid.Points.Count;
+            area += grid.Area;
+            patches += grid.PatchCount;
+            empty += grid.PatchCount - grid.Points.Select(p => p.Patch).Distinct().Count();
+            Require(grid.Points.Count > 0, "Empty instance");
+            foreach (var p in grid.Points)
+                Require(p.Face >= 0 && p.Face < s.Faces.Count && p.BC.x >= 0 && p.BC.y >= 0 &&
+                    p.BC.x + p.BC.y <= 1.000001f, "Barycentric coordinates");
+            if (item.Original.vertexCount == 10368)
+                Require(Math.Abs(grid.Points.Count * spacing * spacing / grid.Area - 1) < 0.1f, "Roof density");
+            if (item.Original.vertexCount != 4 && item.Original.vertexCount != 675)
+                continue;
+            var positions = grid.Points.Select(p => s.Evaluate(p.Face, p.BC)).ToArray();
+            Require(positions.Length == 525, "Terrace density");
+            foreach (var a in positions)
+                Require(positions.Count(b => (a - b).magnitude < spacing - 0.0001f) == 1, "Cell collision");
+            terrace.Add(positions);
+            var scaled = SurfaceSampling.Build(s, Matrix4x4.Scale(new Vector3(2, 1, 1)), spacing);
+            Require(Math.Abs(scaled.Area - 2 * grid.Area) < 0.001f &&
+                Math.Abs(scaled.Points.Count - 2 * positions.Length) < 50, "World scale");
+            var repeat = SurfaceSampling.Build(s, item.Matrix, spacing);
+            Require(grid.Points.SequenceEqual(repeat.Points), "Unstable sample order");
+        }
+        Require(terrace.Count == 2 && terrace[0].All(a => terrace[1].Any(b => (a-b).sqrMagnitude < 1e-8f)),
+            "Tessellation affected terrace positions");
+        Require(Math.Abs(points * spacing * spacing / area - 1) < 0.05f, "Cottage density");
+        return $"Uniform: {points} on {area:F2} square units, empty patches {empty}/{patches}, A/B 525 each";
     }
 
     static void CheckSeams()
