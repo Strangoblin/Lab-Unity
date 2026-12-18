@@ -28,8 +28,22 @@
 
 - **SSGI 漫反射隔帧更新（2026-12-17）** [实现、历史功能核对与 Metal 验证](2026-12-17-ssgi-diffuse-cadence.md)。统一入口 Performance → Diffuse Update Rate 同时控制 Screen 和 Vertex 的漫反射追踪，Auto 仅在 Vertex 接收可用时跟随 Manager。跳帧用运动矢量重投影屏幕历史，顶点按当前几何重绘。
 
+- **PBRToon 正背光独立压缩（2026-12-17）** [参数迁移与球体对照](2026-12-17-pbrtoon-sharpness.md)。按压缩前的混合光 `signedNdotL` 选 Front / Back，保留主光阴影和半角向量。双侧 0.5 与原单参数 0.5 的隔离球体读回一致。
+
+- **PBRToon 点光补光与黑斑（2026-12-17）** [背面自阴影与半角向量排查](2026-12-17-pbrtoon-fill-light.md)。混合光方向只用于风格化 `signedNdotL`。恢复主光方向后再计算 `NdotL` 和 `halfVec`，让主光阴影、高光与菲涅耳使用同一光源方向。
+
+- **Toon 单 Shader 合并与兼容性（2026-12-16）**：`Render/ToonMotion` 与 `Render/ToonOutline` 合并为 `Render/Toon`，形变与描边分别隔离在 `ToonMotion.hlsl` / `ToonOutline.hlsl`；Outline Pass 复用形变位置与法线。保留原 ToonMotion Shader GUID 与迁移资产 GUID，旧测试场景与 Renderer 引用保持。`ToonDemo.unity` 在 Play Mode 验证弯曲形变、Toon 光照与运动 LIC 描边共同显示；并改为由 `MotionFeature` 自绘 `ToonWorldMotion` 世界运动资源（不依赖相机运动矢量），静止无速度线、移动相机跟随时仍可见。见 [记录](2026-12-16-toon-merge.md)。
+
 - **Water 共享深度（2026-12-15）** [队列顺序与 Metal 验证](2026-12-15-water-transparent-depth.md) 折射前收集不透明队列，折射后追加透明队列。Water 使用无波浪的原始网格。
 
+- **Interaction 更名/主动输入与 Transparent Normal 接入 SSGI（2026-12-15）** [实现与验证](2026-12-15-interaction-normal-capture.md) 恢复 Interaction 更名与 InteractionFrameResources/ConfigureInput(Depth)，Transparent 相机 Pass 提前到 BeforeRenderingTransparents - 1；新增 TransparentNormal 采集（RGBA16F 世界法线 + 私有深度）与 Water 法线 Pass；SSGI 通过 SSGI_SelectReceiver 用透明深度/法线作为更近接收面，覆盖 Trace/Spatial/Composite 与 Diffuse Resolve。
+
+- **水面交互双速度（2026-12-15）** [参数与迁移](2026-12-15-water-propagation-dissipation.md) 将 Clarity 拆为 Wave Propagation Speed 与 Wave Dissipation Speed，保留旧水波的系数和步频。
+
+- **Wave 焦散质量档（2026-12-15）** [双档位配置](2026-12-15-wave-quality.md) 全局与交互分别调节 Low、Medium、High，默认均为 256² 图 / 128 格。
+
+- **Wave 交互焦散（2026-12-14）** [四组参数面板、实现与验证](2026-12-14-wave-interaction-caustics.md) 采用 C，局部域重算 FFT 与涟漪的共同折射。Wave 负责调度，交互处理器发布高度。局部图默认 256² / 128 格。
+- **Water 交互焦散 A/C 实验（2026-12-14）** [场景对照](2026-12-14-water-caustics-ac.md) 记录了交互坡度偏移与局部重算的差别，以及 256² 局部图的网格对照。仅在预览副本测试。
 - **Wave 焦散预滤波及 RGB（2026-12-11）**：Wave Provider Inspector 管理离屏图的启用、分辨率、网格、三次重建、参考深度、滤波和色散。共享 RT 打包 RGB，Water 每片元只采一次焦散图。Metal 验证了生成器、低分辨率切换、网格收敛和材质接收。见 [记录](2026-12-11-water-caustics-filter.md)。
 
 - **Water 焦散与 FFT 同源（2026-12-11）**：离屏生成直接读取同帧细级位移高度的 mip 2，使用与真实 FFT 相同的周期和世界坐标。Metal 上同帧直接输入逐像素相同，X/Z 平移一起移动，平场增量为零。见 [同源验证](2026-12-11-water-caustics-wave.md)、[离屏原型](2026-12-11-water-caustics-map.md) 和 [历史曲率方案](2026-12-11-water-height-caustics.md)。
