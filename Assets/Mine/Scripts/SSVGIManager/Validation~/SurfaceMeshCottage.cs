@@ -62,6 +62,7 @@ public static class Script
         var fine = preview.Instances.Single(i => i.Original.vertexCount == 675).Surface;
         Require(fine.Positions.Count == 675 && fine.Corners.Count(c => c.Edge == Edge.Open) == 100, "Fine terrace");
         var uniform = CheckSampling(preview);
+        var levels = CheckLevels(preview);
 
         var output = "tmp/sessions/" + DateTime.Now.ToString("yyyy-MM-dd") + "-surface-" + Guid.NewGuid().ToString("N").Substring(0,8) + "/output";
         Directory.CreateDirectory(output);
@@ -70,9 +71,11 @@ public static class Script
         var old = RenderTexture.active;
         var report = new System.Text.StringBuilder();
         report.AppendLine(uniform);
+        report.AppendLine(levels);
         try
         {
             Color32[] original = null;
+            int cyan = int.MaxValue;
             foreach (CottagePreview.View view in Enum.GetValues(typeof(CottagePreview.View)))
             {
                 preview.Render(target, view);
@@ -91,6 +94,28 @@ public static class Script
                 report.AppendLine($"{view} coverage={coverage} diff={different} silhouette={silhouette}");
                 Require(coverage > 0 && silhouette == 0, "Unexpected coverage for " + view);
                 Require(view <= CottagePreview.View.Surface ? different == 0 : different > 0, "Unexpected output for " + view);
+                if (view == CottagePreview.View.Uniform)
+                    CheckMarkers(data);
+            }
+            for (int level = 1; level <= 2; level++)
+            {
+                preview.Level = level;
+                preview.Render(target, CottagePreview.View.Uniform);
+                RenderTexture.active = target;
+                image.ReadPixels(new Rect(0,0,target.width,target.height), 0, 0);
+                File.WriteAllBytes(Path.Combine(output, $"LOD{level}.png"), image.EncodeToPNG());
+                CheckMarkers(image.GetPixels32());
+            }
+            preview.SetSpacing(0.4f);
+            Require(preview.GetSamples(0).Sampling.Spacing == 0.4f, "Spacing refresh");
+            preview.Render(target, CottagePreview.View.Uniform, 0);
+
+            void CheckMarkers(Color32[] pixels)
+            {
+                int n = pixels.Count(c => c.g > 220 && c.b > 220 && c.r < 120);
+                Require(n > 0 && n < cyan, "LOD marker count");
+                cyan = n;
+                report.AppendLine($"LOD {preview.Level} marker pixels {n}");
             }
             var shader = Shader.Find("Hidden/Mine/SurfaceMesh/CottagePreview");
             Require(shader && !ShaderUtil.ShaderHasError(shader), "Preview shader");
@@ -103,6 +128,58 @@ public static class Script
         }
         report.AppendLine($"{vertices} vertices, {triangles} triangles, {points} points, edges={string.Join(",", totals)}");
         report.AppendLine(output);
+        return report.ToString();
+    }
+
+    static string CheckLevels(CottagePreview preview)
+    {
+        Require(SurfaceSampleLod.Select(5.5f,0) == 0 && SurfaceSampleLod.Select(5.5f,1) == 1 &&
+            SurfaceSampleLod.Select(1,0) == 2 && SurfaceSampleLod.Select(10,2) == 0, "LOD hysteresis");
+        var report = new System.Text.StringBuilder();
+        int previousCount = int.MaxValue;
+        for (int level = 0; level <= 2; level++)
+        {
+            int total = 0, empty = 0;
+            double emptyArea = 0;
+            Vector3[] terrace = null;
+            for (int i = 0; i < preview.Instances.Count; i++)
+            {
+                var item = preview.Instances[i];
+                var s = item.Surface;
+                var lod = preview.GetSamples(i);
+                var grid = lod.Sampling;
+                int count = lod.Count(level);
+                total += count;
+                Require(count > 0 && count <= lod.Count(Math.Max(0, level - 1)), "Nested count");
+                var ids = lod.Indices.Take(count).ToArray();
+                Require(ids.Distinct().Count() == count && lod.Count(0) == grid.Points.Count, "Sample IDs");
+                var used = new bool[grid.PatchCount];
+                foreach (int id in ids)
+                {
+                    var sample = grid.Points[id];
+                    Require(grid.PatchByFace[sample.Face] == sample.Patch, "Sample ownership");
+                    used[sample.Patch] = true;
+                }
+                empty += lod.EmptyPatches(level);
+                Require(used.Count(b => !b) == lod.EmptyPatches(level), "Patch count");
+                for (int face = 0; face < s.Faces.Count; face++)
+                {
+                    if (used[grid.PatchByFace[face]]) continue;
+                    int a = 3*face;
+                    Vector3 Vertex(int k) => item.Matrix.MultiplyVector(s.Positions[s.Corners[a+k].Point]);
+                    emptyArea += 0.5 * Vector3.Cross(Vertex(1)-Vertex(0),Vertex(2)-Vertex(0)).magnitude;
+                }
+                if (item.Original.vertexCount != 4 && item.Original.vertexCount != 675) continue;
+                var pts = ids.Select(j => s.Evaluate(grid.Points[j].Face, grid.Points[j].BC)).ToArray();
+                if (terrace != null)
+                    Require(pts.Length == terrace.Length && terrace.All(a => pts.Any(b => (a-b).sqrMagnitude < 1e-8f)),
+                        "LOD differs between terraces");
+                terrace = pts;
+            }
+            Require(total < previousCount, "LOD did not reduce count");
+            previousCount = total;
+            report.AppendLine($"LOD {level}: {total} samples, terrace {terrace.Length}, empty {empty}, area {emptyArea:F2}");
+        }
         return report.ToString();
     }
 

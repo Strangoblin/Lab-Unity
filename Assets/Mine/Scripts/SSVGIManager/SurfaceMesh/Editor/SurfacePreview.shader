@@ -5,6 +5,7 @@ Shader "Hidden/Mine/SurfaceMesh/CottagePreview"
         Pass
         {
             Name "SurfacePreview"
+            Stencil { Ref 1 Comp Always Pass Replace }
             Cull Off
             ZWrite On
             ZTest LEqual
@@ -67,6 +68,7 @@ Shader "Hidden/Mine/SurfaceMesh/CottagePreview"
                 float3 dx = ddx(i.bary), dy = ddy(i.bary);
                 float3 distancePx = i.bary * rsqrt(max(dx * dx + dy * dy, 1e-12));
                 float3 background = (0.024 + base * 0.18) * float3(0.68, 0.86, 1);
+                if (_View == 6) return float4(background, 1);
                 if (_View == 3 || _View == 4)
                 {
                     // Convert the three barycentric offsets to pixel distances.
@@ -84,6 +86,60 @@ Shader "Hidden/Mine/SurfaceMesh/CottagePreview"
                 int kind = (int)(d == distancePx.x ? i.edges.x : d == distancePx.y ? i.edges.y : i.edges.z);
                 float alpha = 1 - smoothstep(0.15, kind == 0 ? 0.8 : 1.35, d);
                 return float4(lerp(background, EdgeColor(kind), alpha), 1);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "SurfaceSamples"
+            Cull Off
+            ZWrite Off
+            ZTest LEqual
+            Stencil { Ref 1 Comp Equal }
+            Blend SrcAlpha OneMinusSrcAlpha, Zero One
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex VertSample
+            #pragma fragment FragSample
+            #include "UnityCG.cginc"
+
+            StructuredBuffer<float4> _Samples;
+            float4x4 _LocalToClip, _PlaneToClip;
+            float2 _PixelSize;
+
+            struct Varyings
+            {
+                float4 position : SV_POSITION;
+                float2 offset : TEXCOORD0;
+            };
+
+            Varyings VertSample(uint id : SV_VertexID)
+            {
+                const float2 corners[6] = { float2(-1,-1), float2(1,-1), float2(-1,1),
+                    float2(-1,1), float2(1,-1), float2(1,1) };
+                uint start = 2 * (id / 6);
+                Varyings o;
+                o.position = mul(_LocalToClip, float4(_Samples[start].xyz, 1));
+                o.offset = corners[id % 6] * 2.5;
+                float2 delta = o.offset * _PixelSize;
+                o.position.xy += delta;
+                // Match the triangle depth across the marker in orthographic projection.
+                float3 plane = mul((float3x3)_PlaneToClip, _Samples[start + 1].xyz);
+                float dz = abs(plane.z) > 1e-6 ? -dot(plane.xy, delta) / plane.z : 0;
+                o.position.z += clamp(dz, -0.001, 0.001);
+                #if UNITY_REVERSED_Z
+                    o.position.z += 1e-6;
+                #else
+                    o.position.z -= 1e-6;
+                #endif
+                return o;
+            }
+
+            float4 FragSample(Varyings i) : SV_Target
+            {
+                return float4(0.08, 0.95, 1, 1 - smoothstep(1.25, 2.45, length(i.offset)));
             }
             ENDHLSL
         }

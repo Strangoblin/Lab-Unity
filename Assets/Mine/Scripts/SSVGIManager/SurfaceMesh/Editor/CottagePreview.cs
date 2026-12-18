@@ -11,7 +11,10 @@ namespace Mine.Surfaces.Editor
     public sealed class CottagePreview : IDisposable
     {
         public const string ScenePath = "Assets/Mine/Scripts/SSVGIManager/Demo/EmberfallCottage.unity";
-        public enum View { Original, Surface, Topology, Points, OriginalPoints, Normals }
+        public enum View { Original, Surface, Topology, Points, OriginalPoints, Normals, Uniform }
+        public const float DefaultSpacing = 0.2f;
+        public int Level { get; set; }
+        public float Spacing { get; private set; } = DefaultSpacing;
 
         public sealed class Instance
         {
@@ -22,6 +25,8 @@ namespace Mine.Surfaces.Editor
             public Mesh Original;
             public SurfaceMesh Surface;
             internal Mesh Display, OriginalPoints;
+            internal GraphicsBuffer Buffer;
+            public SurfaceSampleLod Samples { get; internal set; }
         }
 
         private readonly Dictionary<Mesh, (SurfaceMesh surface, Mesh display, Mesh originalPoints)> _templates = new();
@@ -108,6 +113,8 @@ namespace Mine.Surfaces.Editor
 
         public void Dispose()
         {
+            foreach (var item in _instances)
+                item.Buffer?.Dispose();
             foreach (var item in _templates.Values)
             {
                 Object.DestroyImmediate(item.display);
@@ -116,6 +123,63 @@ namespace Mine.Surfaces.Editor
             _templates.Clear();
             _instances.Clear();
             Object.DestroyImmediate(_material);
+        }
+
+        // ════════════════════════════════════════════════════════════
+        //  均布预处理 — 间距改变时才重建，变更 LOD 只调整绘制数量
+        // ════════════════════════════════════════════════════════════
+
+        public void SetSpacing(float spacing)
+        {
+            if (!float.IsFinite(spacing) || spacing <= 0)
+                throw new ArgumentOutOfRangeException(nameof(spacing));
+            if (Spacing == spacing)
+                return;
+            Spacing = spacing;
+            foreach (var item in _instances)
+            {
+                item.Buffer?.Dispose();
+                item.Buffer = null;
+                item.Samples = null;
+            }
+        }
+
+        public SurfaceSampleLod GetSamples(int index)
+        {
+            var item = _instances[index];
+            return item.Samples ??= new SurfaceSampleLod(SurfaceSampling.Build(item.Surface, item.Matrix, Spacing));
+        }
+
+        private void DrawSamples(CommandBuffer cmd, int index, Matrix4x4 clip, RenderTexture target)
+        {
+            var item = _instances[index];
+            var lod = GetSamples(index);
+            int count = lod.Count(Level);
+            if (count == 0)
+                return;
+            if (item.Buffer == null)
+            {
+                var data = new Vector4[2 * lod.Indices.Count];
+                var s = item.Surface;
+                for (int i = 0; i < lod.Indices.Count; i++)
+                {
+                    var sample = lod.Sampling.Points[lod.Indices[i]];
+                    int a = sample.Face * 3;
+                    var p = s.Positions[s.Corners[a].Point];
+                    var n = Vector3.Cross(s.Positions[s.Corners[a+1].Point] - p, s.Positions[s.Corners[a+2].Point] - p);
+                    data[2*i] = s.Evaluate(sample.Face, sample.BC);
+                    data[2*i+1] = n.normalized;
+                }
+                item.Buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, data.Length, 16);
+                item.Buffer.SetData(data);
+            }
+            var matrix = clip * item.Matrix;
+            _properties.Clear();
+            _properties.SetBuffer("_Samples", item.Buffer);
+            _properties.SetMatrix("_LocalToClip", matrix);
+            _properties.SetMatrix("_PlaneToClip", matrix.inverse.transpose);
+            _properties.SetVector("_PixelSize", new Vector4(2f / target.width, 2f / target.height, 0, 0));
+            cmd.DrawProcedural(Matrix4x4.identity, _material, 1, MeshTopology.Triangles, count * 6, 1, _properties);
         }
 
         // ════════════════════════════════════════════════════════════
@@ -172,6 +236,7 @@ namespace Mine.Surfaces.Editor
             using var cmd = new CommandBuffer { name = "Cottage SurfaceMesh Preview" };
             cmd.SetRenderTarget(target);
             cmd.ClearRenderTarget(true, true, new Color(0.008f, 0.014f, 0.026f));
+            _properties.Clear();
             for (int i = 0; i < _instances.Count; i++)
             {
                 if (selected >= 0 && selected != i)
@@ -185,6 +250,10 @@ namespace Mine.Surfaces.Editor
                     view == View.OriginalPoints ? item.OriginalPoints : item.Display;
                 cmd.DrawMesh(mesh, Matrix4x4.identity, _material, 0, 0, _properties);
             }
+            if (view == View.Uniform)
+                for (int i = 0; i < _instances.Count; i++)
+                    if (selected < 0 || i == selected)
+                        DrawSamples(cmd, i, worldToClip, target);
             Graphics.ExecuteCommandBuffer(cmd);
         }
     }

@@ -27,13 +27,15 @@ namespace Mine.Surfaces
         }
 
         public IReadOnlyList<Sample> Points { get; }
+        public IReadOnlyList<int> PatchByFace { get; }
         public int PatchCount { get; }
         public float Area { get; }
         public float Spacing { get; }
 
-        private SurfaceSampling(List<Sample> points, int patches, float area, float spacing)
+        private SurfaceSampling(List<Sample> points, int[] patchByFace, int patches, float area, float spacing)
         {
             Points = points.AsReadOnly();
+            PatchByFace = Array.AsReadOnly(patchByFace);
             PatchCount = patches;
             Area = area;
             Spacing = spacing;
@@ -76,18 +78,19 @@ namespace Mine.Surfaces
             if (area / ((double)spacing * spacing) > 2000000)
                 throw new ArgumentOutOfRangeException(nameof(spacing), "More than two million samples on one instance.");
             var samples = new List<Sample>();
-            var seen = new bool[normals.Length];
+            var patchByFace = new int[normals.Length];
+            Array.Fill(patchByFace, -1);
             var patch = new List<int>();
             var occupied = new HashSet<Vector2Int>();
             int patches = 0, largestPatch = 0;
             for (int seed = 0; seed < normals.Length; seed++)
             {
-                if (seen[seed] || normals[seed] == Vector3.zero)
+                if (patchByFace[seed] >= 0 || normals[seed] == Vector3.zero)
                     continue;
                 patch.Clear();
                 occupied.Clear();
                 patch.Add(seed);
-                seen[seed] = true;
+                patchByFace[seed] = patches;
                 var normal = normals[seed];
                 Vector3 tangent = default;
                 for (int cursor = 0; cursor < patch.Count; cursor++)
@@ -100,9 +103,9 @@ namespace Mine.Surfaces
                         int other = surface.Corners[i].Opposite;
                         if (other >= 0 && Vector3.Dot(normal, normals[other / 3]) >= 0.999999f)
                         {
-                            if (!seen[other / 3])
+                            if (patchByFace[other / 3] < 0)
                             {
-                                seen[other / 3] = true;
+                                patchByFace[other / 3] = patches;
                                 patch.Add(other / 3);
                             }
                             continue;
@@ -129,7 +132,7 @@ namespace Mine.Surfaces
 
             if (samples.Count == 0 && largest >= 0)
                 samples.Add(new Sample(largest, Vector2.one / 3, largestPatch, 0, 0, true));
-            return new SurfaceSampling(samples, patches, (float)area, spacing);
+            return new SurfaceSampling(samples, patchByFace, patches, (float)area, spacing);
         }
 
         // ════════════════════════════════════════════════════════════

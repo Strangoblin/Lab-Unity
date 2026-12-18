@@ -7,7 +7,8 @@ namespace Mine.Surfaces.Editor
     /// <summary>小屋静态表面检查器。窗口拥有快照和绘制目标，不操作当前场景。</summary>
     public sealed class SurfaceMeshWindow : EditorWindow
     {
-        private static readonly string[] Modes = { "原网格", "重建表面", "拓扑", "重建采样点", "原始顶点", "世界法线" };
+        private static readonly string[] Modes = { "原网格", "重建表面", "拓扑", "重建采样点", "原始顶点", "世界法线", "均布 / LOD" };
+        private static readonly string[] Levels = { "自动", "LOD 0", "LOD 1", "LOD 2" };
         private static readonly string[] Labels = { "内部", "重连", "开放", "硬边", "子网格", "歧义" };
         private static readonly Color32[] Colors =
         {
@@ -22,7 +23,11 @@ namespace Mine.Surfaces.Editor
         private string _summary;
         private int _selection;
         private bool _dirty;
-        [SerializeField] private CottagePreview.View _view = CottagePreview.View.Topology;
+        private string _sampleSummary;
+        private int _autoLevel;
+        [SerializeField] private int _levelMode;
+        [SerializeField] private float _spacing = CottagePreview.DefaultSpacing;
+        [SerializeField] private CottagePreview.View _view = CottagePreview.View.Uniform;
 
         [MenuItem("Tools/Surface Mesh/Emberfall Cottage")]
         public static void Open()
@@ -45,6 +50,7 @@ namespace Mine.Surfaces.Editor
             var next = new CottagePreview();
             _preview?.Dispose();
             _preview = next;
+            _preview.SetSpacing(_spacing);
             _choices = new string[next.Instances.Count + 1];
             _choices[0] = $"整座小屋 · {next.Instances.Count} 个实例";
             for (int i = 0; i < next.Instances.Count; i++)
@@ -59,6 +65,7 @@ namespace Mine.Surfaces.Editor
 
         private void FrameSelection()
         {
+            _autoLevel = 0;
             _preview.Rotation = _preview.InitialRotation;
             _preview.Center = _preview.InitialCenter;
             _preview.Size = _preview.InitialSize;
@@ -122,6 +129,11 @@ namespace Mine.Surfaces.Editor
             if (Event.current.type == EventType.Repaint)
                 DrawPreview(rect);
 
+            if (_view == CottagePreview.View.Uniform)
+            {
+                DrawSamplingControls();
+                return;
+            }
             using (new EditorGUILayout.HorizontalScope())
             {
                 for (int i = 0; i < Labels.Length; i++)
@@ -133,6 +145,46 @@ namespace Mine.Surfaces.Editor
                 }
             }
             EditorGUILayout.LabelField("左键旋转   ·   右键平移   ·   滚轮缩放      |      内部、重连按边计，其余按面侧计", EditorStyles.miniLabel);
+        }
+
+        private void DrawSamplingControls()
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                GUILayout.Label("世界间距", GUILayout.Width(62));
+                EditorGUI.BeginChangeCheck();
+                float value = EditorGUILayout.DelayedFloatField(_spacing, GUILayout.Width(64));
+                _levelMode = GUILayout.Toolbar(_levelMode, Levels);
+                if (EditorGUI.EndChangeCheck())
+                {
+                    if (float.IsFinite(value))
+                        _spacing = Mathf.Clamp(value, 0.05f, 1f);
+                    _preview.SetSpacing(_spacing);
+                    _dirty = true;
+                    Repaint();
+                }
+            }
+            EditorGUILayout.LabelField(_sampleSummary ?? "", EditorStyles.miniLabel);
+        }
+
+        private void UpdateLevel(int height)
+        {
+            float pixels = _spacing * height / (2f * _preview.Size);
+            _autoLevel = SurfaceSampleLod.Select(pixels, _autoLevel);
+            int level = _levelMode == 0 ? _autoLevel : _levelMode - 1;
+            _preview.Level = level;
+            int all = 0, active = 0, empty = 0, patches = 0;
+            for (int i = 0; i < _preview.Instances.Count; i++)
+            {
+                if (_selection != 0 && i != _selection - 1)
+                    continue;
+                var lod = _preview.GetSamples(i);
+                all += lod.Count(0);
+                active += lod.Count(level);
+                patches += lod.Sampling.PatchCount;
+                empty += lod.EmptyPatches(level);
+            }
+            _sampleSummary = $"LOD {level}     启用 {active:N0} / 均布 {all:N0}     无点面片 {empty:N0} / {patches:N0}     基础间距 {pixels:F1} px     滚轮缩放";
         }
 
         private void HandleInput(Rect rect)
@@ -171,6 +223,8 @@ namespace Mine.Surfaces.Editor
             }
             if (_dirty)
             {
+                if (_view == CottagePreview.View.Uniform)
+                    UpdateLevel(h);
                 var previous = RenderTexture.active;
                 try { _preview.Render(_target, _view, _selection - 1); }
                 finally { RenderTexture.active = previous; }
