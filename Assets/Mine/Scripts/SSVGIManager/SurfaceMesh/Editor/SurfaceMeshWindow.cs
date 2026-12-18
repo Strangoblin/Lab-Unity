@@ -7,7 +7,7 @@ namespace Mine.Surfaces.Editor
     /// <summary>小屋静态表面检查器。窗口拥有快照和绘制目标，不操作当前场景。</summary>
     public sealed class SurfaceMeshWindow : EditorWindow
     {
-        private static readonly string[] Modes = { "原网格", "重建表面", "拓扑", "重建采样点", "原始顶点", "世界法线", "均布 / LOD" };
+        private static readonly string[] Modes = { "原网格", "重建表面", "拓扑", "重建采样点", "原始顶点", "世界法线", "均布 / LOD", "表面探针" };
         private static readonly string[] Levels = { "自动", "LOD 0", "LOD 1", "LOD 2" };
         private static readonly string[] Labels = { "内部", "重连", "开放", "硬边", "子网格", "歧义" };
         private static readonly Color32[] Colors =
@@ -129,7 +129,7 @@ namespace Mine.Surfaces.Editor
             if (Event.current.type == EventType.Repaint)
                 DrawPreview(rect);
 
-            if (_view == CottagePreview.View.Uniform)
+            if (_view == CottagePreview.View.Uniform || _view == CottagePreview.View.Probes)
             {
                 DrawSamplingControls();
                 return;
@@ -155,6 +155,8 @@ namespace Mine.Surfaces.Editor
                 EditorGUI.BeginChangeCheck();
                 float value = EditorGUILayout.DelayedFloatField(_spacing, GUILayout.Width(64));
                 _levelMode = GUILayout.Toolbar(_levelMode, Levels);
+                if (_view == CottagePreview.View.Probes)
+                    _preview.ShowCoverage = GUILayout.Toggle(_preview.ShowCoverage, "无点面片", "Button", GUILayout.Width(80));
                 if (EditorGUI.EndChangeCheck())
                 {
                     if (float.IsFinite(value))
@@ -173,6 +175,15 @@ namespace Mine.Surfaces.Editor
             _autoLevel = SurfaceSampleLod.Select(pixels, _autoLevel);
             int level = _levelMode == 0 ? _autoLevel : _levelMode - 1;
             _preview.Level = level;
+            if (_view == CottagePreview.View.Probes)
+            {
+                var probes = _preview.GetProbes(_selection - 1);
+                var layer = probes.GetLayer(level);
+                _sampleSummary = _preview.ShowCoverage
+                    ? $"LOD {level}    绿色候选 / 红色未匹配    三角形 {layer.MatchedTriangles:N0} / {layer.EmptyTriangles:N0}    估算面积 {layer.MatchedArea:F2} / {layer.EmptyArea:F2}"
+                    : $"LOD {level}    锚点 {layer.Samples:N0} → 探针 {probes.Set.Count(level):N0}    青色独享    橙色共享 {layer.Shared:N0}（跨实例 {layer.CrossInstance:N0}）";
+                return;
+            }
             int all = 0, active = 0, empty = 0, patches = 0;
             for (int i = 0; i < _preview.Instances.Count; i++)
             {
@@ -223,7 +234,7 @@ namespace Mine.Surfaces.Editor
             }
             if (_dirty)
             {
-                if (_view == CottagePreview.View.Uniform)
+                if (_view == CottagePreview.View.Uniform || _view == CottagePreview.View.Probes)
                     UpdateLevel(h);
                 var previous = RenderTexture.active;
                 try { _preview.Render(_target, _view, _selection - 1); }

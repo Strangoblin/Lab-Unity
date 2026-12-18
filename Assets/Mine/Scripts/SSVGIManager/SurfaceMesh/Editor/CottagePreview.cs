@@ -11,7 +11,9 @@ namespace Mine.Surfaces.Editor
     public sealed class CottagePreview : IDisposable
     {
         public const string ScenePath = "Assets/Mine/Scripts/SSVGIManager/Demo/EmberfallCottage.unity";
-        public enum View { Original, Surface, Topology, Points, OriginalPoints, Normals, Uniform }
+        public enum View { Original, Surface, Topology, Points, OriginalPoints, Normals, Uniform, Probes }
+        public bool ShowCoverage { get; set; }
+        private CottageProbes _probes;
         public const float DefaultSpacing = 0.2f;
         public int Level { get; set; }
         public float Spacing { get; private set; } = DefaultSpacing;
@@ -113,6 +115,7 @@ namespace Mine.Surfaces.Editor
 
         public void Dispose()
         {
+            _probes?.Dispose();
             foreach (var item in _instances)
                 item.Buffer?.Dispose();
             foreach (var item in _templates.Values)
@@ -136,6 +139,8 @@ namespace Mine.Surfaces.Editor
             if (Spacing == spacing)
                 return;
             Spacing = spacing;
+            _probes?.Dispose();
+            _probes = null;
             foreach (var item in _instances)
             {
                 item.Buffer?.Dispose();
@@ -148,6 +153,16 @@ namespace Mine.Surfaces.Editor
         {
             var item = _instances[index];
             return item.Samples ??= new SurfaceSampleLod(SurfaceSampling.Build(item.Surface, item.Matrix, Spacing));
+        }
+
+        public CottageProbes GetProbes(int selected = -1)
+        {
+            if (_probes != null && _probes.Selection != selected)
+            {
+                _probes.Dispose();
+                _probes = null;
+            }
+            return _probes ??= new CottageProbes(this, selected);
         }
 
         private void DrawSamples(CommandBuffer cmd, int index, Matrix4x4 clip, RenderTexture target)
@@ -173,9 +188,15 @@ namespace Mine.Surfaces.Editor
                 item.Buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, data.Length, 16);
                 item.Buffer.SetData(data);
             }
-            var matrix = clip * item.Matrix;
+            DrawMarkers(cmd, clip * item.Matrix, target, item.Buffer, count);
+        }
+
+        private void DrawMarkers(CommandBuffer cmd, Matrix4x4 matrix, RenderTexture target, GraphicsBuffer buffer, int count)
+        {
+            if (count == 0)
+                return;
             _properties.Clear();
-            _properties.SetBuffer("_Samples", item.Buffer);
+            _properties.SetBuffer("_Samples", buffer);
             _properties.SetMatrix("_LocalToClip", matrix);
             _properties.SetMatrix("_PlaneToClip", matrix.inverse.transpose);
             _properties.SetVector("_PixelSize", new Vector4(2f / target.width, 2f / target.height, 0, 0));
@@ -254,6 +275,15 @@ namespace Mine.Surfaces.Editor
                 for (int i = 0; i < _instances.Count; i++)
                     if (selected < 0 || i == selected)
                         DrawSamples(cmd, i, worldToClip, target);
+            if (view == View.Probes)
+            {
+                var probes = GetProbes(selected);
+                var layer = probes.GetLayer(Level);
+                if (ShowCoverage)
+                    DrawMarkers(cmd, worldToClip, target, layer.Coverage, layer.EmptyTriangles);
+                else
+                    DrawMarkers(cmd, worldToClip, target, layer.Markers, probes.Set.Count(Level));
+            }
             Graphics.ExecuteCommandBuffer(cmd);
         }
     }

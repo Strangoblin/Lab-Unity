@@ -14,6 +14,7 @@ public static class Script
     public static object Main()
     {
         CheckSeams();
+        CheckProbeRules();
         var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
         int previews = UnityEditor.SceneManagement.EditorSceneManager.previewSceneCount;
         using var preview = new CottagePreview();
@@ -72,6 +73,7 @@ public static class Script
         var report = new System.Text.StringBuilder();
         report.AppendLine(uniform);
         report.AppendLine(levels);
+        CheckCottageProbes(preview, report);
         try
         {
             Color32[] original = null;
@@ -96,7 +98,19 @@ public static class Script
                 Require(view <= CottagePreview.View.Surface ? different == 0 : different > 0, "Unexpected output for " + view);
                 if (view == CottagePreview.View.Uniform)
                     CheckMarkers(data);
+                if (view == CottagePreview.View.Probes)
+                    Require(data.Any(c => c.r > 220 && c.g > 130 && c.b < 100) &&
+                        data.Any(c => c.g > 220 && c.b > 220 && c.r < 120), "Shared and single markers");
             }
+            preview.ShowCoverage = true;
+            preview.Render(target, CottagePreview.View.Probes);
+            RenderTexture.active = target;
+            image.ReadPixels(new Rect(0,0,target.width,target.height), 0, 0);
+            File.WriteAllBytes(Path.Combine(output, "ProbeCoverage.png"), image.EncodeToPNG());
+            var coveragePixels = image.GetPixels32();
+            Require(coveragePixels.Any(c => c.g > 225 && c.r < 100 && c.b < 170) &&
+                coveragePixels.Any(c => c.r > 225 && c.g < 100 && c.b < 140), "Coverage colors");
+            preview.ShowCoverage = false;
             for (int level = 1; level <= 2; level++)
             {
                 preview.Level = level;
@@ -105,9 +119,17 @@ public static class Script
                 image.ReadPixels(new Rect(0,0,target.width,target.height), 0, 0);
                 File.WriteAllBytes(Path.Combine(output, $"LOD{level}.png"), image.EncodeToPNG());
                 CheckMarkers(image.GetPixels32());
+                preview.Render(target, CottagePreview.View.Probes);
+                RenderTexture.active = target;
+                image.ReadPixels(new Rect(0,0,target.width,target.height), 0, 0);
+                File.WriteAllBytes(Path.Combine(output, $"Probes{level}.png"), image.EncodeToPNG());
             }
+            preview.Level = 0;
+            preview.Render(target, CottagePreview.View.Probes, 0);
+            Require(preview.GetProbes(0).GetLayer(0).CrossInstance == 0, "Isolated selection");
             preview.SetSpacing(0.4f);
             Require(preview.GetSamples(0).Sampling.Spacing == 0.4f, "Spacing refresh");
+            Require(preview.GetProbes(0).Set.Anchors.Count == preview.GetSamples(0).Count(0), "Stale probe buffer");
             preview.Render(target, CottagePreview.View.Uniform, 0);
 
             void CheckMarkers(Color32[] pixels)
@@ -129,6 +151,63 @@ public static class Script
         report.AppendLine($"{vertices} vertices, {triangles} triangles, {points} points, edges={string.Join(",", totals)}");
         report.AppendLine(output);
         return report.ToString();
+    }
+
+    static void CheckProbeRules()
+    {
+        var set = new SurfaceProbeSet(new[]
+        {
+            new SurfaceProbeSet.Anchor(Vector3.zero, Vector3.up, 0, 0, 2),
+            new SurfaceProbeSet.Anchor(Vector3.right * 0.12f, Vector3.up, 1, 0, 0),
+            new SurfaceProbeSet.Anchor(Vector3.left * 0.12f, Vector3.up, 2, 0, 0),
+            new SurfaceProbeSet.Anchor(Vector3.zero, Vector3.down, 0, 1, 1),
+            new SurfaceProbeSet.Anchor(Vector3.up * 0.05f, Vector3.up, 0, 2, 0),
+            new SurfaceProbeSet.Anchor(Vector3.zero, Vector3.forward, 0, 3, 0)
+        }, 0.2f);
+        Require(set.Count(0) == 5 && set.Count(1) == 2 && set.Count(2) == 1, "Cluster gates");
+        Require(set.Owners[0] == set.Owners[1] && set.Owners[0] != set.Owners[2], "Chained merge");
+        Require(set.Find(Vector3.zero, Vector3.down, 0) == set.Owners[3] &&
+            set.Find(Vector3.zero, Vector3.down, 2) == -1 &&
+            set.Find(Vector3.up * 0.05f, Vector3.up, 2) == -1, "Direction and plane rejection");
+
+        var light = new Vector4[set.Anchors.Count];
+        light[0] = new Vector4(1, 0, 0, 0.75f);
+        light[1] = new Vector4(0, 0, 1, 0.25f);
+        light[3] = new Vector4(0, 0, 0, 1);
+        var output = new Vector4[set.Count(0)];
+        set.Resolve(0, light, output);
+        Require(output[0] == new Vector4(0.75f, 0, 0.25f, 1) && output[set.Owners[3]].w == 1 &&
+            output[set.Owners[2]] == Vector4.zero, "RGB, valid black or missing");
+        set.Resolve(2, light, output);
+        Require(output[0] == light[0] && output.Skip(1).All(c => c == Vector4.zero), "Inactive observations");
+    }
+
+    static void CheckCottageProbes(CottagePreview preview, System.Text.StringBuilder report)
+    {
+        var probes = preview.GetProbes();
+        var set = probes.Set;
+        var repeated = new SurfaceProbeSet(set.Anchors, preview.Spacing);
+        Require(set.Owners.SequenceEqual(repeated.Owners), "Unstable probe assignment");
+        for (int i = 0; i < set.Anchors.Count; i++)
+        {
+            var a = set.Anchors[i];
+            var p = set.Probes[set.Owners[i]];
+            var seed = set.Anchors[p.AnchorIndex];
+            var delta = a.Position - seed.Position;
+            Require(set.Owners[i] < set.Count(a.LastLevel) && seed.LastLevel >= a.LastLevel &&
+                delta.magnitude <= set.Radius + 0.00001f &&
+                Vector3.Dot(a.Normal, seed.Normal) >= SurfaceProbeSet.NormalThreshold &&
+                Mathf.Abs(Vector3.Dot(a.Normal,delta)) <= set.PlaneTolerance &&
+                Mathf.Abs(Vector3.Dot(seed.Normal,delta)) <= set.PlaneTolerance, "Invalid probe membership");
+        }
+        for (int level = 0; level <= 2; level++)
+        {
+            var layer = probes.GetLayer(level);
+            Require(layer.Samples == preview.Instances.Sum(item => item.Samples.Count(level)) &&
+                layer.Samples > set.Count(level) && layer.Shared >= layer.CrossInstance &&
+                layer.MatchedArea > 0 && layer.MatchedArea < layer.EmptyArea, "Cottage sharing");
+            report.AppendLine($"Probes {level}: {layer.Samples}->{set.Count(level)}, shared {layer.Shared}, cross-instance {layer.CrossInstance}, empty face candidates {layer.MatchedTriangles}/{layer.EmptyTriangles}, area {layer.MatchedArea:F2}/{layer.EmptyArea:F2}");
+        }
     }
 
     static string CheckLevels(CottagePreview preview)
