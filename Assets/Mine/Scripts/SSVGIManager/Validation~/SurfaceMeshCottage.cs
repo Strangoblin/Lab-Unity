@@ -1,0 +1,138 @@
+// Edit Mode, unityctl script execute -f Assets/Mine/Scripts/SSVGIManager/Validation~/SurfaceMeshCottage.cs
+using UnityEngine;
+using UnityEditor;
+using Mine.Surfaces;
+using Mine.Surfaces.Editor;
+using System;
+using System.IO;
+using System.Linq;
+using Object = UnityEngine.Object;
+using Edge = Mine.Surfaces.SurfaceMesh.EdgeKind;
+
+public static class Script
+{
+    public static object Main()
+    {
+        CheckSeams();
+        var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+        int previews = UnityEditor.SceneManagement.EditorSceneManager.previewSceneCount;
+        using var preview = new CottagePreview();
+        Require(scene == UnityEngine.SceneManagement.SceneManager.GetActiveScene() &&
+            previews == UnityEditor.SceneManagement.EditorSceneManager.previewSceneCount, "Scene not restored");
+        var totals = new int[6];
+        int vertices = 0, triangles = 0, points = 0;
+        foreach (var item in preview.Instances)
+        {
+            var s = item.Surface;
+            var source = item.Original.vertices;
+            var indices = item.Original.triangles;
+            Require(s.SkippedFaces == 0 && s.SkippedSubmeshes == 0 && s.Corners.Count == indices.Length,
+                "Unexpected skipped geometry on " + item.Name);
+            vertices += source.Length;
+            triangles += s.Faces.Count;
+            points += s.Positions.Count;
+            for (int i = 0; i < indices.Length; i++)
+            {
+                var c = s.Corners[i];
+                Require(c.SourceVertex == indices[i] && s.Positions[c.Point].Equals(source[indices[i]]), "Position");
+                Require(Mathf.Abs(s.Normals[c.Point].magnitude - 1) < 0.0001f, "Normal");
+                int j = c.Opposite;
+                if (j < 0 || i < j) totals[(int)c.Edge]++;
+                Require((j >= 0) == (c.Edge == Edge.Interior || c.Edge == Edge.Rejoined), "Connection");
+                if (j >= 0)
+                    Require(s.Corners[j].Opposite == i && j / 3 != i / 3 && s.Corners[j].Edge == c.Edge &&
+                        s.Corners[SurfaceMesh.Next(j)].Point == c.Point, "Adjacency");
+            }
+            for (int i = 0; i < s.Faces.Count; i++)
+            {
+                Require(s.Faces[i].Triangle == i && s.Faces[i].Submesh == 0, "Face mapping");
+                var expected = source[indices[3*i]] * 0.5f + source[indices[3*i+1]] * 0.25f + source[indices[3*i+2]] * 0.25f;
+                Require((expected - s.Evaluate(i, new Vector2(0.25f, 0.25f))).sqrMagnitude < 1e-10f, "Sample");
+            }
+        }
+
+        Require(preview.Instances.Count == 29 && preview.TemplateCount == 28 &&
+            vertices == 23064 && triangles == 9790 && points == 17088 &&
+            totals.SequenceEqual(new[] {3737,2988,1496,13968,0,456}), "Cottage baseline");
+        var stones = preview.Instances.Where(i => i.Name.StartsWith("Shared receiver")).ToArray();
+        Require(stones.Length == 2 && stones[0].Surface == stones[1].Surface && stones[0].Matrix != stones[1].Matrix,
+            "Shared instance");
+        var coarse = preview.Instances.Single(i => i.Original.vertexCount == 4).Surface;
+        Require(coarse.Positions.Count == 4 && coarse.Corners.Count(c => c.Edge == Edge.Open) == 4, "Terrace");
+        var fine = preview.Instances.Single(i => i.Original.vertexCount == 675).Surface;
+        Require(fine.Positions.Count == 675 && fine.Corners.Count(c => c.Edge == Edge.Open) == 100, "Fine terrace");
+
+        var output = "tmp/sessions/" + DateTime.Now.ToString("yyyy-MM-dd") + "-surface-" + Guid.NewGuid().ToString("N").Substring(0,8) + "/output";
+        Directory.CreateDirectory(output);
+        var target = RenderTexture.GetTemporary(1200, 800, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var image = new Texture2D(target.width, target.height, TextureFormat.RGBA32, false);
+        var old = RenderTexture.active;
+        var report = new System.Text.StringBuilder();
+        try
+        {
+            Color32[] original = null;
+            foreach (CottagePreview.View view in Enum.GetValues(typeof(CottagePreview.View)))
+            {
+                preview.Render(target, view);
+                RenderTexture.active = target;
+                image.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+                File.WriteAllBytes(Path.Combine(output, view + ".png"), image.EncodeToPNG());
+                var data = image.GetPixels32();
+                if (original == null) original = data;
+                int different = 0, coverage = 0, silhouette = 0;
+                for (int i = 0; i < data.Length; i++)
+                {
+                    if (!original[i].Equals(data[i])) different++;
+                    if (!data[i].Equals(data[0])) coverage++;
+                    if (original[i].Equals(original[0]) != data[i].Equals(data[0])) silhouette++;
+                }
+                report.AppendLine($"{view} coverage={coverage} diff={different} silhouette={silhouette}");
+                Require(coverage > 0 && silhouette == 0, "Unexpected coverage for " + view);
+                Require(view <= CottagePreview.View.Surface ? different == 0 : different > 0, "Unexpected output for " + view);
+            }
+            var shader = Shader.Find("Hidden/Mine/SurfaceMesh/CottagePreview");
+            Require(shader && !ShaderUtil.ShaderHasError(shader), "Preview shader");
+        }
+        finally
+        {
+            RenderTexture.active = old;
+            RenderTexture.ReleaseTemporary(target);
+            Object.DestroyImmediate(image);
+        }
+        report.AppendLine($"{vertices} vertices, {triangles} triangles, {points} points, edges={string.Join(",", totals)}");
+        report.AppendLine(output);
+        return report.ToString();
+    }
+
+    static void CheckSeams()
+    {
+        var mesh = new Mesh();
+        try
+        {
+            mesh.vertices = new[]{Vector3.zero, Vector3.right, Vector3.up, Vector3.up, Vector3.right,
+                Vector3.one - Vector3.forward, Vector3.forward};
+            mesh.triangles = new[]{0,1,2,3,4,5,0,0,1};
+            var s = SurfaceMeshBuilder.Build(mesh);
+            Require(s.Positions.Count == 4 && s.Corners[1].Edge == Edge.Rejoined && s.SkippedFaces == 1, "Seam");
+            mesh.triangles = new[]{0,1,2,3,4,6};
+            Require(SurfaceMeshBuilder.Build(mesh).Corners[1].Edge == Edge.Hard, "Crease");
+            mesh.triangles = new[]{0,1,2,3,4,5,3,4,6};
+            Require(SurfaceMeshBuilder.Build(mesh).Corners.Count(c => c.Edge == Edge.Ambiguous) == 3, "Non-manifold");
+            mesh.triangles = new[]{0,1,2,2,1,0};
+            Require(SurfaceMeshBuilder.Build(mesh).Positions.Count == 6, "Back-to-back triangle");
+            mesh.triangles = new[]{0,1,2,2,5,6};
+            Require(SurfaceMeshBuilder.Build(mesh).Positions.Count == 6, "Point contact");
+            mesh.subMeshCount = 2;
+            mesh.SetTriangles(new[]{0,1,2}, 0);
+            mesh.SetTriangles(new[]{0,1,2}, 1, true, 3);
+            s = SurfaceMeshBuilder.Build(mesh);
+            Require(s.Corners[1].Edge == Edge.Submesh && s.Corners[3].SourceVertex == 3, "Submesh");
+        }
+        finally { Object.DestroyImmediate(mesh); }
+    }
+
+    static void Require(bool ok, string message)
+    {
+        if (!ok) throw new InvalidOperationException(message);
+    }
+}
