@@ -41,9 +41,8 @@ Shader "Render/PBRToon"
 
         [Header(Toon Parameters)]
         [Toggle(ENABLE_CELTOON)]_EnableCelToon ("Enable CelToon", Float) = 1
-        _ToonWeight ("Toon Weight", Range(0.0, 1.0)) = 1.0
-        _ToonRange ("Toon Range", Range(0.0, 1.0)) = 1.0
-        _ToonSmoothness ("Toon Smoothness", Range(0.0, 1.0)) = 1.0
+        _ToonSharpnessFront ("Toon Sharpness Front", Range(0.0, 1.0)) = 1.0
+        _ToonSharpnessBack ("Toon Sharpness Back", Range(0.0, 1.0)) = 1.0
 
         [Header(Rim Parameters)]
         _RimRange ("Rim Range", Range(0.0, 1.0)) = 0.5

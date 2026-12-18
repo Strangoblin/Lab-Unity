@@ -38,37 +38,32 @@ float3 PBRToonSampleMicroNormalTS(float2 uv)
 #endif
 
 // ════════════════════════════════════════════════════════════
-//  PBRToonDiffuseRadiance — Toon 阶梯、SSS、AO 与补光合成漫反射入射光。
+//  PBRToonDiffuseRadiance — 分面法线压缩、SSS、AO 与补光合成漫反射入射光。
 // ════════════════════════════════════════════════════════════
 float3 PBRToonDiffuseRadiance(PBRVaryings input, Light mainLight, float3 normalWS,
     float signedNdotL, float NdotL, float3 fillColor)
 {
-    float shadowNdotL;
-    float sssNdotL;
+    float sssNdotL = signedNdotL;
     #if defined(ENABLE_CELTOON)
-        float halfNdotL = signedNdotL * 0.5 + 0.5;
-        float steppedNdotL = smoothstep(
-            _ToonRange - _ToonSmoothness * 0.5,
-            _ToonRange + _ToonSmoothness * 0.5, halfNdotL);
-        sssNdotL = steppedNdotL * 2.0 - 1.0;
-        shadowNdotL = lerp(halfNdotL, steppedNdotL, _ToonWeight);
-    #else
-        sssNdotL = signedNdotL;
-        shadowNdotL = NdotL;
+        float sharpness = signedNdotL >= 0.0 ? _ToonSharpnessFront : _ToonSharpnessBack;
+        float3 projectedNormal = mainLight.direction * signedNdotL;
+        float3 compressedNormal = SafeNormalize(lerp(normalWS, projectedNormal, sharpness));
+        sssNdotL = dot(compressedNormal, mainLight.direction);
     #endif
+    float3 shadowNdotL = sssNdotL * 0.5 + 0.5;
+    shadowNdotL *= shadowNdotL;
 
-    float3 sssShadow = shadowNdotL.xxx;
     UNITY_BRANCH
     if (_EnableSSS > 0.5)
     {
         float3 sss = SSS_SampleLut(sssNdotL, input.positionWS, input.normalWS,
             _SSSScatter, _SSSLut_TexelSize);
-        sssShadow = lerp(shadowNdotL, sss, _SSSWeight);
+        shadowNdotL = lerp(shadowNdotL, sss, _SSSWeight);
     }
 
     float ao = SAMPLE_TEXTURE2D(_AOTex, sampler_AOTex, TRANSFORM_TEX(input.uv, _AOTex)).r;
-    float mainShadow = lerp(1, mainLight.shadowAttenuation, saturate(dot(normalWS, mainLight.direction)));
-    float3 shadowArea = mainShadow * sssShadow * ao;
+    float mainShadow = lerp(1, mainLight.shadowAttenuation, NdotL);
+    float3 shadowArea = mainShadow * shadowNdotL * ao;
     return mainLight.color * mainLight.distanceAttenuation * shadowArea + fillColor * _FillLightIntensity;
 }
 
@@ -97,9 +92,10 @@ half4 Frag(PBRVaryings input) : SV_Target
     float lightWeight = saturate(fillDistanceAtten * _FillLightWeight);
     float3 lightDirWS = normalize(lerp(mainLight.direction, fillDirection, lightWeight));
 
-    float3 halfVec = normalize(lightDirWS + viewDirWS);
     float signedNdotL = dot(normalWS, lightDirWS);
-    float NdotL = max(0.0, signedNdotL);
+    lightDirWS = mainLight.direction;
+    float3 halfVec = normalize(lightDirWS + viewDirWS);
+    float NdotL = max(0.0, dot(normalWS, lightDirWS));
     float NdotV = max(0.0, dot(normalWS, viewDirWS));
     float NdotH = max(0.0, dot(normalWS, halfVec));
     float VdotH = max(0.0, dot(viewDirWS, halfVec));

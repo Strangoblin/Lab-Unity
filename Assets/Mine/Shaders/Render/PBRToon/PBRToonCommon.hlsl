@@ -51,9 +51,8 @@ CBUFFER_START(UnityPerMaterial)
 
     // Toon Parameters
     float _EnableCelToon;
-    float _ToonWeight;
-    float _ToonRange;
-    float _ToonSmoothness;
+    float _ToonSharpnessFront;
+    float _ToonSharpnessBack;
 
     // Rim Parameters
     float _RimRange;

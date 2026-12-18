@@ -12,6 +12,7 @@ Material:
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
+  - ENABLE_CELTOON
   - ENABLE_MICRO
   - ENABLE_OUTLINE
   m_InvalidKeywords: []
@@ -43,7 +44,7 @@ Material:
         m_Offset: {x: 0, y: 0}
     - _MicroTex:
         m_Texture: {fileID: 2800000, guid: b666157111b634ea093168db198dda8a, type: 2}
-        m_Scale: {x: 20, y: 20}
+        m_Scale: {x: 50, y: 50}
         m_Offset: {x: 0, y: 0}
     - _NormalTex:
         m_Texture: {fileID: 0}
@@ -65,11 +66,11 @@ Material:
     m_Floats:
     - _Anisotropy: 0
     - _Brightness: 1
-    - _EnableCelToon: 0
+    - _EnableCelToon: 1
     - _EnableFabric: 0
     - _EnableMicro: 1
     - _EnableOutline: 1
-    - _EnableSSS: 0
+    - _EnableSSS: 1
     - _EnableWeather: 0
     - _FabricCoverage: 0.5
     - _FabricSheen: 0.1
@@ -87,7 +88,7 @@ Material:
     - _RimStrength: 0.5
     - _Roughness: 1
     - _SSSRange: 1
-    - _SSSScatter: 0.15
+    - _SSSScatter: 0.3
     - _SSSStrength: 2
     - _SSSWeight: 1
     - _SnowAmount: 0
@@ -104,7 +105,9 @@ Material:
     - _ToonRemap: 0.42
     - _ToonRimRange: 0.2
     - _ToonRoughness: 0.75
-    - _ToonSharpness: 0
+    - _ToonSharpness: 1
+    - _ToonSharpnessBack: 0.5
+    - _ToonSharpnessFront: 0
     - _ToonSmoothness: 0.5
     - _ToonStep: 1.9
     - _ToonWeight: 0.5
