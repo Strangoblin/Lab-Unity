@@ -4,15 +4,15 @@ using System.Collections.Generic;
 
 namespace Mine.Surfaces
 {
-    /// <summary>从静态世界空间锚点构建单方向漫反射探针。每个探针保留一个真实表面采集位置。</summary>
+    /// <summary>每个采样点独立保存一份观测。只有接收位置查询时才插值邻近探针。</summary>
     public sealed class SurfaceProbeSet
     {
-        public readonly struct Anchor
+        public readonly struct Probe
         {
             public readonly Vector3 Position, Normal;
             public readonly int Instance, Sample, LastLevel;
 
-            public Anchor(Vector3 position, Vector3 normal, int instance, int sample, int lastLevel)
+            public Probe(Vector3 position, Vector3 normal, int instance, int sample, int lastLevel)
             {
                 Position = position;
                 Normal = normal.normalized;
@@ -22,164 +22,92 @@ namespace Mine.Surfaces
             }
         }
 
-        public readonly struct Probe
-        {
-            public readonly Vector3 Position, Normal;
-            public readonly int AnchorIndex, Members;
-
-            internal Probe(Vector3 position, Vector3 normal, int anchor, int members)
-            {
-                Position = position;
-                Normal = normal;
-                AnchorIndex = anchor;
-                Members = members;
-            }
-        }
-
         public const float NormalThreshold = 0.8f;
-        public float Radius { get; }
-        public float PlaneTolerance { get; }
-        public IReadOnlyList<Anchor> Anchors { get; }
-        public IReadOnlyList<Probe> Probes { get; }
-        public IReadOnlyList<int> Owners { get; }
-        private readonly int[] _counts = new int[SurfaceSampleLod.MaxLevel + 1];
-        private readonly Dictionary<Vector3Int, int>[] _heads = new Dictionary<Vector3Int, int>[SurfaceSampleLod.MaxLevel + 1];
-        private readonly int[][] _next = new int[SurfaceSampleLod.MaxLevel + 1][];
+        private const float RadiusInCells = 1.5f;
+        private const int Levels = SurfaceSampleLod.MaxLevel + 1;
+        private readonly int[] _counts = new int[Levels];
+        private readonly Dictionary<Vector3Int, int>[] _heads = new Dictionary<Vector3Int, int>[Levels];
+        private readonly int[][] _next = new int[Levels][];
         private readonly float _spacing;
 
+        public float PlaneTolerance { get; }
+        public IReadOnlyList<Probe> Probes { get; }
         public int Count(int level) => _counts[level];
+        public float Radius(int level) => RadiusInCells * _spacing * (1 << level);
 
         // ════════════════════════════════════════════════════════════
-        //  聚类 — 粗档锚点优先，后续细档只追加探针。同组所有成员必须两两兼容。
+        //  一点一探针 — 固定粗档前缀，位置、法线和源采样点身份原样保留
         // ════════════════════════════════════════════════════════════
 
-        public SurfaceProbeSet(IReadOnlyList<Anchor> source, float spacing)
+        public SurfaceProbeSet(IReadOnlyList<Probe> source, float spacing)
         {
             if (!(spacing > 0) || !float.IsFinite(spacing))
                 throw new ArgumentOutOfRangeException(nameof(spacing));
             _spacing = spacing;
-            Radius = 0.9f * spacing;
             PlaneTolerance = Mathf.Min(0.04f, spacing * 0.2f);
-            var anchors = new Anchor[source.Count];
-            var owners = new int[source.Count];
-            var links = new int[source.Count];
-            for (int i = 0; i < anchors.Length; i++)
-            {
-                var a = source[i];
-                if (a.LastLevel < 0 || a.LastLevel > SurfaceSampleLod.MaxLevel ||
-                    !float.IsFinite(a.Position.sqrMagnitude) || !(a.Normal.sqrMagnitude > 0.99f))
-                    throw new ArgumentException("Invalid surface anchor.", nameof(source));
-                anchors[i] = a;
-            }
-
-            var seeds = new List<int>();
-            var heads = new Dictionary<Vector3Int, int>();
-            var next = new int[anchors.Length];
+            var probes = new Probe[source.Count];
+            int index = 0;
             for (int level = SurfaceSampleLod.MaxLevel; level >= 0; level--)
             {
-                for (int i = 0; i < anchors.Length; i++)
+                for (int i = 0; i < source.Count; i++)
                 {
-                    var a = anchors[i];
-                    if (a.LastLevel != level)
+                    var p = source[i];
+                    if (p.LastLevel != level)
                         continue;
-                    var key = Vector3Int.FloorToInt(a.Position / Radius);
-                    int owner = -1;
-                    float nearest = Radius * Radius;
-                    for (int x = -1; x <= 1; x++)
-                    for (int y = -1; y <= 1; y++)
-                    for (int z = -1; z <= 1; z++)
-                    {
-                        if (!heads.TryGetValue(key + new Vector3Int(x, y, z), out int first))
-                            continue;
-                        for (int j = first; j >= 0; j = next[j])
-                        {
-                            int seed = seeds[j];
-                            float distance = (a.Position - anchors[seed].Position).sqrMagnitude;
-                            if (distance > nearest || !Accepts(seed, a))
-                                continue;
-                            nearest = distance;
-                            owner = j;
-                        }
-                    }
-
-                    if (owner < 0)
-                    {
-                        owner = seeds.Count;
-                        seeds.Add(i);
-                        next[owner] = heads.TryGetValue(key, out int prev) ? prev : -1;
-                        heads[key] = owner;
-                        links[i] = -1;
-                    }
-                    else
-                    {
-                        int seed = seeds[owner];
-                        links[i] = links[seed];
-                        links[seed] = i;
-                    }
-                    owners[i] = owner;
+                    if (!float.IsFinite(p.Position.sqrMagnitude) || !(p.Normal.sqrMagnitude > 0.99f))
+                        throw new ArgumentException("Invalid surface probe.", nameof(source));
+                    probes[index++] = p;
                 }
-                _counts[level] = seeds.Count;
+                _counts[level] = index;
             }
-
-            var probes = new Probe[seeds.Count];
-            for (int j = 0; j < probes.Length; j++)
-            {
-                Vector3 position = default, normal = default;
-                int count = 0;
-                for (int i = seeds[j]; i >= 0; i = links[i])
-                {
-                    position += anchors[i].Position;
-                    normal += anchors[i].Normal;
-                    count++;
-                }
-                probes[j] = new Probe(position / count, normal.normalized, seeds[j], count);
-            }
-            Anchors = Array.AsReadOnly(anchors);
-            Owners = Array.AsReadOnly(owners);
+            if (index != source.Count)
+                throw new ArgumentException("Invalid probe level.", nameof(source));
             Probes = Array.AsReadOnly(probes);
+        }
 
-            bool Accepts(int seed, Anchor a)
+        private void Index(int level, float radius)
+        {
+            var cells = new Dictionary<Vector3Int, int>();
+            var next = new int[Count(level)];
+            for (int i = 0; i < next.Length; i++)
             {
-                for (int i = seed; i >= 0; i = links[i])
-                    if (!Compatible(a.Position, a.Normal, anchors[i].Position, anchors[i].Normal, Radius * Radius))
-                        return false;
-                return true;
+                var cell = Vector3Int.FloorToInt(Probes[i].Position / radius);
+                next[i] = cells.TryGetValue(cell, out int prev) ? prev : -1;
+                cells[cell] = i;
             }
-        }
-
-        private bool Compatible(Vector3 p, Vector3 n, Vector3 q, Vector3 m, float radiusSquared)
-        {
-            var delta = q - p;
-            return delta.sqrMagnitude <= radiusSquared && Vector3.Dot(n, m) >= NormalThreshold &&
-                Mathf.Abs(Vector3.Dot(n, delta)) <= PlaneTolerance &&
-                Mathf.Abs(Vector3.Dot(m, delta)) <= PlaneTolerance;
+            _heads[level] = cells;
+            _next[level] = next;
         }
 
         // ════════════════════════════════════════════════════════════
-        //  接收 — 用当前档的空间索引查找同向近邻，同时检查中心和采集锚点
+        //  接收端 — 几何覆盖与颜色重建共用同一套距离、方向和双侧切平面筛选
         // ════════════════════════════════════════════════════════════
 
-        public int Find(Vector3 position, Vector3 normal, int level)
+        public int Support(Vector3 position, Vector3 normal, int level)
         {
-            float radius = _spacing * (1 << level);
+            Query(position, normal, level, null, out int count);
+            return count;
+        }
+
+        /// <summary>按 Probes 顺序传入线性 RGB 和置信度。返回零置信度表示没有有效邻点。</summary>
+        public Vector4 Interpolate(Vector3 position, Vector3 normal, int level, IReadOnlyList<Vector4> observations)
+        {
+            if (observations == null || observations.Count < Count(level))
+                throw new ArgumentException("Missing active probe observations.", nameof(observations));
+            return Query(position, normal, level, observations, out _);
+        }
+
+        private Vector4 Query(Vector3 position, Vector3 normal, int level, IReadOnlyList<Vector4> light, out int support)
+        {
+            float radius = Radius(level);
             if (_heads[level] == null)
-            {
-                var cells = new Dictionary<Vector3Int, int>();
-                var next = new int[Count(level)];
-                for (int i = 0; i < next.Length; i++)
-                {
-                    var cell = Vector3Int.FloorToInt(Probes[i].Position / radius);
-                    next[i] = cells.TryGetValue(cell, out int prev) ? prev : -1;
-                    cells[cell] = i;
-                }
-                _heads[level] = cells;
-                _next[level] = next;
-            }
+                Index(level, radius);
 
             normal.Normalize();
             var key = Vector3Int.FloorToInt(position / radius);
-            float nearest = radius * radius;
-            int match = -1;
+            support = 0;
+            float total = 0;
+            Vector4 sum = default;
             for (int x = -1; x <= 1; x++)
             for (int y = -1; y <= 1; y++)
             for (int z = -1; z <= 1; z++)
@@ -189,44 +117,34 @@ namespace Mine.Surfaces
                 for (int j = first; j >= 0; j = _next[level][j])
                 {
                     var p = Probes[j];
-                    var a = Anchors[p.AnchorIndex];
-                    if (!Compatible(position, normal, p.Position, p.Normal, nearest) ||
-                        !Compatible(position, normal, a.Position, a.Normal, radius * radius))
+                    var delta = p.Position - position;
+                    float d2 = delta.sqrMagnitude / (radius * radius);
+                    float alignment = Vector3.Dot(normal, p.Normal);
+                    if (d2 >= 1 || alignment < NormalThreshold ||
+                        Mathf.Abs(Vector3.Dot(normal, delta)) > PlaneTolerance ||
+                        Mathf.Abs(Vector3.Dot(p.Normal, delta)) > PlaneTolerance)
                         continue;
-                    nearest = (position - p.Position).sqrMagnitude;
-                    match = j;
-                }
-            }
-            return match;
-        }
+                    support++;
+                    if (light == null)
+                        continue;
 
-        /// <summary>每个启用探针一份线性 RGB 和置信度。零置信度表示缺测，黑色可以是有效观测。</summary>
-        public void Resolve(int level, IReadOnlyList<Vector4> observations, Vector4[] output)
-        {
-            int count = Count(level);
-            if (observations.Count != Anchors.Count || output.Length < count || ReferenceEquals(observations, output))
-                throw new ArgumentException("Expected separate anchor inputs and probe outputs.");
-            Array.Clear(output, 0, output.Length);
-            for (int i = 0; i < Anchors.Count; i++)
-            {
-                if (Anchors[i].LastLevel < level)
-                    continue;
-                var value = observations[i];
-                if (!(value.w > 0) || !float.IsFinite(value.x) || !float.IsFinite(value.y) || !float.IsFinite(value.z))
-                    continue;
-                float weight = Mathf.Clamp01(value.w);
-                value.w = 1;
-                output[Owners[i]] += value * weight;
-            }
-            for (int j = 0; j < count; j++)
-            {
-                float sum = output[j].w;
-                if (sum > 0)
-                {
-                    output[j] /= sum;
-                    output[j].w = Mathf.Min(1, sum);
+                    float shape = (1 - d2) * (1 - d2) * alignment / Mathf.Max(d2, 1e-6f);
+                    total += shape;
+                    var value = light[j];
+                    if (!(value.w > 0) || !float.IsFinite(value.w) || !float.IsFinite(value.x) ||
+                        !float.IsFinite(value.y) || !float.IsFinite(value.z))
+                        continue;
+                    float confidence = Mathf.Clamp01(value.w);
+                    value.w = 1;
+                    sum += value * (shape * confidence);
                 }
             }
+            if (sum.w <= 0)
+                return Vector4.zero;
+            float weight = sum.w;
+            sum /= weight;
+            sum.w = weight / total;
+            return sum;
         }
     }
 }

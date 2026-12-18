@@ -78,6 +78,7 @@ public static class Script
         {
             Color32[] original = null;
             int cyan = int.MaxValue;
+            Color32[] uniformPixels = null;
             foreach (CottagePreview.View view in Enum.GetValues(typeof(CottagePreview.View)))
             {
                 preview.Render(target, view);
@@ -97,12 +98,14 @@ public static class Script
                 Require(coverage > 0 && silhouette == 0, "Unexpected coverage for " + view);
                 Require(view <= CottagePreview.View.Surface ? different == 0 : different > 0, "Unexpected output for " + view);
                 if (view == CottagePreview.View.Uniform)
+                {
                     CheckMarkers(data);
+                    uniformPixels = data;
+                }
                 if (view == CottagePreview.View.Probes)
-                    Require(data.Any(c => c.r > 220 && c.g > 130 && c.b < 100) &&
-                        data.Any(c => c.g > 220 && c.b > 220 && c.r < 120), "Shared and single markers");
+                    Require(data.SequenceEqual(uniformPixels), "Probe overlay must match the sampling grid");
             }
-            preview.ShowCoverage = true;
+            preview.ProbeMode = CottagePreview.ProbeView.Empty;
             preview.Render(target, CottagePreview.View.Probes);
             RenderTexture.active = target;
             image.ReadPixels(new Rect(0,0,target.width,target.height), 0, 0);
@@ -110,7 +113,7 @@ public static class Script
             var coveragePixels = image.GetPixels32();
             Require(coveragePixels.Any(c => c.g > 225 && c.r < 100 && c.b < 170) &&
                 coveragePixels.Any(c => c.r > 225 && c.g < 100 && c.b < 140), "Coverage colors");
-            preview.ShowCoverage = false;
+            preview.ProbeMode = CottagePreview.ProbeView.Omitted;
             for (int level = 1; level <= 2; level++)
             {
                 preview.Level = level;
@@ -122,14 +125,18 @@ public static class Script
                 preview.Render(target, CottagePreview.View.Probes);
                 RenderTexture.active = target;
                 image.ReadPixels(new Rect(0,0,target.width,target.height), 0, 0);
-                File.WriteAllBytes(Path.Combine(output, $"Probes{level}.png"), image.EncodeToPNG());
+                File.WriteAllBytes(Path.Combine(output, $"Omitted{level}.png"), image.EncodeToPNG());
+                var support = image.GetPixels32();
+                Require(support.Any(c => c.g > 220 && c.r < 100 && c.b < 170) &&
+                    support.Any(c => c.r > 220 && c.g < 100 && c.b < 140), "Omitted sample support colors");
             }
             preview.Level = 0;
             preview.Render(target, CottagePreview.View.Probes, 0);
-            Require(preview.GetProbes(0).GetLayer(0).CrossInstance == 0, "Isolated selection");
+            Require(preview.GetProbes(0).Set.Probes.All(p => p.Instance == 0), "Isolated selection");
+            CheckSparseSignal(preview, report);
             preview.SetSpacing(0.4f);
             Require(preview.GetSamples(0).Sampling.Spacing == 0.4f, "Spacing refresh");
-            Require(preview.GetProbes(0).Set.Anchors.Count == preview.GetSamples(0).Count(0), "Stale probe buffer");
+            Require(preview.GetProbes(0).Set.Probes.Count == preview.GetSamples(0).Count(0), "Stale probe buffer");
             preview.Render(target, CottagePreview.View.Uniform, 0);
 
             void CheckMarkers(Color32[] pixels)
@@ -157,56 +164,79 @@ public static class Script
     {
         var set = new SurfaceProbeSet(new[]
         {
-            new SurfaceProbeSet.Anchor(Vector3.zero, Vector3.up, 0, 0, 2),
-            new SurfaceProbeSet.Anchor(Vector3.right * 0.12f, Vector3.up, 1, 0, 0),
-            new SurfaceProbeSet.Anchor(Vector3.left * 0.12f, Vector3.up, 2, 0, 0),
-            new SurfaceProbeSet.Anchor(Vector3.zero, Vector3.down, 0, 1, 1),
-            new SurfaceProbeSet.Anchor(Vector3.up * 0.05f, Vector3.up, 0, 2, 0),
-            new SurfaceProbeSet.Anchor(Vector3.zero, Vector3.forward, 0, 3, 0)
+            new SurfaceProbeSet.Probe(Vector3.zero, Vector3.up, 0, 0, 2),
+            new SurfaceProbeSet.Probe(Vector3.right * 0.12f, Vector3.up, 1, 0, 0),
+            new SurfaceProbeSet.Probe(Vector3.zero, Vector3.down, 0, 1, 1),
+            new SurfaceProbeSet.Probe(Vector3.up * 0.05f, Vector3.up, 0, 2, 0),
+            new SurfaceProbeSet.Probe(Vector3.zero, Vector3.forward, 0, 3, 0)
         }, 0.2f);
-        Require(set.Count(0) == 5 && set.Count(1) == 2 && set.Count(2) == 1, "Cluster gates");
-        Require(set.Owners[0] == set.Owners[1] && set.Owners[0] != set.Owners[2], "Chained merge");
-        Require(set.Find(Vector3.zero, Vector3.down, 0) == set.Owners[3] &&
-            set.Find(Vector3.zero, Vector3.down, 2) == -1 &&
-            set.Find(Vector3.up * 0.05f, Vector3.up, 2) == -1, "Direction and plane rejection");
+        Require(set.Count(0) == 5 && set.Count(1) == 2 && set.Count(2) == 1, "One probe per active sample");
+        var mid = Vector3.right * 0.06f;
+        Require(set.Support(mid, Vector3.up, 0) == 2 &&
+            set.Support(Vector3.zero, Vector3.down, 2) == 0 &&
+            set.Support(Vector3.up * 0.05f, Vector3.up, 2) == 0, "Direction and plane rejection");
 
-        var light = new Vector4[set.Anchors.Count];
+        var light = new Vector4[set.Count(0)];
         light[0] = new Vector4(1, 0, 0, 0.75f);
-        light[1] = new Vector4(0, 0, 1, 0.25f);
-        light[3] = new Vector4(0, 0, 0, 1);
-        var output = new Vector4[set.Count(0)];
-        set.Resolve(0, light, output);
-        Require(output[0] == new Vector4(0.75f, 0, 0.25f, 1) && output[set.Owners[3]].w == 1 &&
-            output[set.Owners[2]] == Vector4.zero, "RGB, valid black or missing");
-        set.Resolve(2, light, output);
-        Require(output[0] == light[0] && output.Skip(1).All(c => c == Vector4.zero), "Inactive observations");
+        light[1] = new Vector4(0, 0, 0, 1);
+        light[2] = new Vector4(0, 0, 1, 0.25f);
+        var color = set.Interpolate(mid, Vector3.up, 0, light);
+        Require((color - new Vector4(0.75f, 0, 0.25f, 0.5f)).sqrMagnitude < 1e-8f, "Weighted interpolation");
+        Require(set.Interpolate(Vector3.zero, Vector3.down, 0, light).w == 1 &&
+            set.Interpolate(mid, Vector3.down, 2, light) == Vector4.zero, "Valid black vs missing");
+        Require((set.Interpolate(mid,Vector3.up,2,light)-light[0]).sqrMagnitude < 1e-8f, "Inactive probe");
+        light[0] = Vector4.zero;
+        Require(set.Interpolate(mid, Vector3.up, 0, light).z > 0.999f, "Missing sample biased the result");
     }
 
     static void CheckCottageProbes(CottagePreview preview, System.Text.StringBuilder report)
     {
         var probes = preview.GetProbes();
         var set = probes.Set;
-        var repeated = new SurfaceProbeSet(set.Anchors, preview.Spacing);
-        Require(set.Owners.SequenceEqual(repeated.Owners), "Unstable probe assignment");
-        for (int i = 0; i < set.Anchors.Count; i++)
+        var ids = new System.Collections.Generic.HashSet<(int,int)>();
+        foreach (var p in set.Probes)
         {
-            var a = set.Anchors[i];
-            var p = set.Probes[set.Owners[i]];
-            var seed = set.Anchors[p.AnchorIndex];
-            var delta = a.Position - seed.Position;
-            Require(set.Owners[i] < set.Count(a.LastLevel) && seed.LastLevel >= a.LastLevel &&
-                delta.magnitude <= set.Radius + 0.00001f &&
-                Vector3.Dot(a.Normal, seed.Normal) >= SurfaceProbeSet.NormalThreshold &&
-                Mathf.Abs(Vector3.Dot(a.Normal,delta)) <= set.PlaneTolerance &&
-                Mathf.Abs(Vector3.Dot(seed.Normal,delta)) <= set.PlaneTolerance, "Invalid probe membership");
+            var item = preview.Instances[p.Instance];
+            var source = item.Samples.Sampling.Points[p.Sample];
+            var expected = item.Matrix.MultiplyPoint3x4(item.Surface.Evaluate(source.Face, source.BC));
+            Require(ids.Add((p.Instance,p.Sample)) && expected.Equals(p.Position), "Duplicate or moved probe");
         }
         for (int level = 0; level <= 2; level++)
         {
-            var layer = probes.GetLayer(level);
-            Require(layer.Samples == preview.Instances.Sum(item => item.Samples.Count(level)) &&
-                layer.Samples > set.Count(level) && layer.Shared >= layer.CrossInstance &&
-                layer.MatchedArea > 0 && layer.MatchedArea < layer.EmptyArea, "Cottage sharing");
-            report.AppendLine($"Probes {level}: {layer.Samples}->{set.Count(level)}, shared {layer.Shared}, cross-instance {layer.CrossInstance}, empty face candidates {layer.MatchedTriangles}/{layer.EmptyTriangles}, area {layer.MatchedArea:F2}/{layer.EmptyArea:F2}");
+            var layer = probes.GetOmitted(level);
+            Require(set.Count(level) == preview.Instances.Sum(item => item.Samples.Count(level)) &&
+                set.Probes.Take(set.Count(level)).All(p => p.LastLevel >= level) &&
+                set.Probes.Skip(set.Count(level)).All(p => p.LastLevel < level), "Active sample mapping");
+            Require(layer.MatchedArea > 0 && layer.MatchedArea < layer.EmptyArea &&
+                layer.Omitted == set.Count(0) - set.Count(level) && layer.Multiple <= layer.Supported &&
+                layer.Supported <= layer.Omitted && (level == 0 || layer.Multiple > 0), "Sparse coverage");
+            report.AppendLine($"LOD {level}: {set.Count(level)} probes, supported {layer.Supported}/{layer.Omitted}, multi {layer.Multiple}, empty face area {layer.MatchedArea:F2}/{layer.EmptyArea:F2}");
+        }
+    }
+
+    static void CheckSparseSignal(CottagePreview preview, System.Text.StringBuilder report)
+    {
+        int index = preview.Instances.ToList().FindIndex(item => item.Original.vertexCount == 4);
+        var set = preview.GetProbes(index).Set;
+        Vector4 Signal(Vector3 p) => new Vector4(0.5f + 0.4f * Mathf.Sin(p.x), 0.5f + 0.4f * Mathf.Cos(p.z), 0.25f, 1);
+        for (int level = 1; level <= 2; level++)
+        {
+            var active = set.Probes.Take(set.Count(level)).ToArray();
+            var light = active.Select(p => Signal(p.Position)).ToArray();
+            double error = 0, nearestError = 0;
+            int n = 0;
+            foreach (var p in set.Probes.Skip(active.Length))
+            {
+                var value = set.Interpolate(p.Position, p.Normal, level, light);
+                Require(value.w > 0.999f, "Uncovered terrace");
+                var closest = active.OrderBy(a => (a.Position - p.Position).sqrMagnitude).First();
+                var reference = Signal(p.Position);
+                error += ((Vector3)(value-reference)).sqrMagnitude;
+                nearestError += ((Vector3)(Signal(closest.Position)-reference)).sqrMagnitude;
+                n++;
+            }
+            Require(n > 0 && error < nearestError, "Terrace smooth signal reconstruction");
+            report.AppendLine($"Terrace B LOD {level}: {n} omitted, RGB RMSE {Math.Sqrt(error/(3*n)):F5}, nearest {Math.Sqrt(nearestError/(3*n)):F5}");
         }
     }
 

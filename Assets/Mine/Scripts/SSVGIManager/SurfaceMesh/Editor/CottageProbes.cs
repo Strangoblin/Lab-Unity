@@ -4,14 +4,15 @@ using System.Collections.Generic;
 
 namespace Mine.Surfaces.Editor
 {
-    /// <summary>小屋的跨实例探针预览。整屋共享，隔离查看时只使用所选实例。</summary>
+    /// <summary>小屋的跨实例探针预览。接收面可查询邻近探针，隔离查看时只使用所选实例。</summary>
     public sealed class CottageProbes : IDisposable
     {
         public sealed class Layer
         {
-            public int Samples, Shared, CrossInstance, EmptyTriangles, MatchedTriangles;
+            public int EmptyTriangles, MatchedTriangles;
+            public int Omitted, Supported, Multiple;
             public double EmptyArea, MatchedArea;
-            internal GraphicsBuffer Markers, Coverage;
+            internal GraphicsBuffer OmittedMarkers, Coverage;
         }
 
         public SurfaceProbeSet Set { get; }
@@ -23,7 +24,7 @@ namespace Mine.Surfaces.Editor
         {
             _preview = preview;
             Selection = selection;
-            var anchors = new List<SurfaceProbeSet.Anchor>();
+            var points = new List<SurfaceProbeSet.Probe>();
             for (int i = 0; i < preview.Instances.Count; i++)
             {
                 if (selection >= 0 && selection != i)
@@ -38,10 +39,10 @@ namespace Mine.Surfaces.Editor
                     int last = 0;
                     while (last < SurfaceSampleLod.MaxLevel && j < lod.Count(last + 1))
                         last++;
-                    anchors.Add(new SurfaceProbeSet.Anchor(position, FaceCross(item, point.Face).normalized, i, id, last));
+                    points.Add(new SurfaceProbeSet.Probe(position, FaceCross(item, point.Face).normalized, i, id, last));
                 }
             }
-            Set = new SurfaceProbeSet(anchors, preview.Spacing);
+            Set = new SurfaceProbeSet(points, preview.Spacing);
         }
 
         private static Vector3 FaceCross(CottagePreview.Instance item, int face)
@@ -60,37 +61,37 @@ namespace Mine.Surfaces.Editor
                 return _layers[level];
 
             var layer = new Layer();
-            var members = new int[Set.Count(level)];
-            var crossInstance = new bool[members.Length];
-            for (int i = 0; i < Set.Anchors.Count; i++)
-            {
-                var a = Set.Anchors[i];
-                if (a.LastLevel < level)
-                    continue;
-                int owner = Set.Owners[i];
-                members[owner]++;
-                layer.Samples++;
-                if (a.Instance != Set.Anchors[Set.Probes[owner].AnchorIndex].Instance)
-                    crossInstance[owner] = true;
-            }
-
-            var markers = new List<Vector4>(members.Length * 2);
-            for (int i = 0; i < members.Length; i++)
-            {
-                var a = Set.Anchors[Set.Probes[i].AnchorIndex];
-                if (members[i] > 1) layer.Shared++;
-                if (crossInstance[i]) layer.CrossInstance++;
-                AddMarker(markers, a.Position, a.Normal, members[i] > 1 ? 1 : 0);
-            }
-
             var coverage = new List<Vector4>();
             for (int i = 0; i < _preview.Instances.Count; i++)
                 if (Selection < 0 || Selection == i)
                     CheckEmptyPatches(i, level, layer, coverage);
 
             _layers[level] = layer;
-            layer.Markers = Upload(markers);
             layer.Coverage = Upload(coverage);
+            return layer;
+        }
+
+        // ════════════════════════════════════════════════════════════
+        //  降档补点 — 只查询当前档未启用的细档位置，避免探针命中自身
+        // ════════════════════════════════════════════════════════════
+
+        public Layer GetOmitted(int level)
+        {
+            var layer = GetLayer(level);
+            if (level == 0 || layer.OmittedMarkers != null)
+                return layer;
+
+            var markers = new List<Vector4>();
+            for (int i = Set.Count(level); i < Set.Count(0); i++)
+            {
+                var p = Set.Probes[i];
+                int count = Set.Support(p.Position, p.Normal, level);
+                layer.Omitted++;
+                if (count > 0) layer.Supported++;
+                if (count > 1) layer.Multiple++;
+                AddMarker(markers, p.Position, p.Normal, count == 0 ? 3 : count == 1 ? 1 : 2);
+            }
+            layer.OmittedMarkers = Upload(markers);
             return layer;
         }
 
@@ -115,7 +116,7 @@ namespace Mine.Surfaces.Editor
                 var cross = FaceCross(item, face);
                 double area = 0.5 * cross.magnitude;
                 var normal = cross.normalized;
-                bool found = Set.Find(p, normal, level) >= 0;
+                bool found = Set.Support(p, normal, level) > 0;
                 layer.EmptyTriangles++;
                 layer.EmptyArea += area;
                 if (found)
@@ -146,7 +147,7 @@ namespace Mine.Surfaces.Editor
         {
             foreach (var layer in _layers)
             {
-                layer?.Markers?.Dispose();
+                layer?.OmittedMarkers?.Dispose();
                 layer?.Coverage?.Dispose();
             }
         }

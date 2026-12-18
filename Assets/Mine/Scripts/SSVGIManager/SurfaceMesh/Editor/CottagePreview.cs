@@ -12,7 +12,8 @@ namespace Mine.Surfaces.Editor
     {
         public const string ScenePath = "Assets/Mine/Scripts/SSVGIManager/Demo/EmberfallCottage.unity";
         public enum View { Original, Surface, Topology, Points, OriginalPoints, Normals, Uniform, Probes }
-        public bool ShowCoverage { get; set; }
+        public enum ProbeView { Active, Omitted, Empty }
+        public ProbeView ProbeMode { get; set; }
         private CottageProbes _probes;
         public const float DefaultSpacing = 0.2f;
         public int Level { get; set; }
@@ -271,18 +272,22 @@ namespace Mine.Surfaces.Editor
                     view == View.OriginalPoints ? item.OriginalPoints : item.Display;
                 cmd.DrawMesh(mesh, Matrix4x4.identity, _material, 0, 0, _properties);
             }
-            if (view == View.Uniform)
+            if (view == View.Uniform || (view == View.Probes && ProbeMode != ProbeView.Empty))
                 for (int i = 0; i < _instances.Count; i++)
                     if (selected < 0 || i == selected)
                         DrawSamples(cmd, i, worldToClip, target);
             if (view == View.Probes)
             {
-                var probes = GetProbes(selected);
-                var layer = probes.GetLayer(Level);
-                if (ShowCoverage)
+                if (ProbeMode == ProbeView.Empty)
+                {
+                    var layer = GetProbes(selected).GetLayer(Level);
                     DrawMarkers(cmd, worldToClip, target, layer.Coverage, layer.EmptyTriangles);
-                else
-                    DrawMarkers(cmd, worldToClip, target, layer.Markers, probes.Set.Count(Level));
+                }
+                else if (ProbeMode == ProbeView.Omitted)
+                {
+                    var layer = GetProbes(selected).GetOmitted(Level);
+                    DrawMarkers(cmd, worldToClip, target, layer.OmittedMarkers, layer.Omitted);
+                }
             }
             Graphics.ExecuteCommandBuffer(cmd);
         }

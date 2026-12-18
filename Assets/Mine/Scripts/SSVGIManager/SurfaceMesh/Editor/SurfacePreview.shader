@@ -124,7 +124,7 @@ Shader "Hidden/Mine/SurfaceMesh/CottagePreview"
                 Varyings o;
                 o.position = mul(_LocalToClip, float4(_Samples[start].xyz, 1));
                 o.kind = _Samples[start].w;
-                o.offset = corners[id % 6] * (o.kind == 1 ? 3.5 : 2.5);
+                o.offset = corners[id % 6] * 2.5;
                 float2 delta = o.offset * _PixelSize;
                 o.position.xy += delta;
                 // Match the triangle depth across the marker in orthographic projection.
@@ -145,7 +145,7 @@ Shader "Hidden/Mine/SurfaceMesh/CottagePreview"
                 if (i.kind == 1) color = float3(1, 0.48, 0.025);
                 if (i.kind == 2) color = float3(0.06, 1, 0.27);
                 if (i.kind == 3) color = float3(1, 0.045, 0.13);
-                float radius = i.kind == 1 ? 3.45 : 2.45;
+                float radius = i.kind == 0 ? 2.45 : 2.0;
                 return float4(color, 1 - smoothstep(radius - 1.2, radius, length(i.offset)));
             }
             ENDHLSL
