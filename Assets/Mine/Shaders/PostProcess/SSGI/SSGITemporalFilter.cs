@@ -159,11 +159,9 @@ internal sealed class SSGITemporalFilter
         public TextureHandle motion;
         public Matrix4x4 previousViewMatrix;
         public Matrix4x4 previousViewProjection;
-        public Vector4 texelSize;
         public float blend;
         public float historyValid;
         public float useCameraMotion;
-        public Vector4 clampParams;
     }
 
     sealed class DepthData
@@ -177,12 +175,10 @@ internal sealed class SSGITemporalFilter
     static readonly int MotionID = Shader.PropertyToID("_SSGIMotionTexture");
     static readonly int PreviousViewID = Shader.PropertyToID("_SSGIPreviousViewMatrix");
     static readonly int PreviousViewProjectionID = Shader.PropertyToID("_SSGIPreviousViewProjection");
-    static readonly int TexelSizeID = Shader.PropertyToID("_SSGITexelSize");
     static readonly int BlendID = Shader.PropertyToID("_SSGITemporalBlend");
     static readonly int ValidID = Shader.PropertyToID("_SSGIHistoryValid");
     static readonly int ReuseID = Shader.PropertyToID("_SSGIReuseHistory");
     static readonly int UseCameraMotionID = Shader.PropertyToID("_SSGIUseCameraMotion");
-    static readonly int ClampParamsID = Shader.PropertyToID("_SSGIClampParams");
 
     readonly Dictionary<EntityId, CameraHistory> _histories = new();
     // RenderGraph records each signal separately; queued draws must not share mutable uniforms.
@@ -349,19 +345,12 @@ internal sealed class SSGITemporalFilter
             data.motion = _motion.IsValid() ? _motion : current;
             data.previousViewMatrix = _active.previousViewMatrix;
             data.previousViewProjection = _active.previousViewProjection;
-            data.texelSize = new Vector4(1f / _active.targetWidth, 1f / _active.targetHeight,
-                _active.targetWidth, _active.targetHeight);
             data.blend = Mathf.Clamp(blend, 0f, 0.98f);
             data.historyValid = historyValid ? 1f : 0f;
             // In Edit Mode (SceneView) or same-frame multi-renders, URP's _MotionVectorTexture does not
             // advance Time.frameCount so camera motion is zero; reproject via previousViewProjection instead.
             bool useCameraMotion = !Application.isPlaying || Time.frameCount == _active.lastFrame || !_motion.IsValid();
             data.useCameraMotion = useCameraMotion ? 1f : 0f;
-            float cameraMotion = historyValid
-                ? MatrixDifference(_active.previousViewProjection, _active.currentViewProjection) : 0f;
-            float clampGamma = signal == Signal.SpecularGI ? 1.0f : 1.5f;
-            float clampStride = signal == Signal.SpecularGI ? 2.0f : 3.0f;
-            data.clampParams = new Vector4(clampGamma, clampStride, cameraMotion, 0f);
 
             if (!reuse)
                 builder.UseTexture(current, AccessFlags.Read);
@@ -376,12 +365,10 @@ internal sealed class SSGITemporalFilter
             {
                 pass.material.SetMatrix(PreviousViewID, pass.previousViewMatrix);
                 pass.material.SetMatrix(PreviousViewProjectionID, pass.previousViewProjection);
-                pass.material.SetVector(TexelSizeID, pass.texelSize);
                 pass.material.SetFloat(BlendID, pass.blend);
                 pass.material.SetFloat(ValidID, pass.historyValid);
                 pass.material.SetFloat(ReuseID, pass.reuse ? 1f : 0f);
                 pass.material.SetFloat(UseCameraMotionID, pass.useCameraMotion);
-                pass.material.SetVector(ClampParamsID, pass.clampParams);
                 context.cmd.SetGlobalTexture(HistoryColorID, pass.historyColor);
                 context.cmd.SetGlobalTexture(HistoryDepthID, pass.historyDepth);
                 context.cmd.SetGlobalTexture(MotionID, pass.motion);

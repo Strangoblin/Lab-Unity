@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════
-//  SSGI temporal reconstruction — motion reprojection, depth rejection and variance clamp.
+//  SSGI temporal reconstruction — motion reprojection and depth rejection.
 // ════════════════════════════════════════════════════════════════
 #ifndef SSGI_TEMPORAL_INCLUDED
 #define SSGI_TEMPORAL_INCLUDED
@@ -50,39 +50,6 @@ float4 SSGITemporal_Resolve(float2 uv)
         return current;
     if (reuse)
         return confidence > 0.0 ? history : current;
-
-    // Motion-adaptive 3x3 neighborhood variance clamping:
-    // Stationary frames keep full temporal convergence; moving frames clamp parallax & disocclusion trails.
-    float pixelMotion = length((uv - historyUV) * _SSGITexelSize.zw);
-    float motionFactor = saturate(max(pixelMotion * 0.5, _SSGIClampParams.z * 5.0));
-    if (_SSGIClampParams.x > 0.0 && motionFactor > 0.001)
-    {
-        float2 stepUV = _SSGITexelSize.xy * _SSGIClampParams.y;
-        float2 uvMin = _SSGITexelSize.xy * 0.5;
-        float2 uvMax = 1.0 - uvMin;
-        float4 m1 = current;
-        float4 m2 = current * current;
-        [unroll]
-        for (int oy = -1; oy <= 1; ++oy)
-        {
-            [unroll]
-            for (int ox = -1; ox <= 1; ++ox)
-            {
-                if (ox == 0 && oy == 0)
-                    continue;
-                float4 s = SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_PointClamp,
-                    clamp(uv + float2(ox, oy) * stepUV, uvMin, uvMax), 0);
-                m1 += s;
-                m2 += s * s;
-            }
-        }
-        float4 mean = m1 * (1.0 / 9.0);
-        float4 stdDev = sqrt(max(m2 * (1.0 / 9.0) - mean * mean, 0.0));
-        float4 clampedHistory = clamp(history,
-            mean - stdDev * _SSGIClampParams.x,
-            mean + stdDev * _SSGIClampParams.x);
-        history = lerp(history, clampedHistory, motionFactor);
-    }
 
     float weight = _SSGITemporalBlend * confidence;
     return lerp(current, history, weight);
