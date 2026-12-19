@@ -22,7 +22,7 @@ Shader "PostProcess/SSGITemporal"
         float _SSGIReuseHistory;
         float _SSGITemporalBlend;
         float _SSGIUseCameraMotion;
-        float _SSGIClampGamma;
+        float4 _SSGIClampParams;
         float4 _SSGITexelSize;
         float4x4 _SSGIPreviousViewMatrix;
         float4x4 _SSGIPreviousViewProjection;

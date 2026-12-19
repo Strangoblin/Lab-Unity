@@ -23,15 +23,15 @@ internal sealed class SSGITemporalFilter
         readonly Vector4 _geometry;
         readonly Vector4 _spatial;
         readonly Vector4 _sampling;
-        readonly int _shaderId;
-        readonly int _environmentId;
+        readonly EntityId _shaderId;
+        readonly EntityId _environmentId;
         readonly uint _environmentVersion;
         readonly bool _usesTransparentDepth;
         readonly bool _usesTransparentNormal;
         readonly int _environmentFlags;
 
         public HistoryKey(SSGITraceBackend backend, Vector4 geometry, Vector4 spatial,
-            Vector4 sampling, int shaderId, int environmentId = 0, uint environmentVersion = 0,
+            Vector4 sampling, EntityId shaderId, EntityId environmentId = default, uint environmentVersion = 0,
             bool usesTransparentDepth = false, bool usesTransparentNormal = false,
             int environmentFlags = 0)
         {
@@ -88,7 +88,7 @@ internal sealed class SSGITemporalFilter
         public bool stable;
         public bool hasMotion;
 
-        public void Ensure(int targetWidth, int targetHeight, int cameraId)
+        public void Ensure(int targetWidth, int targetHeight, EntityId cameraId)
         {
             if (width == targetWidth && height == targetHeight
                 && IsUsable(depth[0]) && IsUsable(depth[1]))
@@ -100,7 +100,7 @@ internal sealed class SSGITemporalFilter
             depth[1] = Allocate(width, height, RenderTextureFormat.RHalf, $"SSGI_DepthB_{cameraId}");
         }
 
-        public void EnsureColor(Signal signal, int cameraId)
+        public void EnsureColor(Signal signal, EntityId cameraId)
         {
             int channel = (int)signal;
             if (IsUsable(color[channel, 0]) && IsUsable(color[channel, 1]))
@@ -163,7 +163,7 @@ internal sealed class SSGITemporalFilter
         public float blend;
         public float historyValid;
         public float useCameraMotion;
-        public float clampGamma;
+        public Vector4 clampParams;
     }
 
     sealed class DepthData
@@ -182,21 +182,21 @@ internal sealed class SSGITemporalFilter
     static readonly int ValidID = Shader.PropertyToID("_SSGIHistoryValid");
     static readonly int ReuseID = Shader.PropertyToID("_SSGIReuseHistory");
     static readonly int UseCameraMotionID = Shader.PropertyToID("_SSGIUseCameraMotion");
-    static readonly int ClampGammaID = Shader.PropertyToID("_SSGIClampGamma");
+    static readonly int ClampParamsID = Shader.PropertyToID("_SSGIClampParams");
 
-    readonly Dictionary<int, CameraHistory> _histories = new();
+    readonly Dictionary<EntityId, CameraHistory> _histories = new();
     // RenderGraph records each signal separately; queued draws must not share mutable uniforms.
     readonly Material[] _signalMaterials = new Material[3];
     readonly Material _depthMaterial;
     CameraHistory _active;
-    int _cameraId;
+    EntityId _cameraId;
     TextureHandle _motion;
 
     public int FrameIndex => _active != null ? _active.sampleIndex : 0;
 
     public void InvalidateCamera(Camera camera)
     {
-        if (camera == null || !_histories.TryGetValue(camera.GetInstanceID(), out CameraHistory history))
+        if (camera == null || !_histories.TryGetValue(camera.GetEntityId(), out CameraHistory history))
             return;
         for (int channel = 0; channel < 3; ++channel)
             history.valid[channel] = false;
@@ -224,7 +224,7 @@ internal sealed class SSGITemporalFilter
             return;
 
         ReleaseUnusedHistories();
-        _cameraId = camera.GetInstanceID();
+        _cameraId = camera.GetEntityId();
         if (!_histories.TryGetValue(_cameraId, out CameraHistory history))
         {
             history = new CameraHistory();
@@ -357,7 +357,11 @@ internal sealed class SSGITemporalFilter
             // advance Time.frameCount so camera motion is zero; reproject via previousViewProjection instead.
             bool useCameraMotion = !Application.isPlaying || Time.frameCount == _active.lastFrame || !_motion.IsValid();
             data.useCameraMotion = useCameraMotion ? 1f : 0f;
-            data.clampGamma = signal == Signal.SpecularGI ? 1.0f : 1.5f;
+            float cameraMotion = historyValid
+                ? MatrixDifference(_active.previousViewProjection, _active.currentViewProjection) : 0f;
+            float clampGamma = signal == Signal.SpecularGI ? 1.0f : 1.5f;
+            float clampStride = signal == Signal.SpecularGI ? 2.0f : 3.0f;
+            data.clampParams = new Vector4(clampGamma, clampStride, cameraMotion, 0f);
 
             if (!reuse)
                 builder.UseTexture(current, AccessFlags.Read);
@@ -377,7 +381,7 @@ internal sealed class SSGITemporalFilter
                 pass.material.SetFloat(ValidID, pass.historyValid);
                 pass.material.SetFloat(ReuseID, pass.reuse ? 1f : 0f);
                 pass.material.SetFloat(UseCameraMotionID, pass.useCameraMotion);
-                pass.material.SetFloat(ClampGammaID, pass.clampGamma);
+                pass.material.SetVector(ClampParamsID, pass.clampParams);
                 context.cmd.SetGlobalTexture(HistoryColorID, pass.historyColor);
                 context.cmd.SetGlobalTexture(HistoryDepthID, pass.historyDepth);
                 context.cmd.SetGlobalTexture(MotionID, pass.motion);
@@ -447,11 +451,11 @@ internal sealed class SSGITemporalFilter
 
     void ReleaseUnusedHistories()
     {
-        var stale = new List<int>();
-        foreach (KeyValuePair<int, CameraHistory> entry in _histories)
+        var stale = new List<EntityId>();
+        foreach (KeyValuePair<EntityId, CameraHistory> entry in _histories)
             if (entry.Value.camera == null)
                 stale.Add(entry.Key);
-        foreach (int cameraId in stale)
+        foreach (EntityId cameraId in stale)
         {
             _histories[cameraId].Release();
             _histories.Remove(cameraId);

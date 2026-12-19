@@ -51,10 +51,15 @@ float4 SSGITemporal_Resolve(float2 uv)
     if (reuse)
         return confidence > 0.0 ? history : current;
 
-    // 3x3 neighborhood variance clamping prevents specular reflection parallax and disocclusion trails.
-    if (_SSGIClampGamma > 0.0)
+    // Motion-adaptive 3x3 neighborhood variance clamping:
+    // Stationary frames keep full temporal convergence; moving frames clamp parallax & disocclusion trails.
+    float pixelMotion = length((uv - historyUV) * _SSGITexelSize.zw);
+    float motionFactor = saturate(max(pixelMotion * 0.5, _SSGIClampParams.z * 5.0));
+    if (_SSGIClampParams.x > 0.0 && motionFactor > 0.001)
     {
-        float2 texel = _SSGITexelSize.xy;
+        float2 stepUV = _SSGITexelSize.xy * _SSGIClampParams.y;
+        float2 uvMin = _SSGITexelSize.xy * 0.5;
+        float2 uvMax = 1.0 - uvMin;
         float4 m1 = current;
         float4 m2 = current * current;
         [unroll]
@@ -66,14 +71,17 @@ float4 SSGITemporal_Resolve(float2 uv)
                 if (ox == 0 && oy == 0)
                     continue;
                 float4 s = SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_PointClamp,
-                    clamp(uv + float2(ox, oy) * texel, texel * 0.5, 1.0 - texel * 0.5), 0);
+                    clamp(uv + float2(ox, oy) * stepUV, uvMin, uvMax), 0);
                 m1 += s;
                 m2 += s * s;
             }
         }
         float4 mean = m1 * (1.0 / 9.0);
         float4 stdDev = sqrt(max(m2 * (1.0 / 9.0) - mean * mean, 0.0));
-        history = clamp(history, mean - stdDev * _SSGIClampGamma, mean + stdDev * _SSGIClampGamma);
+        float4 clampedHistory = clamp(history,
+            mean - stdDev * _SSGIClampParams.x,
+            mean + stdDev * _SSGIClampParams.x);
+        history = lerp(history, clampedHistory, motionFactor);
     }
 
     float weight = _SSGITemporalBlend * confidence;
