@@ -125,7 +125,7 @@ public class AOFeature : ScriptableRendererFeature
                     Mathf.Clamp(_settings.bias, 0.001f, 0.5f),
                     Mathf.Sin(Mathf.Clamp(_settings.angleBias, 0f, 60f) * Mathf.Deg2Rad)),
                 new Vector4(Mathf.Clamp(_settings.depthSigma, 0.01f, 2f), Mathf.Clamp(falloff, 0f, 4f), 0f, 0f),
-                new Vector4(tier.x, tier.y, tier.z, 0f), _material.shader.GetInstanceID());
+                new Vector4(tier.x, tier.y, tier.z, 0f), _material.shader.GetEntityId());
         }
 
         private TextureHandle Record(RenderGraph renderGraph, ContextContainer frameData,

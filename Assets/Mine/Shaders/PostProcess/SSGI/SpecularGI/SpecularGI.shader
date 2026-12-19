@@ -22,6 +22,7 @@ Shader "PostProcess/SpecularGI"
         float4 _SSGICloudCenterMiddle;
         float4 _SSGICloudSize;
         float4 _SSGICloudTexSize;
+        float4 _SSGIEnvFlags;
         int _SSGIPyramidMipCount;
         float _Roughness;
         float _Intensity;
@@ -82,9 +83,12 @@ Shader "PostProcess/SpecularGI"
             traceContext);
 
         float3 screenRadiance = screenResult.valid
-            ? SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, screenResult.uv, 0).rgb
+            ? SST_ClampAndSanitizeColor(
+                SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, screenResult.uv, 0).rgb, 32.0)
             : 0.0;
-        float screenConfidence = screenResult.valid ? screenResult.confidence : 0.0;
+        // Fade rays firing back toward the camera where screen buffers lack backface visibility.
+        float viewConeFade = smoothstep(-0.85, -0.45, dot(viewDirectionWS, rayDirectionWS));
+        float screenConfidence = screenResult.valid ? screenResult.confidence * viewConeFade : 0.0;
 
         #if defined(SSGI_TRANSPARENT_DEPTH)
         float bias = max(_TraceParams.z, 0.001);
@@ -96,16 +100,21 @@ Shader "PostProcess/SpecularGI"
 
         // Fallback chain: screen geometry -> (volumetric clouds at any distance) -> screen skybox -> cubemap.
         float3 envRadiance = SpecularGI_SampleSky(rayDirectionWS);
-        #if defined(SSGI_SCREEN_SKY)
+        UNITY_BRANCH
+        if (_SSGIEnvFlags.x > 0.5)
+        {
             float3 screenSkyColor;
             float screenSkyWeight = SpecularGI_SampleScreenSky(rayDirectionWS, traceContext, screenSkyColor);
-            envRadiance = lerp(envRadiance, screenSkyColor, screenSkyWeight);
-        #endif
+            envRadiance = lerp(envRadiance, SST_ClampAndSanitizeColor(screenSkyColor, 32.0), screenSkyWeight);
+        }
 
-        #if defined(SSGI_SCREEN_CLOUDS)
+        UNITY_BRANCH
+        if (_SSGIEnvFlags.y > 0.5)
+        {
             float cloudEnter, cloudExit;
             float4 screenCloud = SpecularGI_SampleScreenCloud(
                 originWS, rayDirectionWS, traceContext, cloudEnter, cloudExit);
+            screenCloud.rgb = SST_ClampAndSanitizeColor(screenCloud.rgb, 32.0);
             envRadiance = envRadiance * (1.0 - saturate(screenCloud.a)) + screenCloud.rgb;
             if (screenResult.opaqueHit && cloudEnter < screenResult.distance)
             {
@@ -114,7 +123,7 @@ Shader "PostProcess/SpecularGI"
                 float4 meshCloud = screenCloud * meshCloudFactor;
                 screenRadiance = screenRadiance * (1.0 - saturate(meshCloud.a)) + meshCloud.rgb;
             }
-        #endif
+        }
 
         float3 radiance = lerp(envRadiance, screenRadiance, screenConfidence);
         return float4(radiance, screenConfidence);
@@ -188,8 +197,6 @@ Shader "PostProcess/SpecularGI"
             #pragma multi_compile_local_fragment _ SSGI_TRACE_RAY SSGI_TRACE_HIZ
             #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_DEPTH
             #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_NORMAL
-            #pragma multi_compile_local_fragment _ SSGI_SCREEN_SKY
-            #pragma multi_compile_local_fragment _ SSGI_SCREEN_CLOUDS
             ENDHLSL
         }
 

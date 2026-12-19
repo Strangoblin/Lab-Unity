@@ -19,11 +19,15 @@ float3 AO_SampleNormal(float2 uv)
 }
 
 // ════════════════════════════════════════════════════════════════
-//  View position — raw depth reconstructed to world, then moved to eye space.
+//  View position — single inverse-projection solve in right-handed view space (-Z forward).
 // ════════════════════════════════════════════════════════════════
 float3 AO_ViewPosition(float2 uv, float rawDepth)
 {
-    return TransformWorldToView(SST_WorldPosition(uv, rawDepth));
+    #if !UNITY_REVERSED_Z
+        rawDepth = lerp(UNITY_NEAR_CLIP_VALUE, 1.0, rawDepth);
+    #endif
+    float4 positionVS = mul(UNITY_MATRIX_I_P, ComputeClipSpacePosition(uv, rawDepth));
+    return positionVS.xyz / positionVS.w;
 }
 
 // ════════════════════════════════════════════════════════════════
@@ -236,14 +240,15 @@ float AO_Resolve(float2 uv)
 // ════════════════════════════════════════════════════════════════
 float4 AO_Trace(float2 uv)
 {
+    float2 sampleUV = SST_SnapToDepthPixelCenter(uv);
     float3 positionWS;
     float3 normalWS;
     float centerEyeDepth;
-    if (!AO_FetchGuide(uv, positionWS, normalWS, centerEyeDepth))
+    if (!AO_FetchGuide(sampleUV, positionWS, normalWS, centerEyeDepth))
         return 1.0;
     float visibility = _AOMode == 1
-        ? AO_HbaoOcclusion(uv, positionWS, normalWS, centerEyeDepth)
-        : AO_SsaoOcclusion(uv, positionWS, normalWS, centerEyeDepth);
+        ? AO_HbaoOcclusion(sampleUV, positionWS, normalWS, centerEyeDepth)
+        : AO_SsaoOcclusion(sampleUV, positionWS, normalWS, centerEyeDepth);
     return float4(saturate(visibility).xxx, 1.0);
 }
 

@@ -18,11 +18,11 @@ Feature 在 `AfterRenderingSkybox` 执行，要求 RenderGraph 开启。输入�
 
 ```text
 本帧场景色 + 深度 + 法线
-  → Trace（低分辨率，cosine 半球采样 + 深度采样穿越）
-  → SpatialResolve.Fine（共享 5×5 核，Trace texel 步幅 1）
-  → SpatialResolve.Coarse（读取 Fine，步幅 2）
-  → Resolve（全分辨率几何引导上采样）
-  → SSGITemporalFilter（可选，运动重投影与历史拒绝）
+  → Trace（低分辨率，cosine 半球采样 + 深度采样穿越 + 32.0 保色 HDR 限幅）
+  → SpatialResolve.Fine（共享 3×3 核，Trace texel 步幅 1）
+  → SpatialResolve.Coarse（独立 Material 读取 Fine，步幅 2）
+  → SSGITemporalFilter（低分辨率运动重投影与历史拒绝，Screen/独立路径）
+  → Resolve（全分辨率几何引导 4-tap 上采样，忽略跳帧负 alpha）
   → Composite（原场景色 + 接收反照率 × 强度 × GI）
 ```
 
@@ -33,7 +33,7 @@ Feature 在 `AfterRenderingSkybox` 执行，要求 RenderGraph 开启。输入�
 | `DiffuseGIFeature.cs` | 档位、资源依赖、两级空间重建编排、相机筛选 |
 | `DiffuseGI.shader` | uniforms、四个 Pass、全屏入口 |
 | `DiffuseGIFunction.hlsl` | 半球采样、辐亮度估计、保边重建与合成 |
-| `../SSGISpatialFilter.hlsl` | 沿用 Specular 的共享空间重建核心，固定 25 样本 |
+| `../SSGISpatialFilter.hlsl` | 共享空间重建核心：Diffuse 使用 3×3（`SSGISpatial_Resolve3x3`，两级共 18 tap），Specular 使用 5×5（25 tap） |
 | `../ScreenSpaceTrace.hlsl` | 通用库的 DDA/RAY 几何适配，以及原深度辅助 |
 
 几何算法复用 `Special/HLSL/RayProcessor/RayStepFunction.hlsl` 与 `ScreenSpaceTraceFunction.hlsl`，不复用旧 SSR 颜色接口。默认 DDA 使用旧 SSR 框架的齐次增量、定步数穿越和二分精炼，RAY 保留原世界步进；可选的实验 HiZ 使用公共深度金字塔服务与像素步幅追踪（mip `m` 前进 `2^m` 像素，回退细分到 mip 0）。方向采样和贡献不变。空间阶段另按 Specular 已验证的宽核重建对齐。循环外复用 `SST_CreateTraceContext` / `SST_CreateTraceConfig`，射线仍逐条调用公共追踪并验证；历史 RAY 对照保留旧入口。合同见 [统一说明](../SSGI.md#几何追踪后端)。
@@ -42,7 +42,7 @@ Feature 在 `AfterRenderingSkybox` 执行，要求 RenderGraph 开启。输入�
 
 ### 共享空间重建
 
-`SSGISpatial_Resolve` 是 SSGI 家族私有流程，两路共用固定 5×5 核、`1/(1+x²+y²)` 空间权重、`exp2(-abs(eyeDepthDelta)*2)` 深度权重与法线幂 32。Diffuse 三档都使用两级空洞式重建：Fine 步幅 1，Coarse 步幅 2，单位为实际 Trace texel；半径只缩放固定 offset，不改变循环边界。两个 RenderGraph Pass 复用 Shader Pass 1，四个 Shader Pass 的索引不变。Specular 保留单遍 2/2/1 步幅。
+`SSGISpatialFilter.hlsl` 提供 SSGI 家族共享的几何引导重建核心（`1/(1+x²+y²)` 空间权重、`exp2(-abs(eyeDepthDelta)*2)` 深度权重与法线幂 32）。Diffuse 三档均使用 3×3 核 `SSGISpatial_Resolve3x3` 做两级空洞式重建：Fine 步幅 1，Coarse（独立 Material 实例，避免 RenderGraph 同帧 uniform 覆盖）步幅 2，两级合计 18 tap（较原 50 tap 减少 64% 纹理读取）。纯 Screen 模式与独立 DiffuseGI 在低分辨率滤波后直接执行低分时域累积，再以全分辨率 4-tap 几何引导 Resolve 输出（同时跳过跳帧重投影的负 alpha 像素）；VGI（Vertex/Hybrid）路径维持全分辨率 Resolve 后再供顶点采集。Diffuse 历史实现版本为 `w=4`。Specular 仍使用 5×5 核 `SSGISpatial_Resolve`。
 
 Coarse 必须读取 Fine 输出，而不是重新读取 Trace。Fine 的相邻像素混合先连接奇偶子网格，再扩大覆盖范围；这与历史单遍步幅 2 候选不同。两级均使用原始相机深度/法线作 guide，保持低分辨率不变，不是生成 mip 金字塔。无边缘/边界时组合最大支持半径为 6 个 Trace texel。旧单遍 Low/Medium 步幅 1.5、High 步幅 1 作为必要 A/B 输入冻结于 `../Validation~/BaselineDiffuseGIFeature.cs`。
 

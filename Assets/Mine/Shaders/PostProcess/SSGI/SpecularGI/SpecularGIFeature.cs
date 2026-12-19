@@ -50,6 +50,7 @@ public class SpecularGIFeature : ScriptableRendererFeature
         internal static readonly int CloudCenterMiddleID = Shader.PropertyToID("_SSGICloudCenterMiddle");
         internal static readonly int CloudSizeID = Shader.PropertyToID("_SSGICloudSize");
         internal static readonly int CloudTexSizeID = Shader.PropertyToID("_SSGICloudTexSize");
+        internal static readonly int EnvFlagsID = Shader.PropertyToID("_SSGIEnvFlags");
     }
 
     [Serializable]
@@ -70,12 +71,8 @@ public class SpecularGIFeature : ScriptableRendererFeature
         {
             public Material material;
             public TextureHandle source;
-            public TextureHandle trace;
-            public TextureHandle filtered;
-            public TextureHandle spatial;
             public Vector4 traceParams;
             public float roughness;
-            public float spatialRadius;
             public float frameIndex;
             public SSGITraceBackend backend;
             public TextureHandle pyramid;
@@ -83,11 +80,21 @@ public class SpecularGIFeature : ScriptableRendererFeature
             public Vector4 pyramidSize;
             public TextureHandle transparentDepth;
             public TextureHandle transparentNormal;
-            public bool useScreenSky;
-            public bool useScreenClouds;
+            public Vector4 envFlags;
             public Vector4 cloudCenterMiddle;
             public Vector4 cloudSize;
             public Vector4 cloudTexSize;
+        }
+
+        sealed class FilterPassData
+        {
+            public Material material;
+            public TextureHandle source;
+            public float roughness;
+            public float spatialRadius;
+            public int shaderPass;
+            public TextureHandle transparentDepth;
+            public TextureHandle transparentNormal;
         }
 
         sealed class CompositeData
@@ -192,27 +199,40 @@ public class SpecularGIFeature : ScriptableRendererFeature
             int divisor = 1 << downsample;
             traceDescriptor.width = Mathf.Max((descriptor.width + divisor - 1) / divisor, 1);
             traceDescriptor.height = Mathf.Max((descriptor.height + divisor - 1) / divisor, 1);
+            float clampedRoughness = Mathf.Clamp01(roughness);
+            bool runSpatial = clampedRoughness > 0.02f;
+            Vector4 traceParams = new Vector4(
+                Mathf.Max(_settings.maxDistance, 0.001f),
+                Mathf.Max(_settings.thickness, 0.0001f),
+                Mathf.Max(_settings.normalBias, 0f), stepCount);
+            bool cloudsBakedInSource = inputSource.IsValid()
+                ? inputSourceHasClouds : SSCFeature.CloudComposited;
+            Vector4 cloudSize = SSCFeature.CloudSize;
+            bool useScreenSky = _settings.screenSkyReflection;
+            bool useScreenClouds = _settings.screenCloudReflection
+                && SSCFeature.CloudOcclusionReady
+                && !SSCFeature.CloudDebugActive
+                && !cloudsBakedInSource
+                && cloudSize.x > 0f && cloudSize.y > 0f && cloudSize.z > 0f;
+            Texture environment = ReflectionProbe.defaultTexture;
+            int environmentFlags = (useScreenSky ? 1 : 0) | (useScreenClouds ? 2 : 0);
+            historyKey = new SSGITemporalFilter.HistoryKey(backend, traceParams,
+                new Vector4(clampedRoughness, pyramid.IsValid() ? 1f : 0f, spatialRadius, downsample),
+                ReflectionProbe.defaultTextureHDRDecodeValues, _material.shader.GetEntityId(),
+                environment != null ? environment.GetEntityId() : EntityId.None,
+                environment != null ? environment.updateCount : 0u, transparentDepth.IsValid(),
+                transparentNormal.IsValid(), environmentFlags);
+
             TextureHandle trace = UniversalRenderer.CreateRenderGraphTexture(
                 graph, traceDescriptor, "SpecularGI.Trace", false);
             traceOutput = trace;
-            TextureHandle filtered = UniversalRenderer.CreateRenderGraphTexture(
-                graph, traceDescriptor, "SpecularGI.Filtered", false);
-            TextureHandle spatial = UniversalRenderer.CreateRenderGraphTexture(
-                graph, descriptor, "SpecularGI.Spatial", false);
 
-            using (var builder = graph.AddUnsafePass<TraceData>("SpecularGI.TraceFilterUpsample", out var data))
+            using (var builder = graph.AddRasterRenderPass<TraceData>("SpecularGI.Trace", out var data))
             {
                 data.material = _material;
                 data.source = source;
-                data.trace = trace;
-                data.filtered = filtered;
-                data.spatial = spatial;
-                data.traceParams = new Vector4(
-                    Mathf.Max(_settings.maxDistance, 0.001f),
-                    Mathf.Max(_settings.thickness, 0.0001f),
-                    Mathf.Max(_settings.normalBias, 0f), stepCount);
-                data.roughness = Mathf.Clamp01(roughness);
-                data.spatialRadius = spatialRadius;
+                data.traceParams = traceParams;
+                data.roughness = clampedRoughness;
                 data.frameIndex = frameIndex;
                 data.backend = backend;
                 data.pyramid = pyramid;
@@ -220,33 +240,12 @@ public class SpecularGIFeature : ScriptableRendererFeature
                 data.transparentNormal = transparentNormal;
                 data.pyramidMipCount = pyramidMipCount;
                 data.pyramidSize = new Vector4(camera.cameraTargetDescriptor.width, camera.cameraTargetDescriptor.height, 0f, 0f);
-                bool cloudsBakedInSource = inputSource.IsValid()
-                    ? inputSourceHasClouds : SSCFeature.CloudComposited;
-                Vector4 cloudSize = SSCFeature.CloudSize;
-                bool useScreenSky = _settings.screenSkyReflection;
-                bool useScreenClouds = _settings.screenCloudReflection
-                    && SSCFeature.CloudOcclusionReady
-                    && !SSCFeature.CloudDebugActive
-                    && !cloudsBakedInSource
-                    && cloudSize.x > 0f && cloudSize.y > 0f && cloudSize.z > 0f;
-                data.useScreenSky = useScreenSky;
-                data.useScreenClouds = useScreenClouds;
+                data.envFlags = new Vector4(useScreenSky ? 1f : 0f, useScreenClouds ? 1f : 0f, 0f, 0f);
                 data.cloudCenterMiddle = SSCFeature.CloudCenterAndMiddle;
                 data.cloudSize = cloudSize;
                 data.cloudTexSize = SSCFeature.CloudTextureSize;
-                Texture environment = ReflectionProbe.defaultTexture;
-                int environmentFlags = (useScreenSky ? 1 : 0) | (useScreenClouds ? 2 : 0);
-                historyKey = new SSGITemporalFilter.HistoryKey(backend, data.traceParams,
-                    new Vector4(data.roughness, pyramid.IsValid() ? 1f : 0f, data.spatialRadius, downsample),
-                    ReflectionProbe.defaultTextureHDRDecodeValues, _material.shader.GetInstanceID(),
-                    environment != null ? environment.GetInstanceID() : 0,
-                    environment != null ? environment.updateCount : 0u, transparentDepth.IsValid(),
-                    transparentNormal.IsValid(), environmentFlags);
 
                 builder.UseTexture(source, AccessFlags.Read);
-                builder.UseTexture(trace, AccessFlags.ReadWrite);
-                builder.UseTexture(filtered, AccessFlags.ReadWrite);
-                builder.UseTexture(spatial, AccessFlags.ReadWrite);
                 builder.UseTexture(resources.cameraDepthTexture, AccessFlags.Read);
                 builder.UseTexture(resources.cameraNormalsTexture, AccessFlags.Read);
                 if (pyramid.IsValid())
@@ -254,38 +253,81 @@ public class SpecularGIFeature : ScriptableRendererFeature
                     builder.UseTexture(pyramid, AccessFlags.Read);
                     builder.AllowGlobalStateModification(true);
                 }
+                if (useScreenClouds)
+                    builder.UseGlobalTexture(SSCFeature.CloudTextureID, AccessFlags.Read);
                 SSGITransparentDepth.DeclareRead(builder, transparentDepth, transparentNormal);
-                builder.UseAllGlobalTextures(true);
-                builder.SetRenderFunc((TraceData pass, UnsafeGraphContext context) =>
+                builder.SetRenderAttachment(trace, 0, AccessFlags.Write);
+                builder.SetRenderFunc((TraceData pass, RasterGraphContext context) =>
                 {
                     CoreUtils.SetKeyword(pass.material, "SSGI_TRACE_RAY", pass.backend == SSGITraceBackend.Ray);
                     CoreUtils.SetKeyword(pass.material, "SSGI_TRACE_HIZ", pass.pyramid.IsValid());
-                    CoreUtils.SetKeyword(pass.material, "SSGI_SCREEN_SKY", pass.useScreenSky);
-                    CoreUtils.SetKeyword(pass.material, "SSGI_SCREEN_CLOUDS", pass.useScreenClouds);
+                    CoreUtils.SetKeyword(pass.material, "SSGI_TRANSPARENT_DEPTH", pass.transparentDepth.IsValid());
+                    CoreUtils.SetKeyword(pass.material, "SSGI_TRANSPARENT_NORMAL", pass.transparentNormal.IsValid());
                     pass.material.SetVector(Settings.TraceParamsID, pass.traceParams);
                     pass.material.SetFloat(Settings.RoughnessID, pass.roughness);
-                    pass.material.SetFloat(Settings.SpatialRadiusID, pass.spatialRadius);
                     pass.material.SetFloat(Settings.FrameIndexID, pass.frameIndex);
                     pass.material.SetInt(Settings.PyramidMipCountID, pass.pyramidMipCount);
                     pass.material.SetVector(Settings.PyramidSizeID, pass.pyramidSize);
-                    if (pass.useScreenClouds)
+                    pass.material.SetVector(Settings.EnvFlagsID, pass.envFlags);
+                    if (pass.envFlags.y > 0.5f)
                     {
                         pass.material.SetVector(Settings.CloudCenterMiddleID, pass.cloudCenterMiddle);
                         pass.material.SetVector(Settings.CloudSizeID, pass.cloudSize);
                         pass.material.SetVector(Settings.CloudTexSizeID, pass.cloudTexSize);
                     }
-                    CommandBuffer commandBuffer = CommandBufferHelpers.GetNativeCommandBuffer(context.cmd);
-                    CoreUtils.SetKeyword(pass.material, "SSGI_TRANSPARENT_DEPTH", pass.transparentDepth.IsValid());
-                    CoreUtils.SetKeyword(pass.material, "SSGI_TRANSPARENT_NORMAL", pass.transparentNormal.IsValid());
                     SSGITransparentDepth.Bind(context.cmd, pass.transparentDepth, pass.transparentNormal);
                     if (pass.pyramid.IsValid())
-                        commandBuffer.SetGlobalTexture(Settings.PyramidID, pass.pyramid);
-                    Blitter.BlitCameraTexture(commandBuffer, pass.source, pass.trace, pass.material, 0);
-                    Blitter.BlitCameraTexture(commandBuffer, pass.trace, pass.filtered, pass.material, 1);
-                    Blitter.BlitCameraTexture(commandBuffer, pass.filtered, pass.spatial, pass.material, 2);
+                        context.cmd.SetGlobalTexture(Settings.PyramidID, pass.pyramid);
+                    Blitter.BlitTexture(context.cmd, pass.source, new Vector4(1f, 1f, 0f, 0f), pass.material, 0);
                 });
             }
+
+            TextureHandle upsampleInput = trace;
+            if (runSpatial)
+            {
+                TextureHandle filtered = UniversalRenderer.CreateRenderGraphTexture(
+                    graph, traceDescriptor, "SpecularGI.Filtered", false);
+                RecordFilterPass(graph, resources, "SpecularGI.Spatial", trace, filtered, 1,
+                    clampedRoughness, spatialRadius, transparentDepth, transparentNormal);
+                upsampleInput = filtered;
+            }
+
+            TextureHandle spatial = UniversalRenderer.CreateRenderGraphTexture(
+                graph, descriptor, "SpecularGI.Spatial", false);
+            RecordFilterPass(graph, resources, "SpecularGI.Upsample", upsampleInput, spatial, 2,
+                clampedRoughness, spatialRadius, transparentDepth, transparentNormal);
             return spatial;
+        }
+
+        void RecordFilterPass(RenderGraph graph, UniversalResourceData resources, string name,
+            TextureHandle source, TextureHandle target, int shaderPass,
+            float roughness, float spatialRadius, TextureHandle transparentDepth, TextureHandle transparentNormal)
+        {
+            using (var builder = graph.AddRasterRenderPass<FilterPassData>(name, out var data))
+            {
+                data.material = _material;
+                data.source = source;
+                data.roughness = roughness;
+                data.spatialRadius = spatialRadius;
+                data.shaderPass = shaderPass;
+                data.transparentDepth = transparentDepth;
+                data.transparentNormal = transparentNormal;
+
+                builder.UseTexture(source, AccessFlags.Read);
+                builder.UseTexture(resources.cameraDepthTexture, AccessFlags.Read);
+                builder.UseTexture(resources.cameraNormalsTexture, AccessFlags.Read);
+                SSGITransparentDepth.DeclareRead(builder, transparentDepth, transparentNormal);
+                builder.SetRenderAttachment(target, 0, AccessFlags.Write);
+                builder.SetRenderFunc((FilterPassData pass, RasterGraphContext context) =>
+                {
+                    CoreUtils.SetKeyword(pass.material, "SSGI_TRANSPARENT_DEPTH", pass.transparentDepth.IsValid());
+                    CoreUtils.SetKeyword(pass.material, "SSGI_TRANSPARENT_NORMAL", pass.transparentNormal.IsValid());
+                    pass.material.SetFloat(Settings.RoughnessID, pass.roughness);
+                    pass.material.SetFloat(Settings.SpatialRadiusID, pass.spatialRadius);
+                    SSGITransparentDepth.Bind(context.cmd, pass.transparentDepth, pass.transparentNormal);
+                    Blitter.BlitTexture(context.cmd, pass.source, new Vector4(1f, 1f, 0f, 0f), pass.material, pass.shaderPass);
+                });
+            }
         }
 
         void RecordComposite(RenderGraph graph, ContextContainer frameData,

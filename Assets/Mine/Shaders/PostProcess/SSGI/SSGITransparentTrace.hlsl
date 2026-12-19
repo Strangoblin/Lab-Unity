@@ -64,15 +64,18 @@ bool SSGI_TraceTransparent(float3 originWS, float3 directionWS, float minDistanc
         uv = uv * context.depthUvScaleBias.xy + context.depthUvScaleBias.zw;
         int2 pixel = clamp((int2)floor(uv * context.depthTextureSize), 0, (int2)context.depthTextureSize - 1);
         float raw = LOAD_TEXTURE2D_X(_SSGITransparentDepth, pixel).r;
-        float eye = SST_IsSurface(raw) ? SST_EyeDepth(raw) : 1e30;
-        float a = start.weightedEyeDepth / start.reciprocalW;
-        float b = end.weightedEyeDepth / end.reciprocalW;
-        float epsilon = min(0.01, max(0.001, eye * 0.0005));
-        if (eye >= min(a, b) - epsilon && eye <= max(a, b) + epsilon)
+        if (SST_IsSurface(raw))
         {
-            float opaqueRaw = LOAD_TEXTURE2D_X(_CameraDepthTexture, pixel).r;
-            if (!SST_IsSurface(opaqueRaw) || eye < SST_EyeDepth(opaqueRaw))
-                return true;
+            float eye = SST_EyeDepth(raw);
+            float a = start.weightedEyeDepth / start.reciprocalW;
+            float b = end.weightedEyeDepth / end.reciprocalW;
+            float epsilon = min(0.01, max(0.001, eye * 0.0005));
+            if (eye >= min(a, b) - epsilon && eye <= max(a, b) + epsilon)
+            {
+                float opaqueRaw = LOAD_TEXTURE2D_X(_CameraDepthTexture, pixel).r;
+                if (!SST_IsSurface(opaqueRaw) || eye < SST_EyeDepth(opaqueRaw))
+                    return true;
+            }
         }
         start = end;
     }

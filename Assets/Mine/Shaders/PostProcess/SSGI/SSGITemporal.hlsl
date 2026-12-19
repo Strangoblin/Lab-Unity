@@ -14,12 +14,13 @@ float4 SSGITemporal_Resolve(float2 uv)
     if (_SSGIHistoryValid < 0.5)
         return current;
 
-    float rawDepth = SST_SampleDepth(uv);
+    float2 sampleUV = SST_SnapToDepthPixelCenter(uv);
+    float rawDepth = SST_SampleDepth(sampleUV);
     if (!SST_IsSurface(rawDepth))
         return current;
 
-    float3 positionWS = SST_WorldPosition(uv, rawDepth);
-    float2 historyUV;
+    float3 positionWS = SST_WorldPosition(sampleUV, rawDepth);
+    float2 prevDepthUV;
     if (_SSGIUseCameraMotion > 0.5)
     {
         float4 prevCS = mul(_SSGIPreviousViewProjection, float4(positionWS, 1.0));
@@ -28,19 +29,22 @@ float4 SSGITemporal_Resolve(float2 uv)
         #if UNITY_UV_STARTS_AT_TOP
             prevCS.y = -prevCS.y;
         #endif
-        historyUV = prevCS.xy / prevCS.w * 0.5 + 0.5;
+        prevDepthUV = prevCS.xy / prevCS.w * 0.5 + 0.5;
     }
     else
     {
-        float2 motion = SAMPLE_TEXTURE2D_X_LOD(_SSGIMotionTexture, sampler_LinearClamp, uv, 0).xy;
-        historyUV = uv - motion;
+        float2 motion = SAMPLE_TEXTURE2D_X_LOD(_SSGIMotionTexture, sampler_PointClamp, sampleUV, 0).xy;
+        prevDepthUV = sampleUV - motion;
     }
-    if (any(historyUV <= 0.0) || any(historyUV >= 1.0))
+    // Preserve exact low-res texel center when stationary while matching full-res depth lookup.
+    float2 historyUV = uv - (sampleUV - prevDepthUV);
+    if (any(prevDepthUV <= 0.0) || any(prevDepthUV >= 1.0)
+        || any(historyUV <= 0.0) || any(historyUV >= 1.0))
         return current;
 
     float expectedDepth = -mul(_SSGIPreviousViewMatrix, float4(positionWS, 1.0)).z;
     float historyDepth = SAMPLE_TEXTURE2D_X_LOD(
-        _SSGIHistoryDepth, sampler_PointClamp, historyUV, 0).r;
+        _SSGIHistoryDepth, sampler_PointClamp, prevDepthUV, 0).r;
     float4 history = SAMPLE_TEXTURE2D_X_LOD(
         _SSGIHistoryColor, sampler_LinearClamp, historyUV, 0);
 

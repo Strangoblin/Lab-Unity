@@ -77,7 +77,7 @@ float3 SpecularGI_SampleSky(float3 directionWS)
     return DecodeHDREnvironment(encoded, _GlossyEnvironmentCubeMap_HDR);
 }
 
-#if defined(SCREENSPACETRACEFUNCTION_HLSL_INCLUDED) && defined(SSGI_SCREEN_SKY)
+#if defined(SCREENSPACETRACEFUNCTION_HLSL_INCLUDED)
 // Second-to-last fallback: project direction to projective infinity and sample pure sky pixels.
 float SpecularGI_SampleScreenSky(float3 directionWS, ScreenTraceContext context, out float3 skyColor)
 {
@@ -146,9 +146,7 @@ float SpecularGI_SampleScreenSky(float3 directionWS, ScreenTraceContext context,
     skyColor = accum / skyFraction;
     return baseWeight * skyFraction;
 }
-#endif
 
-#if defined(SCREENSPACETRACEFUNCTION_HLSL_INCLUDED) && defined(SSGI_SCREEN_CLOUDS)
 bool SpecularGI_ProjectPointUnboundedFar(float3 positionWS, ScreenTraceContext context,
     out float2 uv, out float eyeDepth)
 {

@@ -4,7 +4,7 @@
 
 ## 输入、输出与帧内顺序
 
-在统一 SSGI 的 `Switches` 参数组中配置 Diffuse 和 Specular 的 `Depth Input`。Diffuse GI 默认 **Opaque**，Specular GI 默认 **Opaque + Transparent**。**Opaque + Transparent** 读取 `TransparentFeature` 发布的 `TransparentDepth` 与 `TransparentNormal`。接收几何在没有透明法线时使用 URP 相机深度与法线；透明表面更近时改用透明接收面，滤波 guide 与 Composite 同步使用该接收面。统一入口在 `AfterRenderingSkybox` 保留不透明 HDR 颜色。若合成也在该事件执行，直接读取当时的相机色。较晚的合成会读取同帧快照追踪，最终合成底图仍来自所选事件。
+在统一 SSGI 的 `Switches` 参数组中配置 Diffuse 和 Specular 的 `Depth Input`。Diffuse GI 默认 **Opaque**，Specular GI 默认 **Opaque + Transparent**。**Opaque + Transparent** 读取 `TransparentFeature` 发布的 `TransparentDepth` 与 `TransparentNormal`。接收几何在没有透明法线时使用 URP 相机深度与法线；透明表面更近时改用透明接收面，滤波 guide 与 Composite 同步使用该接收面。统一入口在 `BeforeRenderingTransparents`（`TransparentCameraPass` 之后）直接复用 `TransparentFrameResources.ColorBeforeTransparents` 不透明 HDR 快照，仅在共享快照无效时回退自行 Blit；若合成也在 `AfterRenderingSkybox` 执行，直接读取当时的相机色。较晚的合成会读取同帧快照追踪，最终合成底图仍来自所选事件。
 
 | 选项 | 追踪行为 |
 |---|---|
@@ -40,18 +40,18 @@ Vertex 和 Hybrid 依赖 `SSVGIManager`、接收网格、`SSVGIGather.compute` �
 Screen 与 Hybrid 跳过追踪时，由 `SSGI.DiffuseGI.Reproject` 复用上一帧漫反射。相机跳切、缺少运动矢量或历史不可用时立即重新追踪。重投影越界或深度不匹配的像素在下一次追踪前可能缺少屏幕漫反射。为避免用黑色污染下一帧，这些像素在漫反射历史中以负 alpha 标记。快速运动或透明表面占比高时建议选择每帧更新，现有重投影仍使用相机深度与运动矢量。
 
 ```text
-Opaque + Skybox → 不透明取色输入
-  ├─ AO → 屏幕时域 ──────────────────────────┐
-  ├─ DiffuseGI → 空间 Resolve → Screen 时域 ───┤
-  │                        └→ Vertex 收集与重建 ┤
-  └─ SpecularGI → 屏幕时域 ──────────────────┘
+Opaque + Skybox → 不透明取色输入（优先复用 TransparentFrameResources.ColorBeforeTransparents）
+  ├─ AO → 屏幕时域 ────────────────────────────────────┐
+  ├─ DiffuseGI（Screen）→ 3×3 两级 A-Trous → 低分时域 → Resolve ┤
+  ├─ DiffuseGI（Vertex/Hybrid）→ 3×3 两级 → Resolve → Vertex/全分时域 ┤
+  └─ SpecularGI（RasterPass）→ 屏幕时域（B10G11R11）────┘
                     ↓
             SSGI.Composite → cameraColor
 ```
 
 `Event → passEvent` 仍由统一入口控制，默认 `BeforeRenderingPostProcessing`。需要让透明折射的背景看到统一 GI 时可选择 `AfterRenderingSkybox`，该事件早于 URP 的 `_CameraOpaqueTexture` 拷贝，也早于共享深度在 `BeforeRenderingTransparents` 的采集。共享深度尚未记录、关闭或布局不兼容时使用 Opaque。同事件下需让 TransparentFeature 先记录。两条追踪均从本帧基础取色输入开始。全屏时域、相机历史和最终合成由统一入口持有，`SSGITemporalFilter` 每相机只保留一对眼深度历史，每个启用的模块各保留一对颜色历史；三路复用同一个 Shader 的运动向量重投影、深度拒绝与失效判定；每路使用独立 Material，避免 RenderGraph 中不同 Blend 参数串用。Specular 默认采样 Unity 环境反射图并按 URP 解码 HDR，不再配置自定义 Cubemap，也不使用 `SampleSH`。
 
-DiffuseGI / SpecularGI 的低分辨率空间阶段共用家族私有 `SSGISpatialFilter.hlsl`：固定 5×5 重尾核、法线幂 32；Diffuse 使用固定眼深尺度 0.5 与 Fine 步幅 1 → Coarse 步幅 2 两级重建，Specular 在 wrapper 层按粗糙度自适应半径与距离自适应眼深尺度，并将四点上采样升级为切平面距离引导与有效表面回退（详见 [SpecularGI](SpecularGI/SpecularGI.md#远景反射开发规划与测试场景)）。Diffuse 相较单遍增加一张低分辨率 RT、一次 Raster Pass，空间循环共 50 tap；没有改变采样、步进、时缓或增加方差图，不承诺 GPU 提速。两级配置写入本通道历史签名，旧单遍历史不可沿用。
+DiffuseGI / SpecularGI 的低分辨率空间阶段共用家族私有 `SSGISpatialFilter.hlsl`：Specular 沿用 5×5 重尾核 `SSGISpatial_Resolve`（并在 `roughness <= 0.02` 时完全跳过空间滤波 Pass 与中间 RT），Diffuse 使用 3×3 重尾核 `SSGISpatial_Resolve3x3`（固定眼深尺度 0.5、法线幂 32，Fine 步幅 1 → Coarse 步幅 2，两级合计 18 tap 且由独立 Material 绑定，避免 stride 覆盖）。Specular 在 wrapper 层按粗糙度自适应半径与距离自适应眼深尺度，并将四点上采样升级为切平面距离引导与有效表面回退（详见 [SpecularGI](SpecularGI/SpecularGI.md#远景反射开发规划与测试场景)）。DiffuseGI 历史签名版本为 `w=4`；纯 Screen 模式与独立 DiffuseGI 的时域滤波前移至低分辨率（Trace 网格）再做全分辨率 4-tap 双边 Resolve，VGI（Vertex/Hybrid）路径维持全分辨率 Resolve 后再供顶点采集。
 
 Diffuse 保留法线有效性/归一化和加权 confidence，Specular 保留原始法线权重/中心 fallback/中心 alpha；各自四点上采样不变，Diffuse 原 `depthSigma` 仍作严格上采样 guide。不共享方向、BRDF、环境回退或合成语义。多尺度可能平滑真实间接光细节，几何边缘和运动画质仍需人工确认，细节见 [DiffuseGI](DiffuseGI/DiffuseGI.md#共享空间重建)。
 
@@ -63,7 +63,7 @@ DiffuseGI 同日后续采样试验保持两级核与预算，采用块级平移�
 
 统一入口对各路空间结果分别调用 `SSGITemporalFilter.Resolve`，将结果直接写入各自历史纹理的另一侧，再写一次全分辨率深度历史。当前档位使用 AO 0.85、DiffuseGI 0.9、SpecularGI 0.5 的最大历史权重；各值可单独调节至 0（关闭历史混合）。相机断帧、尺寸变化、明显矩阵跳变、运动向量缺失或前帧深度不匹配时，本帧直接采用空间结果。模块关闭再开启时也会检查其颜色历史是否仍在正确的双缓冲侧。
 
-采样帧计数与历史双缓冲计数分离；公共时域 Shader 可用且产生信号时，即使权重为 0 或运动向量不可用也推进采样序列。独立 Feature 需要指定 `SSGITemporal.shader` 才启用公共时域阶段。逐帧模式下某路权重为 0 时直接使用空间结果，跳过该路历史写入并使旧历史失效；若所有路均为 0，也跳过共享深度历史写入。Screen 和 Hybrid 隔帧模式下 DiffuseGI 即使权重为 0 也保留颜色与深度供跳帧重投影，更新帧仍直接采用空间结果。已有纹理不会因零权重释放，重新启用首帧拒绝历史，次帧在条件满足时恢复。三路强度均为 0 时统一 Pass 不入队，并使该相机历史失效；不改变其他 Feature 的输入请求。历史颜色为 AO 的 RHalf 与两路 GI 的 ARGBHalf，深度为 RHalf。有效透明深度的启用状态参与对应颜色信号的历史失效。
+采样帧计数与历史双缓冲计数分离；公共时域 Shader 可用且产生信号时，即使权重为 0 或运动向量不可用也推进采样序列。独立 Feature 需要指定 `SSGITemporal.shader` 才启用公共时域阶段。逐帧模式下某路权重为 0 时直接使用空间结果，跳过该路历史写入并使旧历史失效；若所有路均为 0，也跳过共享深度历史写入。Screen 和 Hybrid 隔帧模式下 DiffuseGI 即使权重为 0 也保留颜色与深度供跳帧重投影，更新帧仍直接采用空间结果。已有纹理不会因零权重释放，重新启用首帧拒绝历史，次帧在条件满足时恢复。三路强度均为 0 时统一 Pass 不入队，并使该相机历史失效；不改变其他 Feature 的输入请求。历史颜色按通道独立分配尺寸与格式：AO 为全分辨率 `R16_SFloat`，DiffuseGI 在纯 Screen / 独立模式下为低分辨率（Trace 尺寸）`R16G16B16A16_SFloat`（VGI 路径维持全分辨率），SpecularGI 为全分辨率 `B10G11R11_UFloatPack32`（不支持时回退 `R16G16B16A16_SFloat`），共享深度历史为全分辨率 `R16_SFloat`。1080p 下持久历史总显存约 `35.3 MB`（原 `83.0 MB`）。有效透明深度的启用状态参与对应颜色信号的历史失效；当运动向量不可用或处于 Edit Mode / 同帧多渲染时，自动通过 `_SSGIPreviousViewProjection` 相机矩阵重投影，且采样深度对齐像素中心以保证低分时域静止零漂移。
 
 各路历史按实际参数和深度布局比较配置签名。AO 包含模式、有效半径、偏移、角度、深度滤波、采样档位和独立模式的距离衰减；GI 包含后端、几何参数、采样档位和空间滤波。SpecularGI 包含 Roughness、画面内天空盒/体积云开关状态、默认环境纹理身份、更新计数和 HDR 解码参数，独立 DiffuseGI 包含 Distance Falloff。签名变化只拒绝受影响通道本帧的旧颜色，不清空或重新分配历史，也不改变共享深度双缓冲。Unity 纹理更新计数不保证覆盖所有原地 GPU 更新。深度描述符与 RTHandle/动态比例变化逐通道检查；只改最终合成强度、接收反照率或非零 Temporal Blend 不失效。
 

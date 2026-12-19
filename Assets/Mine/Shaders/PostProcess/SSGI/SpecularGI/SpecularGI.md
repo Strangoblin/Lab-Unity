@@ -59,7 +59,7 @@ Trace 宽高按各档除数向上取整；High 的 Diffuse 使用 1/3，Specular
 
 ## 历史与调试
 
-每台 Camera 有独立的颜色历史；统一 SSGI 中与 AO、DiffuseGI 共用每相机眼深历史。分辨率变化、帧间断、相机矩阵突变或深度不匹配时拒绝历史。空间阶段在 Trace 分辨率按粗糙度自适应半径进行 5×5 几何权重滤波（`roughness <= 0.02` 的确定性镜面射线跳过 stride-2 模糊以避免轮廓单像素 miss 产生周期白点，`roughness > 0.02` 在 `[0.02, 0.08]` 内平滑过渡到 `_SpatialRadius` 并使用距离自适应眼深 $\sigma=\max(0.5, 0.12 z)$），再以四点切平面距离引导上采样（`planeSigma = max(0.25, 0.03 z)` + 有效接收面回退，避免掠射地平线深度权重塌陷与黑天空渗色）到全分辨率供时间累积。
+每台 Camera 有独立的颜色历史（统一与独立路径均优先使用 `B10G11R11_UFloatPack32` 以减半持久显存）；统一 SSGI 中与 AO、DiffuseGI 共用每相机眼深历史。分辨率变化、帧间断、相机矩阵突变或深度不匹配时拒绝历史。追踪与重建已拆分为独立 `AddRasterRenderPass`（`SpecularGI.Trace` → 可选 `SpecularGI.Spatial` → `SpecularGI.Upsample`），并采用 `_SSGIEnvFlags` 分支取代原天/云关键字（Pass 0 变体数 `48 → 12`）、新增保色 32.0 HDR 限幅与背向视锥衰减 `viewConeFade`。`roughness <= 0.02` 时完全跳过 `SpecularGI.Spatial` Pass 与 `SpecularGI.Filtered` 临时 RT；`roughness > 0.02` 时在 Trace 分辨率按粗糙度自适应半径执行 5×5 几何权重滤波（`[0.02, 0.08]` 平滑过渡到 `_SpatialRadius`、距离自适应眼深 $\sigma=\max(0.5, 0.12 z)$），再经四点切平面距离引导上采样（`planeSigma = max(0.25, 0.03 z)` + 有效接收面回退）输出至全分辨率。
 
 空间循环提炼到家族私有 `../SSGISpatialFilter.hlsl`，DiffuseGI 也使用这一重建核心；`SSGISpatial_Resolve` 签名与公式保持不变，Specular 在 wrapper 层控制粗糙度半径与距离自适应 `inverseDepthSigma`，四点上采样在 `SpecularGIFilter.hlsl` 中独立升级为切平面距离引导。共享核心不包含 BRDF、Cubemap 或时域拒绝策略。验证使用另存的 `Validation~/BaselineSpecularFilter.hlsl` 对照提炼前真实滤波，而非让旧基线引用当前 helper 来自证等价。
 
@@ -69,7 +69,8 @@ Trace 宽高按各档除数向上取整；High 的 Diffuse 使用 1/3，Specular
 
 - [x] **阶段 1 — DDA 近密远疏与掠射角上采样修复（已完成）**：`SpecularGITrace.hlsl` 实现 DDA 近密远疏变步长、深度自适应厚度、跨天空前向括号与前景背面不早退；`SpecularGIFeature.cs` 放宽 `maxDistance` 至 `1–2000`；`SpecularGIFilter.hlsl` 修复掠射地平线上采样深度权重塌陷、有效表面回退与镜面粗糙度自适应滤波。
 - [x] **阶段 2 — HiZ 远景兼容与全链路优化（已完成）**：`ScreenSpaceTraceFunction.hlsl` 升级为保守 Cell-Boundary 精确求交与深度平面前推 Hi-Z（`ScreenTrace_TraceHiZEx`），直接读取金字塔 mip 0 省去重复解码与二分；`SpecularGITrace.hlsl` 接入深度自适应厚度（`0.4` 系数）、跨天空前向括号、前景背面穿透继续步进与宽遮挡预算保护，并复用同帧 `ScreenTraceContext`；`ScreenSpaceDepthPyramid` 升级为 LDS 多级合并降采样与 UAV-to-UAV 归约（全分辨率合并为 2 个 RenderGraph Compute Pass，保障 D3D12 逐级 UAV 同步）；`ScreenSpaceTrace.hlsl` 与 `SpecularGI.shader` 新增 `SST_SnapToDepthPixelCenter` 与 `SST_OffsetTraceOrigin`，根除低分辨率深度亚像素错位及仰视掠射下地平线横向缺失带。
-- [x] **阶段 3 — 画面内天空盒与 SSC 体积云反射（已完成）**：`SpecularGIFeature.Settings` 提供 `Screen Sky Reflection` 与 `Screen Cloud Reflection` 两个独立开关（仅作用于 SpecularGI，不改 DiffuseGI）。`SSCFeature` 发布只读云层几何/尺寸与已合成标志 `CloudComposited`，避免重复叠加；体积云（`SSGI_SCREEN_CLOUDS`）对所有穿过云盒的反射射线无论距离均做有限高度 AABB 视差投影与深度遮挡校验，预乘叠加于天空及云后远景网格之前；画面内天空盒（`SSGI_SCREEN_SKY`）作为倒数第二兜底，通过无穷远投影 + 2×2 纯净天空深度校验防止前景轮廓渗色，高粗糙度与屏幕边缘平滑回退倒数第一兜底 `_GlossyEnvironmentCubeMap`。已在 Unity 6 / D3D12 实机完成 `Auroras.mat` 动态天空盒、SSC 体积云、防重复合成、粗糙度衰减与 1080p 耗时验证（+0.055 ms）。
+- [x] **阶段 3 — 画面内天空盒与 SSC 体积云反射（已完成）**：`SpecularGIFeature.Settings` 提供 `Screen Sky Reflection` 与 `Screen Cloud Reflection` 两个独立开关（仅作用于 SpecularGI，不改 DiffuseGI）。`SSCFeature` 发布只读云层几何/尺寸与已合成标志 `CloudComposited`，避免重复叠加；体积云（`_SSGIEnvFlags.y`）对所有穿过云盒的反射射线无论距离均做有限高度 AABB 视差投影与深度遮挡校验，预乘叠加于天空及云后远景网格之前；画面内天空盒（`_SSGIEnvFlags.x`）作为倒数第二兜底，通过无穷远投影 + 2×2 纯净天空深度校验防止前景轮廓渗色，高粗糙度与屏幕边缘平滑回退倒数第一兜底 `_GlossyEnvironmentCubeMap`。
+- [x] **阶段 4 — 管线减负与架构评估（已完成）**：拆分 `AddRasterRenderPass`、消除 `UseAllGlobalTextures`、`roughness <= 0.02` 零开销跳过空间滤波 RT、变体 `48 → 12`、`B10G11R11` 历史格式、保色 HDR 限幅与视锥衰减；已完成 Unity 6.7 SSR 风格“确定性单射线 + 高斯 Mip 模糊”原型 A/B 评估，因纯模糊难以弥补单射线锯齿与质感损失，决定保留现有 GGX VNDF + 空间/时域体系。
 
 几何/质量、Roughness、默认环境纹理引用、`updateCount` 或 HDR 解码参数变化只失效 Specular 旧颜色资格，不清空/重新分配历史；最终强度与非零 Temporal Blend 不失效。统一 Trace 模式切换同时影响 Diffuse 与 Specular，各自拒绝旧历史。`updateCount` 只反映 Unity 暴露的更新计数，不能保证检测每一种原地 GPU 内容更新。逐帧签名与独立/统一调用路径相同。原 RAY 三档回归最大 RGB 差异为 0；当前增量与历史逐格的验证区别见 [统一说明](../SSGI.md)。
 

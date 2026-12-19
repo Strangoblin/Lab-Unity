@@ -70,9 +70,18 @@ public class DiffuseGIFeature : ScriptableRendererFeature
         return tier;
     }
 
+    internal static Vector2Int GetTraceResolution(int fullWidth, int fullHeight, SSGIQuality performance)
+    {
+        Vector3Int tier = GetTier(performance);
+        return new Vector2Int(
+            Mathf.Max(1, (fullWidth + tier.x - 1) / tier.x),
+            Mathf.Max(1, (fullHeight + tier.x - 1) / tier.x));
+    }
+
     internal class DiffuseGIPass : ScriptableRenderPass
     {
         private readonly Material _material;
+        private readonly Material _coarseMaterial;
         private readonly Settings _settings;
         private readonly Controls _controls;
         private readonly SSGITraceControls _trace;
@@ -106,6 +115,7 @@ public class DiffuseGIFeature : ScriptableRendererFeature
         public DiffuseGIPass(Material material, Settings settings, SSGITraceControls trace, Controls controls = null)
         {
             _material = material;
+            _coarseMaterial = material != null ? CoreUtils.CreateEngineMaterial(material.shader) : null;
             _settings = settings;
             _controls = controls;
             _trace = trace;
@@ -115,15 +125,68 @@ public class DiffuseGIFeature : ScriptableRendererFeature
         }
 
         // ════════════════════════════════════════════════════════════
-        //  RenderGraph — Trace → SpatialFine → SpatialCoarse → Resolve → Composite
+        //  RenderGraph — Trace → SpatialFine → SpatialCoarse → (LowRes Temporal) → Resolve → Composite
         // ════════════════════════════════════════════════════════════
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
         {
             _temporal.BeginFrame(frameData);
-            Record(renderGraph, frameData, TextureHandle.nullHandle, false, _temporal.FrameIndex,
-                _controls.performance, _controls.intensity, _controls.distanceFalloff,
-                _controls.receiverAlbedo, _controls.debug, out _);
+            UniversalResourceData resources = frameData.Get<UniversalResourceData>();
+            TextureHandle filtered = RecordLowRes(renderGraph, frameData, TextureHandle.nullHandle,
+                _temporal.FrameIndex, _controls.performance, _controls.intensity, _controls.distanceFalloff,
+                _controls.receiverAlbedo, _controls.debug, out var historyKey, out var tier, out var size,
+                out var backend);
+            if (!filtered.IsValid())
+            {
+                _temporal.CompleteFrame(renderGraph, frameData);
+                return;
+            }
+
+            TextureHandle temporal = _temporal.Resolve(renderGraph, frameData,
+                filtered, SSGITemporalFilter.Signal.DiffuseGI, _controls.temporalBlend, historyKey);
             _temporal.CompleteFrame(renderGraph, frameData);
+
+            TextureHandle resolved = RecordResolveInternal(renderGraph, frameData, temporal, tier, size,
+                _temporal.FrameIndex, _controls.intensity, _controls.distanceFalloff,
+                _controls.receiverAlbedo, _controls.debug, backend);
+            if (!resolved.IsValid())
+                return;
+
+            TextureHandle source = resources.activeColorTexture;
+            var compositeDesc = renderGraph.GetTextureDesc(source);
+            compositeDesc.name = "DiffuseGI.Composite";
+            compositeDesc.clearBuffer = false;
+            TextureHandle composite = renderGraph.CreateTexture(compositeDesc);
+            AddPass(renderGraph, resources, "DiffuseGI.Composite", _material, source, composite, 3,
+                tier, size, _temporal.FrameIndex, resolved, _controls.intensity, _controls.distanceFalloff,
+                _controls.receiverAlbedo, _controls.debug, backend);
+            resources.cameraColor = composite;
+        }
+
+        public TextureHandle RecordIntegratedLowRes(RenderGraph renderGraph, ContextContainer frameData,
+            TextureHandle source, int frameIndex, SSGIQuality performance,
+            out SSGITemporalFilter.HistoryKey historyKey, TextureHandle transparentDepth = default,
+            TextureHandle transparentNormal = default)
+        {
+            return RecordLowRes(renderGraph, frameData, source, frameIndex, performance,
+                1f, 0f, Color.white, DebugMode.Off, out historyKey, out _, out _, out _,
+                transparentDepth, transparentNormal);
+        }
+
+        public TextureHandle RecordResolve(RenderGraph renderGraph, ContextContainer frameData,
+            TextureHandle lowResSignal, SSGIQuality performance, TextureHandle transparentDepth = default,
+            TextureHandle transparentNormal = default)
+        {
+            if (!lowResSignal.IsValid())
+                return TextureHandle.nullHandle;
+            UniversalCameraData camera = frameData.Get<UniversalCameraData>();
+            Vector3Int tier = GetTier(performance);
+            Vector2Int traceRes = GetTraceResolution(
+                camera.cameraTargetDescriptor.width, camera.cameraTargetDescriptor.height, performance);
+            Vector4 size = new Vector4(1f / traceRes.x, 1f / traceRes.y, traceRes.x, traceRes.y);
+            SSGITraceBackend backend = _trace.mode == SSGITraceMode.Ray
+                ? SSGITraceBackend.Ray : SSGITraceBackend.DDA;
+            return RecordResolveInternal(renderGraph, frameData, lowResSignal, tier, size, 0,
+                1f, 0f, Color.white, DebugMode.Off, backend, transparentDepth, transparentNormal);
         }
 
         public TextureHandle RecordIntegrated(RenderGraph renderGraph, ContextContainer frameData,
@@ -131,24 +194,33 @@ public class DiffuseGIFeature : ScriptableRendererFeature
             out SSGITemporalFilter.HistoryKey historyKey, TextureHandle transparentDepth = default,
             TextureHandle transparentNormal = default)
         {
-            return Record(renderGraph, frameData, source, true, frameIndex, performance,
-                1f, 0f, Color.white, DebugMode.Off, out historyKey, transparentDepth, transparentNormal);
+            TextureHandle filtered = RecordLowRes(renderGraph, frameData, source, frameIndex, performance,
+                1f, 0f, Color.white, DebugMode.Off, out historyKey, out var tier, out var size, out var backend,
+                transparentDepth, transparentNormal);
+            if (!filtered.IsValid())
+                return TextureHandle.nullHandle;
+            return RecordResolveInternal(renderGraph, frameData, filtered, tier, size, frameIndex,
+                1f, 0f, Color.white, DebugMode.Off, backend, transparentDepth, transparentNormal);
         }
 
-        private TextureHandle Record(RenderGraph renderGraph, ContextContainer frameData,
-            TextureHandle inputSource, bool integrated, int frameIndex, SSGIQuality performance,
+        private TextureHandle RecordLowRes(RenderGraph renderGraph, ContextContainer frameData,
+            TextureHandle inputSource, int frameIndex, SSGIQuality performance,
             float intensity, float distanceFalloff, Color receiverAlbedo, DebugMode debug,
-            out SSGITemporalFilter.HistoryKey historyKey, TextureHandle transparentDepth = default,
+            out SSGITemporalFilter.HistoryKey historyKey, out Vector3Int tier, out Vector4 size,
+            out SSGITraceBackend backend, TextureHandle transparentDepth = default,
             TextureHandle transparentNormal = default)
         {
             historyKey = default;
+            tier = default;
+            size = default;
+            backend = SSGITraceBackend.DDA;
             UniversalResourceData resources = frameData.Get<UniversalResourceData>();
             UniversalCameraData camera = frameData.Get<UniversalCameraData>();
             if (resources.isActiveTargetBackBuffer || !resources.activeColorTexture.IsValid()
                 || !resources.cameraDepthTexture.IsValid() || !resources.cameraNormalsTexture.IsValid())
                 return TextureHandle.nullHandle;
 
-            SSGITraceBackend backend = _trace.mode == SSGITraceMode.Ray
+            backend = _trace.mode == SSGITraceMode.Ray
                 ? SSGITraceBackend.Ray : SSGITraceBackend.DDA;
             TextureHandle pyramid = TextureHandle.nullHandle;
             int pyramidMipCount = 0;
@@ -166,65 +238,74 @@ public class DiffuseGIFeature : ScriptableRendererFeature
             }
             else
                 _warnedHiZUnavailable = false;
-            Vector3Int tier = GetTier(performance);
-            RenderTextureDescriptor fullDesc = camera.cameraTargetDescriptor;
-            fullDesc.depthBufferBits = 0;
-            fullDesc.msaaSamples = 1;
-            fullDesc.bindMS = false;
-            fullDesc.useMipMap = false;
-            fullDesc.autoGenerateMips = false;
-            fullDesc.enableRandomWrite = false;
-
-            RenderTextureDescriptor giDesc = fullDesc;
+            tier = GetTier(performance);
+            RenderTextureDescriptor giDesc = camera.cameraTargetDescriptor;
+            giDesc.depthBufferBits = 0;
+            giDesc.msaaSamples = 1;
+            giDesc.bindMS = false;
+            giDesc.useMipMap = false;
+            giDesc.autoGenerateMips = false;
+            giDesc.enableRandomWrite = false;
             giDesc.graphicsFormat = UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16B16A16_SFloat;
-            TextureHandle resolved = UniversalRenderer.CreateRenderGraphTexture(renderGraph, giDesc, "DiffuseGI.Resolved", false);
-            giDesc.width = Mathf.Max(1, (fullDesc.width + tier.x - 1) / tier.x);
-            giDesc.height = Mathf.Max(1, (fullDesc.height + tier.x - 1) / tier.x);
+            Vector2Int traceRes = GetTraceResolution(giDesc.width, giDesc.height, performance);
+            giDesc.width = traceRes.x;
+            giDesc.height = traceRes.y;
             TextureHandle trace = UniversalRenderer.CreateRenderGraphTexture(renderGraph, giDesc, "DiffuseGI.Trace", false);
             TextureHandle fine = UniversalRenderer.CreateRenderGraphTexture(renderGraph, giDesc, "DiffuseGI.SpatialFine", false);
             TextureHandle filtered = UniversalRenderer.CreateRenderGraphTexture(renderGraph, giDesc, "DiffuseGI.Filtered", false);
-            Vector4 size = new Vector4(1f / giDesc.width, 1f / giDesc.height, giDesc.width, giDesc.height);
-            TextureHandle source = integrated ? inputSource : resources.activeColorTexture;
+            size = new Vector4(1f / giDesc.width, 1f / giDesc.height, giDesc.width, giDesc.height);
+            TextureHandle source = inputSource.IsValid() ? inputSource : resources.activeColorTexture;
 
-            PassData traceData = AddPass(renderGraph, resources, "DiffuseGI.Trace", source, trace, 0, tier, size, frameIndex, TextureHandle.nullHandle,
+            PassData traceData = AddPass(renderGraph, resources, "DiffuseGI.Trace", _material, source, trace, 0, tier, size, frameIndex, TextureHandle.nullHandle,
                 intensity, distanceFalloff, receiverAlbedo, debug, backend, 1f, pyramid, pyramidMipCount,
                 transparentDepth: transparentDepth, transparentNormal: transparentNormal);
             Vector4 historyFilter = traceData.filterParams;
             historyFilter.w = pyramid.IsValid() ? 1f : 0f;
             historyKey = new SSGITemporalFilter.HistoryKey(backend, traceData.traceParams,
-                historyFilter, new Vector4(tier.x, tier.y, tier.z, 3f), _material.shader.GetInstanceID(),
+                historyFilter, new Vector4(tier.x, tier.y, tier.z, 4f), _material.shader.GetEntityId(),
                 usesTransparentDepth: transparentDepth.IsValid(),
                 usesTransparentNormal: transparentNormal.IsValid());
-            AddPass(renderGraph, resources, "DiffuseGI.SpatialResolve.Fine", trace, fine, 1, tier, size, frameIndex, TextureHandle.nullHandle,
-                intensity, distanceFalloff, receiverAlbedo, debug, backend,
+            AddPass(renderGraph, resources, "DiffuseGI.SpatialResolve.Fine", _material, trace, fine, 1, tier, size, frameIndex, TextureHandle.nullHandle,
+                intensity, distanceFalloff, receiverAlbedo, debug, backend, 1f,
                 transparentDepth: transparentDepth, transparentNormal: transparentNormal);
-            AddPass(renderGraph, resources, "DiffuseGI.SpatialResolve.Coarse", fine, filtered, 1, tier, size, frameIndex, TextureHandle.nullHandle,
+            AddPass(renderGraph, resources, "DiffuseGI.SpatialResolve.Coarse", _coarseMaterial, fine, filtered, 1, tier, size, frameIndex, TextureHandle.nullHandle,
                 intensity, distanceFalloff, receiverAlbedo, debug, backend, 2f,
                 transparentDepth: transparentDepth, transparentNormal: transparentNormal);
-            AddPass(renderGraph, resources, "DiffuseGI.Resolve", filtered, resolved, 2, tier, size, frameIndex, TextureHandle.nullHandle,
+            return filtered;
+        }
+
+        private TextureHandle RecordResolveInternal(RenderGraph renderGraph, ContextContainer frameData,
+            TextureHandle filtered, Vector3Int tier, Vector4 size, int frameIndex,
+            float intensity, float distanceFalloff, Color receiverAlbedo, DebugMode debug,
+            SSGITraceBackend backend, TextureHandle transparentDepth = default,
+            TextureHandle transparentNormal = default)
+        {
+            UniversalResourceData resources = frameData.Get<UniversalResourceData>();
+            UniversalCameraData camera = frameData.Get<UniversalCameraData>();
+            if (resources.isActiveTargetBackBuffer || !resources.activeColorTexture.IsValid()
+                || !resources.cameraDepthTexture.IsValid() || !resources.cameraNormalsTexture.IsValid())
+                return TextureHandle.nullHandle;
+
+            RenderTextureDescriptor resolvedDesc = camera.cameraTargetDescriptor;
+            resolvedDesc.depthBufferBits = 0;
+            resolvedDesc.msaaSamples = 1;
+            resolvedDesc.bindMS = false;
+            resolvedDesc.useMipMap = false;
+            resolvedDesc.autoGenerateMips = false;
+            resolvedDesc.enableRandomWrite = false;
+            resolvedDesc.graphicsFormat = UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16B16A16_SFloat;
+            TextureHandle resolved = UniversalRenderer.CreateRenderGraphTexture(renderGraph, resolvedDesc, "DiffuseGI.Resolved", false);
+            AddPass(renderGraph, resources, "DiffuseGI.Resolve", _material, filtered, resolved, 2, tier, size, frameIndex, TextureHandle.nullHandle,
                 intensity, distanceFalloff, receiverAlbedo, debug, backend,
                 transparentDepth: transparentDepth, transparentNormal: transparentNormal);
-            if (integrated)
-                return resolved;
-
-            TextureHandle temporal = _temporal.Resolve(renderGraph, frameData,
-                resolved, SSGITemporalFilter.Signal.DiffuseGI, _controls.temporalBlend, historyKey);
-            var compositeDesc = renderGraph.GetTextureDesc(resources.activeColorTexture);
-            compositeDesc.name = "DiffuseGI.Composite";
-            compositeDesc.clearBuffer = false;
-            TextureHandle composite = renderGraph.CreateTexture(compositeDesc);
-            AddPass(renderGraph, resources, "DiffuseGI.Composite", source, composite, 3,
-                tier, size, frameIndex, temporal, intensity, distanceFalloff, receiverAlbedo, debug, backend,
-                transparentDepth: transparentDepth, transparentNormal: transparentNormal);
-            resources.cameraColor = composite;
-            return TextureHandle.nullHandle;
+            return resolved;
         }
 
         // ════════════════════════════════════════════════════════════
         //  单阶段记录 — 显式资源依赖与相机独立参数快照
         // ════════════════════════════════════════════════════════════
         private PassData AddPass(RenderGraph graph, UniversalResourceData resources, string name,
-            TextureHandle source, TextureHandle target, int shaderPass, Vector3Int tier, Vector4 size,
+            Material material, TextureHandle source, TextureHandle target, int shaderPass, Vector3Int tier, Vector4 size,
             int frameIndex, TextureHandle signal, float intensity, float distanceFalloff,
             Color receiverAlbedo, DebugMode debug, SSGITraceBackend backend, float spatialStride = 1f,
             TextureHandle pyramid = default, int pyramidMipCount = 0, bool useHiZ = false,
@@ -232,7 +313,7 @@ public class DiffuseGIFeature : ScriptableRendererFeature
         {
             using (var builder = graph.AddRasterRenderPass<PassData>(name, out var data))
             {
-                data.material = _material;
+                data.material = material;
                 data.source = source;
                 data.shaderPass = shaderPass;
                 data.traceParams = new Vector4(Mathf.Clamp(_settings.maxDistance, 0.1f, 50f),
@@ -296,6 +377,7 @@ public class DiffuseGIFeature : ScriptableRendererFeature
                         CoreUtils.SetKeyword(pass.material, "SSGI_TRACE_HIZ", pass.useHiZ);
                         pass.material.SetInt(Settings.PyramidMipCountID, pass.pyramidMipCount);
                         pass.material.SetVector(Settings.PyramidSizeID, pass.pyramidSize);
+                        pass.material.SetInt(Settings.FrameIndexID, pass.frameIndex);
                         if (pass.pyramid.IsValid())
                             context.cmd.SetGlobalTexture(Settings.PyramidID, pass.pyramid);
                     }
@@ -307,7 +389,6 @@ public class DiffuseGIFeature : ScriptableRendererFeature
                     pass.material.SetInt(Settings.RayCountID, pass.rayCount);
                     pass.material.SetInt(Settings.StepCountID, pass.stepCount);
                     pass.material.SetInt(Settings.DebugModeID, pass.debugMode);
-                    pass.material.SetInt(Settings.FrameIndexID, pass.frameIndex);
                     CoreUtils.SetKeyword(pass.material, "SSGI_TRANSPARENT_DEPTH", pass.transparentDepth.IsValid());
                     CoreUtils.SetKeyword(pass.material, "SSGI_TRANSPARENT_NORMAL", pass.transparentNormal.IsValid());
                     SSGITransparentDepth.Bind(context.cmd, pass.transparentDepth, pass.transparentNormal);
@@ -319,7 +400,11 @@ public class DiffuseGIFeature : ScriptableRendererFeature
             }
         }
 
-        public void Release() => _temporal?.Release();
+        public void Release()
+        {
+            _temporal?.Release();
+            CoreUtils.Destroy(_coarseMaterial);
+        }
 
     }
 

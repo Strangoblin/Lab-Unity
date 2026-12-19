@@ -131,8 +131,9 @@ float4 DiffuseGI_Gather(float2 uv)
         float2 edge = abs(hit.uv * 2.0 - 1.0);
         float confidence = saturate(1.0 - pow(max(edge.x, edge.y), 4.0));
         float attenuation = rcp(1.0 + hit.distance * hit.distance * max(_GITraceParams.w, 0.0));
-        float3 radiance = SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, hit.uv, 0).rgb;
-        sum += float4(max(radiance, 0.0) * confidence * attenuation, confidence);
+        float3 radiance = SST_ClampAndSanitizeColor(
+            SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, hit.uv, 0).rgb, 32.0);
+        sum += float4(radiance * confidence * attenuation, confidence);
     }
     return sum / rayCount;
 }
@@ -163,7 +164,7 @@ float4 DiffuseGI_SpatialResolve(float2 uv)
         return 0.0;
     normalWS = normalize(normalWS);
     float centerDepth = SST_EyeDepth(rawDepth);
-    return SSGISpatial_Resolve(uv, _GISourceSize.xy, _GIFilterParams.z,
+    return SSGISpatial_Resolve3x3(uv, _GISourceSize.xy, _GIFilterParams.z,
         centerDepth, normalWS, 2.0, 32.0, true, 0.0);
 }
 
@@ -190,9 +191,12 @@ float4 DiffuseGI_Resolve(float2 uv)
         float2 sampleUV = (basePixel + offset + 0.5) * _GISourceSize.xy;
         if (any(sampleUV <= 0.0) || any(sampleUV >= 1.0))
             continue;
+        float4 sampleValue = SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_PointClamp, sampleUV, 0);
+        if (sampleValue.a < 0.0)
+            continue;
         float2 bilinear = lerp(1.0 - fraction, fraction, offset);
         float weight = bilinear.x * bilinear.y * DiffuseGI_GuideWeight(sampleUV, centerDepth, normalWS);
-        sum += SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_PointClamp, sampleUV, 0) * weight;
+        sum += sampleValue * weight;
         totalWeight += weight;
     }
     return totalWeight > 0.0001 ? sum / totalWeight : 0.0;

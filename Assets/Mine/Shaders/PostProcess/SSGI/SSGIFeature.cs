@@ -2,6 +2,7 @@
 //  SSGI Feature — shared opaque input and one lighting composite.
 // ════════════════════════════════════════════════════════════════
 using System;
+using Mine.Rendering;
 using Mine.SSVGI;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -97,12 +98,23 @@ public class SSGIFeature : ScriptableRendererFeature
     {
         public OpaqueColorPass()
         {
-            renderPassEvent = RenderPassEvent.AfterRenderingSkybox;
+            // Run at BeforeRenderingTransparents (after TransparentCameraPass at -1) so we can
+            // reuse TransparentFeature's pre-transparent HDR snapshot instead of copying twice.
+            renderPassEvent = RenderPassEvent.BeforeRenderingTransparents;
             requiresIntermediateTexture = true;
         }
 
         public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
         {
+            var inputs = frameData.GetOrCreate<FrameInputs>();
+            TextureHandle sharedOpaque = TransparentFrameResources.Get(frameData).ColorBeforeTransparents;
+            if (sharedOpaque.IsValid())
+            {
+                inputs.opaqueColor = sharedOpaque;
+                inputs.opaqueColorHasClouds = SSCFeature.CloudComposited;
+                return;
+            }
+
             var resources = frameData.Get<UniversalResourceData>();
             var source = resources.activeColorTexture;
             if (resources.isActiveTargetBackBuffer || !source.IsValid())
@@ -115,7 +127,6 @@ public class SSGIFeature : ScriptableRendererFeature
             desc.clearBuffer = false;
             var snapshot = graph.CreateTexture(desc);
             graph.AddBlitPass(source, snapshot, Vector2.one, Vector2.zero, passName: desc.name);
-            var inputs = frameData.GetOrCreate<FrameInputs>();
             inputs.opaqueColor = snapshot;
             inputs.opaqueColorHasClouds = SSCFeature.CloudComposited;
         }
@@ -396,7 +407,29 @@ public class SSGIFeature : ScriptableRendererFeature
                     history.PauseVertexUpdates();
                 history.vertexOnlySettings = requested;
             }
-            bool due = history != null && history.NeedsVertexUpdate((uint)interval, manager.ReceiverRevision);
+            // Pure Screen diffuse runs Temporal at trace resolution before bilateral upsample,
+            // cutting history VRAM and temporal shading cost by up to 16x without touching VGI.
+            if (history == null)
+            {
+                Vector2Int traceRes = DiffuseGIFeature.GetTraceResolution(
+                    camera.cameraTargetDescriptor.width, camera.cameraTargetDescriptor.height,
+                    _settings.performance.diffuseGI);
+                bool screenTrace = _temporal.ScheduleDiffuse(graph, resources, interval, settings, false,
+                    out int screenSample, traceRes.x, traceRes.y);
+                SSGITemporalFilter.HistoryKey screenKey = default;
+                TextureHandle lowRes = screenTrace
+                    ? _diffusePass.RecordIntegratedLowRes(graph, frameData, source, screenSample,
+                        _settings.performance.diffuseGI, out screenKey, transparentDepth, transparentNormal)
+                    : TextureHandle.nullHandle;
+                TextureHandle lowResTemporal = _temporal.Resolve(graph, frameData, lowRes,
+                    SSGITemporalFilter.Signal.DiffuseGI, _settings.temporal.diffuseGI, screenKey);
+                return lowResTemporal.IsValid()
+                    ? _diffusePass.RecordResolve(graph, frameData, lowResTemporal,
+                        _settings.performance.diffuseGI, transparentDepth, transparentNormal)
+                    : TextureHandle.nullHandle;
+            }
+
+            bool due = history.NeedsVertexUpdate((uint)interval, manager.ReceiverRevision);
             // Pure Vertex has no screen history to reproject. Its observation clock is
             // independent of motion vectors and the shared screen ping-pong buffers.
             int sample = vertexOnly ? (int)history.vertexObservations : 0;
@@ -407,9 +440,8 @@ public class SSGIFeature : ScriptableRendererFeature
                     _settings.performance.diffuseGI, out key, transparentDepth, transparentNormal)
                 : TextureHandle.nullHandle;
 
-            if (history != null)
-                vertexDiffuse = RecordVertexDiffuse(graph, resources, camera, manager, history,
-                    diffuse, key, (uint)interval, dt);
+            vertexDiffuse = RecordVertexDiffuse(graph, resources, camera, manager, history,
+                diffuse, key, (uint)interval, dt);
             return vertexOnly ? TextureHandle.nullHandle :
                 _temporal.Resolve(graph, frameData, diffuse, SSGITemporalFilter.Signal.DiffuseGI,
                     _settings.temporal.diffuseGI, key);

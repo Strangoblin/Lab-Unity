@@ -71,6 +71,16 @@ float3 SST_OffsetTraceOrigin(float3 positionWS, float3 normalWS, float3 viewDire
     return positionWS + normalWS * normalBias - viewDirectionWS * viewBias;
 }
 
+// Hue-preserving HDR ceiling and NaN/Inf sanitization (prevents firefly accumulation).
+float3 SST_ClampAndSanitizeColor(float3 color, float maxChannelLimit)
+{
+    color = (color >= 0.0 && color <= 65504.0) ? color : 0.0;
+    float peak = max(color.r, max(color.g, color.b));
+    if (peak > maxChannelLimit)
+        color *= maxChannelLimit * rcp(peak);
+    return color;
+}
+
 // ════════════════════════════════════════════════════════════════
 //  Hit-surface closure — 命中面朝向判定的前提检验。
 //

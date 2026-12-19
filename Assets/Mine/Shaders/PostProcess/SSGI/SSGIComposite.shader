@@ -41,28 +41,45 @@ Shader "PostProcess/SSGI/Composite"
             return scene;
         normalWS = normalize(normalWS);
 
-        float visibility = 1.0;
-        if (_SSGIModuleFlags.x > 0.5)
-            visibility = saturate(SAMPLE_TEXTURE2D_X_LOD(_SSGIAOTexture, sampler_PointClamp, uv, 0).r);
-        if (_SSGIDebugMode > 0.5 && _SSGIDebugMode < 1.5)
-            return float4(visibility.xxx, 1.0);
+        if (_SSGIDebugMode > 0.5)
+        {
+            if (_SSGIDebugMode < 1.5)
+            {
+                float dbgVisibility = _SSGIModuleFlags.x > 0.5
+                    ? saturate(SAMPLE_TEXTURE2D_X_LOD(_SSGIAOTexture, sampler_PointClamp, uv, 0).r)
+                    : 1.0;
+                return float4(dbgVisibility.xxx, 1.0);
+            }
+            if (_SSGIDebugMode < 2.5)
+            {
+                float3 dbgDiffuse = _SSGIModuleFlags.y > 0.5
+                    ? max(SAMPLE_TEXTURE2D_X_LOD(_SSGIDiffuseTexture, sampler_PointClamp, uv, 0).rgb, 0.0)
+                    : 0.0;
+                if (_SSGIModuleFlags.w > 0.5)
+                {
+                    float4 vertexDiffuse = SAMPLE_TEXTURE2D_X_LOD(_SSGIVertexDiffuseTexture, sampler_PointClamp, uv, 0);
+                    dbgDiffuse = lerp(dbgDiffuse, max(vertexDiffuse.rgb, 0.0), saturate(vertexDiffuse.a));
+                }
+                return float4(dbgDiffuse, 1.0);
+            }
+            float3 dbgReflection = _SSGIModuleFlags.z > 0.5
+                ? max(SAMPLE_TEXTURE2D_X_LOD(_SSGISpecularTexture, sampler_LinearClamp, uv, 0).rgb, 0.0)
+                : 0.0;
+            return float4(dbgReflection, 1.0);
+        }
 
-        float3 diffuse = 0.0;
-        if (_SSGIModuleFlags.y > 0.5)
-            diffuse = max(SAMPLE_TEXTURE2D_X_LOD(_SSGIDiffuseTexture, sampler_PointClamp, uv, 0).rgb, 0.0);
+        float visibility = _SSGIModuleFlags.x > 0.5
+            ? saturate(SAMPLE_TEXTURE2D_X_LOD(_SSGIAOTexture, sampler_PointClamp, uv, 0).r)
+            : 1.0;
+
+        float3 diffuse = _SSGIModuleFlags.y > 0.5
+            ? max(SAMPLE_TEXTURE2D_X_LOD(_SSGIDiffuseTexture, sampler_PointClamp, uv, 0).rgb, 0.0)
+            : 0.0;
         if (_SSGIModuleFlags.w > 0.5)
         {
             float4 vertexDiffuse = SAMPLE_TEXTURE2D_X_LOD(_SSGIVertexDiffuseTexture, sampler_PointClamp, uv, 0);
             diffuse = lerp(diffuse, max(vertexDiffuse.rgb, 0.0), saturate(vertexDiffuse.a));
         }
-        if (_SSGIDebugMode > 1.5 && _SSGIDebugMode < 2.5)
-            return float4(diffuse, 1.0);
-
-        float3 reflection = 0.0;
-        if (_SSGIModuleFlags.z > 0.5)
-            reflection = max(SAMPLE_TEXTURE2D_X_LOD(_SSGISpecularTexture, sampler_LinearClamp, uv, 0).rgb, 0.0);
-        if (_SSGIDebugMode > 2.5)
-            return float4(reflection, 1.0);
 
         float aoFactor = 1.0 - saturate((1.0 - visibility) * _SSGIParams.x);
         float3 color = scene.rgb * aoFactor;
@@ -70,6 +87,7 @@ Shader "PostProcess/SSGI/Composite"
 
         if (_SSGIModuleFlags.z > 0.5)
         {
+            float3 reflection = max(SAMPLE_TEXTURE2D_X_LOD(_SSGISpecularTexture, sampler_LinearClamp, uv, 0).rgb, 0.0);
             float3 positionWS = SST_WorldPosition(uv, rawDepth);
             float3 viewToCameraWS = GetWorldSpaceNormalizeViewDir(positionWS);
             float fresnel = 0.04 + 0.96 * pow(1.0 - saturate(dot(normalWS, viewToCameraWS)), 5.0);

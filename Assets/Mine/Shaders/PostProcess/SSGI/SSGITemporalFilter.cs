@@ -3,6 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
@@ -68,6 +69,8 @@ internal sealed class SSGITemporalFilter
         public readonly HistoryKey[] keys = new HistoryKey[3];
         public readonly Vector4[] depthLayouts = new Vector4[3];
         public readonly Vector4[] depthScales = new Vector4[3];
+        public readonly int[] colorWidth = new int[3];
+        public readonly int[] colorHeight = new int[3];
         public int width;
         public int height;
         public int frameIndex;
@@ -96,24 +99,29 @@ internal sealed class SSGITemporalFilter
             Release();
             width = targetWidth;
             height = targetHeight;
-            depth[0] = Allocate(width, height, RenderTextureFormat.RHalf, $"SSGI_DepthA_{cameraId}");
-            depth[1] = Allocate(width, height, RenderTextureFormat.RHalf, $"SSGI_DepthB_{cameraId}");
+            depth[0] = Allocate(width, height, GraphicsFormat.R16_SFloat, FilterMode.Point, $"SSGI_DepthA_{cameraId}");
+            depth[1] = Allocate(width, height, GraphicsFormat.R16_SFloat, FilterMode.Point, $"SSGI_DepthB_{cameraId}");
         }
 
-        public void EnsureColor(Signal signal, EntityId cameraId)
+        public void EnsureColor(Signal signal, int targetColorWidth, int targetColorHeight, EntityId cameraId)
         {
             int channel = (int)signal;
-            if (IsUsable(color[channel, 0]) && IsUsable(color[channel, 1]))
+            int w = targetColorWidth > 0 ? targetColorWidth : width;
+            int h = targetColorHeight > 0 ? targetColorHeight : height;
+            if (colorWidth[channel] == w && colorHeight[channel] == h
+                && IsUsable(color[channel, 0]) && IsUsable(color[channel, 1]))
                 return;
             for (int side = 0; side < 2; ++side)
             {
                 color[channel, side]?.Release();
                 color[channel, side] = null;
             }
-            RenderTextureFormat format = signal == Signal.AO
-                ? RenderTextureFormat.RHalf : RenderTextureFormat.ARGBHalf;
-            color[channel, 0] = Allocate(width, height, format, $"SSGI_{signal}_A_{cameraId}");
-            color[channel, 1] = Allocate(width, height, format, $"SSGI_{signal}_B_{cameraId}");
+            GraphicsFormat format = SelectColorFormat(signal);
+            FilterMode filter = signal == Signal.AO ? FilterMode.Point : FilterMode.Bilinear;
+            color[channel, 0] = Allocate(w, h, format, filter, $"SSGI_{signal}_A_{cameraId}");
+            color[channel, 1] = Allocate(w, h, format, filter, $"SSGI_{signal}_B_{cameraId}");
+            colorWidth[channel] = w;
+            colorHeight[channel] = h;
             valid[channel] = false;
         }
 
@@ -133,6 +141,8 @@ internal sealed class SSGITemporalFilter
                 keys[channel] = default;
                 depthLayouts[channel] = default;
                 depthScales[channel] = default;
+                colorWidth[channel] = 0;
+                colorHeight[channel] = 0;
             }
             for (int side = 0; side < 2; ++side)
             {
@@ -238,7 +248,7 @@ internal sealed class SSGITemporalFilter
         bool consecutive = history.lastFrame >= 0 && Time.frameCount - history.lastFrame <= 2;
         bool stableCamera = MatrixDifference(
             history.previousViewProjection, history.currentViewProjection) < 4f;
-        history.stable = consecutive && stableCamera && history.hasMotion;
+        history.stable = consecutive && stableCamera;
         for (int channel = 0; channel < 3; ++channel)
             history.written[channel] = false;
         history.produced = false;
@@ -248,7 +258,7 @@ internal sealed class SSGITemporalFilter
 
     // Advance once per camera request, including multiple requests in one Unity frame.
     public bool ScheduleDiffuse(RenderGraph graph, UniversalResourceData resources, int interval,
-        int settings, bool force, out int sample)
+        int settings, bool force, out int sample, int colorWidth = 0, int colorHeight = 0)
     {
         sample = FrameIndex;
         if (_active == null)
@@ -265,7 +275,7 @@ internal sealed class SSGITemporalFilter
             return interval == 1;
         }
 
-        PrepareHistory(graph, resources, Signal.DiffuseGI);
+        PrepareHistory(graph, resources, Signal.DiffuseGI, colorWidth, colorHeight);
         if (h.diffuseInterval != interval || h.diffuseSettings != settings || !h.valid[channel])
         {
             h.diffuseInterval = interval;
@@ -288,11 +298,12 @@ internal sealed class SSGITemporalFilter
         && _active.lastSignalFrame[channel] >= 0 && Time.frameCount - _active.lastSignalFrame[channel] <= 2
         && _active.lastColorSide[channel] == (_active.frameIndex & 1);
 
-    void PrepareHistory(RenderGraph graph, UniversalResourceData resources, Signal signal)
+    void PrepareHistory(RenderGraph graph, UniversalResourceData resources, Signal signal,
+        int colorWidth = 0, int colorHeight = 0)
     {
         int channel = (int)signal;
         _active.Ensure(_active.targetWidth, _active.targetHeight, _cameraId);
-        _active.EnsureColor(signal, _cameraId);
+        _active.EnsureColor(signal, colorWidth, colorHeight, _cameraId);
         TextureDesc depth = graph.GetTextureDesc(resources.cameraDepthTexture);
         var layout = new Vector4(depth.width, depth.height, depth.slices, (float)depth.dimension);
         Vector4 rtScale = RTHandles.rtHandleProperties.rtHandleScale;
@@ -320,8 +331,17 @@ internal sealed class SSGITemporalFilter
             return current;
         }
         UniversalResourceData resources = frameData.Get<UniversalResourceData>();
-        if (!scheduled)
-            PrepareHistory(graph, resources, signal);
+        int targetColorWidth = _active.colorWidth[channel];
+        int targetColorHeight = _active.colorHeight[channel];
+        if (!reuse && current.IsValid())
+        {
+            TextureDesc currentDesc = graph.GetTextureDesc(current);
+            targetColorWidth = currentDesc.width;
+            targetColorHeight = currentDesc.height;
+        }
+        if (!scheduled || targetColorWidth != _active.colorWidth[channel]
+            || targetColorHeight != _active.colorHeight[channel])
+            PrepareHistory(graph, resources, signal, targetColorWidth, targetColorHeight);
         if (!reuse && !historyKey.Equals(_active.keys[channel]))
         {
             _active.valid[channel] = false;
@@ -449,15 +469,31 @@ internal sealed class SSGITemporalFilter
         }
     }
 
-    static RTHandle Allocate(int width, int height,
-        RenderTextureFormat format, string textureName)
+    static GraphicsFormat SelectColorFormat(Signal signal)
     {
-        var texture = new RenderTexture(width, height, 0, format)
+        if (signal == Signal.AO)
+            return GraphicsFormat.R16_SFloat;
+        if (signal == Signal.SpecularGI
+            && SystemInfo.IsFormatSupported(GraphicsFormat.B10G11R11_UFloatPack32, GraphicsFormatUsage.Render))
+            return GraphicsFormat.B10G11R11_UFloatPack32;
+        return GraphicsFormat.R16G16B16A16_SFloat;
+    }
+
+    static RTHandle Allocate(int width, int height,
+        GraphicsFormat format, FilterMode filterMode, string textureName)
+    {
+        var descriptor = new RenderTextureDescriptor(width, height, format, 0)
+        {
+            msaaSamples = 1,
+            useMipMap = false,
+            autoGenerateMips = false,
+            enableRandomWrite = false
+        };
+        var texture = new RenderTexture(descriptor)
         {
             name = textureName,
             hideFlags = HideFlags.HideAndDontSave,
-            filterMode = format == RenderTextureFormat.RHalf
-                ? FilterMode.Point : FilterMode.Bilinear,
+            filterMode = filterMode,
             wrapMode = TextureWrapMode.Clamp
         };
         texture.Create();
