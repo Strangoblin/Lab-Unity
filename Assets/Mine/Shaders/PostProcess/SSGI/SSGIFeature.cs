@@ -84,8 +84,13 @@ public class SSGIFeature : ScriptableRendererFeature
     sealed class FrameInputs : ContextItem
     {
         public TextureHandle opaqueColor;
+        public bool opaqueColorHasClouds;
 
-        public override void Reset() => opaqueColor = TextureHandle.nullHandle;
+        public override void Reset()
+        {
+            opaqueColor = TextureHandle.nullHandle;
+            opaqueColorHasClouds = false;
+        }
     }
 
     sealed class OpaqueColorPass : ScriptableRenderPass
@@ -110,7 +115,9 @@ public class SSGIFeature : ScriptableRendererFeature
             desc.clearBuffer = false;
             var snapshot = graph.CreateTexture(desc);
             graph.AddBlitPass(source, snapshot, Vector2.one, Vector2.zero, passName: desc.name);
-            frameData.GetOrCreate<FrameInputs>().opaqueColor = snapshot;
+            var inputs = frameData.GetOrCreate<FrameInputs>();
+            inputs.opaqueColor = snapshot;
+            inputs.opaqueColorHasClouds = SSCFeature.CloudComposited;
         }
     }
 
@@ -228,7 +235,10 @@ public class SSGIFeature : ScriptableRendererFeature
                 return;
 
             TextureHandle scene = resources.activeColorTexture;
-            TextureHandle opaqueColor = frameData.GetOrCreate<FrameInputs>().opaqueColor;
+            FrameInputs frameInputs = frameData.GetOrCreate<FrameInputs>();
+            TextureHandle opaqueColor = frameInputs.opaqueColor;
+            bool opaqueHasClouds = opaqueColor.IsValid()
+                ? frameInputs.opaqueColorHasClouds : SSCFeature.CloudComposited;
             if (!opaqueColor.IsValid())
                 opaqueColor = scene;
 
@@ -259,7 +269,8 @@ public class SSGIFeature : ScriptableRendererFeature
                     _settings.performance.specularGI, _settings.specularGI.roughness,
                     out specularHistoryKey,
                     specularUsesTransparents ? transparentDepth : default,
-                    specularUsesTransparents ? transparentNormal : default) : TextureHandle.nullHandle;
+                    specularUsesTransparents ? transparentNormal : default,
+                    opaqueHasClouds) : TextureHandle.nullHandle;
 
             if (ao.IsValid())
                 ao = _temporal.Resolve(graph, frameData, ao,

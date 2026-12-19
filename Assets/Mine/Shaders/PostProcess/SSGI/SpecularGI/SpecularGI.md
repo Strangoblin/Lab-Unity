@@ -42,6 +42,8 @@ Trace 的 Alpha 保存 `screenConfidence`，供 Screen/Sky Source 调试；时�
 | Technical | Normal Bias | 0.03 | 射线起点法线偏移 |
 | Performance | Performance | Medium | Trace 分辨率与步数档位 |
 | Technical · Material Approximation | Roughness | 0.1 | 0 附近退化为确定性镜面射线；独立 Feature 当前资产为 0.1 |
+| Technical · Environment | Screen Sky Reflection | true | 倒数第二兜底：画面内天空盒无穷远投影采样，被遮挡或出界时平滑回退默认环境图 |
+| Technical · Environment | Screen Cloud Reflection | true | 联动 `SSCFeature`：无论距离均对穿过云盒的反射射线采样 `_SSCCloudTexture` 并按前后关系预乘合成 |
 | Artistic | Intensity | 1 | 0–10 的最终 Fresnel 合成强度；混合权重仍饱和到 1 |
 | Temporal | Temporal Blend | 0.95 | 有效历史的最大权重 |
 
@@ -53,7 +55,7 @@ Trace 的 Alpha 保存 `screenConfidence`，供 Screen/Sky Source 调试；时�
 
 Trace 宽高按各档除数向上取整；High 的 Diffuse 使用 1/3，Specular 和 AO 使用 1/2。
 
-几何复用 `Special/HLSL/RayProcessor/RayStepFunction.hlsl` / `ScreenSpaceTraceFunction.hlsl`，经 SST 壳调用。Specular 的 DDA 路径采用专属的近密远疏远景步进（`SpecularGI_TraceDDADistant`）：按投影长度自适应曲线 $f(u)=a\cdot u+(1-a)\cdot u^2$ 保持近处约 1.5–2 像素步幅并平滑延展至远距，配合随眼深缩放的自适应厚度 $\tau_{\text{eff}}(z)=\tau_{\text{base}}(1+0.4z)$、8 次二分与残差区间容差、允许天空建立前向括号以及穿透前景背面后继续步进（单射线最多 3 次二分）。`RAY` 与实验性 `HiZ` 暂保留原公共库路径，后续分阶段扩展远景兼容。不同后端的采样位置不同，均可能漏掉薄前景；合同见 [统一说明](../SSGI.md#几何追踪后端)。
+几何复用 `Special/HLSL/RayProcessor/RayStepFunction.hlsl` / `ScreenSpaceTraceFunction.hlsl`，经 SST 壳调用。Specular 的 DDA 路径采用专属的近密远疏远景步进（`SpecularGI_TraceDDADistant`）：按投影长度自适应曲线 $f(u)=a\cdot u+(1-a)\cdot u^2$ 保持近处约 1.5–2 像素步幅并平滑延展至远距，配合随眼深缩放的自适应厚度 $\tau_{\text{eff}}(z)=\tau_{\text{base}}(1+0.4z)$、8 次二分与残差区间容差、允许天空建立前向括号以及穿透前景背面后继续步进（单射线最多 3 次二分）。`HiZ` 路径调用 `SST_TraceHiZExPrepared` → `ScreenTrace_TraceHiZEx`，使用 Cell-Boundary 保守单元格求交、深度平面前推、同款深度自适应厚度（`0.4` 系数）、跨天空前向括号、前景背面穿透继续步进与宽遮挡预算保护；`RAY` 保留原公共库基线路径。不同后端的采样位置不同；合同见 [统一说明](../SSGI.md#几何追踪后端)。
 
 ## 历史与调试
 
@@ -66,8 +68,8 @@ Trace 宽高按各档除数向上取整；High 的 Diffuse 使用 1/3，Specular
 测试场景：`Assets/Mine/Shaders/PostProcess/SSGI/Test/SSGIDistantReflectionTest.unity`（覆盖 6m–22m 近景与悬空前景遮挡、110m 落地拱门、350m–900m 远景网格与地平线天空间隙）。
 
 - [x] **阶段 1 — DDA 近密远疏与掠射角上采样修复（已完成）**：`SpecularGITrace.hlsl` 实现 DDA 近密远疏变步长、深度自适应厚度、跨天空前向括号与前景背面不早退；`SpecularGIFeature.cs` 放宽 `maxDistance` 至 `1–2000`；`SpecularGIFilter.hlsl` 修复掠射地平线上采样深度权重塌陷、有效表面回退与镜面粗糙度自适应滤波。
-- [ ] **阶段 2 — HiZ 远景兼容优化（下一步）**：为 SpecularGI 的 HiZ 追踪接入深度自适应厚度、跨天空前向括号、前景背面穿透继续步进及预算保护，并在测试场景与既有 HiZ 回归中验证。
-- [ ] **阶段 3 — 画面内天空盒与体积云反射（规划中）**：在屏幕网格追踪未命中后，对反射方向做无穷远消逝点投影（或可选低空云层高度平面求交），校验屏幕内纯净天空像素与边缘淡出后采样画面内天空/体积云颜色，屏幕外或被遮挡区域平滑回退默认环境图 `_GlossyEnvironmentCubeMap`。
+- [x] **阶段 2 — HiZ 远景兼容与全链路优化（已完成）**：`ScreenSpaceTraceFunction.hlsl` 升级为保守 Cell-Boundary 精确求交与深度平面前推 Hi-Z（`ScreenTrace_TraceHiZEx`），直接读取金字塔 mip 0 省去重复解码与二分；`SpecularGITrace.hlsl` 接入深度自适应厚度（`0.4` 系数）、跨天空前向括号、前景背面穿透继续步进与宽遮挡预算保护，并复用同帧 `ScreenTraceContext`；`ScreenSpaceDepthPyramid` 升级为 LDS 多级合并降采样与 UAV-to-UAV 归约（全分辨率合并为 2 个 RenderGraph Compute Pass，保障 D3D12 逐级 UAV 同步）；`ScreenSpaceTrace.hlsl` 与 `SpecularGI.shader` 新增 `SST_SnapToDepthPixelCenter` 与 `SST_OffsetTraceOrigin`，根除低分辨率深度亚像素错位及仰视掠射下地平线横向缺失带。
+- [x] **阶段 3 — 画面内天空盒与 SSC 体积云反射（已完成）**：`SpecularGIFeature.Settings` 提供 `Screen Sky Reflection` 与 `Screen Cloud Reflection` 两个独立开关（仅作用于 SpecularGI，不改 DiffuseGI）。`SSCFeature` 发布只读云层几何/尺寸与已合成标志 `CloudComposited`，避免重复叠加；体积云（`SSGI_SCREEN_CLOUDS`）对所有穿过云盒的反射射线无论距离均做有限高度 AABB 视差投影与深度遮挡校验，预乘叠加于天空及云后远景网格之前；画面内天空盒（`SSGI_SCREEN_SKY`）作为倒数第二兜底，通过无穷远投影 + 2×2 纯净天空深度校验防止前景轮廓渗色，高粗糙度与屏幕边缘平滑回退倒数第一兜底 `_GlossyEnvironmentCubeMap`。已在 Unity 6 / D3D12 实机完成 `Auroras.mat` 动态天空盒、SSC 体积云、防重复合成、粗糙度衰减与 1080p 耗时验证（+0.055 ms）。
 
 几何/质量、Roughness、默认环境纹理引用、`updateCount` 或 HDR 解码参数变化只失效 Specular 旧颜色资格，不清空/重新分配历史；最终强度与非零 Temporal Blend 不失效。统一 Trace 模式切换同时影响 Diffuse 与 Specular，各自拒绝旧历史。`updateCount` 只反映 Unity 暴露的更新计数，不能保证检测每一种原地 GPU 内容更新。逐帧签名与独立/统一调用路径相同。原 RAY 三档回归最大 RGB 差异为 0；当前增量与历史逐格的验证区别见 [统一说明](../SSGI.md)。
 

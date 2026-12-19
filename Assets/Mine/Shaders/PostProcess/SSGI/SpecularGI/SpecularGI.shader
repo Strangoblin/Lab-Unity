@@ -14,10 +14,14 @@ Shader "PostProcess/SpecularGI"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
 
     TEXTURE2D_X(_SpecularGITexture);
+    TEXTURE2D_X(_SSCCloudTexture);
 
     CBUFFER_START(UnityPerMaterial)
         float4 _TraceParams;
         float4 _SSGIPyramidSize;
+        float4 _SSGICloudCenterMiddle;
+        float4 _SSGICloudSize;
+        float4 _SSGICloudTexSize;
         int _SSGIPyramidMipCount;
         float _Roughness;
         float _Intensity;
@@ -50,12 +54,13 @@ Shader "PostProcess/SpecularGI"
     half4 Frag_Trace(Varyings input) : SV_Target
     {
         float2 uv = input.texcoord;
+        float2 sampleUV = SST_SnapToDepthPixelCenter(uv);
         float rawDepth;
         float3 normalWS;
-        if (!SpecularGI_Receiver(uv, rawDepth, normalWS))
+        if (!SpecularGI_Receiver(sampleUV, rawDepth, normalWS))
             return 0.0;
 
-        float3 positionWS = SST_WorldPosition(uv, rawDepth);
+        float3 positionWS = SST_WorldPosition(sampleUV, rawDepth);
         normalWS = normalize(normalWS);
         float3 viewDirectionWS = -GetWorldSpaceNormalizeViewDir(positionWS);
         if (dot(normalWS, -viewDirectionWS) <= 0.0)
@@ -65,13 +70,16 @@ Shader "PostProcess/SpecularGI"
         if (dot(normalWS, rayDirectionWS) <= 0.0001)
             rayDirectionWS = normalize(reflect(viewDirectionWS, normalWS));
 
-        float3 originWS = positionWS + normalWS * _TraceParams.z;
-        SpecularTraceResult screenResult = SpecularGI_TraceScreen(
+        float3 originWS = SST_OffsetTraceOrigin(
+            positionWS, normalWS, viewDirectionWS, SST_EyeDepth(rawDepth), _TraceParams.z);
+        ScreenTraceContext traceContext = SST_CreateTraceContext();
+        SpecularTraceResult screenResult = SpecularGI_TraceScreenPrepared(
             originWS,
             rayDirectionWS,
             _TraceParams.x,
             _TraceParams.y,
-            (int)_TraceParams.w);
+            (int)_TraceParams.w,
+            traceContext);
 
         float3 screenRadiance = screenResult.valid
             ? SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, screenResult.uv, 0).rgb
@@ -79,7 +87,6 @@ Shader "PostProcess/SpecularGI"
         float screenConfidence = screenResult.valid ? screenResult.confidence : 0.0;
 
         #if defined(SSGI_TRANSPARENT_DEPTH)
-        ScreenTraceContext traceContext = SST_CreateTraceContext();
         float bias = max(_TraceParams.z, 0.001);
         float endDistance = screenResult.opaqueHit ? screenResult.distance - bias : _TraceParams.x;
         if (SSGI_TraceTransparent(originWS, rayDirectionWS, bias, endDistance,
@@ -87,8 +94,29 @@ Shader "PostProcess/SpecularGI"
             screenConfidence = 0.0;
         #endif
 
-        float3 skyRadiance = SpecularGI_SampleSky(rayDirectionWS);
-        float3 radiance = lerp(skyRadiance, screenRadiance, screenConfidence);
+        // Fallback chain: screen geometry -> (volumetric clouds at any distance) -> screen skybox -> cubemap.
+        float3 envRadiance = SpecularGI_SampleSky(rayDirectionWS);
+        #if defined(SSGI_SCREEN_SKY)
+            float3 screenSkyColor;
+            float screenSkyWeight = SpecularGI_SampleScreenSky(rayDirectionWS, traceContext, screenSkyColor);
+            envRadiance = lerp(envRadiance, screenSkyColor, screenSkyWeight);
+        #endif
+
+        #if defined(SSGI_SCREEN_CLOUDS)
+            float cloudEnter, cloudExit;
+            float4 screenCloud = SpecularGI_SampleScreenCloud(
+                originWS, rayDirectionWS, traceContext, cloudEnter, cloudExit);
+            envRadiance = envRadiance * (1.0 - saturate(screenCloud.a)) + screenCloud.rgb;
+            if (screenResult.opaqueHit && cloudEnter < screenResult.distance)
+            {
+                float meshCloudFactor = saturate(
+                    (screenResult.distance - cloudEnter) / max(cloudExit - cloudEnter, 0.001));
+                float4 meshCloud = screenCloud * meshCloudFactor;
+                screenRadiance = screenRadiance * (1.0 - saturate(meshCloud.a)) + meshCloud.rgb;
+            }
+        #endif
+
+        float3 radiance = lerp(envRadiance, screenRadiance, screenConfidence);
         return float4(radiance, screenConfidence);
     }
 
@@ -160,6 +188,8 @@ Shader "PostProcess/SpecularGI"
             #pragma multi_compile_local_fragment _ SSGI_TRACE_RAY SSGI_TRACE_HIZ
             #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_DEPTH
             #pragma multi_compile_local_fragment _ SSGI_TRANSPARENT_NORMAL
+            #pragma multi_compile_local_fragment _ SSGI_SCREEN_SKY
+            #pragma multi_compile_local_fragment _ SSGI_SCREEN_CLOUDS
             ENDHLSL
         }
 

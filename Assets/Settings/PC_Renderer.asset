@@ -374,12 +374,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0f34910ba34284720be7006cff69df99, type: 3}
   m_Name: SSGIFeature
   m_EditorClassIdentifier: Assembly-CSharp::SSGIFeature
-  m_Active: 0
+  m_Active: 1
   settings:
     compositeShader: {fileID: 4800000, guid: 0c2cf0c88542b4f5daa3ac19dd7493ff, type: 3}
     temporalShader: {fileID: 4800000, guid: f8855425a81b3482886605d48db0fe65, type: 3}
     trace:
-      mode: 0
+      mode: 2
       depthPyramidShader: {fileID: 7200000, guid: 855e73d9dac9a4e8b8208d1022f4f4f3, type: 3}
       _initialized: 1
     ao:
@@ -401,12 +401,14 @@ MonoBehaviour:
     specularGI:
       shader: {fileID: 4800000, guid: 7e40b5124177242d0888a016bab66b64, type: 3}
       depthPyramidShader: {fileID: 0}
-      maxDistance: 50
+      maxDistance: 2000
       thickness: 0.05
       normalBias: 0.03
       traceBackend: 0
       experimentalHiZ: 0
       roughness: 0
+      screenSkyReflection: 1
+      screenCloudReflection: 1
     performance:
       ao: 1
       diffuseGI: 1

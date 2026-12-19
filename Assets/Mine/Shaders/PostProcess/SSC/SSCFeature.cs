@@ -69,6 +69,13 @@ public sealed class SSCFeature : ScriptableRendererFeature
     public static RenderPassEvent? CloudBufferEvent { get; private set; }
     public static RenderPassEvent? CloudCompositeEvent { get; private set; }
 
+    // 本相机 SSC 云层几何与纹理尺寸，供 SpecularGI 做有限高度视差反射。
+    public static Vector4 CloudCenterAndMiddle { get; private set; }
+    public static Vector4 CloudSize { get; private set; }
+    public static Vector4 CloudTextureSize { get; private set; }
+    public static bool CloudDebugActive { get; private set; }
+    public static bool CloudComposited { get; private set; }
+
     static SSCFeature()
     {
         RenderPipelineManager.beginCameraRendering += ResetCloudOcclusion;
@@ -79,6 +86,11 @@ public sealed class SSCFeature : ScriptableRendererFeature
         CloudOcclusionReady = false;
         CloudBufferEvent = null;
         CloudCompositeEvent = null;
+        CloudCenterAndMiddle = Vector4.zero;
+        CloudSize = Vector4.zero;
+        CloudTextureSize = Vector4.zero;
+        CloudDebugActive = false;
+        CloudComposited = false;
     }
 
     [System.Serializable]
@@ -298,6 +310,14 @@ public sealed class SSCFeature : ScriptableRendererFeature
             AddRayMarchPass(graph, source, cloudRT, depth);
             _state.cloudTexture = cloudRT;
             CloudOcclusionReady = true;
+            CloudCenterAndMiddle = new Vector4(0f, _settings.height, 0f, Mathf.Clamp01(_settings.middle));
+            CloudSize = new Vector4(
+                Mathf.Max(_settings.size.x, 0f),
+                Mathf.Max(_settings.size.y, 0f),
+                Mathf.Max(_settings.size.z, 0f),
+                0f);
+            CloudTextureSize = _state.textureSize;
+            CloudDebugActive = _settings.showSSC;
         }
 
         void AddRayMarchPass(RenderGraph graph, TextureHandle source, TextureHandle cloudRT, TextureHandle depth)
@@ -415,6 +435,7 @@ public sealed class SSCFeature : ScriptableRendererFeature
 
             // 合成结果直接接管相机颜色，后续 Pass 读取新颜色。
             resources.cameraColor = compositeRT;
+            CloudComposited = true;
         }
 
         void AddCompositePass(RenderGraph graph, TextureHandle source, TextureHandle cloudRT,

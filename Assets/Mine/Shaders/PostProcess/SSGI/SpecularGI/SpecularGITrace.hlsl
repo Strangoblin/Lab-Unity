@@ -13,16 +13,12 @@ struct SpecularTraceResult
     bool opaqueHit;
 };
 
-float SpecularGI_EdgeConfidence(float2 uv)
-{
-    float2 edge = abs(uv * 2.0 - 1.0);
-    return 1.0 - smoothstep(0.80, 1.0, max(edge.x, edge.y));
-}
-
 #if defined(SCREENSPACETRACEFUNCTION_HLSL_INCLUDED)
+static const float SPECULAR_GI_DEPTH_THICKNESS_SCALE = 0.4;
+
 float SpecularGI_EffectiveThickness(float baseThickness, float sceneDepth)
 {
-    return baseThickness * (1.0 + max(sceneDepth, 0.0) * 0.4);
+    return baseThickness * (1.0 + max(sceneDepth, 0.0) * SPECULAR_GI_DEPTH_THICKNESS_SCALE);
 }
 #endif
 
@@ -145,16 +141,27 @@ bool SpecularGI_TraceDDADistant(RayStepRay ray, ScreenTraceContext context, Scre
 }
 #endif
 
-SpecularTraceResult SpecularGI_TraceScreen(
+SpecularTraceResult SpecularGI_TraceScreenPrepared(
     float3 originWS,
     float3 directionWS,
     float maxDistance,
     float thickness,
-    int stepCount)
+    int stepCount
+#if defined(SCREENSPACETRACEFUNCTION_HLSL_INCLUDED)
+    , ScreenTraceContext traceContext
+#endif
+    )
 {
     SpecularTraceResult result = (SpecularTraceResult)0;
     ScreenSpaceTraceHit hit;
-    #if defined(SCREENSPACETRACEFUNCTION_HLSL_INCLUDED) && !defined(SSGI_TRACE_RAY) && !defined(SSGI_TRACE_HIZ)
+    #if defined(SCREENSPACETRACEFUNCTION_HLSL_INCLUDED) && defined(SSGI_TRACE_HIZ)
+        // Distant-compatible cell-boundary Hi-Z: depth-adaptive thickness, sky front bracket,
+        // foreground backface continuation and wide-occluder budget protection.
+        if (!SST_TraceHiZExPrepared(originWS, directionWS, maxDistance, traceContext,
+            SST_CreateTraceConfig(thickness, stepCount),
+            SPECULAR_GI_DEPTH_THICKNESS_SCALE, true, hit))
+            return result;
+    #elif defined(SCREENSPACETRACEFUNCTION_HLSL_INCLUDED) && !defined(SSGI_TRACE_RAY)
         hit = (ScreenSpaceTraceHit)0;
         hit.status = SCREEN_TRACE_INVALID;
         RayStepRay ray;
@@ -162,7 +169,7 @@ SpecularTraceResult SpecularGI_TraceScreen(
         if (RayStep_CreateRay(originWS, directionWS, float2(0.0, maxDistance), ray))
         {
             ScreenTraceHit geometry;
-            found = SpecularGI_TraceDDADistant(ray, SST_CreateTraceContext(),
+            found = SpecularGI_TraceDDADistant(ray, traceContext,
                 SST_CreateTraceConfig(thickness, stepCount), geometry);
             hit.uv = geometry.uv;
             hit.distance = geometry.distance;
@@ -172,6 +179,10 @@ SpecularTraceResult SpecularGI_TraceScreen(
             hit.depthQueries = geometry.depthQueries;
         }
         if (!found)
+            return result;
+    #elif defined(SCREENSPACETRACEFUNCTION_HLSL_INCLUDED)
+        if (!SST_TracePrepared(originWS, directionWS, maxDistance, traceContext,
+            SST_CreateTraceConfig(thickness, stepCount), hit))
             return result;
     #else
         if (!SST_Trace(originWS, directionWS, maxDistance, thickness, stepCount, hit))
@@ -189,6 +200,22 @@ SpecularTraceResult SpecularGI_TraceScreen(
     result.confidence = SpecularGI_EdgeConfidence(hit.uv) * smoothstep(0.0, 0.1, facing);
     result.valid = result.confidence > 0.0001;
     return result;
+}
+
+SpecularTraceResult SpecularGI_TraceScreen(
+    float3 originWS,
+    float3 directionWS,
+    float maxDistance,
+    float thickness,
+    int stepCount)
+{
+    #if defined(SCREENSPACETRACEFUNCTION_HLSL_INCLUDED)
+        return SpecularGI_TraceScreenPrepared(originWS, directionWS, maxDistance,
+            thickness, stepCount, SST_CreateTraceContext());
+    #else
+        return SpecularGI_TraceScreenPrepared(originWS, directionWS, maxDistance,
+            thickness, stepCount);
+    #endif
 }
 
 #endif

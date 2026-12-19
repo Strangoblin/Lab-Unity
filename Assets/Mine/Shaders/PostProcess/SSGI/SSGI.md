@@ -65,7 +65,7 @@ DiffuseGI 同日后续采样试验保持两级核与预算，采用块级平移�
 
 采样帧计数与历史双缓冲计数分离；公共时域 Shader 可用且产生信号时，即使权重为 0 或运动向量不可用也推进采样序列。独立 Feature 需要指定 `SSGITemporal.shader` 才启用公共时域阶段。逐帧模式下某路权重为 0 时直接使用空间结果，跳过该路历史写入并使旧历史失效；若所有路均为 0，也跳过共享深度历史写入。Screen 和 Hybrid 隔帧模式下 DiffuseGI 即使权重为 0 也保留颜色与深度供跳帧重投影，更新帧仍直接采用空间结果。已有纹理不会因零权重释放，重新启用首帧拒绝历史，次帧在条件满足时恢复。三路强度均为 0 时统一 Pass 不入队，并使该相机历史失效；不改变其他 Feature 的输入请求。历史颜色为 AO 的 RHalf 与两路 GI 的 ARGBHalf，深度为 RHalf。有效透明深度的启用状态参与对应颜色信号的历史失效。
 
-各路历史按实际参数和深度布局比较配置签名。AO 包含模式、有效半径、偏移、角度、深度滤波、采样档位和独立模式的距离衰减；GI 包含后端、几何参数、采样档位和空间滤波。SpecularGI 包含 Roughness、默认环境纹理身份、更新计数和 HDR 解码参数，独立 DiffuseGI 包含 Distance Falloff。签名变化只拒绝受影响通道本帧的旧颜色，不清空或重新分配历史，也不改变共享深度双缓冲。Unity 纹理更新计数不保证覆盖所有原地 GPU 更新。深度描述符与 RTHandle/动态比例变化逐通道检查；只改最终合成强度、接收反照率或非零 Temporal Blend 不失效。
+各路历史按实际参数和深度布局比较配置签名。AO 包含模式、有效半径、偏移、角度、深度滤波、采样档位和独立模式的距离衰减；GI 包含后端、几何参数、采样档位和空间滤波。SpecularGI 包含 Roughness、画面内天空盒/体积云开关状态、默认环境纹理身份、更新计数和 HDR 解码参数，独立 DiffuseGI 包含 Distance Falloff。签名变化只拒绝受影响通道本帧的旧颜色，不清空或重新分配历史，也不改变共享深度双缓冲。Unity 纹理更新计数不保证覆盖所有原地 GPU 更新。深度描述符与 RTHandle/动态比例变化逐通道检查；只改最终合成强度、接收反照率或非零 Temporal Blend 不失效。
 
 ## 几何追踪后端
 
@@ -87,7 +87,7 @@ DDA 按旧 SSR 框架预计算屏幕位置、`1/w` 与 `eyeDepth/w` 增量，循
 
 RAY/DDA 完成固定采样无命中返回 `MISS` 或 `LEFT_VIEW`，不再将未覆盖的像素解释为 `BUDGET`；HiZ 的回退/细查仍可能耗尽预算并返回 `BUDGET`。效果层的 Diffuse 零贡献、Specular 环境反射回退不变，不自动重跑 RAY。诊断字段只供按需使用，不新增调试 RT。DDA 不调用深度金字塔服务；HiZ 为实验性模式。退役论文版仅保留 [文档参考](../../../Special/Renderer/ScreenSpaceTrace/README.md#退役方案仅文档参考)，不留并行源码。
 
-使用 `HiZ` 时，需在同一个 Trace 面板将 `Assets/Mine/Special/Renderer/ScreenSpaceTrace/ScreenSpaceDepthPyramid.compute` 指定到 `Depth Pyramid Shader`。统一入口的两路同帧共享一份正眼深金字塔；独立 Specular 在透明物之后执行，使用单独的深度阶段标识。缺资源、部分视口、动态尺寸、XR 数组或未 resolve 的 MSAA 等不支持条件回退 DDA，并发出一次警告；Shader 另外核对实际深度尺寸和 UV 比例，不匹配时使用 DDA。统一模式切换会分别失效受影响的 Diffuse 与 Specular 历史，不影响 AO。实验性的 HiZ 现以屏幕像素步进（mip `m` 前进 `2^m` 像素，回退时细分到 mip 0），仍可能漏过薄几何；迭代预算为 `2 × maxSteps`，不保证与 DDA 等画质或更快。
+使用 `HiZ` 时，需在同一个 Trace 面板将 `Assets/Mine/Special/Renderer/ScreenSpaceTrace/ScreenSpaceDepthPyramid.compute` 指定到 `Depth Pyramid Shader`。统一入口的两路同帧共享一份正眼深金字塔；独立 Specular 在透明物之后执行，使用单独的深度阶段标识。缺资源、部分视口、动态尺寸、XR 数组或未 resolve 的 MSAA 等不支持条件在 CPU 侧回退 DDA，并发出一次警告；Shader 另外核对实际深度尺寸和 UV 比例，不匹配时直接返回 `UNAVAILABLE`（不再将整套 DDA 编入 HiZ 变体，降低寄存器压力）。统一模式切换会分别失效受影响的 Diffuse 与 Specular 历史，不影响 AO。HiZ 现已升级为保守 Cell-Boundary 精确求交与深度平面前推遍历（先跳过起点像素防斜地面自命中，mip 0 直接读线性金字塔，无需 6 次二分；SpecularGI 额外启用深度自适应厚度与前景背面继续步进），金字塔构建采用 LDS 多级合并降采样并将全部归约合并为单个 RenderGraph Compute Pass（全分辨率仅需 2 个 Pass，保证 D3D12 逐级 UAV 同步），且 DiffuseGI 仅在 Trace Pass 绑定金字塔，不再延长其在 Spatial/Resolve/Composite 的生命周期。时域阶段（`SSGITemporal`）在 Edit Mode / 同帧多次渲染时自动使用 `_SSGIPreviousViewProjection` 相机矩阵重投影（避免 SceneView 中 `_MotionVectorTexture` 为零造成拖影），并增加 3×3 邻域方差钳制消除镜面反射视差与遮挡残影。迭代预算上限仍为 `2 × maxSteps`。
 
 ## 命中面朝向判定与薄壳
 
