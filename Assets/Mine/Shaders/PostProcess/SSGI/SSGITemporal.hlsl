@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════
-//  SSGI temporal reconstruction — motion reprojection and depth rejection.
+//  SSGI temporal reconstruction — motion reprojection, depth rejection and variance clamp.
 // ════════════════════════════════════════════════════════════════
 #ifndef SSGI_TEMPORAL_INCLUDED
 #define SSGI_TEMPORAL_INCLUDED
@@ -14,16 +14,30 @@ float4 SSGITemporal_Resolve(float2 uv)
     if (_SSGIHistoryValid < 0.5)
         return current;
 
-    float2 motion = SAMPLE_TEXTURE2D_X_LOD(_SSGIMotionTexture, sampler_LinearClamp, uv, 0).xy;
-    float2 historyUV = uv - motion;
-    if (any(historyUV <= 0.0) || any(historyUV >= 1.0))
-        return current;
-
     float rawDepth = SST_SampleDepth(uv);
     if (!SST_IsSurface(rawDepth))
         return current;
 
     float3 positionWS = SST_WorldPosition(uv, rawDepth);
+    float2 historyUV;
+    if (_SSGIUseCameraMotion > 0.5)
+    {
+        float4 prevCS = mul(_SSGIPreviousViewProjection, float4(positionWS, 1.0));
+        if (prevCS.w <= 0.00001)
+            return current;
+        #if UNITY_UV_STARTS_AT_TOP
+            prevCS.y = -prevCS.y;
+        #endif
+        historyUV = prevCS.xy / prevCS.w * 0.5 + 0.5;
+    }
+    else
+    {
+        float2 motion = SAMPLE_TEXTURE2D_X_LOD(_SSGIMotionTexture, sampler_LinearClamp, uv, 0).xy;
+        historyUV = uv - motion;
+    }
+    if (any(historyUV <= 0.0) || any(historyUV >= 1.0))
+        return current;
+
     float expectedDepth = -mul(_SSGIPreviousViewMatrix, float4(positionWS, 1.0)).z;
     float historyDepth = SAMPLE_TEXTURE2D_X_LOD(
         _SSGIHistoryDepth, sampler_PointClamp, historyUV, 0).r;
@@ -36,6 +50,32 @@ float4 SSGITemporal_Resolve(float2 uv)
         return current;
     if (reuse)
         return confidence > 0.0 ? history : current;
+
+    // 3x3 neighborhood variance clamping prevents specular reflection parallax and disocclusion trails.
+    if (_SSGIClampGamma > 0.0)
+    {
+        float2 texel = _SSGITexelSize.xy;
+        float4 m1 = current;
+        float4 m2 = current * current;
+        [unroll]
+        for (int oy = -1; oy <= 1; ++oy)
+        {
+            [unroll]
+            for (int ox = -1; ox <= 1; ++ox)
+            {
+                if (ox == 0 && oy == 0)
+                    continue;
+                float4 s = SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_PointClamp,
+                    clamp(uv + float2(ox, oy) * texel, texel * 0.5, 1.0 - texel * 0.5), 0);
+                m1 += s;
+                m2 += s * s;
+            }
+        }
+        float4 mean = m1 * (1.0 / 9.0);
+        float4 stdDev = sqrt(max(m2 * (1.0 / 9.0) - mean * mean, 0.0));
+        history = clamp(history, mean - stdDev * _SSGIClampGamma, mean + stdDev * _SSGIClampGamma);
+    }
+
     float weight = _SSGITemporalBlend * confidence;
     return lerp(current, history, weight);
 }

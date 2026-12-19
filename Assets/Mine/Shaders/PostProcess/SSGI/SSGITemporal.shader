@@ -21,7 +21,11 @@ Shader "PostProcess/SSGITemporal"
         float _SSGIHistoryValid;
         float _SSGIReuseHistory;
         float _SSGITemporalBlend;
+        float _SSGIUseCameraMotion;
+        float _SSGIClampGamma;
+        float4 _SSGITexelSize;
         float4x4 _SSGIPreviousViewMatrix;
+        float4x4 _SSGIPreviousViewProjection;
     CBUFFER_END
 
     #include "Assets/Mine/Shaders/PostProcess/SSGI/ScreenSpaceTrace.hlsl"
