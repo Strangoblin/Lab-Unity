@@ -69,7 +69,7 @@ if (RayStep_CreateRay(originWS, directionWS, float2(tMin, tMax), ray))
 
 - **RAY**：沿整个距离范围均匀取 `maxSteps` 次，前→后穿越后二分。`refinementSteps=6` 对应当前 SSGI 基线。耗尽均匀样本返回 MISS，而非 BUDGET；可能跳过薄几何。起点不在有效视口/near 内时直接 LEFT_VIEW，保留旧路径语义。
 - **DDA**：先裁 near/far/屏幕，将完整可见投影线段均分为 `maxSteps` 个样本。预计算屏幕位置、`1/w`、`eyeDepth/w` 增量，循环累加；眼深为 `(eyeDepth/w)/(1/w)`。前→后穿越后在投影参数上二分并检查厚度。无需金字塔，不再逐格或解析 slab 求交。
-- **HiZ**：从 mip 0 出发，复用 DDA 增量，但步幅以**屏幕像素**计：mip `m` 每步前进 `2^m` 像素（DDA 单位只是 `L/maxSteps` 像素的换算系数，不再当作 1 像素）。采样点在最近深度之前则升级；粗层有穿透嫌疑则回退本步、降级，把该粗胞元终点记为 `parentEnd` 并逐级细分到 mip 0 再用 DDA 精炼，粗胞元后半段不会被跳过。mip 0 仍按厚度检查，细层假阳性会提前结束该射线。它不是保守空单元证明，薄前景仍可能漏过，但覆盖率不再随 mip 按 `maxSteps/L` 成比例下降。零屏幕投影或像素长度不可用时回退 DDA。
+- **HiZ**：保守 **Cell-Boundary 精确求交**遍历（`ScreenTrace_TraceHiZ` / `ScreenTrace_TraceHiZEx`）。全路径直接读取正眼深金字塔（含 mip 0，无需重复解码原始深度）。每步精确求解射线离开当前 mip 单元格的进度 `sCellExit` 与单元内眼深极值：若全程在保守 min 深度之前，直接跳出该单元格并升 mip；若在粗层（`mip > 0`）存在穿透嫌疑，对远离相机射线沿齐次深度方程解析前推至深度平面交点并降 `mip--`（无整格回退重走）；在 `mip == 0` 直接完成单像素解析穿越求交或厚度内入口命中（无需 6 次二分，零投影射线 1 步解析命中），穿出前景遮挡背面后继续步进。`ScreenTrace_TraceHiZEx` 额外支持深度自适应厚度系数（`depthThicknessScale`）与前景背面穿透后远景继续步进/宽遮挡预算保护，供 SpecularGI 远景反射使用。
 - DDA / HiZ 拒绝已知表面上/后方起点，比较预留 `1e-6 * max(1,sceneDepth)` 的眼深编码精度，避免 raw 转换自命中；效果仍需法线偏移。允许先裁切视口外或 near 前方起点。零屏幕投影仍沿深度方向取样，不用 RAY 重跑兜底。
 - 基础步幅覆盖完整裁切片段，不恢复历史 `_StepSize=0.2` 缩短覆盖；最后一个样本重定位精确端点，避免累加漂移。距离仍相对原始世界起点。
 - DDA / HiZ 以 `1e-4` 世界距离容差区分结束于裁切边界的 LEFT_VIEW 与 MISS；边界缩短量小于该值时可归为 MISS。起点眼深余量只用于 DDA / HiZ，RAY 保留原精确比较。
@@ -108,7 +108,7 @@ bool available = ScreenSpaceDepthPyramid.TryGet(graph, frameData, request, out v
 - `Result` 含 Texture / Width / Height / MipCount；消费者在自己的 PassData 中保存句柄，并用 `builder.UseTexture(...,Read)` 建立依赖，显式绑定所需资源。
 - 相同 graph/source handle/shader/revision/尺寸/UV/转换参数在同一 frameData 内复用。**SourceRevision 是调用方指定的阶段/内容版本，不会自动检测纹理更新**；源被重新写入后必须换版本，不能复用旧层级。
 - `frameData` 必须是管线本次相机录制的 ContextContainer，或调用方每次录制前 Reset/Dispose 的专属容器。缓存只存在于该容器 ContextItem，Reset 清空；**禁止跨帧、跨相机、跨录制保存 Result/TextureHandle**。服务不持有静态纹理缓存，也不替调用方猜测相机生命周期。
-- 每级使用独立 Compute Pass，Copy Write、Reduce 整纹理 ReadWrite 串行依赖。当前 API 的整纹理依赖有意保守，不能改成只写而切断读前级依赖。自动 mip 关闭，未消费的构建可由 RenderGraph 剔除。
+- 采用 **LDS (`groupshared`) 多级合并降采样 + 2-Pass RenderGraph 编排**：Pass 1（`CopyAndReduce1/2/3` 或 `CopyDepth`）在尺寸整除 `2^k` 时单次 Dispatch 同时写入 mip 0..k（1080p 单次覆盖 mip 0..3 共 98.4% 像素）；Pass 2（单个 `Screen Trace Reduce Depth Pyramid` Compute Pass）按序执行 `ReduceExact2/3/4`、`ReduceDepthUAV`（源/目标分别绑定不同 mip slice 的 `RWTexture2D<float>`，消除 D3D11 SRV+UAV 冲突）与 `ReduceTail2/3/4`（`<= 32×32` 单工作组 LDS ping-pong NPOT 保守 floor/ceil min 归约），保证 D3D12 连续 Dispatch 间自动插入 UAV 同步屏障。同时保留 `CopyDepth` 与 `ReduceDepth` 兼容旧调用与负控 fixture。整纹理 RenderGraph 依赖仍保持保守串行，未消费的构建可由 RenderGraph 剔除。
 - 初版服务只接受已 resolve 的单 slice `Tex2D`；**MSAA / XR 数组明确拒绝**。HLSL 默认宏可扩展 stereo 资源，但不能因此声称该金字塔服务已经支持 XR。
 - 不支持 Compute 或 R32 load/store 时返回 false / reason；消费者应选择 DDA。不对 HiZ 正常 miss / BUDGET 自动再跑一遍 RAY。
 - 已在 macOS Metal 验证同纹理 SRV 全 mip + UAV 指定 mip 的读写及 RenderGraph 输出；其他图形后端需重跑验证，不宣称跨平台已验收。

@@ -170,14 +170,25 @@ public static class TraceGpuChecks
         _build.SetTexture(copy, "_SourceDepth", source);
         _build.SetTexture(copy, "_Destination", pyramid, 0);
         _build.Dispatch(copy, (width + 7) / 8, (height + 7) / 8, 1);
-        int reduce = _build.FindKernel("ReduceDepth");
+        bool useUav = _build.HasKernel("ReduceDepthUAV");
+        int reduce = _build.FindKernel(useUav ? "ReduceDepthUAV" : "ReduceDepth");
         for (int mip = 1; mip < pyramid.mipmapCount; mip++)
         {
+            int srcWidth = Math.Max(1, width >> (mip - 1));
+            int srcHeight = Math.Max(1, height >> (mip - 1));
             int mipWidth = Math.Max(1, width >> mip);
             int mipHeight = Math.Max(1, height >> mip);
             _build.SetVector("_DestinationSize", new Vector4(mipWidth, mipHeight, 0, 0));
-            _build.SetInt("_SourceMip", mip - 1);
-            _build.SetTexture(reduce, "_SourcePyramid", pyramid);
+            if (useUav)
+            {
+                _build.SetVector("_SourceSize", new Vector4(srcWidth, srcHeight, 0, 0));
+                _build.SetTexture(reduce, "_SourceMipTex", pyramid, mip - 1);
+            }
+            else
+            {
+                _build.SetInt("_SourceMip", mip - 1);
+                _build.SetTexture(reduce, "_SourcePyramid", pyramid);
+            }
             _build.SetTexture(reduce, "_Destination", pyramid, mip);
             _build.Dispatch(reduce, (mipWidth + 7) / 8, (mipHeight + 7) / 8, 1);
         }
@@ -343,81 +354,151 @@ public static class TraceGpuChecks
         }
         if (hiZ)
         {
-            // Mirror the GPU's linearized (chord) pixel path: RayStep_ProjectRay stores the
-            // clipped endpoints and interpolates them in homogeneous progress, so the sampled
-            // pixel is not the exact perspective projection used by Sample().
+            // Mirror the GPU's cell-boundary Hi-Z traversal on the clipped chord.
             double startX = (clipOrigin.x + clipDirection.x * minimum) / startW;
             double startY = (clipOrigin.y + clipDirection.y * minimum) / startW;
             double endX = (clipOrigin.x + clipDirection.x * maximum) / endW;
             double endY = (clipOrigin.y + clipDirection.y * maximum) / endW;
-            Vector2 pixelStart = new((float)((startX * 0.5 + 0.5) * width), (float)((startY * 0.5 + 0.5) * height));
-            Vector2 pixelDelta = new((float)((endX - startX) * 0.5 * width), (float)((endY - startY) * 0.5 * height));
+            double pxStartX = (startX * 0.5 + 0.5) * width;
+            double pxStartY = (startY * 0.5 + 0.5) * height;
+            double pxDeltaX = (endX - startX) * 0.5 * width;
+            double pxDeltaY = (endY - startY) * 0.5 * height;
             double u1 = 0, u2 = 1;
-            bool validChord = Clip(pixelStart.x, pixelDelta.x, ref u1, ref u2)
-                && Clip(width - pixelStart.x, -pixelDelta.x, ref u1, ref u2)
-                && Clip(pixelStart.y, pixelDelta.y, ref u1, ref u2)
-                && Clip(height - pixelStart.y, -pixelDelta.y, ref u1, ref u2) && u1 < u2;
-            double unitPixels = validChord ? Math.Sqrt(pixelDelta.x * pixelDelta.x + pixelDelta.y * pixelDelta.y) * (u2 - u1) / Samples : 0;
-            if (validChord && unitPixels > 1e-6)
+            bool validChord = Clip(pxStartX, pxDeltaX, ref u1, ref u2)
+                && Clip(width - pxStartX, -pxDeltaX, ref u1, ref u2)
+                && Clip(pxStartY, pxDeltaY, ref u1, ref u2)
+                && Clip(height - pxStartY, -pxDeltaY, ref u1, ref u2) && u1 < u2;
+            if (!validChord) return (false, 0);
+
+            double startZ = -(origin.z + direction.z * minimum);
+            double endZ = -(origin.z + direction.z * maximum);
+            double invW0 = 1.0 / startW;
+            double invW1 = 1.0 / endW;
+            double zW0 = startZ * invW0;
+            double zW1 = endZ * invW1;
+            double dW0 = minimum * invW0;
+            double dW1 = maximum * invW1;
+
+            double uvStartX = (pxStartX + pxDeltaX * u1) / width;
+            double uvStartY = (pxStartY + pxDeltaY * u1) / height;
+            double uvEndX = (pxStartX + pxDeltaX * u2) / width;
+            double uvEndY = (pxStartY + pxDeltaY * u2) / height;
+            double uvDeltaX = uvEndX - uvStartX;
+            double uvDeltaY = uvEndY - uvStartY;
+
+            double zWStart = zW0 + (zW1 - zW0) * u1;
+            double zWDelta = (zW0 + (zW1 - zW0) * u2) - zWStart;
+            double dWStart = dW0 + (dW1 - dW0) * u1;
+            double dWDelta = (dW0 + (dW1 - dW0) * u2) - dWStart;
+            double invWStart = invW0 + (invW1 - invW0) * u1;
+            double invWDelta = (invW0 + (invW1 - invW0) * u2) - invWStart;
+
+            bool hasDeltaX = Math.Abs(uvDeltaX) > 1e-8;
+            bool hasDeltaY = Math.Abs(uvDeltaY) > 1e-8;
+            double invUvDeltaX = hasDeltaX ? 1.0 / uvDeltaX : 0.0;
+            double invUvDeltaY = hasDeltaY ? 1.0 / uvDeltaY : 0.0;
+            double offsetX = uvDeltaX >= 0.0 ? 1.0 : 0.0;
+            double offsetY = uvDeltaY >= 0.0 ? 1.0 : 0.0;
+
+            double rayPixels = Math.Sqrt(pxDeltaX * pxDeltaX + pxDeltaY * pxDeltaY) * (u2 - u1);
+            double crossEps = Math.Max(1e-6, 1e-3 / Math.Max(rayPixels, 1.0));
+
+            double startCoordX = uvStartX * width;
+            double startCoordY = uvStartY * height;
+            int startCellX = (int)Math.Floor(startCoordX);
+            int startCellY = (int)Math.Floor(startCoordY);
+            if (uvDeltaX < 0.0 && startCoordX == startCellX && startCellX > 0) startCellX--;
+            if (uvDeltaY < 0.0 && startCoordY == startCellY && startCellY > 0) startCellY--;
+            startCellX = Math.Clamp(startCellX, 0, width - 1);
+            startCellY = Math.Clamp(startCellY, 0, height - 1);
+            float startScene = levels[0].depths[startCellY * width + startCellX];
+            bool startSurface = float.IsFinite(startScene) && startScene > 0 && startScene < Far;
+            double startRayDepth = zWStart / invWStart;
+            if (startSurface && startRayDepth >= startScene) return (false, 0);
+
+            double s = 0.0;
+            if (rayPixels > 1e-6)
             {
-                double rayPixels = unitPixels * Samples;
-                double Progress(double cursor) => u1 + cursor / rayPixels * (u2 - u1);
-                (bool surface, double delta) Chord(double progress, int mip)
-                {
-                    double distance = Distance(progress);
-                    Vector3 position = origin + direction * (float)distance;
-                    var level = levels[mip];
-                    double uvx = (pixelStart.x + pixelDelta.x * progress) / width;
-                    double uvy = (pixelStart.y + pixelDelta.y * progress) / height;
-                    int pixelX = Math.Clamp((int)Math.Floor(uvx * level.width), 0, level.width - 1);
-                    int pixelY = Math.Clamp((int)Math.Floor(uvy * level.height), 0, level.height - 1);
-                    float scene = level.depths[pixelY * level.width + pixelX];
-                    return (float.IsFinite(scene) && scene > 0 && scene < Far, -position.z - scene);
-                }
-                var initialHit = Chord(u1, 0);
-                bool inFront = initialHit.surface && initialHit.delta < 0;
-                if (initialHit.surface && !inFront) return (false, 0);
-                int mip = 0;
-                double cursor = 0;
-                double parentEnd = -1;
-                int budget = Math.Max(Samples * 2, 1);
-                for (int step = 0; step < budget; step++)
-                {
-                    double limit = parentEnd > 0 ? parentEnd : rayPixels;
-                    double stepPixels = Math.Min(Math.Pow(2, mip), Math.Min(limit - cursor, rayPixels - cursor));
-                    if (!(stepPixels > 0)) stepPixels = Math.Min(rayPixels - cursor, 1);
-                    if (!(stepPixels > 0)) return (false, 0);
-                    double low = Progress(cursor);
-                    double nextCursor = cursor + stepPixels;
-                    double high = Progress(nextCursor);
-                    var current = Chord(high, mip);
-                    if (current.surface && current.delta >= 0)
-                    {
-                        if (mip > 0)
-                        {
-                            parentEnd = Math.Min(cursor + stepPixels, rayPixels);
-                            mip--;
-                            continue;
-                        }
-                        if (!inFront) return (false, 0);
-                        for (int refine = 0; refine < 6; refine++)
-                        {
-                            double middle = (low + high) * 0.5;
-                            var probe = Chord(middle, 0);
-                            if (probe.surface && probe.delta >= 0) high = middle;
-                            else low = middle;
-                        }
-                        var candidate = Chord(high, 0);
-                        return (candidate.surface && candidate.delta >= 0 && candidate.delta <= Thickness, Distance(high));
-                    }
-                    inFront = current.surface && current.delta < 0;
-                    cursor = nextCursor;
-                    if (cursor >= rayPixels) return (false, 0);
-                    if (parentEnd > 0 && cursor >= parentEnd - 1e-4) parentEnd = -1;
-                    if (parentEnd <= 0) mip = Math.Min(mip + 1, levels.Count - 1);
-                }
-                return (false, 0);
+                double startSx = hasDeltaX ? ((startCellX + offsetX) / width - uvStartX) * invUvDeltaX : 1.0;
+                double startSy = hasDeltaY ? ((startCellY + offsetY) / height - uvStartY) * invUvDeltaY : 1.0;
+                double sStartExit = Math.Clamp(Math.Min(startSx, startSy), 0.0, 1.0);
+                if (sStartExit < 1.0 - 1e-6)
+                    s = Math.Min(Math.Max(sStartExit + crossEps, crossEps), 1.0);
             }
+
+            int maxMip = levels.Count - 1;
+            int mip = 0;
+            bool inFront = true;
+            int budget = Math.Max(Samples * 2, 1);
+
+            for (int step = 0; step < budget; step++)
+            {
+                double uvx = uvStartX + uvDeltaX * s;
+                double uvy = uvStartY + uvDeltaY * s;
+                var level = levels[mip];
+                double coordX = uvx * level.width;
+                double coordY = uvy * level.height;
+                int cellX = (int)Math.Floor(coordX);
+                int cellY = (int)Math.Floor(coordY);
+                if (uvDeltaX < 0.0 && coordX == cellX && cellX > 0) cellX--;
+                if (uvDeltaY < 0.0 && coordY == cellY && cellY > 0) cellY--;
+                cellX = Math.Clamp(cellX, 0, level.width - 1);
+                cellY = Math.Clamp(cellY, 0, level.height - 1);
+
+                double sx = hasDeltaX ? ((cellX + offsetX) / level.width - uvStartX) * invUvDeltaX : 1.0;
+                double sy = hasDeltaY ? ((cellY + offsetY) / level.height - uvStartY) * invUvDeltaY : 1.0;
+                double sCellExit = Math.Clamp(Math.Min(sx, sy), s, 1.0);
+
+                double zEnter = (zWStart + zWDelta * s) / (invWStart + invWDelta * s);
+                double zExit = (zWStart + zWDelta * sCellExit) / (invWStart + invWDelta * sCellExit);
+                double zMaxRay = Math.Max(zEnter, zExit);
+
+                float scene = level.depths[cellY * level.width + cellX];
+                bool surface = float.IsFinite(scene) && scene > 0 && scene < Far;
+
+                if (!surface || zMaxRay < scene)
+                {
+                    inFront = true;
+                    if (sCellExit >= 1.0 - 1e-6) return (false, 0);
+                    s = Math.Min(Math.Max(sCellExit + crossEps, s + crossEps), 1.0);
+                    mip = Math.Min(mip + 1, maxMip);
+                    continue;
+                }
+                if (mip > 0)
+                {
+                    if (zEnter < scene && zExit >= scene)
+                    {
+                        double denom = zWDelta - scene * invWDelta;
+                        if (Math.Abs(denom) > 1e-8)
+                        {
+                            double sPlane = (scene * invWStart - zWStart) / denom;
+                            double planeBackoff = Math.Max(1e-5, (sCellExit - s) * 1e-4);
+                            s = Math.Clamp(sPlane - planeBackoff, s, sCellExit);
+                        }
+                    }
+                    mip--;
+                    continue;
+                }
+                if (zEnter < scene && zExit >= scene)
+                {
+                    double denom = zWDelta - scene * invWDelta;
+                    double sHit = Math.Abs(denom) > 1e-8
+                        ? Math.Clamp((scene * invWStart - zWStart) / denom, s, sCellExit)
+                        : sCellExit;
+                    double hitDist = (dWStart + dWDelta * sHit) / (invWStart + invWDelta * sHit);
+                    return (true, hitDist);
+                }
+                double delta = zEnter - scene;
+                if (inFront && delta >= 0.0 && delta <= Thickness)
+                {
+                    double hitDist = (dWStart + dWDelta * s) / (invWStart + invWDelta * s);
+                    return (true, hitDist);
+                }
+                inFront = zExit < scene;
+                if (sCellExit >= 1.0 - 1e-6) return (false, 0);
+                s = Math.Min(Math.Max(sCellExit + crossEps, s + crossEps), 1.0);
+            }
+            return (false, 0);
         }
         var initial = Sample(0);
         bool previousInFront = initial.surface && initial.delta < 0;
@@ -528,9 +609,9 @@ public static class TraceGpuChecks
             {
                 _trace.SetInt("_TestMaxSteps", 2);
                 Output[] rollback = Dispatch(source, pyramid, new[] { new Input(new Vector3(0, 0, -1), Vector3.back, 15) }, representation);
-                Require(rollback[2].Diagnostic.x != 3 && rollback[2].Diagnostic.y <= 4, "Zero-projection HiZ must fall back to DDA");
-                Require(rollback[2].Diagnostic.x == rollback[1].Diagnostic.x && rollback[2].Diagnostic.w == rollback[1].Diagnostic.w
-                    && rollback[2].Diagnostic.y == rollback[1].Diagnostic.y, "Zero-projection HiZ must match DDA");
+                Require(rollback[2].Diagnostic.x == 0 && rollback[2].Diagnostic.w == 1 && rollback[2].Diagnostic.y == 1,
+                    "Zero-projection HiZ must hit analytically in 1 step");
+                Close(rollback[2].Geometry.z, 2f, "Zero-projection HiZ exact distance", 0.002f);
             }
             SetContext(_trace.SetVector, _trace.SetMatrix, _trace.SetInt, width, height, representation, 0, mapping);
             Output[] missing = Dispatch(source, pyramid, new[] { rays[0] }, representation);

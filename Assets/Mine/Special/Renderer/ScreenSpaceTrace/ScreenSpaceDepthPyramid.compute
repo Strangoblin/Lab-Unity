@@ -3,30 +3,46 @@
 // ═══════════════════════════════════════════════════════════════
 #pragma kernel CopyDepth
 #pragma kernel ReduceDepth
+#pragma kernel CopyAndReduce1
+#pragma kernel CopyAndReduce2
+#pragma kernel CopyAndReduce3
+#pragma kernel ReduceDepthUAV
+#pragma kernel ReduceExact2
+#pragma kernel ReduceExact3
+#pragma kernel ReduceExact4
+#pragma kernel ReduceTail2
+#pragma kernel ReduceTail3
+#pragma kernel ReduceTail4
 
 Texture2D<float> _SourceDepth;
 Texture2D<float> _SourcePyramid;
+RWTexture2D<float> _SourceMipTex;
 RWTexture2D<float> _Destination;
+RWTexture2D<float> _Destination0;
+RWTexture2D<float> _Destination1;
+RWTexture2D<float> _Destination2;
+RWTexture2D<float> _Destination3;
 float4 _DestinationSize;
+float4 _SourceSize;
 float4 _SourceUvScaleBias;
 float4 _DepthParams;
 float4 _SourceZBufferParams;
 int _SourceMip;
 int _SourceIsLinear;
 
-[numthreads(8, 8, 1)]
-void CopyDepth(uint3 dispatchId : SV_DispatchThreadID)
+groupshared float gs_d1[8][8];
+groupshared float gs_d2[4][4];
+groupshared float gs_d3[2][2];
+groupshared float gs_tailA[32][32];
+groupshared float gs_tailB[16][16];
+
+float ConvertSourceDepth(uint2 destCoord, uint2 destSize, uint2 sourceSize)
 {
-    if (any(dispatchId.xy >= (uint2)_DestinationSize.xy))
-        return;
-    uint sourceWidth;
-    uint sourceHeight;
-    _SourceDepth.GetDimensions(sourceWidth, sourceHeight);
-    float2 uv = ((float2)dispatchId.xy + 0.5) / _DestinationSize.xy;
+    float2 uv = ((float2)destCoord + 0.5) / (float2)destSize;
     uv = uv * _SourceUvScaleBias.xy + _SourceUvScaleBias.zw;
-    int2 sourcePixel = (int2)floor(uv * float2(sourceWidth, sourceHeight));
+    int2 sourcePixel = (int2)floor(uv * (float2)sourceSize);
     float eyeDepth = _DepthParams.y;
-    if (all(sourcePixel >= 0) && all(sourcePixel < int2(sourceWidth, sourceHeight)))
+    if (all(sourcePixel >= 0) && all(sourcePixel < (int2)sourceSize))
     {
         float depth = _SourceDepth.Load(int3(sourcePixel, 0));
         bool valid = _SourceIsLinear != 0 ? depth > 0.0 && depth < _DepthParams.y
@@ -41,7 +57,21 @@ void CopyDepth(uint3 dispatchId : SV_DispatchThreadID)
                 eyeDepth = _DepthParams.y;
         }
     }
-    _Destination[dispatchId.xy] = eyeDepth;
+    return eyeDepth;
+}
+
+// ── Legacy single-mip kernels (kept for external callers & fault fixtures) ──
+
+[numthreads(8, 8, 1)]
+void CopyDepth(uint3 dispatchId : SV_DispatchThreadID)
+{
+    uint2 destSize = (uint2)_DestinationSize.xy;
+    if (any(dispatchId.xy >= destSize))
+        return;
+    uint sourceWidth;
+    uint sourceHeight;
+    _SourceDepth.GetDimensions(sourceWidth, sourceHeight);
+    _Destination[dispatchId.xy] = ConvertSourceDepth(dispatchId.xy, destSize, uint2(sourceWidth, sourceHeight));
 }
 
 [numthreads(8, 8, 1)]
@@ -65,4 +95,428 @@ void ReduceDepth(uint3 dispatchId : SV_DispatchThreadID)
             nearestDepth = min(nearestDepth, _SourcePyramid.Load(int3(sampleX, sampleY, _SourceMip)));
     }
     _Destination[dispatchId.xy] = nearestDepth;
+}
+
+// ── Single-mip NPOT UAV-to-UAV reduction (avoids D3D11 SRV+UAV hazard) ──
+
+[numthreads(8, 8, 1)]
+void ReduceDepthUAV(uint3 dispatchId : SV_DispatchThreadID)
+{
+    uint2 destSize = (uint2)_DestinationSize.xy;
+    if (any(dispatchId.xy >= destSize))
+        return;
+    uint2 sourceSize = (uint2)_SourceSize.xy;
+    if (sourceSize.x == destSize.x * 2u && sourceSize.y == destSize.y * 2u)
+    {
+        uint2 base = dispatchId.xy * 2u;
+        float d00 = _SourceMipTex[base];
+        float d10 = _SourceMipTex[base + uint2(1, 0)];
+        float d01 = _SourceMipTex[base + uint2(0, 1)];
+        float d11 = _SourceMipTex[base + uint2(1, 1)];
+        _Destination[dispatchId.xy] = min(min(d00, d10), min(d01, d11));
+        return;
+    }
+    float2 footprintScale = (float2)sourceSize / (float2)destSize;
+    int2 firstPixel = (int2)floor((float2)dispatchId.xy * footprintScale);
+    int2 lastPixel = min((int2)ceil(((float2)dispatchId.xy + 1.0) * footprintScale), (int2)sourceSize);
+    float nearestDepth = _DepthParams.y;
+    [loop]
+    for (int sampleY = firstPixel.y; sampleY < lastPixel.y; sampleY++)
+    {
+        [loop]
+        for (int sampleX = firstPixel.x; sampleX < lastPixel.x; sampleX++)
+            nearestDepth = min(nearestDepth, _SourceMipTex[uint2(sampleX, sampleY)]);
+    }
+    _Destination[dispatchId.xy] = nearestDepth;
+}
+
+// ── Copy + LDS exact-2x2 multi-mip reduction (mip 0..1 / 0..2 / 0..3) ──
+
+float CopyBlock2x2(uint2 p1, uint2 mip0Size, uint2 sourceSize)
+{
+    uint2 p0 = p1 * 2u;
+    float d00 = ConvertSourceDepth(p0, mip0Size, sourceSize);
+    float d10 = ConvertSourceDepth(p0 + uint2(1, 0), mip0Size, sourceSize);
+    float d01 = ConvertSourceDepth(p0 + uint2(0, 1), mip0Size, sourceSize);
+    float d11 = ConvertSourceDepth(p0 + uint2(1, 1), mip0Size, sourceSize);
+    _Destination0[p0] = d00;
+    _Destination0[p0 + uint2(1, 0)] = d10;
+    _Destination0[p0 + uint2(0, 1)] = d01;
+    _Destination0[p0 + uint2(1, 1)] = d11;
+    float m1 = min(min(d00, d10), min(d01, d11));
+    _Destination1[p1] = m1;
+    return m1;
+}
+
+[numthreads(8, 8, 1)]
+void CopyAndReduce1(uint3 groupId : SV_GroupID, uint3 groupThreadId : SV_GroupThreadID)
+{
+    uint2 mip0Size = (uint2)_DestinationSize.xy;
+    uint2 mip1Size = mip0Size >> 1;
+    uint2 p1 = groupId.xy * 8u + groupThreadId.xy;
+    if (any(p1 >= mip1Size))
+        return;
+    uint sourceWidth;
+    uint sourceHeight;
+    _SourceDepth.GetDimensions(sourceWidth, sourceHeight);
+    CopyBlock2x2(p1, mip0Size, uint2(sourceWidth, sourceHeight));
+}
+
+[numthreads(8, 8, 1)]
+void CopyAndReduce2(uint3 groupId : SV_GroupID, uint3 groupThreadId : SV_GroupThreadID)
+{
+    uint2 mip0Size = (uint2)_DestinationSize.xy;
+    uint2 mip1Size = mip0Size >> 1;
+    uint2 mip2Size = mip0Size >> 2;
+    uint gx = groupThreadId.x;
+    uint gy = groupThreadId.y;
+    uint2 p1 = groupId.xy * 8u + uint2(gx, gy);
+    float m1 = _DepthParams.y;
+    if (all(p1 < mip1Size))
+    {
+        uint sourceWidth;
+        uint sourceHeight;
+        _SourceDepth.GetDimensions(sourceWidth, sourceHeight);
+        m1 = CopyBlock2x2(p1, mip0Size, uint2(sourceWidth, sourceHeight));
+    }
+    gs_d1[gy][gx] = m1;
+    GroupMemoryBarrierWithGroupSync();
+
+    if (((gx | gy) & 1u) == 0u)
+    {
+        uint2 p2 = p1 >> 1;
+        if (all(p2 < mip2Size))
+        {
+            float m2 = min(min(gs_d1[gy][gx], gs_d1[gy][gx + 1]),
+                min(gs_d1[gy + 1][gx], gs_d1[gy + 1][gx + 1]));
+            _Destination2[p2] = m2;
+        }
+    }
+}
+
+[numthreads(8, 8, 1)]
+void CopyAndReduce3(uint3 groupId : SV_GroupID, uint3 groupThreadId : SV_GroupThreadID)
+{
+    uint2 mip0Size = (uint2)_DestinationSize.xy;
+    uint2 mip1Size = mip0Size >> 1;
+    uint2 mip2Size = mip0Size >> 2;
+    uint2 mip3Size = mip0Size >> 3;
+    uint gx = groupThreadId.x;
+    uint gy = groupThreadId.y;
+    uint2 p1 = groupId.xy * 8u + uint2(gx, gy);
+    float m1 = _DepthParams.y;
+    if (all(p1 < mip1Size))
+    {
+        uint sourceWidth;
+        uint sourceHeight;
+        _SourceDepth.GetDimensions(sourceWidth, sourceHeight);
+        m1 = CopyBlock2x2(p1, mip0Size, uint2(sourceWidth, sourceHeight));
+    }
+    gs_d1[gy][gx] = m1;
+    GroupMemoryBarrierWithGroupSync();
+
+    if (((gx | gy) & 1u) == 0u)
+    {
+        uint2 p2 = p1 >> 1;
+        float m2 = _DepthParams.y;
+        if (all(p2 < mip2Size))
+        {
+            m2 = min(min(gs_d1[gy][gx], gs_d1[gy][gx + 1]),
+                min(gs_d1[gy + 1][gx], gs_d1[gy + 1][gx + 1]));
+            _Destination2[p2] = m2;
+        }
+        gs_d2[gy >> 1][gx >> 1] = m2;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    if (gx < 2u && gy < 2u)
+    {
+        uint2 p3 = groupId.xy * 2u + uint2(gx, gy);
+        if (all(p3 < mip3Size))
+        {
+            uint bx = gx * 2u;
+            uint by = gy * 2u;
+            float m3 = min(min(gs_d2[by][bx], gs_d2[by][bx + 1]),
+                min(gs_d2[by + 1][bx], gs_d2[by + 1][bx + 1]));
+            _Destination3[p3] = m3;
+        }
+    }
+}
+
+// ── LDS exact-2x2 multi-mip reduction from _SourceMipTex (2 / 3 / 4 mips) ──
+
+float LoadReduceBlock2x2(uint2 p1)
+{
+    uint2 base = p1 * 2u;
+    float d00 = _SourceMipTex[base];
+    float d10 = _SourceMipTex[base + uint2(1, 0)];
+    float d01 = _SourceMipTex[base + uint2(0, 1)];
+    float d11 = _SourceMipTex[base + uint2(1, 1)];
+    float m1 = min(min(d00, d10), min(d01, d11));
+    _Destination0[p1] = m1;
+    return m1;
+}
+
+[numthreads(8, 8, 1)]
+void ReduceExact2(uint3 groupId : SV_GroupID, uint3 groupThreadId : SV_GroupThreadID)
+{
+    uint2 srcSize = (uint2)_SourceSize.xy;
+    uint2 mip1Size = srcSize >> 1;
+    uint2 mip2Size = srcSize >> 2;
+    uint gx = groupThreadId.x;
+    uint gy = groupThreadId.y;
+    uint2 p1 = groupId.xy * 8u + uint2(gx, gy);
+    float m1 = _DepthParams.y;
+    if (all(p1 < mip1Size))
+        m1 = LoadReduceBlock2x2(p1);
+    gs_d1[gy][gx] = m1;
+    GroupMemoryBarrierWithGroupSync();
+
+    if (((gx | gy) & 1u) == 0u)
+    {
+        uint2 p2 = p1 >> 1;
+        if (all(p2 < mip2Size))
+        {
+            _Destination1[p2] = min(min(gs_d1[gy][gx], gs_d1[gy][gx + 1]),
+                min(gs_d1[gy + 1][gx], gs_d1[gy + 1][gx + 1]));
+        }
+    }
+}
+
+[numthreads(8, 8, 1)]
+void ReduceExact3(uint3 groupId : SV_GroupID, uint3 groupThreadId : SV_GroupThreadID)
+{
+    uint2 srcSize = (uint2)_SourceSize.xy;
+    uint2 mip1Size = srcSize >> 1;
+    uint2 mip2Size = srcSize >> 2;
+    uint2 mip3Size = srcSize >> 3;
+    uint gx = groupThreadId.x;
+    uint gy = groupThreadId.y;
+    uint2 p1 = groupId.xy * 8u + uint2(gx, gy);
+    float m1 = _DepthParams.y;
+    if (all(p1 < mip1Size))
+        m1 = LoadReduceBlock2x2(p1);
+    gs_d1[gy][gx] = m1;
+    GroupMemoryBarrierWithGroupSync();
+
+    if (((gx | gy) & 1u) == 0u)
+    {
+        uint2 p2 = p1 >> 1;
+        float m2 = _DepthParams.y;
+        if (all(p2 < mip2Size))
+        {
+            m2 = min(min(gs_d1[gy][gx], gs_d1[gy][gx + 1]),
+                min(gs_d1[gy + 1][gx], gs_d1[gy + 1][gx + 1]));
+            _Destination1[p2] = m2;
+        }
+        gs_d2[gy >> 1][gx >> 1] = m2;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    if (gx < 2u && gy < 2u)
+    {
+        uint2 p3 = groupId.xy * 2u + uint2(gx, gy);
+        if (all(p3 < mip3Size))
+        {
+            uint bx = gx * 2u;
+            uint by = gy * 2u;
+            _Destination2[p3] = min(min(gs_d2[by][bx], gs_d2[by][bx + 1]),
+                min(gs_d2[by + 1][bx], gs_d2[by + 1][bx + 1]));
+        }
+    }
+}
+
+[numthreads(8, 8, 1)]
+void ReduceExact4(uint3 groupId : SV_GroupID, uint3 groupThreadId : SV_GroupThreadID)
+{
+    uint2 srcSize = (uint2)_SourceSize.xy;
+    uint2 mip1Size = srcSize >> 1;
+    uint2 mip2Size = srcSize >> 2;
+    uint2 mip3Size = srcSize >> 3;
+    uint2 mip4Size = srcSize >> 4;
+    uint gx = groupThreadId.x;
+    uint gy = groupThreadId.y;
+    uint2 p1 = groupId.xy * 8u + uint2(gx, gy);
+    float m1 = _DepthParams.y;
+    if (all(p1 < mip1Size))
+        m1 = LoadReduceBlock2x2(p1);
+    gs_d1[gy][gx] = m1;
+    GroupMemoryBarrierWithGroupSync();
+
+    if (((gx | gy) & 1u) == 0u)
+    {
+        uint2 p2 = p1 >> 1;
+        float m2 = _DepthParams.y;
+        if (all(p2 < mip2Size))
+        {
+            m2 = min(min(gs_d1[gy][gx], gs_d1[gy][gx + 1]),
+                min(gs_d1[gy + 1][gx], gs_d1[gy + 1][gx + 1]));
+            _Destination1[p2] = m2;
+        }
+        gs_d2[gy >> 1][gx >> 1] = m2;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    if (gx < 2u && gy < 2u)
+    {
+        uint2 p3 = groupId.xy * 2u + uint2(gx, gy);
+        float m3 = _DepthParams.y;
+        if (all(p3 < mip3Size))
+        {
+            uint bx = gx * 2u;
+            uint by = gy * 2u;
+            m3 = min(min(gs_d2[by][bx], gs_d2[by][bx + 1]),
+                min(gs_d2[by + 1][bx], gs_d2[by + 1][bx + 1]));
+            _Destination2[p3] = m3;
+        }
+        gs_d3[gy][gx] = m3;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    if (gx == 0u && gy == 0u && all(groupId.xy < mip4Size))
+    {
+        _Destination3[groupId.xy] = min(min(gs_d3[0][0], gs_d3[0][1]),
+            min(gs_d3[1][0], gs_d3[1][1]));
+    }
+}
+
+// ── Single-workgroup NPOT conservative LDS tail reduction (src <= 32x32) ──
+
+void LoadTailToA(uint gx, uint gy, uint2 srcSize)
+{
+    [unroll]
+    for (uint oy = 0u; oy < 32u; oy += 16u)
+    {
+        [unroll]
+        for (uint ox = 0u; ox < 32u; ox += 16u)
+        {
+            uint2 p = uint2(gx + ox, gy + oy);
+            if (p.x < srcSize.x && p.y < srcSize.y)
+                gs_tailA[p.y][p.x] = _SourceMipTex[p];
+        }
+    }
+}
+
+float ReduceTailFromA(uint gx, uint gy, uint2 prevSize, uint2 nextSize)
+{
+    float2 scale = (float2)prevSize / (float2)nextSize;
+    int2 firstPx = (int2)floor(float2(gx, gy) * scale);
+    int2 lastPx = min((int2)ceil((float2(gx, gy) + 1.0) * scale), (int2)prevSize);
+    float d = _DepthParams.y;
+    [loop]
+    for (int y = firstPx.y; y < lastPx.y; ++y)
+        [loop]
+        for (int x = firstPx.x; x < lastPx.x; ++x)
+            d = min(d, gs_tailA[y][x]);
+    return d;
+}
+
+float ReduceTailFromB(uint gx, uint gy, uint2 prevSize, uint2 nextSize)
+{
+    float2 scale = (float2)prevSize / (float2)nextSize;
+    int2 firstPx = (int2)floor(float2(gx, gy) * scale);
+    int2 lastPx = min((int2)ceil((float2(gx, gy) + 1.0) * scale), (int2)prevSize);
+    float d = _DepthParams.y;
+    [loop]
+    for (int y = firstPx.y; y < lastPx.y; ++y)
+        [loop]
+        for (int x = firstPx.x; x < lastPx.x; ++x)
+            d = min(d, gs_tailB[y][x]);
+    return d;
+}
+
+[numthreads(16, 16, 1)]
+void ReduceTail2(uint3 groupThreadId : SV_GroupThreadID)
+{
+    uint gx = groupThreadId.x;
+    uint gy = groupThreadId.y;
+    uint2 size0 = (uint2)_SourceSize.xy;
+    LoadTailToA(gx, gy, size0);
+    GroupMemoryBarrierWithGroupSync();
+
+    uint2 size1 = max(uint2(1, 1), size0 >> 1);
+    if (gx < size1.x && gy < size1.y)
+    {
+        float d1 = ReduceTailFromA(gx, gy, size0, size1);
+        _Destination0[uint2(gx, gy)] = d1;
+        gs_tailB[gy][gx] = d1;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    uint2 size2 = max(uint2(1, 1), size1 >> 1);
+    if (gx < size2.x && gy < size2.y)
+        _Destination1[uint2(gx, gy)] = ReduceTailFromB(gx, gy, size1, size2);
+}
+
+[numthreads(16, 16, 1)]
+void ReduceTail3(uint3 groupThreadId : SV_GroupThreadID)
+{
+    uint gx = groupThreadId.x;
+    uint gy = groupThreadId.y;
+    uint2 size0 = (uint2)_SourceSize.xy;
+    LoadTailToA(gx, gy, size0);
+    GroupMemoryBarrierWithGroupSync();
+
+    uint2 size1 = max(uint2(1, 1), size0 >> 1);
+    if (gx < size1.x && gy < size1.y)
+    {
+        float d1 = ReduceTailFromA(gx, gy, size0, size1);
+        _Destination0[uint2(gx, gy)] = d1;
+        gs_tailB[gy][gx] = d1;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    uint2 size2 = max(uint2(1, 1), size1 >> 1);
+    if (gx < size2.x && gy < size2.y)
+    {
+        float d2 = ReduceTailFromB(gx, gy, size1, size2);
+        _Destination1[uint2(gx, gy)] = d2;
+        gs_tailA[gy][gx] = d2;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    uint2 size3 = max(uint2(1, 1), size2 >> 1);
+    if (gx < size3.x && gy < size3.y)
+        _Destination2[uint2(gx, gy)] = ReduceTailFromA(gx, gy, size2, size3);
+}
+
+[numthreads(16, 16, 1)]
+void ReduceTail4(uint3 groupThreadId : SV_GroupThreadID)
+{
+    uint gx = groupThreadId.x;
+    uint gy = groupThreadId.y;
+    uint2 size0 = (uint2)_SourceSize.xy;
+    LoadTailToA(gx, gy, size0);
+    GroupMemoryBarrierWithGroupSync();
+
+    uint2 size1 = max(uint2(1, 1), size0 >> 1);
+    if (gx < size1.x && gy < size1.y)
+    {
+        float d1 = ReduceTailFromA(gx, gy, size0, size1);
+        _Destination0[uint2(gx, gy)] = d1;
+        gs_tailB[gy][gx] = d1;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    uint2 size2 = max(uint2(1, 1), size1 >> 1);
+    if (gx < size2.x && gy < size2.y)
+    {
+        float d2 = ReduceTailFromB(gx, gy, size1, size2);
+        _Destination1[uint2(gx, gy)] = d2;
+        gs_tailA[gy][gx] = d2;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    uint2 size3 = max(uint2(1, 1), size2 >> 1);
+    if (gx < size3.x && gy < size3.y)
+    {
+        float d3 = ReduceTailFromA(gx, gy, size2, size3);
+        _Destination2[uint2(gx, gy)] = d3;
+        gs_tailB[gy][gx] = d3;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    uint2 size4 = max(uint2(1, 1), size3 >> 1);
+    if (gx < size4.x && gy < size4.y)
+        _Destination3[uint2(gx, gy)] = ReduceTailFromB(gx, gy, size3, size4);
 }

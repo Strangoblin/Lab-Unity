@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════
-//  ScreenSpaceTraceFunction — SSR-style RAY / incremental DDA / pixel-stride HiZ queries.
+//  ScreenSpaceTraceFunction — SSR-style RAY / incremental DDA / cell-boundary HiZ queries.
 //  Include Core and RayStepFunction first, or override both depth-load macros.
 //  No color, BRDF, normal bias, confidence or temporal policy is applied here.
 // ═══════════════════════════════════════════════════════════════
@@ -349,18 +349,35 @@ bool ScreenTrace_TraceDDA(RayStepRay ray, ScreenTraceContext context, ScreenTrac
     return false;
 }
 
-// HiZ — begin at mip 0, grow the pixel stride, and rewind on coarse crossings.
+// HiZ — conservative cell-boundary traversal with analytic plane advance and mip-0 intersection.
+
+bool ScreenTrace_LoadPyramidCell(int2 cell, int mip, ScreenTraceContext context, out float sceneDepth)
+{
+    sceneDepth = SCREEN_TRACE_LOAD_PYRAMID(cell, mip);
+    return isfinite(sceneDepth) && sceneDepth > 0.0 && sceneDepth < context.clipPlanes.y;
+}
 
 bool ScreenTrace_LoadPyramidDepth(float2 uv, int mip, ScreenTraceContext context, out float sceneDepth)
 {
     int2 mipSize = max(int2(1, 1), (int2)context.depthSize >> mip);
     int2 pixel = clamp((int2)floor(uv * mipSize), int2(0, 0), mipSize - 1);
-    sceneDepth = SCREEN_TRACE_LOAD_PYRAMID(pixel, mip);
-    return isfinite(sceneDepth) && sceneDepth > 0.0 && sceneDepth < context.clipPlanes.y;
+    return ScreenTrace_LoadPyramidCell(pixel, mip, context, sceneDepth);
 }
 
-bool ScreenTrace_TraceHiZ(RayStepRay ray, ScreenTraceContext context, ScreenTraceConfig config,
-    out ScreenTraceHit hit)
+bool ScreenTrace_OriginInFrontPyramid(RayStepRay ray, ScreenTraceContext context, inout ScreenTraceHit hit)
+{
+    float2 uv;
+    float rayDepth;
+    if (!ScreenTrace_ProjectPoint(RayStep_Position(ray, ray.distanceRange.x), context, uv, rayDepth))
+        return true;
+    float sceneDepth;
+    hit.depthQueries++;
+    return !ScreenTrace_LoadPyramidDepth(uv, 0, context, sceneDepth)
+        || rayDepth < sceneDepth - max(1.0, sceneDepth) * 0.000001;
+}
+
+bool ScreenTrace_TraceHiZEx(RayStepRay ray, ScreenTraceContext context, ScreenTraceConfig config,
+    float depthThicknessScale, bool allowBackfaceContinuation, out ScreenTraceHit hit)
 {
     if (!ScreenTrace_Validate(ray, context, config, hit))
         return false;
@@ -372,87 +389,198 @@ bool ScreenTrace_TraceHiZ(RayStepRay ray, ScreenTraceContext context, ScreenTrac
         return false;
     }
 
+    hit.status = SCREEN_TRACE_MISS;
+    if (!ScreenTrace_OriginInFrontPyramid(ray, context, hit))
+        return false;
+
     RayStepProjectedRay projected;
-    if (!ScreenTrace_PrepareDDA(ray, context, projected, hit))
+    if (!RayStep_ProjectRay(ray, context.worldToView, context.viewToClip, context.uvScaleBias,
+        context.clipPlanes, context.depthSize, projected))
+    {
+        hit.status = SCREEN_TRACE_LEFT_VIEW;
         return false;
-    RayStepDDAState state;
-    RayStepDDAState increment;
-    RayStep_CreateDDA(projected, config.maxSteps, state, increment);
+    }
 
-    // A mip-m stride covers 2^m screen pixels. Convert it to DDA increments at each step.
-    float pixelsPerIncrement = length(increment.pixel);
-    float rayPixels = pixelsPerIncrement * (float)config.maxSteps;
-    if (!(pixelsPerIncrement > 1e-6) || !isfinite(pixelsPerIncrement) || !isfinite(rayPixels))
-        return ScreenTrace_TraceDDA(ray, context, config, hit);
-    bool previousInFront;
-    if (!ScreenTrace_CheckDDAStart(state, context, previousInFront, hit))
+    RayStepDDAState startState = RayStep_DDAAt(projected, projected.progressRange.x);
+    RayStepDDAState endState = RayStep_DDAAt(projected, projected.progressRange.y);
+
+    int2 depthSizeInt = (int2)context.depthSize;
+    float2 invDepthSize = rcp(context.depthSize);
+    float2 uvStart = startState.pixel * invDepthSize;
+    float2 uvEnd = endState.pixel * invDepthSize;
+    float2 uvDelta = uvEnd - uvStart;
+
+    float zWStart = startState.weightedEyeDepth;
+    float zWDelta = endState.weightedEyeDepth - zWStart;
+    float dWStart = startState.weightedDistance;
+    float dWDelta = endState.weightedDistance - dWStart;
+    float invWStart = startState.reciprocalW;
+    float invWDelta = endState.reciprocalW - invWStart;
+
+    bool hasDeltaX = abs(uvDelta.x) > 1e-8;
+    bool hasDeltaY = abs(uvDelta.y) > 1e-8;
+    float2 invUvDelta = float2(hasDeltaX ? rcp(uvDelta.x) : 0.0, hasDeltaY ? rcp(uvDelta.y) : 0.0);
+    float2 cellExitOffset = float2(uvDelta.x >= 0.0 ? 1.0 : 0.0, uvDelta.y >= 0.0 ? 1.0 : 0.0);
+
+    float rayPixels = length(endState.pixel - startState.pixel);
+    float crossEps = max(1e-6, 1e-3 / max(rayPixels, 1.0));
+
+    // Verify clipped start is not already on/behind a known surface, and advance out of the
+    // starting pixel so grazing rays on sloped surfaces never self-hit startCell's flat depth.
+    float2 startCoord = uvStart * context.depthSize;
+    int2 startCell = (int2)floor(startCoord);
+    if (uvDelta.x < 0.0 && startCoord.x == (float)startCell.x && startCell.x > 0)
+        startCell.x--;
+    if (uvDelta.y < 0.0 && startCoord.y == (float)startCell.y && startCell.y > 0)
+        startCell.y--;
+    startCell = clamp(startCell, int2(0, 0), depthSizeInt - 1);
+
+    hit.depthQueries++;
+    float startSceneDepth;
+    bool startSurface = ScreenTrace_LoadPyramidCell(startCell, 0, context, startSceneDepth);
+    float startRayDepth = zWStart / invWStart;
+    if (startSurface && startRayDepth >= startSceneDepth)
         return false;
 
+    float s = 0.0;
+    if (rayPixels > 1e-6)
+    {
+        float2 startBoundaryUV = ((float2)startCell + cellExitOffset) * invDepthSize;
+        float startSx = hasDeltaX ? (startBoundaryUV.x - uvStart.x) * invUvDelta.x : 1.0;
+        float startSy = hasDeltaY ? (startBoundaryUV.y - uvStart.y) * invUvDelta.y : 1.0;
+        float sStartExit = clamp(min(startSx, startSy), 0.0, 1.0);
+        if (sStartExit < 1.0 - 1e-6)
+            s = min(max(sStartExit + crossEps, crossEps), 1.0);
+    }
+
+    int maxMip = context.pyramidMipCount - 1;
     int mip = 0;
-    float cursorPixels = 0.0;
-    float subdivisionEndPixels = -1.0;
-    // Account for both forward stepping and revisiting coarse spans at finer mips.
+    bool previousInFront = true;
+    float previousSceneDepth = startSurface ? startSceneDepth : context.clipPlanes.y;
+    int behindCount = 0;
     int budget = max(config.maxSteps * 2, 1);
+
     [loop]
     for (int stepIndex = 0; stepIndex < budget; ++stepIndex)
     {
-        RayStepDDAState previous = state;
-        float limitPixels = subdivisionEndPixels > 0.0 ? subdivisionEndPixels : rayPixels;
-        float stepPixels = min(exp2((float)mip), min(limitPixels - cursorPixels, rayPixels - cursorPixels));
-        if (!(stepPixels > 0.0))
-            stepPixels = min(rayPixels - cursorPixels, 1.0);
-        if (!(stepPixels > 0.0))
-        {
-            hit.status = ScreenTrace_EndStatus(projected, ray);
-            return false;
-        }
-        RayStep_AdvanceDDA(state, increment, stepPixels / pixelsPerIncrement);
-        float nextCursorPixels = cursorPixels + stepPixels;
-        if (nextCursorPixels >= rayPixels)
-            state = RayStep_DDAAt(projected, projected.progressRange.y);
+        float2 uv = uvStart + uvDelta * s;
+        int2 mipSize = max(int2(1, 1), depthSizeInt >> mip);
+        float2 cellCoord = uv * (float2)mipSize;
+        int2 cell = (int2)floor(cellCoord);
+        if (uvDelta.x < 0.0 && cellCoord.x == (float)cell.x && cell.x > 0)
+            cell.x--;
+        if (uvDelta.y < 0.0 && cellCoord.y == (float)cell.y && cell.y > 0)
+            cell.y--;
+        cell = clamp(cell, int2(0, 0), mipSize - 1);
+
+        // Compute exact exit progress out of the current mip cell.
+        float2 boundaryUV = ((float2)cell + cellExitOffset) / (float2)mipSize;
+        float sx = hasDeltaX ? (boundaryUV.x - uvStart.x) * invUvDelta.x : 1.0;
+        float sy = hasDeltaY ? (boundaryUV.y - uvStart.y) * invUvDelta.y : 1.0;
+        float sCellExit = clamp(min(sx, sy), s, 1.0);
+
+        float zEnter = (zWStart + zWDelta * s) / (invWStart + invWDelta * s);
+        float zExit = (zWStart + zWDelta * sCellExit) / (invWStart + invWDelta * sCellExit);
+        float zMaxRay = max(zEnter, zExit);
 
         hit.steps++;
         hit.depthQueries++;
-        float2 uv = state.pixel / context.depthSize;
         float sceneDepth;
-        bool surface;
-        if (mip == 0)
-            surface = ScreenTrace_LoadUV(uv, context, sceneDepth);
-        else
-            surface = ScreenTrace_LoadPyramidDepth(uv, mip, context, sceneDepth);
+        bool surface = ScreenTrace_LoadPyramidCell(cell, mip, context, sceneDepth);
 
-        float delta = state.weightedEyeDepth / state.reciprocalW - sceneDepth;
-        bool crossedSurface = surface && delta >= 0.0;
-        if (crossedSurface && mip > 0)
+        if (!surface || zMaxRay < sceneDepth)
         {
-            // Rewind the sample and keep the accepted cursor and front state for subdivision.
-            subdivisionEndPixels = min(nextCursorPixels, rayPixels);
-            state = previous;
+            // Conservative proof that [s, sCellExit] stays strictly in front of geometry.
+            previousInFront = true;
+            previousSceneDepth = surface ? sceneDepth : context.clipPlanes.y;
+            behindCount = 0;
+            if (sCellExit >= 1.0 - 1e-6)
+            {
+                hit.status = ScreenTrace_EndStatus(projected, ray);
+                return false;
+            }
+            s = min(max(sCellExit + crossEps, s + crossEps), 1.0);
+            mip = min(mip + 1, maxMip);
+            continue;
+        }
+
+        if (mip > 0)
+        {
+            // Advance directly to the depth-plane intersection inside the coarse cell and descend.
+            if (zEnter < sceneDepth && zExit >= sceneDepth)
+            {
+                float denom = zWDelta - sceneDepth * invWDelta;
+                if (abs(denom) > 1e-8)
+                {
+                    float sPlane = (sceneDepth * invWStart - zWStart) / denom;
+                    float planeBackoff = max(1e-5, (sCellExit - s) * 1e-4);
+                    s = clamp(sPlane - planeBackoff, s, sCellExit);
+                }
+            }
             mip--;
             continue;
         }
-        if (crossedSurface)
+
+        // mip == 0: exact pixel intersection test.
+        float effThickness = config.thickness * (1.0 + max(sceneDepth, 0.0) * depthThicknessScale);
+        if (zEnter < sceneDepth && zExit >= sceneDepth)
         {
-            if (!previousInFront)
-                return false;
-            return ScreenTrace_RefineDDA(previous, state, context, config, hit);
+            float denom = zWDelta - sceneDepth * invWDelta;
+            float sHit = abs(denom) > 1e-8
+                ? clamp((sceneDepth * invWStart - zWStart) / denom, s, sCellExit)
+                : sCellExit;
+            float hitInvW = invWStart + invWDelta * sHit;
+            hit.uv = uvStart + uvDelta * sHit;
+            hit.distance = (dWStart + dWDelta * sHit) / hitInvW;
+            hit.eyeDepth = (zWStart + zWDelta * sHit) / hitInvW;
+            hit.status = SCREEN_TRACE_HIT;
+            return true;
         }
 
-        // Accept the step. Resume coarse stepping once we have covered the subdivision.
-        previousInFront = surface && delta < 0.0;
-        cursorPixels = nextCursorPixels;
-        if (cursorPixels >= rayPixels)
+        float delta = zEnter - sceneDepth;
+        float prevEffThickness = config.thickness * (1.0 + max(previousSceneDepth, 0.0) * depthThicknessScale);
+        bool validBracket = previousInFront
+            || (allowBackfaceContinuation && sceneDepth > previousSceneDepth + prevEffThickness);
+        if (validBracket && delta >= 0.0 && delta <= effThickness)
+        {
+            float hitInvW = invWStart + invWDelta * s;
+            hit.uv = uvStart + uvDelta * s;
+            hit.distance = (dWStart + dWDelta * s) / hitInvW;
+            hit.eyeDepth = zEnter;
+            hit.status = SCREEN_TRACE_HIT;
+            return true;
+        }
+
+        // Ray passed behind a foreground occluder (or unbracketed backface): advance past this pixel.
+        previousInFront = zExit < sceneDepth;
+        previousSceneDepth = sceneDepth;
+        if (sCellExit >= 1.0 - 1e-6)
         {
             hit.status = ScreenTrace_EndStatus(projected, ray);
             return false;
         }
-        if (subdivisionEndPixels > 0.0 && cursorPixels >= subdivisionEndPixels - 1e-4)
-            subdivisionEndPixels = -1.0;
-        if (subdivisionEndPixels <= 0.0)
-            mip = min(mip + 1, context.pyramidMipCount - 1);
+        float stepSpan = max(sCellExit - s, crossEps);
+        if (allowBackfaceContinuation && !previousInFront)
+        {
+            behindCount++;
+            if (behindCount >= 8 && stepIndex > (budget >> 1))
+                stepSpan *= 2.0;
+        }
+        else
+        {
+            behindCount = 0;
+        }
+        s = min(s + stepSpan + crossEps, 1.0);
     }
+
     hit.status = SCREEN_TRACE_BUDGET;
     return false;
+}
+
+bool ScreenTrace_TraceHiZ(RayStepRay ray, ScreenTraceContext context, ScreenTraceConfig config,
+    out ScreenTraceHit hit)
+{
+    return ScreenTrace_TraceHiZEx(ray, context, config, 0.0, false, hit);
 }
 
 #endif
