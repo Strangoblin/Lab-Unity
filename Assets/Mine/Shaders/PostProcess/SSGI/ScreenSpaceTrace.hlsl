@@ -50,6 +50,27 @@ float3 SST_WorldPosition(float2 uv, float rawDepth)
     return ComputeWorldSpacePosition(uv, rawDepth, UNITY_MATRIX_I_VP);
 }
 
+// Align low-resolution trace UVs to the exact full-resolution depth pixel center so
+// point-sampled depth and unprojected world position belong to the same texel.
+float2 SST_SnapToDepthPixelCenter(float2 uv)
+{
+    float2 depthSize = max(round(_CameraDepthTexture_TexelSize.zw * _RTHandleScale.xy), 1.0);
+    float2 pixel = clamp(floor(uv * depthSize), 0.0, depthSize - 1.0);
+    return (pixel + 0.5) / depthSize;
+}
+
+// Offset the ray origin along normalWS and slightly toward the camera so grazing rays
+// under upward camera pitch cannot have eyeDepth(originWS) >= sceneDepth(startPixel).
+float3 SST_OffsetTraceOrigin(float3 positionWS, float3 normalWS, float3 viewDirectionWS,
+    float eyeDepth, float normalBias)
+{
+    float3 camForwardWS = -UNITY_MATRIX_V[2].xyz;
+    float normalEyeDelta = dot(normalWS, camForwardWS) * normalBias;
+    float viewEyeCos = max(dot(viewDirectionWS, camForwardWS), 0.1);
+    float viewBias = (max(normalEyeDelta, 0.0) + max(0.002, eyeDepth * 0.001)) / viewEyeCos;
+    return positionWS + normalWS * normalBias - viewDirectionWS * viewBias;
+}
+
 // ════════════════════════════════════════════════════════════════
 //  Hit-surface closure — 命中面朝向判定的前提检验。
 //
@@ -140,6 +161,41 @@ ScreenTraceConfig SST_CreateTraceConfig(float thickness, int stepCount)
     return config;
 }
 
+#if defined(SSGI_TRACE_HIZ)
+bool SST_PyramidMatchesContext(ScreenTraceContext context)
+{
+    return all(context.depthSize == _SSGIPyramidSize.xy)
+        && all(context.depthTextureSize == _SSGIPyramidSize.xy)
+        && all(context.depthUvScaleBias == float4(1.0, 1.0, 0.0, 0.0));
+}
+
+bool SST_TraceHiZExPrepared(float3 originWS, float3 directionWS, float maxDistance,
+    ScreenTraceContext context, ScreenTraceConfig config,
+    float depthThicknessScale, bool allowBackfaceContinuation, out ScreenSpaceTraceHit hit)
+{
+    hit = (ScreenSpaceTraceHit)0;
+    hit.status = SCREEN_TRACE_INVALID;
+    RayStepRay ray;
+    if (!RayStep_CreateRay(originWS, directionWS, float2(0.0, maxDistance), ray))
+        return false;
+    if (!SST_PyramidMatchesContext(context))
+    {
+        hit.status = SCREEN_TRACE_UNAVAILABLE;
+        return false;
+    }
+    ScreenTraceHit geometry;
+    bool found = ScreenTrace_TraceHiZEx(ray, context, config,
+        depthThicknessScale, allowBackfaceContinuation, geometry);
+    hit.uv = geometry.uv;
+    hit.distance = geometry.distance;
+    hit.eyeDepth = geometry.eyeDepth;
+    hit.status = geometry.status;
+    hit.steps = geometry.steps;
+    hit.depthQueries = geometry.depthQueries;
+    return found;
+}
+#endif
+
 bool SST_TracePrepared(float3 originWS, float3 directionWS, float maxDistance,
     ScreenTraceContext context, ScreenTraceConfig config, out ScreenSpaceTraceHit hit)
 {
@@ -148,17 +204,15 @@ bool SST_TracePrepared(float3 originWS, float3 directionWS, float maxDistance,
     RayStepRay ray;
     if (!RayStep_CreateRay(originWS, directionWS, float2(0.0, maxDistance), ray))
         return false;
-    ScreenTraceHit geometry;
-    bool found;
+    ScreenTraceHit geometry = (ScreenTraceHit)0;
+    bool found = false;
     #if defined(SSGI_TRACE_RAY)
         found = ScreenTrace_TraceRay(ray, context, config, geometry);
     #elif defined(SSGI_TRACE_HIZ)
-        if (all(context.depthSize == _SSGIPyramidSize.xy)
-            && all(context.depthTextureSize == _SSGIPyramidSize.xy)
-            && all(context.depthUvScaleBias == float4(1.0, 1.0, 0.0, 0.0)))
+        if (SST_PyramidMatchesContext(context))
             found = ScreenTrace_TraceHiZ(ray, context, config, geometry);
         else
-            found = ScreenTrace_TraceDDA(ray, context, config, geometry);
+            geometry.status = SCREEN_TRACE_UNAVAILABLE;
     #else
         found = ScreenTrace_TraceDDA(ray, context, config, geometry);
     #endif

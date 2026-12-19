@@ -197,15 +197,12 @@ public class DiffuseGIFeature : ScriptableRendererFeature
                 usesTransparentNormal: transparentNormal.IsValid());
             AddPass(renderGraph, resources, "DiffuseGI.SpatialResolve.Fine", trace, fine, 1, tier, size, frameIndex, TextureHandle.nullHandle,
                 intensity, distanceFalloff, receiverAlbedo, debug, backend,
-                pyramid: pyramid, pyramidMipCount: pyramidMipCount,
                 transparentDepth: transparentDepth, transparentNormal: transparentNormal);
             AddPass(renderGraph, resources, "DiffuseGI.SpatialResolve.Coarse", fine, filtered, 1, tier, size, frameIndex, TextureHandle.nullHandle,
                 intensity, distanceFalloff, receiverAlbedo, debug, backend, 2f,
-                pyramid: pyramid, pyramidMipCount: pyramidMipCount,
                 transparentDepth: transparentDepth, transparentNormal: transparentNormal);
             AddPass(renderGraph, resources, "DiffuseGI.Resolve", filtered, resolved, 2, tier, size, frameIndex, TextureHandle.nullHandle,
                 intensity, distanceFalloff, receiverAlbedo, debug, backend,
-                pyramid: pyramid, pyramidMipCount: pyramidMipCount,
                 transparentDepth: transparentDepth, transparentNormal: transparentNormal);
             if (integrated)
                 return resolved;
@@ -218,7 +215,6 @@ public class DiffuseGIFeature : ScriptableRendererFeature
             TextureHandle composite = renderGraph.CreateTexture(compositeDesc);
             AddPass(renderGraph, resources, "DiffuseGI.Composite", source, composite, 3,
                 tier, size, frameIndex, temporal, intensity, distanceFalloff, receiverAlbedo, debug, backend,
-                pyramid: pyramid, pyramidMipCount: pyramidMipCount,
                 transparentDepth: transparentDepth, transparentNormal: transparentNormal);
             resources.cameraColor = composite;
             return TextureHandle.nullHandle;
@@ -254,20 +250,27 @@ public class DiffuseGIFeature : ScriptableRendererFeature
                 data.frameIndex = frameIndex;
                 data.signal = signal;
                 data.backend = backend;
-                data.pyramid = pyramid;
+                data.pyramid = shaderPass == 0 ? pyramid : TextureHandle.nullHandle;
                 data.transparentDepth = transparentDepth;
                 data.transparentNormal = transparentNormal;
-                data.pyramidMipCount = pyramidMipCount;
-                data.useHiZ = useHiZ || pyramid.IsValid();
-                data.pyramidSize = new Vector4(resources.cameraDepthTexture.IsValid() ? graph.GetTextureDesc(resources.cameraDepthTexture).width : 0,
-                    resources.cameraDepthTexture.IsValid() ? graph.GetTextureDesc(resources.cameraDepthTexture).height : 0, 0f, 0f);
+                data.pyramidMipCount = shaderPass == 0 ? pyramidMipCount : 0;
+                data.useHiZ = shaderPass == 0 && (useHiZ || pyramid.IsValid());
+                if (shaderPass == 0 && resources.cameraDepthTexture.IsValid())
+                {
+                    TextureDesc depthDesc = graph.GetTextureDesc(resources.cameraDepthTexture);
+                    data.pyramidSize = new Vector4(depthDesc.width, depthDesc.height, 0f, 0f);
+                }
+                else
+                {
+                    data.pyramidSize = Vector4.zero;
+                }
 
                 builder.UseTexture(source, AccessFlags.Read);
                 builder.UseTexture(resources.cameraDepthTexture, AccessFlags.Read);
                 builder.UseTexture(resources.cameraNormalsTexture, AccessFlags.Read);
-                if (pyramid.IsValid())
+                if (data.pyramid.IsValid())
                 {
-                    builder.UseTexture(pyramid, AccessFlags.Read);
+                    builder.UseTexture(data.pyramid, AccessFlags.Read);
                     builder.AllowGlobalStateModification(true);
                 }
                 SSGITransparentDepth.DeclareRead(builder, transparentDepth, transparentNormal);
@@ -284,11 +287,18 @@ public class DiffuseGIFeature : ScriptableRendererFeature
                 }
                 builder.SetRenderFunc((PassData pass, RasterGraphContext context) =>
                 {
-                    CoreUtils.SetKeyword(pass.material, "DIFFUSE_GI_LOW", pass.rayCount == 4);
-                    CoreUtils.SetKeyword(pass.material, "DIFFUSE_GI_MEDIUM", pass.rayCount == 6);
-                    CoreUtils.SetKeyword(pass.material, "DIFFUSE_GI_HIGH", pass.rayCount == 8);
-                    CoreUtils.SetKeyword(pass.material, "SSGI_TRACE_RAY", pass.backend == SSGITraceBackend.Ray);
-                    CoreUtils.SetKeyword(pass.material, "SSGI_TRACE_HIZ", pass.useHiZ);
+                    if (pass.shaderPass == 0)
+                    {
+                        CoreUtils.SetKeyword(pass.material, "DIFFUSE_GI_LOW", pass.rayCount == 4);
+                        CoreUtils.SetKeyword(pass.material, "DIFFUSE_GI_MEDIUM", pass.rayCount == 6);
+                        CoreUtils.SetKeyword(pass.material, "DIFFUSE_GI_HIGH", pass.rayCount == 8);
+                        CoreUtils.SetKeyword(pass.material, "SSGI_TRACE_RAY", pass.backend == SSGITraceBackend.Ray);
+                        CoreUtils.SetKeyword(pass.material, "SSGI_TRACE_HIZ", pass.useHiZ);
+                        pass.material.SetInt(Settings.PyramidMipCountID, pass.pyramidMipCount);
+                        pass.material.SetVector(Settings.PyramidSizeID, pass.pyramidSize);
+                        if (pass.pyramid.IsValid())
+                            context.cmd.SetGlobalTexture(Settings.PyramidID, pass.pyramid);
+                    }
                     pass.material.SetVector(Settings.TraceParamsID, pass.traceParams);
                     pass.material.SetVector(Settings.FilterParamsID, pass.filterParams);
                     pass.material.SetVector(Settings.SourceSizeID, pass.sourceSize);
@@ -298,13 +308,9 @@ public class DiffuseGIFeature : ScriptableRendererFeature
                     pass.material.SetInt(Settings.StepCountID, pass.stepCount);
                     pass.material.SetInt(Settings.DebugModeID, pass.debugMode);
                     pass.material.SetInt(Settings.FrameIndexID, pass.frameIndex);
-                    pass.material.SetInt(Settings.PyramidMipCountID, pass.pyramidMipCount);
-                    pass.material.SetVector(Settings.PyramidSizeID, pass.pyramidSize);
                     CoreUtils.SetKeyword(pass.material, "SSGI_TRANSPARENT_DEPTH", pass.transparentDepth.IsValid());
                     CoreUtils.SetKeyword(pass.material, "SSGI_TRANSPARENT_NORMAL", pass.transparentNormal.IsValid());
                     SSGITransparentDepth.Bind(context.cmd, pass.transparentDepth, pass.transparentNormal);
-                    if (pass.pyramid.IsValid())
-                        context.cmd.SetGlobalTexture(Settings.PyramidID, pass.pyramid);
                     if (pass.signal.IsValid())
                         context.cmd.SetGlobalTexture(Settings.TextureID, pass.signal);
                     Blitter.BlitTexture(context.cmd, pass.source, new Vector4(1f, 1f, 0f, 0f), pass.material, pass.shaderPass);

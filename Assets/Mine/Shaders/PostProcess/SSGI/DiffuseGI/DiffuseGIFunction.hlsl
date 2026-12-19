@@ -72,12 +72,18 @@ float3 DiffuseGI_Direction(float2 xi, float3 normalWS)
 // ════════════════════════════════════════════════════════════════
 float4 DiffuseGI_Gather(float2 uv)
 {
+    float2 sampleUV = SST_SnapToDepthPixelCenter(uv);
     float rawDepth;
     float3 normalWS;
-    if (!DiffuseGI_Receiver(uv, rawDepth, normalWS))
+    if (!DiffuseGI_Receiver(sampleUV, rawDepth, normalWS))
         return 0.0;
     normalWS = normalize(normalWS);
-    float3 originWS = SST_WorldPosition(uv, rawDepth) + normalWS * _GITraceParams.z;
+    float3 positionWS = SST_WorldPosition(sampleUV, rawDepth);
+    float3 viewDirectionWS = unity_OrthoParams.w > 0.5
+        ? -UNITY_MATRIX_V[2].xyz
+        : -GetWorldSpaceNormalizeViewDir(positionWS);
+    float3 originWS = SST_OffsetTraceOrigin(
+        positionWS, normalWS, viewDirectionWS, SST_EyeDepth(rawDepth), _GITraceParams.z);
     float2 rotation = DiffuseGI_Noise(floor(uv * _GISourceSize.zw));
     float4 sum = 0.0;
     #if defined(DIFFUSE_GI_LOW)
