@@ -122,6 +122,7 @@ Material:
     - _Refraction_Cooperation_On: 1
     - _Refraction_Speed: 0.1
     - _Refraction_Strength: 0.003
+    - _ScreenSpaceReflectionsContributeTransparent: 1
     - _Smoothstep1: 0.01
     - _Smoothstep2: 6
     - _Strength: 0
@@ -130,6 +131,7 @@ Material:
     - _Use_UnderWater_Layer: 0
     - _Water_Clean_Bias: 0
     - _Water_Clean_Factor: 1
+    - _WritesColor: 1
     m_Colors:
     - _Deep_Color: {r: 0, g: 0.2797222, b: 0.475, a: 0.9490196}
     - _Flow_Color: {r: 0, g: 0, b: 0, a: 0}
@@ -158,4 +160,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d0353a89b1f911e48b9e16bdc9f2e058, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  version: 10
+  version: 11

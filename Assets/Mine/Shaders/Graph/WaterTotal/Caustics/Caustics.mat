@@ -80,9 +80,11 @@ Material:
     - _Scale: 0.05
     - _Scale1: 5
     - _Scale2: -10
+    - _ScreenSpaceReflectionsContributeTransparent: 1
     - _SecondaryAlphaStrength: 0.2
     - _Speed1: 0.1
     - _Speed2: 0.05
+    - _WritesColor: 1
     m_Colors:
     - _Scale1: {r: 2, g: 2, b: 0, a: 0}
     - _Scale2: {r: 4, g: 4, b: 0, a: 0}
@@ -100,4 +102,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d0353a89b1f911e48b9e16bdc9f2e058, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  version: 10
+  version: 11

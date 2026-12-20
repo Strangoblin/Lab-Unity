@@ -54,7 +54,9 @@ Material:
     - _QueueControl: 0
     - _QueueOffset: 0
     - _Scale: 1
+    - _ScreenSpaceReflectionsContributeTransparent: 1
     - _Speed: 0.1
+    - _WritesColor: 1
     m_Colors:
     - _Base_Color_A: {r: 0.9150943, g: 0.9787736, b: 1, a: 0}
     - _Base_Color_B: {r: 0.37453267, g: 0.54856884, b: 0.8537736, a: 0}
@@ -72,4 +74,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d0353a89b1f911e48b9e16bdc9f2e058, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  version: 10
+  version: 11
