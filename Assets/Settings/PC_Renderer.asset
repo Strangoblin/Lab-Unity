@@ -2,7 +2,7 @@
 %TAG !u! tag:unity3d.com,2011:
 --- !u!114 &-9057893640072798121
 MonoBehaviour:
-  m_ObjectHideFlags: 0
+  m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
@@ -15,7 +15,7 @@ MonoBehaviour:
   m_Active: 1
 --- !u!114 &-7483881911666177618
 MonoBehaviour:
-  m_ObjectHideFlags: 0
+  m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
@@ -56,7 +56,7 @@ MonoBehaviour:
     showSSC: 0
 --- !u!114 &-6861971581733455524
 MonoBehaviour:
-  m_ObjectHideFlags: 0
+  m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
@@ -75,7 +75,7 @@ MonoBehaviour:
     debug: 0
 --- !u!114 &-6187475661629958052
 MonoBehaviour:
-  m_ObjectHideFlags: 0
+  m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
@@ -170,8 +170,7 @@ MonoBehaviour:
   - {fileID: 858877574813507088}
   - {fileID: 36828043131109847}
   - {fileID: 4213012167528829002}
-  m_RendererFeatureMap: 57e030a2b9e54b825cb9f3e33361c5a0159c79cf4b17bc19b88b004eab49e9195cd82b1cabab21aa291eca0eb996bc6e133b672bf166042dae892a7a0de9239810de4e909a58eb0bd7419afce8d682004a50f4af3ea0773a
-  m_UseNativeRenderPass: 1
+  m_RendererFeatureMap: 57e030a2b9e54b825cb9f3e33361c5a0159c79cf4b17bc19b88b004eab49e9195cd82b1cabab21aa291eca0eb996bc6e133b672bf166042dae892a7a0de9239810de4e909a58eb0bd7419afce8d682004a50f4af3ea0773al
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
   m_AssetVersion: 3
@@ -187,6 +186,8 @@ MonoBehaviour:
   m_DefaultStencilState:
     overrideStencilState: 0
     stencilReference: 1
+    stencilReadMask: 15
+    stencilWriteMask: 15
     stencilCompareFunction: 3
     passOperation: 2
     failOperation: 0
@@ -197,11 +198,13 @@ MonoBehaviour:
   m_CopyDepthMode: 2
   m_DepthAttachmentFormat: 0
   m_DepthTextureFormat: 0
+  m_ShadowmapStencil: 0
   m_AccurateGbufferNormals: 0
   m_IntermediateTextureMode: 0
+  m_TileOnlyMode: 0
 --- !u!114 &36828043131109847
 MonoBehaviour:
-  m_ObjectHideFlags: 0
+  m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
@@ -217,7 +220,7 @@ MonoBehaviour:
   _relativeDepthTolerance: 0.01
 --- !u!114 &858877574813507088
 MonoBehaviour:
-  m_ObjectHideFlags: 0
+  m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
@@ -240,7 +243,7 @@ MonoBehaviour:
     debug: 0
 --- !u!114 &1854382760940641301
 MonoBehaviour:
-  m_ObjectHideFlags: 0
+  m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
@@ -264,7 +267,7 @@ MonoBehaviour:
     debug: 0
 --- !u!114 &1867104520618675128
 MonoBehaviour:
-  m_ObjectHideFlags: 0
+  m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
@@ -309,7 +312,7 @@ MonoBehaviour:
   m_DebugShowMask: 0
 --- !u!114 &3243830817614936851
 MonoBehaviour:
-  m_ObjectHideFlags: 0
+  m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
@@ -335,7 +338,7 @@ MonoBehaviour:
     debug: 0
 --- !u!114 &4213012167528829002
 MonoBehaviour:
-  m_ObjectHideFlags: 0
+  m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
@@ -364,7 +367,7 @@ MonoBehaviour:
   m_DebugShowMask: 0
 --- !u!114 &7979418361354919465
 MonoBehaviour:
-  m_ObjectHideFlags: 0
+  m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
@@ -379,7 +382,7 @@ MonoBehaviour:
     compositeShader: {fileID: 4800000, guid: 0c2cf0c88542b4f5daa3ac19dd7493ff, type: 3}
     temporalShader: {fileID: 4800000, guid: f8855425a81b3482886605d48db0fe65, type: 3}
     trace:
-      mode: 2
+      mode: 0
       depthPyramidShader: {fileID: 7200000, guid: 855e73d9dac9a4e8b8208d1022f4f4f3, type: 3}
       _initialized: 1
     ao:
@@ -406,7 +409,8 @@ MonoBehaviour:
       normalBias: 0.03
       traceBackend: 0
       experimentalHiZ: 0
-      roughness: 0
+      roughness: 0.055
+      useMaterialSmoothness: 1
       screenSkyReflection: 1
       screenCloudReflection: 1
     performance:
@@ -420,7 +424,7 @@ MonoBehaviour:
       specularGI: 1
     temporal:
       ao: 0
-      diffuseGI: 0.9
+      diffuseGI: 0.95
       specularGI: 0.9
     switches:
       diffuseDepthInput: 0
