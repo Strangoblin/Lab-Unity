@@ -492,7 +492,7 @@ public class PCSSFeature : ScriptableRendererFeature
             public RTHandle      writeHandle => frameIndex % 2 == 0 ? handleB : handleA;
         }
 
-        readonly Dictionary<int, CameraHistory> m_Histories = new Dictionary<int, CameraHistory>();
+        readonly Dictionary<EntityId, CameraHistory> m_Histories = new Dictionary<EntityId, CameraHistory>();
         int m_HistoryClock;
 
         class PassData
@@ -588,7 +588,7 @@ public class PCSSFeature : ScriptableRendererFeature
             h.handleA = null; h.handleB = null; h.rtA = null; h.rtB = null;
         }
 
-        CameraHistory EnsureHistory(int cameraId, int width, int height)
+        CameraHistory EnsureHistory(EntityId cameraId, int width, int height)
         {
             if (!m_Histories.TryGetValue(cameraId, out var h))
             {
@@ -617,16 +617,16 @@ public class PCSSFeature : ScriptableRendererFeature
         {
             if (m_Histories.Count <= 1) return;
 
-            List<int> stale = null;
+            List<EntityId> stale = null;
             foreach (var kv in m_Histories)
             {
                 if (m_HistoryClock - kv.Value.lastUseFrame <= k_HistoryStaleFrames) continue;
-                stale ??= new List<int>();
+                stale ??= new List<EntityId>();
                 stale.Add(kv.Key);
             }
             if (stale == null) return;
 
-            foreach (int id in stale)
+            foreach (EntityId id in stale)
             {
                 ReleaseHistory(m_Histories[id]);
                 m_Histories.Remove(id);
@@ -675,7 +675,7 @@ public class PCSSFeature : ScriptableRendererFeature
             EnsureRTs(width, height);
 
             m_HistoryClock++;
-            CameraHistory hist = EnsureHistory(cameraData.camera.GetInstanceID(), width, height);
+            CameraHistory hist = EnsureHistory(cameraData.camera.GetEntityId(), width, height);
             hist.lastUseFrame = m_HistoryClock;
             PruneStaleHistories();
 
