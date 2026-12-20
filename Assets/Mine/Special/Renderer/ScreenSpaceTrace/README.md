@@ -69,7 +69,7 @@ if (RayStep_CreateRay(originWS, directionWS, float2(tMin, tMax), ray))
 
 - **RAY**：沿整个距离范围均匀取 `maxSteps` 次，前→后穿越后二分。`refinementSteps=6` 对应当前 SSGI 基线。耗尽均匀样本返回 MISS，而非 BUDGET；可能跳过薄几何。起点不在有效视口/near 内时直接 LEFT_VIEW，保留旧路径语义。
 - **DDA**：先裁 near/far/屏幕，将完整可见投影线段均分为 `maxSteps` 个样本。预计算屏幕位置、`1/w`、`eyeDepth/w` 增量，循环累加；眼深为 `(eyeDepth/w)/(1/w)`。前→后穿越后在投影参数上二分并检查厚度。无需金字塔，不再逐格或解析 slab 求交。
-- **HiZ**：保守 **Cell-Boundary 精确求交**遍历（`ScreenTrace_TraceHiZ` / `ScreenTrace_TraceHiZEx`）。全路径直接读取正眼深金字塔（含 mip 0，无需重复解码原始深度）。每步精确求解射线离开当前 mip 单元格的进度 `sCellExit` 与单元内眼深极值：若全程在保守 min 深度之前，直接跳出该单元格并升 mip；若在粗层（`mip > 0`）存在穿透嫌疑，对远离相机射线沿齐次深度方程解析前推至深度平面交点并降 `mip--`（无整格回退重走）；在 `mip == 0` 直接完成单像素解析穿越求交或厚度内入口命中（无需 6 次二分，零投影射线 1 步解析命中），穿出前景遮挡背面后继续步进。`ScreenTrace_TraceHiZEx` 额外支持深度自适应厚度系数（`depthThicknessScale`）与前景背面穿透后远景继续步进/宽遮挡预算保护，供 SpecularGI 远景反射使用。
+- **HiZ**：保守 **Cell-Boundary 精确求交**遍历（`ScreenTrace_TraceHiZ` / `ScreenTrace_TraceHiZEx`）。当 `context.pyramidIsDeviceDepth != 0`（SSGI 默认路径）时，金字塔直接存有符号硬件设备深度（Reversed-Z 存 `-raw`，近=`-1`、远/天空=`0`，保留远景 1000m+ 完整 float32 精度；Standard-Z 存 `+raw`），12 个归约 Kernel 保持无分支 `min` 归约且建 Mip 0 省去全屏 `LinearEyeDepth` 除法；遍历主循环在设备深度空间线性步进，单元格出口深度 `dEnter`/`dExit` 与粗层深度平面前推 `sPlane` 全部为纯乘加（0 深度除法），仅在进入 `mip == 0` 精确命中判定时解一次眼深。`DeviceDepth = false`（旧线性眼深模式）保留兼容。`ScreenTrace_TraceHiZEx` 额外支持深度自适应厚度系数（`depthThicknessScale`）与前景背面穿透后远景继续步进/宽遮挡预算保护，供 SpecularGI 远景反射使用。
 - DDA / HiZ 拒绝已知表面上/后方起点，比较预留 `1e-6 * max(1,sceneDepth)` 的眼深编码精度，避免 raw 转换自命中；效果仍需法线偏移。允许先裁切视口外或 near 前方起点。零屏幕投影仍沿深度方向取样，不用 RAY 重跑兜底。
 - 基础步幅覆盖完整裁切片段，不恢复历史 `_StepSize=0.2` 缩短覆盖；最后一个样本重定位精确端点，避免累加漂移。距离仍相对原始世界起点。
 - DDA / HiZ 以 `1e-4` 世界距离容差区分结束于裁切边界的 LEFT_VIEW 与 MISS；边界缩短量小于该值时可归为 MISS。起点眼深余量只用于 DDA / HiZ，RAY 保留原精确比较。
@@ -94,6 +94,7 @@ var request = new ScreenSpaceDepthPyramid.Request
     NearPlane = camera.nearClipPlane,
     FarPlane = camera.farClipPlane,
     LinearDepth = false,
+    DeviceDepth = true,
     Orthographic = camera.orthographic,
     ReversedZ = SystemInfo.usesReversedZBuffer
 };

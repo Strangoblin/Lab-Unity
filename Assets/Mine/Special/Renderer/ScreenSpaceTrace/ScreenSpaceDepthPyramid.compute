@@ -29,6 +29,7 @@ float4 _DepthParams;
 float4 _SourceZBufferParams;
 int _SourceMip;
 int _SourceIsLinear;
+int _StoreDeviceDepth;
 
 groupshared float gs_d1[8][8];
 groupshared float gs_d2[4][4];
@@ -41,23 +42,33 @@ float ConvertSourceDepth(uint2 destCoord, uint2 destSize, uint2 sourceSize)
     float2 uv = ((float2)destCoord + 0.5) / (float2)destSize;
     uv = uv * _SourceUvScaleBias.xy + _SourceUvScaleBias.zw;
     int2 sourcePixel = (int2)floor(uv * (float2)sourceSize);
-    float eyeDepth = _DepthParams.y;
+    float farSentinel = _DepthParams.y;
+    float result = farSentinel;
     if (all(sourcePixel >= 0) && all(sourcePixel < (int2)sourceSize))
     {
         float depth = _SourceDepth.Load(int3(sourcePixel, 0));
-        bool valid = _SourceIsLinear != 0 ? depth > 0.0 && depth < _DepthParams.y
-            : (_DepthParams.w > 0.5 ? depth > 0.000001 : depth < 0.999999);
-        if (valid && isfinite(depth) && (_SourceIsLinear != 0 || (depth >= 0.0 && depth <= 1.0)))
+        if (_StoreDeviceDepth != 0 && _SourceIsLinear == 0)
         {
-            eyeDepth = _SourceIsLinear != 0 ? depth
-                : (_DepthParams.z > 0.5
-                    ? lerp(_DepthParams.x, _DepthParams.y, _DepthParams.w > 0.5 ? 1.0 - depth : depth)
-                    : rcp(_SourceZBufferParams.z * depth + _SourceZBufferParams.w));
-            if (!isfinite(eyeDepth) || eyeDepth <= 0.0)
-                eyeDepth = _DepthParams.y;
+            bool valid = _DepthParams.w > 0.5 ? depth > 0.000001 : depth < 0.999999;
+            if (valid && isfinite(depth) && depth >= 0.0 && depth <= 1.0)
+                result = _DepthParams.w > 0.5 ? -depth : depth;
+        }
+        else
+        {
+            bool valid = _SourceIsLinear != 0 ? depth > 0.0 && depth < farSentinel
+                : (_DepthParams.w > 0.5 ? depth > 0.000001 : depth < 0.999999);
+            if (valid && isfinite(depth) && (_SourceIsLinear != 0 || (depth >= 0.0 && depth <= 1.0)))
+            {
+                float eyeDepth = _SourceIsLinear != 0 ? depth
+                    : (_DepthParams.z > 0.5
+                        ? lerp(_DepthParams.x, farSentinel, _DepthParams.w > 0.5 ? 1.0 - depth : depth)
+                        : rcp(_SourceZBufferParams.z * depth + _SourceZBufferParams.w));
+                if (isfinite(eyeDepth) && eyeDepth > 0.0)
+                    result = eyeDepth;
+            }
         }
     }
-    return eyeDepth;
+    return result;
 }
 
 // ── Legacy single-mip kernels (kept for external callers & fault fixtures) ──

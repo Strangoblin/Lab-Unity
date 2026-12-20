@@ -23,6 +23,7 @@ namespace Mine.ScreenSpaceTrace
             public float NearPlane;
             public float FarPlane;
             public bool LinearDepth;
+            public bool DeviceDepth;
             public bool Orthographic;
             public bool ReversedZ;
         }
@@ -172,8 +173,13 @@ namespace Mine.ScreenSpaceTrace
             && first.Width == second.Width && first.Height == second.Height
             && first.SourceUvScaleBias.Equals(second.SourceUvScaleBias) && first.ZBufferParams.Equals(second.ZBufferParams)
             && first.NearPlane == second.NearPlane && first.FarPlane == second.FarPlane
-            && first.LinearDepth == second.LinearDepth && first.Orthographic == second.Orthographic
-            && first.ReversedZ == second.ReversedZ;
+            && first.LinearDepth == second.LinearDepth && first.DeviceDepth == second.DeviceDepth
+            && first.Orthographic == second.Orthographic && first.ReversedZ == second.ReversedZ;
+
+        private static bool UseDeviceDepth(Request request) => request.DeviceDepth && !request.LinearDepth;
+
+        private static float FarSentinel(Request request) =>
+            UseDeviceDepth(request) ? (request.ReversedZ ? 0f : 1f) : request.FarPlane;
 
         private static int RecordCopyStage(RenderGraph graph, Request request, TextureHandle destination, int mipCount)
         {
@@ -204,8 +210,9 @@ namespace Mine.ScreenSpaceTrace
                     context.cmd.SetComputeVectorParam(input.Shader, SourceUvScaleBiasId, input.SourceUvScaleBias);
                     context.cmd.SetComputeVectorParam(input.Shader, SourceZBufferParamsId, input.ZBufferParams);
                     context.cmd.SetComputeVectorParam(input.Shader, DepthParamsId,
-                        new Vector4(input.NearPlane, input.FarPlane, input.Orthographic ? 1 : 0, input.ReversedZ ? 1 : 0));
+                        new Vector4(input.NearPlane, FarSentinel(input), input.Orthographic ? 1 : 0, input.ReversedZ ? 1 : 0));
                     context.cmd.SetComputeIntParam(input.Shader, SourceIsLinearId, input.LinearDepth ? 1 : 0);
+                    context.cmd.SetComputeIntParam(input.Shader, StoreDeviceDepthId, UseDeviceDepth(input) ? 1 : 0);
                     context.cmd.DispatchCompute(input.Shader, pass.Kernel, (input.Width + 15) / 16, (input.Height + 15) / 16, 1);
                 });
                 return exactSteps;
@@ -228,8 +235,9 @@ namespace Mine.ScreenSpaceTrace
                     context.cmd.SetComputeVectorParam(input.Shader, SourceUvScaleBiasId, input.SourceUvScaleBias);
                     context.cmd.SetComputeVectorParam(input.Shader, SourceZBufferParamsId, input.ZBufferParams);
                     context.cmd.SetComputeVectorParam(input.Shader, DepthParamsId,
-                        new Vector4(input.NearPlane, input.FarPlane, input.Orthographic ? 1 : 0, input.ReversedZ ? 1 : 0));
+                        new Vector4(input.NearPlane, FarSentinel(input), input.Orthographic ? 1 : 0, input.ReversedZ ? 1 : 0));
                     context.cmd.SetComputeIntParam(input.Shader, SourceIsLinearId, input.LinearDepth ? 1 : 0);
+                    context.cmd.SetComputeIntParam(input.Shader, StoreDeviceDepthId, UseDeviceDepth(input) ? 1 : 0);
                     context.cmd.DispatchCompute(input.Shader, pass.Kernel, (input.Width + 7) / 8, (input.Height + 7) / 8, 1);
                 });
             }
@@ -310,7 +318,7 @@ namespace Mine.ScreenSpaceTrace
             using var builder = graph.AddComputePass<ReduceChainPassData>("Screen Trace Reduce Depth Pyramid", out var data);
             data.Shader = request.Shader;
             data.Texture = texture;
-            data.FarPlane = request.FarPlane;
+            data.FarPlane = FarSentinel(request);
             data.Steps = steps;
             builder.UseTexture(texture, AccessFlags.ReadWrite);
             builder.SetRenderFunc<ReduceChainPassData>(ExecuteReduceChain);
@@ -370,5 +378,6 @@ namespace Mine.ScreenSpaceTrace
         private static readonly int DepthParamsId = Shader.PropertyToID("_DepthParams");
         private static readonly int SourceMipId = Shader.PropertyToID("_SourceMip");
         private static readonly int SourceIsLinearId = Shader.PropertyToID("_SourceIsLinear");
+        private static readonly int StoreDeviceDepthId = Shader.PropertyToID("_StoreDeviceDepth");
     }
 }

@@ -155,6 +155,7 @@ ScreenTraceContext SST_CreateTraceContext()
     context.orthographic = unity_OrthoParams.w > 0.5 ? 1u : 0u;
     #if defined(SSGI_TRACE_HIZ)
         context.pyramidMipCount = _SSGIPyramidMipCount;
+        context.pyramidIsDeviceDepth = 1u;
     #endif
     #if UNITY_REVERSED_Z
         context.reversedZ = 1u;

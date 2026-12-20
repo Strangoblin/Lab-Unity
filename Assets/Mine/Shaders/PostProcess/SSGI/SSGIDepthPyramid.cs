@@ -48,6 +48,7 @@ internal static class SSGIDepthPyramid
             NearPlane = near,
             FarPlane = far,
             LinearDepth = false,
+            DeviceDepth = true,
             Orthographic = camera.orthographic,
             ReversedZ = SystemInfo.usesReversedZBuffer
         };

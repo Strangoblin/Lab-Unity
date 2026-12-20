@@ -37,6 +37,7 @@ struct ScreenTraceContext
     uint orthographic;
     uint reversedZ;
     int pyramidMipCount;
+    uint pyramidIsDeviceDepth;
 };
 
 struct ScreenTraceConfig
@@ -376,6 +377,251 @@ bool ScreenTrace_OriginInFrontPyramid(RayStepRay ray, ScreenTraceContext context
         || rayDepth < sceneDepth - max(1.0, sceneDepth) * 0.000001;
 }
 
+float ScreenTrace_EyeToStoredDeviceDepth(float eyeDepth, ScreenTraceContext context)
+{
+    float raw = context.orthographic != 0
+        ? (context.reversedZ != 0
+            ? 1.0 - (eyeDepth - context.clipPlanes.x) / (context.clipPlanes.y - context.clipPlanes.x)
+            : (eyeDepth - context.clipPlanes.x) / (context.clipPlanes.y - context.clipPlanes.x))
+        : (rcp(eyeDepth) - context.zBufferParams.w) / context.zBufferParams.z;
+    return context.reversedZ != 0 ? -raw : raw;
+}
+
+float ScreenTrace_StoredDeviceToEyeDepth(float storedDepth, ScreenTraceContext context)
+{
+    float raw = context.reversedZ != 0 ? -storedDepth : storedDepth;
+    return context.orthographic != 0
+        ? lerp(context.clipPlanes.x, context.clipPlanes.y, context.reversedZ != 0 ? 1.0 - raw : raw)
+        : rcp(context.zBufferParams.z * raw + context.zBufferParams.w);
+}
+
+bool ScreenTrace_LoadPyramidCellDevice(int2 cell, int mip, ScreenTraceContext context, out float storedDepth)
+{
+    storedDepth = SCREEN_TRACE_LOAD_PYRAMID(cell, mip);
+    float skyLimit = context.reversedZ != 0 ? -0.000001 : 0.999999;
+    return isfinite(storedDepth) && storedDepth < skyLimit;
+}
+
+bool ScreenTrace_LoadPyramidDepthDevice(float2 uv, int mip, ScreenTraceContext context, out float storedDepth)
+{
+    int2 mipSize = max(int2(1, 1), (int2)context.depthSize >> mip);
+    int2 pixel = clamp((int2)floor(uv * mipSize), int2(0, 0), mipSize - 1);
+    return ScreenTrace_LoadPyramidCellDevice(pixel, mip, context, storedDepth);
+}
+
+bool ScreenTrace_OriginInFrontPyramidDevice(RayStepRay ray, ScreenTraceContext context, inout ScreenTraceHit hit)
+{
+    float2 uv;
+    float rayDepth;
+    if (!ScreenTrace_ProjectPoint(RayStep_Position(ray, ray.distanceRange.x), context, uv, rayDepth))
+        return true;
+    float storedDepth;
+    hit.depthQueries++;
+    if (!ScreenTrace_LoadPyramidDepthDevice(uv, 0, context, storedDepth))
+        return true;
+    float sceneEye = ScreenTrace_StoredDeviceToEyeDepth(storedDepth, context);
+    return rayDepth < sceneEye - max(1.0, sceneEye) * 0.000001;
+}
+
+bool ScreenTrace_TraceHiZExDevice(RayStepRay ray, ScreenTraceContext context, ScreenTraceConfig config,
+    float depthThicknessScale, bool allowBackfaceContinuation, out ScreenTraceHit hit)
+{
+    hit = (ScreenTraceHit)0;
+    hit.status = SCREEN_TRACE_MISS;
+    if (!ScreenTrace_OriginInFrontPyramidDevice(ray, context, hit))
+        return false;
+
+    RayStepProjectedRay projected;
+    if (!RayStep_ProjectRay(ray, context.worldToView, context.viewToClip, context.uvScaleBias,
+        context.clipPlanes, context.depthSize, projected))
+    {
+        hit.status = SCREEN_TRACE_LEFT_VIEW;
+        return false;
+    }
+
+    RayStepDDAState startState = RayStep_DDAAt(projected, projected.progressRange.x);
+    RayStepDDAState endState = RayStep_DDAAt(projected, projected.progressRange.y);
+
+    int2 depthSizeInt = (int2)context.depthSize;
+    float2 invDepthSize = rcp(context.depthSize);
+    float2 uvStart = startState.pixel * invDepthSize;
+    float2 uvEnd = endState.pixel * invDepthSize;
+    float2 uvDelta = uvEnd - uvStart;
+
+    float dWStart = startState.weightedDistance;
+    float dWDelta = endState.weightedDistance - dWStart;
+    float invWStart = startState.reciprocalW;
+    float invWDelta = endState.reciprocalW - invWStart;
+
+    // Signed device depth (-raw for Reversed-Z, +raw for Standard-Z): strictly linear in screen UV,
+    // preserves full Reversed-Z float32 far-plane precision, and uses uniform '<' / min ordering.
+    float eyeStart = startState.weightedEyeDepth / invWStart;
+    float eyeEnd = endState.weightedEyeDepth / endState.reciprocalW;
+    float dStart = ScreenTrace_EyeToStoredDeviceDepth(eyeStart, context);
+    float dEnd = ScreenTrace_EyeToStoredDeviceDepth(eyeEnd, context);
+    float dDelta = dEnd - dStart;
+    bool hasDeltaD = abs(dDelta) > 1e-10;
+    float invDDelta = hasDeltaD ? rcp(dDelta) : 0.0;
+    float farSentinel = context.reversedZ != 0 ? 0.0 : 1.0;
+
+    bool hasDeltaX = abs(uvDelta.x) > 1e-8;
+    bool hasDeltaY = abs(uvDelta.y) > 1e-8;
+    float2 invUvDelta = float2(hasDeltaX ? rcp(uvDelta.x) : 0.0, hasDeltaY ? rcp(uvDelta.y) : 0.0);
+    float2 cellExitOffset = float2(uvDelta.x >= 0.0 ? 1.0 : 0.0, uvDelta.y >= 0.0 ? 1.0 : 0.0);
+
+    float rayPixels = length(endState.pixel - startState.pixel);
+    float crossEps = max(1e-6, 1e-3 / max(rayPixels, 1.0));
+
+    float2 startCoord = uvStart * context.depthSize;
+    int2 startCell = (int2)floor(startCoord);
+    if (uvDelta.x < 0.0 && startCoord.x == (float)startCell.x && startCell.x > 0)
+        startCell.x--;
+    if (uvDelta.y < 0.0 && startCoord.y == (float)startCell.y && startCell.y > 0)
+        startCell.y--;
+    startCell = clamp(startCell, int2(0, 0), depthSizeInt - 1);
+
+    hit.depthQueries++;
+    float startSceneStored;
+    bool startSurface = ScreenTrace_LoadPyramidCellDevice(startCell, 0, context, startSceneStored);
+    if (startSurface && dStart >= startSceneStored)
+        return false;
+
+    float s = 0.0;
+    if (rayPixels > 1e-6)
+    {
+        float2 startBoundaryUV = ((float2)startCell + cellExitOffset) * invDepthSize;
+        float startSx = hasDeltaX ? (startBoundaryUV.x - uvStart.x) * invUvDelta.x : 1.0;
+        float startSy = hasDeltaY ? (startBoundaryUV.y - uvStart.y) * invUvDelta.y : 1.0;
+        float sStartExit = clamp(min(startSx, startSy), 0.0, 1.0);
+        if (sStartExit < 1.0 - 1e-6)
+            s = min(max(sStartExit + crossEps, crossEps), 1.0);
+    }
+
+    int maxMip = context.pyramidMipCount - 1;
+    int mip = 0;
+    bool previousInFront = true;
+    float previousSceneStored = startSurface ? startSceneStored : farSentinel;
+    int behindCount = 0;
+    int budget = max(config.maxSteps * 2, 1);
+
+    [loop]
+    for (int stepIndex = 0; stepIndex < budget; ++stepIndex)
+    {
+        float2 uv = uvStart + uvDelta * s;
+        int2 mipSize = max(int2(1, 1), depthSizeInt >> mip);
+        float2 mipSizeF = (float2)mipSize;
+        float2 cellCoord = uv * mipSizeF;
+        int2 cell = (int2)floor(cellCoord);
+        if (uvDelta.x < 0.0 && cellCoord.x == (float)cell.x && cell.x > 0)
+            cell.x--;
+        if (uvDelta.y < 0.0 && cellCoord.y == (float)cell.y && cell.y > 0)
+            cell.y--;
+        cell = clamp(cell, int2(0, 0), mipSize - 1);
+
+        float2 boundaryUV = ((float2)cell + cellExitOffset) * rcp(mipSizeF);
+        float sx = hasDeltaX ? (boundaryUV.x - uvStart.x) * invUvDelta.x : 1.0;
+        float sy = hasDeltaY ? (boundaryUV.y - uvStart.y) * invUvDelta.y : 1.0;
+        float sCellExit = clamp(min(sx, sy), s, 1.0);
+
+        // Division-free linear depth bounds in signed device-depth space.
+        float dEnter = dStart + dDelta * s;
+        float dExit = dStart + dDelta * sCellExit;
+        float dMaxRay = max(dEnter, dExit);
+
+        hit.steps++;
+        hit.depthQueries++;
+        float sceneStored;
+        bool surface = ScreenTrace_LoadPyramidCellDevice(cell, mip, context, sceneStored);
+
+        if (!surface || dMaxRay < sceneStored)
+        {
+            previousInFront = true;
+            previousSceneStored = surface ? sceneStored : farSentinel;
+            behindCount = 0;
+            if (sCellExit >= 1.0 - 1e-6)
+            {
+                hit.status = ScreenTrace_EndStatus(projected, ray);
+                return false;
+            }
+            s = min(max(sCellExit + crossEps, s + crossEps), 1.0);
+            mip = min(mip + 1, maxMip);
+            continue;
+        }
+
+        if (mip > 0)
+        {
+            // Division-free analytic depth-plane advance inside the coarse cell.
+            if (dEnter < sceneStored && dExit >= sceneStored && hasDeltaD)
+            {
+                float sPlane = (sceneStored - dStart) * invDDelta;
+                float planeBackoff = max(1e-5, (sCellExit - s) * 1e-4);
+                s = clamp(sPlane - planeBackoff, s, sCellExit);
+            }
+            mip--;
+            continue;
+        }
+
+        // mip == 0: exact pixel intersection test.
+        if (dEnter < sceneStored && dExit >= sceneStored)
+        {
+            float sHit = hasDeltaD ? clamp((sceneStored - dStart) * invDDelta, s, sCellExit) : sCellExit;
+            float hitInvW = invWStart + invWDelta * sHit;
+            hit.uv = uvStart + uvDelta * sHit;
+            hit.distance = (dWStart + dWDelta * sHit) / hitInvW;
+            hit.eyeDepth = ScreenTrace_StoredDeviceToEyeDepth(dStart + dDelta * sHit, context);
+            hit.status = SCREEN_TRACE_HIT;
+            return true;
+        }
+
+        float sceneEye = ScreenTrace_StoredDeviceToEyeDepth(sceneStored, context);
+        float rayEye = ScreenTrace_StoredDeviceToEyeDepth(dEnter, context);
+        float delta = rayEye - sceneEye;
+        float effThickness = config.thickness * (1.0 + max(sceneEye, 0.0) * depthThicknessScale);
+        bool validBracket = previousInFront;
+        if (!validBracket && allowBackfaceContinuation)
+        {
+            float prevSkyLimit = context.reversedZ != 0 ? -0.000001 : 0.999999;
+            float prevEye = previousSceneStored < prevSkyLimit
+                ? ScreenTrace_StoredDeviceToEyeDepth(previousSceneStored, context)
+                : context.clipPlanes.y;
+            float prevEffThickness = config.thickness * (1.0 + max(prevEye, 0.0) * depthThicknessScale);
+            validBracket = sceneEye > prevEye + prevEffThickness;
+        }
+        if (validBracket && delta >= 0.0 && delta <= effThickness)
+        {
+            float hitInvW = invWStart + invWDelta * s;
+            hit.uv = uvStart + uvDelta * s;
+            hit.distance = (dWStart + dWDelta * s) / hitInvW;
+            hit.eyeDepth = rayEye;
+            hit.status = SCREEN_TRACE_HIT;
+            return true;
+        }
+
+        previousInFront = dExit < sceneStored;
+        previousSceneStored = sceneStored;
+        if (sCellExit >= 1.0 - 1e-6)
+        {
+            hit.status = ScreenTrace_EndStatus(projected, ray);
+            return false;
+        }
+        float stepSpan = max(sCellExit - s, crossEps);
+        if (allowBackfaceContinuation && !previousInFront)
+        {
+            behindCount++;
+            if (behindCount >= 8 && stepIndex > (budget >> 1))
+                stepSpan *= 2.0;
+        }
+        else
+        {
+            behindCount = 0;
+        }
+        s = min(s + stepSpan + crossEps, 1.0);
+    }
+
+    hit.status = SCREEN_TRACE_BUDGET;
+    return false;
+}
+
 bool ScreenTrace_TraceHiZEx(RayStepRay ray, ScreenTraceContext context, ScreenTraceConfig config,
     float depthThicknessScale, bool allowBackfaceContinuation, out ScreenTraceHit hit)
 {
@@ -388,6 +634,9 @@ bool ScreenTrace_TraceHiZEx(RayStepRay ray, ScreenTraceContext context, ScreenTr
         hit.status = SCREEN_TRACE_UNAVAILABLE;
         return false;
     }
+
+    if (context.pyramidIsDeviceDepth != 0 && context.depthIsLinear == 0)
+        return ScreenTrace_TraceHiZExDevice(ray, context, config, depthThicknessScale, allowBackfaceContinuation, hit);
 
     hit.status = SCREEN_TRACE_MISS;
     if (!ScreenTrace_OriginInFrontPyramid(ray, context, hit))
