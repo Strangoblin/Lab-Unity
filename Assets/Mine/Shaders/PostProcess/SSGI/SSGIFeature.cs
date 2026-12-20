@@ -94,6 +94,33 @@ public class SSGIFeature : ScriptableRendererFeature
         }
     }
 
+    internal sealed class SmoothnessKeywordPass : ScriptableRenderPass
+    {
+        static readonly GlobalKeyword WriteSmoothnessKeyword = GlobalKeyword.Create("_WRITE_SMOOTHNESS");
+        readonly bool _enable;
+
+        sealed class PassData { public bool enable; }
+
+        public SmoothnessKeywordPass(RenderPassEvent passEvent, bool enable)
+        {
+            renderPassEvent = passEvent;
+            _enable = enable;
+        }
+
+        public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
+        {
+            using var builder = graph.AddUnsafePass<PassData>(
+                _enable ? "SSGI.EnableWriteSmoothness" : "SSGI.DisableWriteSmoothness", out var data);
+            data.enable = _enable;
+            builder.AllowGlobalStateModification(true);
+            builder.AllowPassCulling(false);
+            builder.SetRenderFunc((PassData pass, UnsafeGraphContext context) =>
+            {
+                context.cmd.SetKeyword(WriteSmoothnessKeyword, pass.enable);
+            });
+        }
+    }
+
     sealed class OpaqueColorPass : ScriptableRenderPass
     {
         public OpaqueColorPass()
@@ -312,7 +339,7 @@ public class SSGIFeature : ScriptableRendererFeature
                     Mathf.Clamp(_settings.intensity.ao, 0f, 10f),
                     Mathf.Clamp(_settings.intensity.diffuseGI, 0f, 10f),
                     Mathf.Clamp(_settings.intensity.specularGI, 0f, 10f),
-                    0f);
+                    _settings.specularGI.useMaterialSmoothness ? 1f : 0f);
                 data.flags = new Vector4(ao.IsValid() ? 1f : 0f, diffuse.IsValid() ? 1f : 0f,
                     specular.IsValid() ? 1f : 0f, vertexDiffuse.IsValid() ? 1f : 0f);
                 data.roughness = Mathf.Clamp01(_settings.specularGI.roughness);
@@ -515,6 +542,8 @@ public class SSGIFeature : ScriptableRendererFeature
     public Settings settings = new();
     SSGIPass _pass;
     OpaqueColorPass _opaqueColorPass;
+    SmoothnessKeywordPass _enableSmoothnessPass;
+    SmoothnessKeywordPass _disableSmoothnessPass;
 
     public override void Create()
     {
@@ -525,6 +554,8 @@ public class SSGIFeature : ScriptableRendererFeature
             settings.diffuseGI.depthPyramidShader);
         _pass = settings.compositeShader != null ? new SSGIPass(settings) : null;
         _opaqueColorPass = _pass != null ? new OpaqueColorPass() : null;
+        _enableSmoothnessPass = _pass != null ? new SmoothnessKeywordPass(RenderPassEvent.BeforeRenderingPrePasses, true) : null;
+        _disableSmoothnessPass = _pass != null ? new SmoothnessKeywordPass(RenderPassEvent.AfterRenderingPrePasses, false) : null;
     }
 
     protected override void Dispose(bool disposing)
@@ -532,6 +563,8 @@ public class SSGIFeature : ScriptableRendererFeature
         _pass?.Release();
         _pass = null;
         _opaqueColorPass = null;
+        _enableSmoothnessPass = null;
+        _disableSmoothnessPass = null;
     }
 
     public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
@@ -547,6 +580,11 @@ public class SSGIFeature : ScriptableRendererFeature
         }
         _pass.renderPassEvent = settings.passEvent;
         _pass.ConfigureCameraInputs(camera);
+        if (settings.specularGI.useMaterialSmoothness && settings.intensity.specularGI > 0f)
+        {
+            renderer.EnqueuePass(_enableSmoothnessPass);
+            renderer.EnqueuePass(_disableSmoothnessPass);
+        }
         if (_pass.HasLightingTrace && settings.passEvent > RenderPassEvent.AfterRenderingSkybox)
             renderer.EnqueuePass(_opaqueColorPass);
         renderer.EnqueuePass(_pass);

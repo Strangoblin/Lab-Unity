@@ -32,6 +32,7 @@ public class SpecularGIFeature : ScriptableRendererFeature
 
         [Header("Material")]
         [Range(0f, 1f)] public float roughness = 0.1f;
+        public bool useMaterialSmoothness;
 
         [Header("Environment")]
         public bool screenSkyReflection = true;
@@ -92,6 +93,7 @@ public class SpecularGIFeature : ScriptableRendererFeature
             public TextureHandle source;
             public float roughness;
             public float spatialRadius;
+            public Vector4 envFlags;
             public int shaderPass;
             public TextureHandle transparentDepth;
             public TextureHandle transparentNormal;
@@ -200,7 +202,8 @@ public class SpecularGIFeature : ScriptableRendererFeature
             traceDescriptor.width = Mathf.Max((descriptor.width + divisor - 1) / divisor, 1);
             traceDescriptor.height = Mathf.Max((descriptor.height + divisor - 1) / divisor, 1);
             float clampedRoughness = Mathf.Clamp01(roughness);
-            bool runSpatial = clampedRoughness > 0.02f;
+            bool useMaterialSmoothness = _settings.useMaterialSmoothness;
+            bool runSpatial = useMaterialSmoothness || clampedRoughness > 0.02f;
             Vector4 traceParams = new Vector4(
                 Mathf.Max(_settings.maxDistance, 0.001f),
                 Mathf.Max(_settings.thickness, 0.0001f),
@@ -215,7 +218,9 @@ public class SpecularGIFeature : ScriptableRendererFeature
                 && !cloudsBakedInSource
                 && cloudSize.x > 0f && cloudSize.y > 0f && cloudSize.z > 0f;
             Texture environment = ReflectionProbe.defaultTexture;
-            int environmentFlags = (useScreenSky ? 1 : 0) | (useScreenClouds ? 2 : 0);
+            int environmentFlags = (useScreenSky ? 1 : 0)
+                | (useScreenClouds ? 2 : 0)
+                | (useMaterialSmoothness ? 4 : 0);
             historyKey = new SSGITemporalFilter.HistoryKey(backend, traceParams,
                 new Vector4(clampedRoughness, pyramid.IsValid() ? 1f : 0f, spatialRadius, downsample),
                 ReflectionProbe.defaultTextureHDRDecodeValues, _material.shader.GetEntityId(),
@@ -227,6 +232,11 @@ public class SpecularGIFeature : ScriptableRendererFeature
                 graph, traceDescriptor, "SpecularGI.Trace", false);
             traceOutput = trace;
 
+            Vector4 envFlags = new Vector4(
+                useScreenSky ? 1f : 0f,
+                useScreenClouds ? 1f : 0f,
+                useMaterialSmoothness ? 1f : 0f,
+                0f);
             using (var builder = graph.AddRasterRenderPass<TraceData>("SpecularGI.Trace", out var data))
             {
                 data.material = _material;
@@ -240,7 +250,7 @@ public class SpecularGIFeature : ScriptableRendererFeature
                 data.transparentNormal = transparentNormal;
                 data.pyramidMipCount = pyramidMipCount;
                 data.pyramidSize = new Vector4(camera.cameraTargetDescriptor.width, camera.cameraTargetDescriptor.height, 0f, 0f);
-                data.envFlags = new Vector4(useScreenSky ? 1f : 0f, useScreenClouds ? 1f : 0f, 0f, 0f);
+                data.envFlags = envFlags;
                 data.cloudCenterMiddle = SSCFeature.CloudCenterAndMiddle;
                 data.cloudSize = cloudSize;
                 data.cloudTexSize = SSCFeature.CloudTextureSize;
@@ -288,20 +298,21 @@ public class SpecularGIFeature : ScriptableRendererFeature
                 TextureHandle filtered = UniversalRenderer.CreateRenderGraphTexture(
                     graph, traceDescriptor, "SpecularGI.Filtered", false);
                 RecordFilterPass(graph, resources, "SpecularGI.Spatial", trace, filtered, 1,
-                    clampedRoughness, spatialRadius, transparentDepth, transparentNormal);
+                    clampedRoughness, spatialRadius, envFlags, transparentDepth, transparentNormal);
                 upsampleInput = filtered;
             }
 
             TextureHandle spatial = UniversalRenderer.CreateRenderGraphTexture(
                 graph, descriptor, "SpecularGI.Spatial", false);
             RecordFilterPass(graph, resources, "SpecularGI.Upsample", upsampleInput, spatial, 2,
-                clampedRoughness, spatialRadius, transparentDepth, transparentNormal);
+                clampedRoughness, spatialRadius, envFlags, transparentDepth, transparentNormal);
             return spatial;
         }
 
         void RecordFilterPass(RenderGraph graph, UniversalResourceData resources, string name,
             TextureHandle source, TextureHandle target, int shaderPass,
-            float roughness, float spatialRadius, TextureHandle transparentDepth, TextureHandle transparentNormal)
+            float roughness, float spatialRadius, Vector4 envFlags,
+            TextureHandle transparentDepth, TextureHandle transparentNormal)
         {
             using (var builder = graph.AddRasterRenderPass<FilterPassData>(name, out var data))
             {
@@ -309,6 +320,7 @@ public class SpecularGIFeature : ScriptableRendererFeature
                 data.source = source;
                 data.roughness = roughness;
                 data.spatialRadius = spatialRadius;
+                data.envFlags = envFlags;
                 data.shaderPass = shaderPass;
                 data.transparentDepth = transparentDepth;
                 data.transparentNormal = transparentNormal;
@@ -324,6 +336,7 @@ public class SpecularGIFeature : ScriptableRendererFeature
                     CoreUtils.SetKeyword(pass.material, "SSGI_TRANSPARENT_NORMAL", pass.transparentNormal.IsValid());
                     pass.material.SetFloat(Settings.RoughnessID, pass.roughness);
                     pass.material.SetFloat(Settings.SpatialRadiusID, pass.spatialRadius);
+                    pass.material.SetVector(Settings.EnvFlagsID, pass.envFlags);
                     SSGITransparentDepth.Bind(context.cmd, pass.transparentDepth, pass.transparentNormal);
                     Blitter.BlitTexture(context.cmd, pass.source, new Vector4(1f, 1f, 0f, 0f), pass.material, pass.shaderPass);
                 });
@@ -438,6 +451,8 @@ public class SpecularGIFeature : ScriptableRendererFeature
     public Settings settings = new();
     public Controls controls = new();
     SpecularGIPass _pass;
+    SSGIFeature.SmoothnessKeywordPass _enableSmoothnessPass;
+    SSGIFeature.SmoothnessKeywordPass _disableSmoothnessPass;
 
     public override void Create()
     {
@@ -446,12 +461,16 @@ public class SpecularGIFeature : ScriptableRendererFeature
         trace.Initialize(settings.traceBackend, settings.experimentalHiZ, settings.depthPyramidShader);
         _pass = settings.shader != null
             ? new SpecularGIPass(settings.shader, settings, trace, controls) : null;
+        _enableSmoothnessPass = _pass != null ? new SSGIFeature.SmoothnessKeywordPass(RenderPassEvent.BeforeRenderingPrePasses, true) : null;
+        _disableSmoothnessPass = _pass != null ? new SSGIFeature.SmoothnessKeywordPass(RenderPassEvent.AfterRenderingPrePasses, false) : null;
     }
 
     protected override void Dispose(bool disposing)
     {
         _pass?.Release();
         _pass = null;
+        _enableSmoothnessPass = null;
+        _disableSmoothnessPass = null;
     }
 
     public override void AddRenderPasses(
@@ -460,6 +479,11 @@ public class SpecularGIFeature : ScriptableRendererFeature
         if (_pass == null || (controls.intensity <= 0f && controls.debug == Settings.DebugMode.Off))
             return;
         _pass.ConfigureInput(SSGITemporalFilter.Inputs(controls.temporalShader && controls.temporalBlend > 0f));
+        if (settings.useMaterialSmoothness)
+        {
+            renderer.EnqueuePass(_enableSmoothnessPass);
+            renderer.EnqueuePass(_disableSmoothnessPass);
+        }
         renderer.EnqueuePass(_pass);
     }
 }

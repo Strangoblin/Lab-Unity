@@ -67,7 +67,15 @@ Shader "PostProcess/SpecularGI"
         if (dot(normalWS, -viewDirectionWS) <= 0.0)
             return 0.0;
 
-        float3 rayDirectionWS = SpecularGI_CreateRayDirection(uv, normalWS, viewDirectionWS);
+        float roughness = SpecularGI_SampleRoughness(sampleUV);
+        // Matte surfaces skip screen-space ray tracing when material smoothness mode is active.
+        if (_SSGIEnvFlags.z > 0.5 && roughness > 0.85)
+        {
+            float3 mirrorDirWS = normalize(reflect(viewDirectionWS, normalWS));
+            return float4(SpecularGI_SampleSky(mirrorDirWS, roughness), 0.0);
+        }
+
+        float3 rayDirectionWS = SpecularGI_CreateRayDirection(uv, normalWS, viewDirectionWS, roughness);
         if (dot(normalWS, rayDirectionWS) <= 0.0001)
             rayDirectionWS = normalize(reflect(viewDirectionWS, normalWS));
 
@@ -99,12 +107,12 @@ Shader "PostProcess/SpecularGI"
         #endif
 
         // Fallback chain: screen geometry -> (volumetric clouds at any distance) -> screen skybox -> cubemap.
-        float3 envRadiance = SpecularGI_SampleSky(rayDirectionWS);
+        float3 envRadiance = SpecularGI_SampleSky(rayDirectionWS, roughness);
         UNITY_BRANCH
         if (_SSGIEnvFlags.x > 0.5)
         {
             float3 screenSkyColor;
-            float screenSkyWeight = SpecularGI_SampleScreenSky(rayDirectionWS, traceContext, screenSkyColor);
+            float screenSkyWeight = SpecularGI_SampleScreenSky(rayDirectionWS, traceContext, roughness, screenSkyColor);
             envRadiance = lerp(envRadiance, SST_ClampAndSanitizeColor(screenSkyColor, 32.0), screenSkyWeight);
         }
 
@@ -113,7 +121,7 @@ Shader "PostProcess/SpecularGI"
         {
             float cloudEnter, cloudExit;
             float4 screenCloud = SpecularGI_SampleScreenCloud(
-                originWS, rayDirectionWS, traceContext, cloudEnter, cloudExit);
+                originWS, rayDirectionWS, traceContext, roughness, cloudEnter, cloudExit);
             screenCloud.rgb = SST_ClampAndSanitizeColor(screenCloud.rgb, 32.0);
             envRadiance = envRadiance * (1.0 - saturate(screenCloud.a)) + screenCloud.rgb;
             if (screenResult.opaqueHit && cloudEnter < screenResult.distance)
@@ -158,7 +166,9 @@ Shader "PostProcess/SpecularGI"
         normalWS = normalize(normalWS);
         float3 viewToCameraWS = GetWorldSpaceNormalizeViewDir(positionWS);
         float fresnel = 0.04 + 0.96 * pow(1.0 - saturate(dot(normalWS, viewToCameraWS)), 5.0);
-        fresnel *= 1.0 - _Roughness * 0.5;
+        float roughness = SpecularGI_SampleRoughness(uv);
+        float roughFade = _SSGIEnvFlags.z > 0.5 ? (1.0 - smoothstep(0.65, 0.85, roughness)) : 1.0;
+        fresnel *= (1.0 - roughness * 0.5) * roughFade;
 
         float3 reflection = SAMPLE_TEXTURE2D_X_LOD(
             _SpecularGITexture,

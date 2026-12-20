@@ -41,7 +41,8 @@ Trace 的 Alpha 保存 `screenConfidence`，供 Screen/Sky Source 调试；时�
 | Technical | Thickness | 0.05 | 深度命中厚度 |
 | Technical | Normal Bias | 0.03 | 射线起点法线偏移 |
 | Performance | Performance | Medium | Trace 分辨率与步数档位 |
-| Technical · Material Approximation | Roughness | 0.1 | 0 附近退化为确定性镜面射线；独立 Feature 当前资产为 0.1 |
+| Technical · Material Approximation | Roughness | 0.1 | 全局粗糙度回退值（`Use Material Smoothness` 关闭时生效）；0 附近退化为确定性镜面射线 |
+| Technical · Material Approximation | Use Material Smoothness | false | 开启后在 `DepthNormalOnlyPass` 前后开启全局 `_WRITE_SMOOTHNESS`，从 `_CameraNormalsTexture.a` 读取逐像素材质光滑度（与 `-1` 薄壳标记兼容）；粗糙度 `> 0.85` 跳过屏幕追踪，并在空间滤波与 4-tap 上采样启用粗糙度双边权重防跨材质渗色 |
 | Technical · Environment | Screen Sky Reflection | true | 倒数第二兜底：画面内天空盒无穷远投影采样，被遮挡或出界时平滑回退默认环境图 |
 | Technical · Environment | Screen Cloud Reflection | true | 联动 `SSCFeature`：无论距离均对穿过云盒的反射射线采样 `_SSCCloudTexture` 并按前后关系预乘合成 |
 | Artistic | Intensity | 1 | 0–10 的最终 Fresnel 合成强度；混合权重仍饱和到 1 |
@@ -70,7 +71,7 @@ Trace 宽高按各档除数向上取整；High 的 Diffuse 使用 1/3，Specular
 - [x] **阶段 1 — DDA 近密远疏与掠射角上采样修复（已完成）**：`SpecularGITrace.hlsl` 实现 DDA 近密远疏变步长、深度自适应厚度、跨天空前向括号与前景背面不早退；`SpecularGIFeature.cs` 放宽 `maxDistance` 至 `1–2000`；`SpecularGIFilter.hlsl` 修复掠射地平线上采样深度权重塌陷、有效表面回退与镜面粗糙度自适应滤波。
 - [x] **阶段 2 — HiZ 远景兼容与全链路优化（已完成）**：`ScreenSpaceTraceFunction.hlsl` 升级为保守 Cell-Boundary 精确求交与深度平面前推 Hi-Z（`ScreenTrace_TraceHiZEx`），直接读取金字塔 mip 0 省去重复解码与二分；`SpecularGITrace.hlsl` 接入深度自适应厚度（`0.4` 系数）、跨天空前向括号、前景背面穿透继续步进与宽遮挡预算保护，并复用同帧 `ScreenTraceContext`；`ScreenSpaceDepthPyramid` 升级为 LDS 多级合并降采样与 UAV-to-UAV 归约（全分辨率合并为 2 个 RenderGraph Compute Pass，保障 D3D12 逐级 UAV 同步）；`ScreenSpaceTrace.hlsl` 与 `SpecularGI.shader` 新增 `SST_SnapToDepthPixelCenter` 与 `SST_OffsetTraceOrigin`，根除低分辨率深度亚像素错位及仰视掠射下地平线横向缺失带。
 - [x] **阶段 3 — 画面内天空盒与 SSC 体积云反射（已完成）**：`SpecularGIFeature.Settings` 提供 `Screen Sky Reflection` 与 `Screen Cloud Reflection` 两个独立开关（仅作用于 SpecularGI，不改 DiffuseGI）。`SSCFeature` 发布只读云层几何/尺寸与已合成标志 `CloudComposited`，避免重复叠加；体积云（`_SSGIEnvFlags.y`）对所有穿过云盒的反射射线无论距离均做有限高度 AABB 视差投影与深度遮挡校验，预乘叠加于天空及云后远景网格之前；画面内天空盒（`_SSGIEnvFlags.x`）作为倒数第二兜底，通过无穷远投影 + 2×2 纯净天空深度校验防止前景轮廓渗色，高粗糙度与屏幕边缘平滑回退倒数第一兜底 `_GlossyEnvironmentCubeMap`。
-- [x] **阶段 4 — 管线减负与架构评估（已完成）**：拆分 `AddRasterRenderPass`、消除 `UseAllGlobalTextures`、`roughness <= 0.02` 零开销跳过空间滤波 RT、变体 `48 → 12`、`B10G11R11` 历史格式、保色 HDR 限幅与视锥衰减；已完成 Unity 6.7 SSR 风格“确定性单射线 + 高斯 Mip 模糊”原型 A/B 评估，因纯模糊难以弥补单射线锯齿与质感损失，决定保留现有 GGX VNDF + 空间/时域体系。
+- [x] **阶段 4 — 管线减负、设备深度 Hi-Z 与逐像素 Smoothness（已完成）**：拆分 `AddRasterRenderPass`、消除 `UseAllGlobalTextures`、`roughness <= 0.02` 零开销跳过空间滤波 RT、变体 `48 → 12`、`B10G11R11` 历史格式、保色 HDR 限幅与视锥衰减；Hi-Z 升级为有符号设备深度线性遍历（循环内 0 深度除法，1080p Full Med Hi-Z 降至 `1.604 ms`，快于 DDA 17.7%）；新增可选 `Use Material Smoothness`（借 URP 17.7 `_WRITE_SMOOTHNESS` 读取逐像素材质光滑度，含 `r > 0.85` 哑光早退与 `exp2(-|Δr|·16)` 粗糙度双边滤波，经光滑/粗糙棋盘格实拍验收无跨格渗色）。已完成 Unity 6.7 SSR 风格“确定性单射线 + 高斯 Mip 模糊”原型 A/B 评估，决定保留现有 GGX VNDF + 空间/时域体系。
 
 几何/质量、Roughness、默认环境纹理引用、`updateCount` 或 HDR 解码参数变化只失效 Specular 旧颜色资格，不清空/重新分配历史；最终强度与非零 Temporal Blend 不失效。统一 Trace 模式切换同时影响 Diffuse 与 Specular，各自拒绝旧历史。`updateCount` 只反映 Unity 暴露的更新计数，不能保证检测每一种原地 GPU 内容更新。逐帧签名与独立/统一调用路径相同。原 RAY 三档回归最大 RGB 差异为 0；当前增量与历史逐格的验证区别见 [统一说明](../SSGI.md)。
 

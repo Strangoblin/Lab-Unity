@@ -91,7 +91,17 @@ Shader "PostProcess/SSGI/Composite"
             float3 positionWS = SST_WorldPosition(uv, rawDepth);
             float3 viewToCameraWS = GetWorldSpaceNormalizeViewDir(positionWS);
             float fresnel = 0.04 + 0.96 * pow(1.0 - saturate(dot(normalWS, viewToCameraWS)), 5.0);
-            fresnel *= 1.0 - _SSGIRoughness * 0.5;
+            float roughness = _SSGIRoughness;
+            float roughFade = 1.0;
+            if (_SSGIParams.w > 0.5)
+            {
+                float2 normUV = ClampAndScaleUVForBilinear(
+                    UnityStereoTransformScreenSpaceTex(uv), _CameraNormalsTexture_TexelSize.xy);
+                float rawAlpha = SAMPLE_TEXTURE2D_X_LOD(_CameraNormalsTexture, sampler_PointClamp, normUV, 0).a;
+                roughness = rawAlpha < -0.5 ? 1.0 : saturate(1.0 - saturate(rawAlpha));
+                roughFade = 1.0 - smoothstep(0.65, 0.85, roughness);
+            }
+            fresnel *= (1.0 - roughness * 0.5) * roughFade;
             color = lerp(color, reflection, saturate(_SSGIParams.z * fresnel));
         }
 

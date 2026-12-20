@@ -48,13 +48,26 @@ float3 SpecularGI_SampleGGXVNDF(float2 randomValue, float roughness, float3 norm
         + normalWS * halfLocal.z);
 }
 
-float3 SpecularGI_CreateRayDirection(float2 uv, float3 normalWS, float3 viewDirectionWS)
+float SpecularGI_SampleRoughness(float2 uv)
 {
-    if (_Roughness <= 0.02)
+    if (_SSGIEnvFlags.z < 0.5)
+        return _Roughness;
+    float2 normUV = ClampAndScaleUVForBilinear(
+        UnityStereoTransformScreenSpaceTex(uv), _CameraNormalsTexture_TexelSize.xy);
+    float rawAlpha = SAMPLE_TEXTURE2D_X_LOD(_CameraNormalsTexture, sampler_PointClamp, normUV, 0).a;
+    // Thin surfaces (a < -0.5, e.g. grass) are non-specular matte.
+    if (rawAlpha < -0.5)
+        return 1.0;
+    return saturate(1.0 - saturate(rawAlpha));
+}
+
+float3 SpecularGI_CreateRayDirection(float2 uv, float3 normalWS, float3 viewDirectionWS, float roughness)
+{
+    if (roughness <= 0.02)
         return normalize(reflect(viewDirectionWS, normalWS));
 
     float2 randomValue = SpecularGI_Hash22(uv * _ScreenParams.xy + _FrameIndex * float2(0.754877, 0.569840));
-    float3 halfVectorWS = SpecularGI_SampleGGXVNDF(randomValue, _Roughness, normalWS, -viewDirectionWS);
+    float3 halfVectorWS = SpecularGI_SampleGGXVNDF(randomValue, roughness, normalWS, -viewDirectionWS);
     return normalize(reflect(viewDirectionWS, halfVectorWS));
 }
 
@@ -70,16 +83,16 @@ float SpecularGI_EnvironmentRoughnessFade(float roughness)
     return 1.0 - smoothstep(0.35, 0.75, roughness);
 }
 
-float3 SpecularGI_SampleSky(float3 directionWS)
+float3 SpecularGI_SampleSky(float3 directionWS, float roughness)
 {
-    float mipLevel = PerceptualRoughnessToMipmapLevel(saturate(_Roughness));
+    float mipLevel = PerceptualRoughnessToMipmapLevel(saturate(roughness));
     float4 encoded = SAMPLE_TEXTURECUBE_LOD(_GlossyEnvironmentCubeMap, sampler_GlossyEnvironmentCubeMap, directionWS, mipLevel);
     return DecodeHDREnvironment(encoded, _GlossyEnvironmentCubeMap_HDR);
 }
 
 #if defined(SCREENSPACETRACEFUNCTION_HLSL_INCLUDED)
 // Second-to-last fallback: project direction to projective infinity and sample pure sky pixels.
-float SpecularGI_SampleScreenSky(float3 directionWS, ScreenTraceContext context, out float3 skyColor)
+float SpecularGI_SampleScreenSky(float3 directionWS, ScreenTraceContext context, float roughness, out float3 skyColor)
 {
     skyColor = 0.0;
     if (context.orthographic != 0)
@@ -94,7 +107,7 @@ float SpecularGI_SampleScreenSky(float3 directionWS, ScreenTraceContext context,
     if (any(skyUV <= 0.0) || any(skyUV >= 1.0))
         return 0.0;
 
-    float baseWeight = SpecularGI_EdgeConfidence(skyUV) * SpecularGI_EnvironmentRoughnessFade(_Roughness);
+    float baseWeight = SpecularGI_EdgeConfidence(skyUV) * SpecularGI_EnvironmentRoughnessFade(roughness);
     if (baseWeight <= 0.0001)
         return 0.0;
 
@@ -162,7 +175,7 @@ bool SpecularGI_ProjectPointUnboundedFar(float3 positionWS, ScreenTraceContext c
 
 // Sample premultiplied SSC volumetric clouds at finite slab parallax regardless of ray distance.
 float4 SpecularGI_SampleScreenCloud(float3 originWS, float3 directionWS, ScreenTraceContext context,
-    out float tEnter, out float tExit)
+    float roughness, out float tEnter, out float tExit)
 {
     tEnter = 0.0;
     tExit = 0.0;
@@ -194,7 +207,7 @@ float4 SpecularGI_SampleScreenCloud(float3 originWS, float3 directionWS, ScreenT
     if (!SpecularGI_ProjectPointUnboundedFar(cloudPosWS, context, cloudUV, cloudEyeDepth))
         return 0.0;
 
-    float baseWeight = SpecularGI_EdgeConfidence(cloudUV) * SpecularGI_EnvironmentRoughnessFade(_Roughness);
+    float baseWeight = SpecularGI_EdgeConfidence(cloudUV) * SpecularGI_EnvironmentRoughnessFade(roughness);
     if (baseWeight <= 0.0001)
         return 0.0;
 
