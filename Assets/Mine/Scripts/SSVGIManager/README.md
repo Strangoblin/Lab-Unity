@@ -1,8 +1,15 @@
-# Screen Space Vertex GI 原型
+# Screen Space Vertex GI
 
-SSVGI 在接收网格的顶点或均布表面探针上累积屏幕空间漫反射间接光。每台相机为同一采样点维护独立历史，屏幕位置变化后仍能继续观测。目标是在相同的 SSGI 追踪预算下压低噪声和屏幕重投影拖影，同时量出顶点密度带来的细节损失。
+SSVGI 在接收网格的顶点、离线布局或运行时表面探针上累积屏幕空间漫反射间接光。每台相机为同一采样点维护独立历史，屏幕位置变化后仍能继续观测。目标是在相同的 SSGI 追踪预算下压低噪声和屏幕重投影拖影，同时量出顶点密度带来的细节损失。
 
-原型使用独立的 `SSVGIManager`、验证场景、Renderer 配置和测试 Shader。测试对象为静态不透明 `MeshRenderer`。小屋专门比较 DiffuseGI 的顶点历史、屏幕历史和当前帧输出。
+小屋默认使用 **Sampling → Authored Probes**。三份手作资产为五个静态不透明接收器指定点位，实时照明继续来自 DiffuseGI。详见 [Blender 导出工具设计与 .vgi v1 格式](BlenderExport.md)。
+
+| Sampling | 点位来源 | 适用场景 |
+|---|---|---|
+| Authored Probes | [地面](Demo/Terrace.vgi)、[墙面](Demo/Plaster.vgi)、[石板](Demo/Slab.vgi) 等局部模板 | 固定布点、网格关闭 Read/Write、同一布局跨网格复用 |
+| Surface Probes | 运行时读取 Mesh 后按表面均布 | 原型试间距与 LOD |
+| Mesh Vertices | 原顶点和邻接面内候选点 | 保留旧场景行为和顶点密度对照 |
+| Static VGI | 按投影面积和可见性驻留世界点 | 需要控制每相机槽位与更新预算 |
 
 ## 运行小屋示例
 
@@ -18,11 +25,33 @@ SSVGI 在接收网格的顶点或均布表面探针上累积屏幕空间漫反�
 
 在 Edit Mode 执行 `unityctl script execute -t 60 -f Assets/Mine/Scripts/SSVGIManager/Validation~/SSGIUpdateRate.cs`，用小屋预览和 PC Renderer 内存副本检查三种输出的 Motion 请求、合成输入、实际追踪序号、跳帧缓存与 AO、Specular 的逐帧运行。16 次请求中，逐帧、两帧、四帧档分别追踪 16、12、10 次。
 
-验证配置使用全视口、Forward、世界空间法线及 1× MSAA。接收网格可读，含一个三角形子网格且 `baseVertex = 0`，接收器避免静态合批。刚体变换会使该实例的缓存失效，移动接收器需在新位置重新收敛。
+验证配置使用全视口、Forward、世界空间法线及 1× MSAA。显式绑定的三条路径使用未静态合批的单子网格三角面，`baseVertex = 0`。Mesh Vertices 和 Surface Probes 需要可读 Mesh。
+
+## 离线探针接入
+
+1. 将 UTF-8 的 `.vgi` 放到 Unity 资产目录。[导入器](Editor/VGIProbeImporter.cs) 校验数据并生成 [VGIProbeAsset](VGIProbeAsset.cs)。只有编辑器解析 JSON。
+2. 给 Manager 的 **Receivers** 添加每个接收实例的 MeshFilter。选 **Authored Probes**，在 **Probe Bindings** 为每种源 Mesh 填一项 Mesh 和 Layout。共用同一 Mesh 的两块石板只填一项。两块地面的网格不同，各填一项，均指向 Terrace。
+3. **Probe Spacing** 填统一世界间距，小屋用 0.2。模板间距乘以实例等比缩放须匹配这个值。检查 **Probe Lod** 和 **Display → Samples**。缺失或重复绑定、点位超出局部包围盒、尺度不合或剪切会跳过对应实例并告警。正式 Hybrid 在缺少支持时使用屏幕信号。
+
+[SSVGIManager](SSVGIManager.cs) 持有相机历史、观测时钟和调度。[VGIReceiverGeometry](VGIReceiverGeometry.cs) 负责登记、变更检测与共享几何缓冲。每个实例独立分配探针，位置按实例矩阵变换，法线用逆转置。切换来源、修改布局或绑定、接收器移动、层及可用性变化会重建整批表面探针并重置相机历史。只改 LOD 时仍保留完整历史。
+
+[SSVGIProbeGeometry](SSVGIProbeGeometry.cs) 将导入点和运行时均布点送入同一 [SurfaceProbeSet](SurfaceMesh/SurfaceProbeSet.cs)，按 LastLevel 粗到细排序，使用同一 GPU 空间索引、采集与插值。每个槽位需要 64 B 锚点及每相机 32 B 历史，另计 CPU 模板和各档按需生成的索引。离线布局省去运行时网格采样，仍会执行屏幕追踪、Resolve 和接收器重绘。相邻同向薄层可能串色，离屏光源仍会缺失。
+
+### Unity 6000.7.1f1 / URP 17.7 / Metal 复测
+
+运行 [SurfaceProbeGI.cs](Validation~/SurfaceProbeGI.cs) 可得到交互对照页。960 × 640，五个实例，第 12 次观测与同机位第 13 至 44 帧 Screen Current 均值比较，表内为线性 RGB RMSE。这个参考用于比较屏幕信号重建误差，不能衡量真实光能偏差。
+
+| 输入 | 已观测 / 总槽位 | 细分地面 A | 双三角形地面 B | 立面 C |
+|---|---:|---:|---:|---:|
+| 原顶点 | 821 / 1416 | 0.004645 | 0.020583 | 0.009691 |
+| 运行时均布 0.2 | 1002 / 1563 | 0.004526 | 0.006521 | 0.011600 |
+| 手作布局 0.2 | 968 / 1596 | 0.004526 | 0.006521 | 0.008279 |
+
+手作三级激活数为 1596、432、108。脚本额外检查非法文件、重复绑定、清空后恢复、尺度、包围盒、不可读网格与石板实例隔离，缺失绑定用例会触发两条预期警告。[SSGIUpdateRate.cs](Validation~/SSGIUpdateRate.cs) 覆盖 4 种采样 × 3 种输出 × 4 种更新档位。后文 6000.3 的历史数据来自较早的管线版本。
 
 ## 静态 VGI · 按可见面积管理
 
-在小屋的 **SSVGIManager** 选 **Sampling → Static VGI**、**Display → Vertex GI**、**Input → Diffuse GI**。勾选 **Show Static Probes** 观察青色落点。正式 SSGI 选 **Hybrid** 时，邻域支持不足或没有静态接收资格的位置仍有屏幕 GI。选 **Vertex** 可检查纯探针贡献。原场景默认采样方式保持 Mesh Vertices。
+在小屋的 **SSVGIManager** 选 **Sampling → Static VGI**、**Display → Vertex GI**、**Input → Diffuse GI**。勾选 **Show Static Probes** 观察青色落点。正式 SSGI 选 **Hybrid** 时，邻域支持不足或没有静态接收资格的位置仍有屏幕 GI。选 **Vertex** 可检查纯探针贡献。新建组件及未写入采样方式的旧场景仍默认 Mesh Vertices。
 
 | 设置 | 默认 | 作用 |
 |---|---:|---|
@@ -120,7 +149,7 @@ Unity 6000.3.14f1 / URP 17.3 / Metal 下，已知颜色输入覆盖 1,416 个顶
 
 关闭炉火后，顶点组的地面平均亮度从 0.20595 降到第 8、24、43 次观察的 0.20355、0.19988、0.19677。匹配时间常数的屏幕组在第 43 次观察时为 0.19654。顶点积分依然有光照响应延迟，双三角形地面也会丢失水晶周围的局部反光。运动列衡量该轨迹上的波动，拖影范围、光源出屏后的行为和 GPU 耗时尚待量化。原型仍执行全分辨率 DiffuseGI，并增加顶点接收和绘制。
 
-## 1. 接入现有 DiffuseGI
+## 原型设计记录 · 接入现有 DiffuseGI
 
 当前 [`DiffuseGIPass.RecordIntegrated`](../../Shaders/PostProcess/SSGI/DiffuseGI/DiffuseGIFeature.cs:132) 返回全分辨率 `DiffuseGI.Resolved`。它已完成当前帧追踪、两级空间滤波与保边上采样，调用方随后才做屏幕时域重投影。RGB 是线性 HDR 的间接光估计，已按总射线数取平均，包含未命中射线的零贡献。Alpha 是命中置信度，强度和接收材质反照率还未乘入。见 [DiffuseGI_Gather](../../Shaders/PostProcess/SSGI/DiffuseGI/DiffuseGIFunction.hlsl:59) 和 [SSGI 调度](../../Shaders/PostProcess/SSGI/SSGIFeature.cs:103)。
 

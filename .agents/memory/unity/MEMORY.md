@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **VGI 离线探针（2026-12-22）** [手作布局、Blender 契约与 Metal 回归](2026-12-22-vgi-authored.md)。小屋使用 Authored Probes，按 Mesh 引用绑定局部模板，关闭 Read/Write 仍可接收。原三条路径保留。
+
 - **小屋 Scene 实时观察（2026-12-21）** [临时设置与 macOS 取像风险](2026-12-21-vgi-scene-view.md)。编辑态建议逐帧观测。多屏 Retina 下避免直接调用 ReadScreenPixel 读取跨屏坐标。
 
 - **编辑器升级到 Unity 6000.7.1f1（2026-12-19）** [安装、包升级与 EntityId 迁移](2026-12-19-unity-670-upgrade.md)。新编辑器装到 Hub 目录并登记；Lab 包自动升到 URP 17.7.0；`GetInstanceID()` 改为 `GetEntityId()`，历史字典与 `HistoryKey` 改用 `EntityId`。长路径安装会丢文件，需从短路径安装后移动。
