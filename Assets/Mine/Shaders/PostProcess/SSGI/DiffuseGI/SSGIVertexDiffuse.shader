@@ -26,6 +26,7 @@ Shader "Hidden/SSGI/VertexDiffuse"
             Blend Off
             HLSLPROGRAM
             #pragma target 4.5
+            #pragma multi_compile_instancing
             #pragma vertex VertGI
             #pragma fragment FragVertexDiffuse
             ENDHLSL

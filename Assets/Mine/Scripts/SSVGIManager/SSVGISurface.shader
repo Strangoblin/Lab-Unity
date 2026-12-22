@@ -97,6 +97,7 @@ Shader "SSVGI/PrototypeSurface"
             ColorMask RGB
             HLSLPROGRAM
             #pragma target 4.5
+            #pragma multi_compile_instancing
             #pragma vertex VertGI
             #pragma fragment FragVertexGI
             ENDHLSL

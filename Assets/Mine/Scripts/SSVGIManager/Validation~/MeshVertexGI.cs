@@ -43,7 +43,7 @@ public static class Script
                 throw new InvalidOperationException("SingleCameraRequest unsupported.");
 
             var report = new System.Text.StringBuilder();
-            var receiver = manager.receiver;
+            var receiver = manager.receivers.Single();
             var renderer = receiver.GetComponent<MeshRenderer>();
             var original = receiver.sharedMesh;
             if (original != AssetDatabase.LoadAssetAtPath<Mesh>(Demo+"Courtyard.asset") ||
@@ -272,7 +272,7 @@ public static class Script
                 Render(1);
                 if (History().Length != 4 || History().Max(v=>v.count)!=1)
                     throw new Exception("History not reset on mesh recovery");
-                manager.receiver = null;
+                manager.receivers = Array.Empty<MeshFilter>();
                 Render(1);
                 if (History().Length != 0 || manager.ActiveVertexCount != 0) throw new Exception("Unbind failed");
                 report.AppendLine($"Quad 4 slots, two triangles, max RGB vector error {error:F6}, occlusion hold, fade ratio {ratio:F3}, return, black samples, layer filter, missing normals and unbind passed");

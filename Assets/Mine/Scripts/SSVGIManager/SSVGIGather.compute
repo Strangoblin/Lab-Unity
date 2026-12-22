@@ -4,10 +4,17 @@
 
 struct VGIVertex
 {
-    float4 positionWS;
-    float4 normalWS;
+    float4 positionOS;
+    float4 normalOS;
 };
 StructuredBuffer<VGIVertex> _SSVGIVertices;
+struct VGITransform
+{
+    float4x4 toWorld;
+    float4x4 normalToWorld;
+};
+StructuredBuffer<VGITransform> _SSVGITransforms;
+uint _SSVGIInstanceBase, _SSVGIMeshBase, _SSVGIHistoryBase, _SSVGIInstanceCount;
 
 RWStructuredBuffer<VertexHistory> _SSVGIHistory;
 Texture2D<float> _SSVGIDepth;
@@ -86,11 +93,13 @@ bool FindSurfacePixel(float2 projected, float3 anchor, float3 normalWS, float ey
 [numthreads(64, 1, 1)]
 void Gather(uint3 id : SV_DispatchThreadID)
 {
-    if (id.x >= (uint)_SSVGIVertexCount)
+    if (id.x >= (uint)_SSVGIVertexCount || id.y >= _SSVGIInstanceCount)
         return;
-    VGIVertex vertex = _SSVGIVertices[id.x];
-    float3 anchor = vertex.positionWS.xyz;
-    float3 normalWS = vertex.normalWS.xyz;
+    uint slot = _SSVGIHistoryBase + id.y * (uint)_SSVGIVertexCount + id.x;
+    VGIVertex vertex = _SSVGIVertices[_SSVGIMeshBase + id.x];
+    VGITransform instance = _SSVGITransforms[_SSVGIInstanceBase + id.y];
+    float3 anchor = mul(instance.toWorld, float4(vertex.positionOS.xyz, 1)).xyz;
+    float3 normalWS = SafeNormalize(mul((float3x3)instance.normalToWorld, vertex.normalOS.xyz));
     float3 toEye = _SSVGICameraPosition.w > 0.5 ? _SSVGICameraToEye.xyz
         : SafeNormalize(_SSVGICameraPosition.xyz - anchor);
     if (dot(toEye, normalWS) <= 0.035)
@@ -118,9 +127,9 @@ void Gather(uint3 id : SV_DispatchThreadID)
         observation = _SSVGISignal.Load(int3(pixel, 0));
     if (!all(isfinite(observation)))
         return;
-    VertexHistory state = _SSVGIHistory[id.x];
+    VertexHistory state = _SSVGIHistory[slot];
     if (state.count == 0)
         state.firstFrame = (uint)_SSVGIFrame;
     AccumulateGI(state, observation, _SSVGITiming.y);
-    _SSVGIHistory[id.x] = state;
+    _SSVGIHistory[slot] = state;
 }

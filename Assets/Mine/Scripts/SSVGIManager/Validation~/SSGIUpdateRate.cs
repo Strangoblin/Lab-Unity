@@ -96,7 +96,7 @@ public static class Script
                     if (mode == Output.Screen)
                         continue;
                     var history = manager.ReadHistoryForValidation(camera);
-                    if (history.Length != manager.receiver.sharedMesh.vertexCount ||
+                    if (history.Length != manager.receivers.Sum(f => f.sharedMesh.vertexCount) ||
                         !history.Any(h => h.count == traces) || (!update && !previous.SequenceEqual(history)))
                         throw new InvalidOperationException($"{rate} frame {frame} vertex history mismatch");
                     previous = history;
@@ -233,7 +233,7 @@ public static class Script
         manager.vertexUpdateRate = SSVGIManager.VertexUpdateRate.EveryFrame;
         Check(Output.Hybrid, false, true, true);
         manager.vertexUpdateRate = SSVGIManager.VertexUpdateRate.Every4Frames;
-        manager.receiver = null;
+        manager.receivers = Array.Empty<MeshFilter>();
         Check(Output.Hybrid, false, true, false);
         Check(Output.Vertex, false, false, false, false);
         manager.enabled = false;

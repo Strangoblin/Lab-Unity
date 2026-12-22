@@ -15,6 +15,7 @@ namespace Mine.SSVGI
         {
             _gatherShader = gatherShader;
             _display = display;
+            _display.enableInstancing = SystemInfo.supportsInstancing;
             _gatherKernel = gatherShader.FindKernel("Gather");
             _displayPass = display.FindPass("VertexGI");
             _diffusePass = display.FindPass("VertexDiffuse");
@@ -45,14 +46,21 @@ namespace Mine.SSVGI
             desc.dimension == TextureDimension.Tex2D && !desc.useDynamicScale && !desc.useDynamicScaleExplicit &&
             desc.msaaSamples == MSAASamples.None;
 
-        public static bool HasReceiver(SSVGIManager manager, Camera camera) =>
-            manager.ActiveVertexCount > 0 && (camera.cullingMask & (1 << manager.receiver.gameObject.layer)) != 0;
+        public static bool HasReceiver(SSVGIManager manager, Camera camera)
+        {
+            var batches = manager.Geometry.Batches;
+            for (int i = 0; i < batches.Count; i++)
+                if (batches[i].Visible(camera.cullingMask))
+                    return true;
+            return false;
+        }
 
         sealed class GatherData
         {
             public ComputeShader shader;
-            public int kernel, count, frame, known;
-            public BufferHandle vertices, history;
+            public int kernel, mask, frame, known;
+            public VGIReceiverGeometry geometry;
+            public BufferHandle vertices, transforms, history;
             public TextureHandle depth, normals, signal;
             public Matrix4x4 view, projection, inverse;
             public Vector4 camera, toEye, viewport, timing;
@@ -63,8 +71,8 @@ namespace Mine.SSVGI
             public Material material;
             public int pass;
             public GraphicsBuffer history;
-            public Mesh mesh;
-            public Matrix4x4 matrix;
+            public VGIReceiverGeometry geometry;
+            public int mask;
             public Vector4 display;
         }
 
@@ -79,7 +87,9 @@ namespace Mine.SSVGI
             Vector3 toEye = -camera.transform.forward;
             data.shader = _gatherShader;
             data.kernel = _gatherKernel;
-            data.count = manager.ActiveVertexCount;
+            data.geometry = manager.Geometry;
+            data.mask = camera.cullingMask;
+            data.transforms = graph.ImportBuffer(manager.Geometry.Transforms);
             data.frame = (int)cameraHistory.frame;
             data.known = known ? 1 : 0;
             data.vertices = graph.ImportBuffer(manager.Geometry.Vertices);
@@ -95,6 +105,7 @@ namespace Mine.SSVGI
             data.toEye = new Vector4(toEye.x, toEye.y, toEye.z, 0);
             data.viewport = new Vector4(target.width, target.height, camera.nearClipPlane, camera.farClipPlane);
             data.timing = new Vector4(cameraHistory.sampleTime, dt, manager.timeConstant, manager.maxDepthError);
+            builder.UseBuffer(data.transforms, AccessFlags.Read);
             builder.UseBuffer(data.vertices, AccessFlags.Read);
             builder.UseBuffer(data.history, AccessFlags.ReadWrite);
             builder.UseTexture(data.depth, AccessFlags.Read);
@@ -105,6 +116,7 @@ namespace Mine.SSVGI
                 var cmd = ctx.cmd;
                 var shader = pass.shader;
                 int k = pass.kernel;
+                cmd.SetComputeBufferParam(shader, k, "_SSVGITransforms", pass.transforms);
                 cmd.SetComputeBufferParam(shader, k, "_SSVGIVertices", pass.vertices);
                 cmd.SetComputeBufferParam(shader, k, "_SSVGIHistory", pass.history);
                 cmd.SetComputeTextureParam(shader, k, "_SSVGIDepth", pass.depth);
@@ -118,9 +130,20 @@ namespace Mine.SSVGI
                 cmd.SetComputeVectorParam(shader, "_SSVGIViewport", pass.viewport);
                 cmd.SetComputeVectorParam(shader, "_SSVGITiming", pass.timing);
                 cmd.SetComputeIntParam(shader, "_SSVGIFrame", pass.frame);
-                cmd.SetComputeIntParam(shader, "_SSVGIVertexCount", pass.count);
                 cmd.SetComputeIntParam(shader, "_SSVGIKnownColors", pass.known);
-                cmd.DispatchCompute(shader, k, (pass.count + 63) / 64, 1, 1);
+                var batches = pass.geometry.Batches;
+                for (int i = 0; i < batches.Count; i++)
+                {
+                    var batch = batches[i];
+                    if (!batch.Visible(pass.mask))
+                        continue;
+                    cmd.SetComputeIntParam(shader, "_SSVGIInstanceBase", batch.firstInstance);
+                    cmd.SetComputeIntParam(shader, "_SSVGIMeshBase", batch.firstVertex);
+                    cmd.SetComputeIntParam(shader, "_SSVGIHistoryBase", batch.firstHistory);
+                    cmd.SetComputeIntParam(shader, "_SSVGIVertexCount", batch.stride);
+                    cmd.SetComputeIntParam(shader, "_SSVGIInstanceCount", batch.matrices.Length);
+                    cmd.DispatchCompute(shader, k, (batch.stride + 63) / 64, batch.matrices.Length, 1);
+                }
             });
         }
 
@@ -153,8 +176,8 @@ namespace Mine.SSVGI
             data.material = _display;
             data.pass = passIndex;
             data.history = cameraHistory.vertices;
-            data.mesh = manager.Geometry.Mesh;
-            data.matrix = manager.Geometry.Matrix;
+            data.geometry = manager.Geometry;
+            data.mask = cameraHistory.camera.cullingMask;
             data.display = new Vector4(cameraHistory.sampleTime, manager.holdSeconds,
                 manager.staleFadeSeconds, intensity);
             builder.UseBuffer(history, AccessFlags.Read);
@@ -166,7 +189,28 @@ namespace Mine.SSVGI
                 var properties = new MaterialPropertyBlock();
                 properties.SetBuffer("_SSVGIHistory", pass.history);
                 properties.SetVector("_SSVGIDisplay", pass.display);
-                ctx.cmd.DrawMesh(pass.mesh, pass.matrix, pass.material, 0, pass.pass, properties);
+                var batches = pass.geometry.Batches;
+                for (int i = 0; i < batches.Count; i++)
+                {
+                    var batch = batches[i];
+                    if (!batch.Visible(pass.mask))
+                        continue;
+                    properties.SetInteger("_SSVGIVertexCount", batch.stride);
+                    if (pass.material.enableInstancing && batch.matrices.Length > 1)
+                    {
+                        properties.SetInteger("_SSVGIHistoryBase", batch.firstHistory);
+                        ctx.cmd.DrawMeshInstanced(batch.mesh, 0, pass.material, pass.pass,
+                            batch.matrices, batch.matrices.Length, properties);
+                    }
+                    else
+                    {
+                        for (int j = 0; j < batch.matrices.Length; j++)
+                        {
+                            properties.SetInteger("_SSVGIHistoryBase", batch.firstHistory + j * batch.stride);
+                            ctx.cmd.DrawMesh(batch.mesh, batch.matrices[j], pass.material, 0, pass.pass, properties);
+                        }
+                    }
+                }
             });
         }
     }

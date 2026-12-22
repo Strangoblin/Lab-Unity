@@ -1480,7 +1480,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Mine.SSVGI.SSVGIManager
   samplingCamera: {fileID: 0}
-  receiver: {fileID: 1792653935}
+  receivers:
+  - {fileID: 1792653935}
   display: 0
   input: 0
   intensity: 2.65

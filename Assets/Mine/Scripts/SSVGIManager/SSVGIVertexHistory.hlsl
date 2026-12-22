@@ -16,7 +16,15 @@ struct VertexHistory
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
 StructuredBuffer<VertexHistory> _SSVGIHistory;
+uint _SSVGIHistoryBase, _SSVGIVertexCount;
 float4 _SSVGIDisplay; // time, hold, fade, intensity or debug mode
+
+struct GIAttributes
+{
+    float3 positionOS : POSITION;
+    uint vertexId : SV_VertexID;
+    UNITY_VERTEX_INPUT_INSTANCE_ID
+};
 
 struct GIVaryings { float4 positionCS : SV_POSITION; float4 color : TEXCOORD0; };
 
@@ -39,11 +47,16 @@ float4 SSVGI_HistoryColor(VertexHistory history)
 // ════════════════════════════════════════════════════════════
 //  按原网格索引读取相机历史，交由光栅器插值
 // ════════════════════════════════════════════════════════════
-GIVaryings VertGI(float3 positionOS : POSITION, uint vertexId : SV_VertexID)
+GIVaryings VertGI(GIAttributes input)
 {
+    UNITY_SETUP_INSTANCE_ID(input);
+    uint slot = _SSVGIHistoryBase + input.vertexId;
+    #if defined(UNITY_INSTANCING_ENABLED)
+        slot += unity_InstanceID * _SSVGIVertexCount;
+    #endif
     GIVaryings output;
-    output.positionCS = TransformObjectToHClip(positionOS);
-    output.color = SSVGI_HistoryColor(_SSVGIHistory[vertexId]);
+    output.positionCS = TransformObjectToHClip(input.positionOS);
+    output.color = SSVGI_HistoryColor(_SSVGIHistory[slot]);
     return output;
 }
 

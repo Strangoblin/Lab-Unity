@@ -16,8 +16,8 @@ namespace Mine.SSVGI
 
         [Tooltip("Optional. Leave unassigned to use the Scene View and Base Game cameras automatically.")]
         public Camera samplingCamera;
-        [Tooltip("One readable, unbatched static mesh. Every render vertex owns one history slot.")]
-        public MeshFilter receiver;
+        [Tooltip("Readable, unbatched MeshFilters. Keep instances sharing a mesh and layer together.")]
+        public MeshFilter[] receivers = Array.Empty<MeshFilter>();
         [Header("Display")]
         public DisplayMode display = DisplayMode.VertexGI;
         public InputMode input = InputMode.DiffuseGI;
@@ -34,7 +34,9 @@ namespace Mine.SSVGI
 
         // The offscreen validation driver uses a fixed observation clock.
         public float StepSecondsOverride { get; set; }
-        public int ActiveVertexCount => Geometry.Vertices?.count ?? 0;
+        public int ActiveVertexCount => Geometry.HistoryCount;
+        public int SharedVertexCount => Geometry.Vertices?.count ?? 0;
+        public int BatchCount => Geometry.Batches.Count;
         public uint Frame => _lastGameHistory?.frame ?? 0;
         public float SampleTime => _lastGameHistory?.sampleTime ?? 0;
 
@@ -203,11 +205,20 @@ namespace Mine.SSVGI
             ResetHistory();
         }
 
-        internal void EnsureGeometry()
+        VertexHistory[] _zeros = Array.Empty<VertexHistory>();
+
+        internal void InvalidateRange(int start, int count)
         {
-            if (Geometry.Sync(this))
-                ResetHistory();
+            if (_zeros.Length < count)
+                _zeros = new VertexHistory[count];
+            foreach (var history in _cameraHistories)
+            {
+                history.vertices?.SetData(_zeros, 0, start, count);
+                history.PauseVertexUpdates();
+            }
         }
+
+        internal void EnsureGeometry() => Geometry.Sync(this);
 
         internal float BeginObservation(Camera camera, out CameraHistory history)
         {
