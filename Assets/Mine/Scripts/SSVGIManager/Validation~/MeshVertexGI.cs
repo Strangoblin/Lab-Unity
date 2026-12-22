@@ -163,7 +163,7 @@ public static class Script
             report.AppendLine("Camera isolation, offscreen hold/return, disable and transform reset passed");
             CheckQuad();
             File.WriteAllText(Output + "results.txt", report.ToString());
-            File.Copy("Assets/Mine/Scripts/SSVGIManager/Validation~/MeshVertexGI.html", Output + "index.html");
+            WritePreview(Output);
             return report.ToString();
 
             void Compare(string label)
@@ -319,6 +319,29 @@ public static class Script
             foreach (var item in temporary) Object.DestroyImmediate(item);
             QualitySettings.renderPipeline = oldPipeline;
         }
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  单文件对照页 — 预览器可能只提供 HTML，所有图片和数值随页交付
+    // ════════════════════════════════════════════════════════════
+    static void WritePreview(string directory)
+    {
+        const string template = "Assets/Mine/Scripts/SSVGIManager/Validation~/MeshVertexGI.html";
+        var html = File.ReadAllText(template);
+        var frames = new HashSet<string>();
+        html = System.Text.RegularExpressions.Regex.Replace(html, "data-frame=\"([a-z0-9-]+)\"", match =>
+        {
+            string name = match.Groups[1].Value;
+            byte[] png = File.ReadAllBytes(Path.Combine(directory, name + ".png"));
+            if (!frames.Add(name) || png.Length < 24 || png[0] != 137 || png[1] != 80 || png[2] != 78 || png[3] != 71)
+                throw new InvalidDataException("Duplicate or invalid preview frame " + name);
+            return match.Value + " src=\"data:image/png;base64," + Convert.ToBase64String(png) + "\"";
+        });
+        if (frames.Count != 12 || !html.Contains("{{results}}"))
+            throw new InvalidDataException("Incomplete VGI preview template");
+        string results = File.ReadAllText(Path.Combine(directory, "results.txt"));
+        File.WriteAllText(Path.Combine(directory, "index.html"),
+            html.Replace("{{results}}", System.Net.WebUtility.HtmlEncode(results)));
     }
 
     // Offline fixture only. The two stone seats are cut into the floor topology.

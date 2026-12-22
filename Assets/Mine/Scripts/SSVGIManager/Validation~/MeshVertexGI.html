@@ -10,15 +10,20 @@
   select,button { border:1px solid #465166; background:#242e3c; padding:6px; border-radius:5px; font:inherit }
   button { cursor:pointer }
   figure { margin:14px 0; aspect-ratio:3/2; position:relative; overflow:hidden; background:#000; touch-action:none; cursor:ew-resize }
-  img { position:absolute; width:100%; pointer-events:none; user-select:none }
-  #first { clip-path:inset(0 calc(100% - var(--x)) 0 0) }
-  figure::after { content:""; position:absolute; left:var(--x); height:100%; border-left:1px solid #fff9 }
+  figure img { display:none; position:absolute; inset:0; width:100%; pointer-events:none; user-select:none }
+  figure img.left, figure img.right { display:block }
+  figure img.left:not(.right) { clip-path:inset(0 calc(100% - var(--x)) 0 0); z-index:1 }
+  details { margin:12px 0 }
+  summary { cursor:pointer; color:#74dfd2 }
+  pre { white-space:pre-wrap; overflow-wrap:anywhere; background:#1a222e; padding:12px }
+  [role=alert] { color:#ffb28f }
+  figure::after { z-index:2; content:""; position:absolute; left:var(--x); height:100%; border-left:1px solid #fff9 }
   p,a { color:#b5c6df }
   input[type=range] { width:100%; accent-color:#74dfd2 }
 </style>
 <header>
   <h1>静态小屋 · 漫反射 GI 对照</h1>
-  <label><input id="gi" type="checkbox" checked> 仅看间接光 ×6</label>
+  <label><input id="gi" type="checkbox"> 仅看间接光 ×6</label>
 </header>
 <header>
   <label>左侧 <select id="left"></select></label>
@@ -26,15 +31,29 @@
   <label>右侧 <select id="right"></select></label>
 </header>
 <figure style="--x:50%">
-  <img id="second" alt="右侧渲染">
-  <img id="first" alt="左侧渲染">
+  <img data-frame="screen" class="left" alt="屏幕参考">
+  <img data-frame="mesh30" class="right" alt="顶点 0.30 米">
+  <img data-frame="mesh15" alt="顶点 0.15 米">
+  <img data-frame="mesh50" alt="顶点 0.50 米">
+  <img data-frame="temporal" alt="屏幕时域">
+  <img data-frame="courtyard" alt="场景默认效果">
+  <img data-frame="screen-gi" alt="屏幕参考间接光">
+  <img data-frame="mesh30-gi" alt="顶点 0.30 米间接光">
+  <img data-frame="mesh15-gi" alt="顶点 0.15 米间接光">
+  <img data-frame="mesh50-gi" alt="顶点 0.50 米间接光">
+  <img data-frame="temporal-gi" alt="屏幕时域间接光">
+  <img data-frame="courtyard-gi" alt="场景默认间接光">
 </figure>
 <input type="range" min="0" max="100" value="50" aria-label="分隔位置">
-<footer><span>在画面上拖动分隔线，观察水晶下方地面、石座凹槽和弧面。</span><a href="courtyard.png">场景默认效果</a><a href="results.txt">查看数值</a></footer>
-<p>固定相机、光源和造型，切换实际网格密度。屏幕参考取第 13 至 44 帧的均值。其他结果取第 12 帧。间接光减去基础色后放大 6 倍。仅庭院地面及两侧石座接收顶点 GI。</p>
+<p role="alert" hidden></p>
+<noscript>当前显示左侧屏幕参考和右侧 0.30 米网格。启用 JavaScript 可切换画面和拖动分隔线。</noscript>
+<footer>拖动分隔线，观察水晶下方地面、石座凹槽和弧面。</footer>
+<details><summary>查看验证数值</summary><pre>{{results}}</pre></details>
+<p>屏幕参考取第 13 至 44 帧均值。场景默认效果取第 48 帧，强度 2.65。其余对照取第 12 帧，强度 1。仅庭院地面及两侧石座接收顶点 GI。</p>
 <script>
 const options = {
-  screen:'屏幕参考', temporal:'屏幕时域', mesh15:'顶点 · 0.15 米', mesh30:'顶点 · 0.30 米', mesh50:'顶点 · 0.50 米'
+  screen:'屏幕参考', temporal:'屏幕时域', mesh15:'顶点 · 0.15 米', mesh30:'顶点 · 0.30 米', mesh50:'顶点 · 0.50 米',
+  courtyard:'场景默认效果'
 };
 const [a,b] = document.querySelectorAll('select');
 const figure = document.querySelector('figure');
@@ -45,11 +64,22 @@ for (const select of [a,b]) {
   select.onchange = show;
 }
 b.value = 'mesh30';
+const frames = document.querySelectorAll('figure img');
+const alertBox = document.querySelector('[role=alert]');
 function show() {
-  const suffix = giOnly.checked ? '-gi.png' : '.png';
-  document.querySelector('#first').src = a.value + suffix;
-  document.querySelector('#second').src = b.value + suffix;
+  const suffix = giOnly.checked ? '-gi' : '';
+  const failed = [];
+  for (const img of frames) {
+    const left = img.dataset.frame === a.value + suffix;
+    const right = img.dataset.frame === b.value + suffix;
+    img.classList.toggle('left', left);
+    img.classList.toggle('right', right);
+    if ((left || right) && img.complete && !img.naturalWidth) failed.push(img.alt);
+  }
+  alertBox.hidden = !failed.length;
+  alertBox.textContent = failed.join('、') + ' 加载失败，请用浏览器打开完整的单文件对照页。';
 }
+for (const img of frames) img.onerror = show;
 giOnly.onchange = show;
 document.querySelector('#swap').onclick = () => { [a.value,b.value] = [b.value,a.value]; show(); };
 slider.oninput = () => figure.style.setProperty('--x', slider.value + '%');

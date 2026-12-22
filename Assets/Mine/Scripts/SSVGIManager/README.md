@@ -27,7 +27,11 @@ unityctl script execute -t 150 -f Assets/Mine/Scripts/SSVGIManager/Validation~/M
 unityctl script execute -t 120 -f Assets/Mine/Scripts/SSVGIManager/Validation~/SSGIUpdateRate.cs
 ```
 
-第一项生成 `tmp/sessions/<日期>-meshgi-<编号>/output/`，打开 `index.html` 拖动分隔线，`courtyard.png` 为默认参数第 48 帧。密度对照采用 960×640、强度 1、固定 60 Hz、屏幕历史系数 0.85 和匹配的顶点时间常数 0.1026 秒。第 12 帧对照 ScreenCurrent 第 13–44 帧均值，后八次帧差测静止波动。参照图本身也有屏幕空间误差。
+第一项输出 `tmp/sessions/<日期>-meshgi-<编号>/output/index.html`。该文件内嵌全部图片及数值，可单独打开或转发。默认显示完整画面，勾选“仅看间接光”可查看放大 6 倍的间接光。下拉框的“场景默认效果”对应 `courtyard.png`，取默认参数第 48 帧。
+
+验收时将 `index.html` 单独放入空目录，确认左右图都可见，再检查网格选项、间接光、交换、分隔线和验证数值。`Validation~/MeshVertexGI.html` 是生成模板，仅分享生成后的文件。
+
+密度对照采用 960×640、强度 1、固定 60 Hz、屏幕历史系数 0.85 和匹配的顶点时间常数 0.1026 秒。第 12 帧对照 ScreenCurrent 第 13–44 帧均值，后八次帧差测静止波动。参照图本身也有屏幕空间误差。
 
 | 目标网格间距 | 已观测 / 全部槽位 | 接收面 RGB RMSE | 平地 | 凹槽区域 | 亮度帧差 RMS |
 |---|---:|---:|---:|---:|---:|
