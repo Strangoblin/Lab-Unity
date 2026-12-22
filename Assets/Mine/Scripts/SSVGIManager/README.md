@@ -1,49 +1,39 @@
-# Screen Space Vertex GI
+# SSVGI · 渲染网格顶点历史
 
-VGI 只从 `.vgi` 资产读取接收顶点。每个顶点带局部位置、单位法线和最高保留 LOD。Unity 将顶点变换到世界空间，从当前帧屏幕空间漫反射信号采集光照，每台相机独立累积历史。可见模型提供表面和深度，关闭 Mesh Read/Write 也能使用。
+[小屋场景](Demo/EmberfallCottage.unity) 中的 **SSVGI · Receiver history** 只绑定 **VGI · Courtyard** 的 MeshFilter。[Courtyard](Demo/Courtyard.asset) 是一件可见的静态石庭，地面、两侧石座、凹槽和曲面共用一个 MeshRenderer。其余模型提供遮挡、材质和屏幕光照输入。只有石庭接收顶点 GI。
 
-## 资产绑定
+每个导入后的渲染顶点对应每台相机的一个历史槽。场景网格含 1,464 个顶点、2,240 个三角形，顶点颜色通道为空。运行时不会改写 Mesh 或材质。四顶点平面只能表达四个位置的观测，增加反光细节需要在制作时调整布线。见 [Blender 制作工具设计](BlenderExport.md)。
 
-打开 [EmberfallCottage](Demo/EmberfallCottage.unity)，选择 `SSVGI_Pipeline` Quality 档。若本机尚未配置，使用 **Tools → Renderer Setter**，选中该场景、[Renderer](Demo/SSVGI_Renderer.asset)、[Pipeline](Demo/SSVGI_Pipeline.asset) 和 [Lighting](Demo/SSVGI_Lighting.lighting)，点击 **Set Scene Renderer**。
+## 在 Unity 中查看
 
-选中场景的 **SSVGI · Receiver history**。在 **VGI Assets → Probe Bindings** 中每个实例填一行。Filter 引用场景 MeshFilter，Layout 引用导入的 `.vgi`。资产可以复用，光照历史按实例分开。
+1. 使用 [SSVGI_Pipeline](Demo/SSVGI_Pipeline.asset) 和 [SSVGI_Renderer](Demo/SSVGI_Renderer.asset) 打开小屋。Sampling Camera 留空时，同场景 Base Game 相机与当前场景的 Scene View 各自累积。
+2. 场景默认 VertexGI、DiffuseGI、每帧更新、强度 2.65、时间常数 0.5 秒。ScreenCurrent、ScreenTemporal 与 BaseOnly 提供对照。Samples 显示预热进度，Age 显示距离上次观测的时间。KnownColors 供顶点模式检查左右颜色和三角形插值。
+3. 更换接收面时，只需替换 Receiver 或其 sharedMesh。要求同场景、可读、具备法线、单个三角形子网格、baseVertex 为 0、可见的不透明 MeshRenderer。关闭静态合批，避免顶点变形、附加顶点流和改写索引的批处理。当前限定单实例，不联动 LODGroup。
+4. 网格引用、顶点或索引数量、世界变换改变时重建。原地改写相同数量的位置、法线或索引后调用 `RefreshGeometry()`。隐藏或解绑接收器释放历史。相机离屏或普通遮挡只暂停相应顶点写入。
 
-| 手作资产 | 实例 | 每份顶点数 | 实例数 |
-|---|---|---:|---:|
-| [Terrace](Demo/Terrace.vgi) | A 细分地面、B 双三角形地面 | 525 | 2 |
-| [Plaster](Demo/Plaster.vgi) | C 立面 | 528 | 1 |
-| [Slab](Demo/Slab.vgi) | 西、东石板 | 9 | 2 |
+## 每帧数据流
 
-- **Probe Lod** 选择文件已定义的顶点子集。0、1、2 档分别激活 1596、432、108 个顶点。切换档位保留完整历史并在下一帧观测。
-- **Sampling Camera** 留空时，同场景的 Base Game 相机和活动场景的 Scene View 各自观测。编辑态需要视图实际重绘。
-- **Display** 使用 Vertex GI 查看间接光。Samples 和 Age 查看样本数和年龄。Known Colors 以世界 X 轴分色检查实例。Base Only、Screen Current 和 Screen Temporal 用于对照基础色与屏幕信号。
-- **Vertex Update Rate** 控制光照观测频率。前八次逐帧预热，此后可每帧、每两帧或每四帧更新。小屋使用每四帧，跳过期间按已有历史显示。
+- [VGIReceiverGeometry](VGIReceiverGeometry.cs) 按原顺序上传世界位置和逆转置法线，每顶点 32 B。共享几何约 45.75 KiB。[SSVGIManager](SSVGIManager.cs) 为每台参与相机另分配等大的历史缓冲，记录线性 HDR 均值、次数、首次及末次帧、时刻和置信度。
+- [Gather](SSVGIGather.compute) 在屏幕时域处理前读取 DiffuseGI 的空间重建结果。一个线程处理一个顶点，先检查朝向和投影。边界处在 2×2 屏幕像素内取最近一个深度、切平面和法线匹配的样本。中心像素被明显更近的物体遮挡时直接跳过。有效黑色计入均值。前八次取算术均值，之后按更新间隔指数平滑。
+- [SSGIVertexPass](SSGIVertexPass.cs) 在追踪之后以原网格、原变换、深度相等且不写深度的方式重绘。[共享顶点函数](SSVGIVertexHistory.hlsl) 按 `SV_VertexID` 读取历史。硬件插值 `(RGB × w, w)`，片元按权重归一化，零权重输出零。权重由预热和年龄决定，默认保留 1.5 秒后用 1 秒淡出。相同位置的硬边和 UV 拆点各自有槽位。
+- [正式 SSGI](../../Shaders/PostProcess/SSGI/SSGI.md) 的 Vertex 使用加权顶点贡献，Hybrid 按有效权重混合 Screen 和 Vertex。纯 Screen 不需要接收器。两个入口共用采集和插值。小屋的预览 Renderer 与正式 SSGI Renderer 分开使用。
 
-## 数据流
+## 复现
 
-[导入器](Editor/VGIProbeImporter.cs) 校验显式顶点并序列化为 [VGIProbeAsset](VGIProbeAsset.cs)。资产间距决定插值范围，调整顶点或间距需要更新文件。格式与手作样本见 [Blender 导出工具设计](BlenderExport.md)。
-
-[VGIReceiverGeometry](VGIReceiverGeometry.cs) 只接收显式绑定的同场景单子网格三角面 MeshRenderer。每个实例允许一次绑定，重复、缺失、禁用、静态合批、包围盒不匹配、非等比缩放或剪切会使该实例不参与。其他有效实例继续工作。清空绑定时释放顶点与历史缓冲。资产内容、绑定、变换或可用性变化会重建整批空间数据，并清空各相机的历史。
-
-[SSVGIProbeGeometry](SSVGIProbeGeometry.cs) 按粗档优先排列世界顶点并创建邻域索引。每个 GPU 顶点 32 B，每相机历史另占 32 B。每档索引按需分配，共用最大世界支持半径划格，片元按各自的间距、方向、双侧切平面及观测有效性插值。有效黑色参与计算，缺测点不参与。
-
-[Gather](SSVGIGather.compute) 每个线程观测一个资产顶点，按层、视锥、深度和法线拒绝不可见样本。[正式 SSGI](../../Shaders/PostProcess/SSGI/SSGI.md#漫反射输出与运动矢量) 与小屋共用顶点采集和插值。Vertex 仅输出有效接收面贡献，缺少资产时贡献为零。Hybrid 对缺失信号使用 Screen 回退。屏幕追踪和全分辨率 Resolve 仍然存在，无法恢复离屏光源，极近的平行表面仍可能串色。
-
-## 验证
-
-在 Edit Mode 执行以下命令。第一项输出交互对照页，第二项使用正式 Renderer 的内存副本。
+Unity 6000.7.1f1、URP 17.7、Metal，编辑模式从仓库根执行。脚本在预览场景运行，结束后还原管线。只有验证脚本会临时构造对照网格并读回数据。
 
 ```sh
-unityctl script execute -t 100 -f Assets/Mine/Scripts/SSVGIManager/Validation~/SurfaceProbeGI.cs
-unityctl script execute -t 100 -f Assets/Mine/Scripts/SSVGIManager/Validation~/SSGIUpdateRate.cs
+unityctl script execute -t 150 -f Assets/Mine/Scripts/SSVGIManager/Validation~/MeshVertexGI.cs
+unityctl script execute -t 120 -f Assets/Mine/Scripts/SSVGIManager/Validation~/SSGIUpdateRate.cs
 ```
 
-Unity 6000.7.1f1、URP 17.7、Metal，960 × 640。第 12 次观测与同机位第 13 至 44 帧屏幕信号均值比较，表中为线性 RGB RMSE，衡量屏幕重建误差。
+第一项生成 `tmp/sessions/<日期>-meshgi-<编号>/output/`，打开 `index.html` 拖动分隔线，`courtyard.png` 为默认参数第 48 帧。密度对照采用 960×640、强度 1、固定 60 Hz、屏幕历史系数 0.85 和匹配的顶点时间常数 0.1026 秒。第 12 帧对照 ScreenCurrent 第 13–44 帧均值，后八次帧差测静止波动。参照图本身也有屏幕空间误差。
 
-| 资产 LOD | 已观测 / 激活 | 地面 A | 地面 B | 立面 C |
-|---|---:|---:|---:|---:|
-| 0 | 968 / 1596 | 0.004526 | 0.006521 | 0.008279 |
-| 1 | 248 / 432 | 0.004796 | 0.006524 | 0.016600 |
-| 2 | 64 / 108 | 0.004773 | 0.006709 | 0.013198 |
+| 目标网格间距 | 已观测 / 全部槽位 | 接收面 RGB RMSE | 平地 | 凹槽区域 | 亮度帧差 RMS |
+|---|---:|---:|---:|---:|---:|
+| 0.15 m | 1,903 / 3,296 | 0.007096 | 0.006504 | 0.011013 | 0.001691 |
+| 0.30 m | 818 / 1,464 | 0.007985 | 0.006554 | 0.013042 | 0.001604 |
+| 0.50 m | 483 / 904 | 0.008528 | 0.007599 | 0.012997 | 0.001496 |
+| 屏幕时域 | — | 0.006062 | 0.006024 | 0.007992 | 0.001869 |
 
-用例覆盖单顶点替换、缺少及重复绑定、不可读 Mesh、换档、相机隔离、实例移动、非法文件和共享资产。正式 SSGI 验证 Screen、Vertex、Hybrid 各四个频率设置及 Motion 请求、跳帧、合成与空绑定回退。
+默认采用 0.30 m，平地误差接近 0.15 m，槽位减少约 56%。曲面轮廓保留固定分段，局部间距随拓扑变化。凹槽误差高于平地，仍可见暗部偏亮。全部槽位包含背面和被遮挡的顶点，观测占比不能直接解释为画面覆盖率。第二项用正式 SSGI 的临时副本检查三种输出与四档更新策略、跳帧历史、Motion 输入及 Hybrid 回退。未测独立构建和 GPU 耗时。

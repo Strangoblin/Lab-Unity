@@ -14,7 +14,7 @@
 
 ## 关键架构决策
 
-- **VGI 离线探针（2026-12-22）** [手作布局、Blender 契约与 Metal 回归](2026-12-22-vgi-authored.md)。仅用显式 .vgi 顶点，逐实例绑定 MeshFilter 与资产，关闭 Read/Write 仍可接收。三条旧路径已移除。
+- **VGI 单网格（2026-12-22）** [小屋石庭、顶点寻址与 Metal 回归](2026-12-22-vgi-native.md)。可读静态 Mesh 按实际顶点数分配独立相机历史，SV_VertexID 读取并由硬件插值。离线点位、均布探针与动态驻留均已退役。
 
 - **小屋 Scene 实时观察（2026-12-21）** [临时设置与 macOS 取像风险](2026-12-21-vgi-scene-view.md)。编辑态建议逐帧观测。多屏 Retina 下避免直接调用 ReadScreenPixel 读取跨屏坐标。
 
