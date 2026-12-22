@@ -1,5 +1,15 @@
 # VGI 离线探针布局
 
+## 当前实现 · 9085c90
+
+用户确认移除旧实现。只使用显式 .vgi 顶点，单一 Probe Bindings 列表逐实例配对 MeshFilter 和资产，LOD 来自文件。无绑定无顶点。删除清单含 SurfaceMesh、静态驻留及对应验证，撤回点 aecb148。小屋可见模型和材质保持原样。Blender 设计已同步，Lab-B 未操作。
+
+- Unity 6000.7.1f1、URP 17.7、Metal，验证页 tmp/sessions/2026-12-22-probegi-fb61d460/output/index.html。LOD 0/1/2 激活 1596/432/108，分别观测到 968/248/64。单顶点换入后为 1 槽，无绑定为 0，双石板共用模板的已知颜色独立。关闭 Read/Write、错绑、跳帧和多相机通过。
+- Compute 只保留 Gather，零编译消息。正式接收 Shader 1 Pass，小屋 4 Pass，均无错误。正式 SSGI 三种输出、四种更新档共 12 组通过。Play 648×384 第 22 个相机帧读回 1596 槽、973 个已观测。未测独立构建及 GPU 耗时。
+- [现行说明](../../../Assets/Mine/Scripts/SSVGIManager/README.md) · [显式顶点协议](../../../Assets/Mine/Scripts/SSVGIManager/BlenderExport.md)。
+
+## 历史阶段 · 已被上述实现取代
+
 GitHub unity6 基准 7ef3dfc，本地起点 0837d4c。几何拆分 add7317，资产导入 09cb958，接入与回归 bc84546。[入口](../../../Assets/Mine/Scripts/SSVGIManager/README.md) · [Blender 设计](../../../Assets/Mine/Scripts/SSVGIManager/BlenderExport.md)。
 
 - 小屋切换为 AuthoredProbes。四个源 Mesh 绑定三份手写 .vgi，五个实例共 1596 点。旧枚举值不变。VGIReceiverGeometry 管登记与 GPU 几何，SSVGIManager 管相机历史。局部模板以 Mesh 引用绑定，导入内容变化和接收配置变化触发重建。Lab-B 未操作。

@@ -14,7 +14,7 @@
 
 ## 关键架构决策
 
-- **VGI 离线探针（2026-12-22）** [手作布局、Blender 契约与 Metal 回归](2026-12-22-vgi-authored.md)。小屋使用 Authored Probes，按 Mesh 引用绑定局部模板，关闭 Read/Write 仍可接收。原三条路径保留。
+- **VGI 离线探针（2026-12-22）** [手作布局、Blender 契约与 Metal 回归](2026-12-22-vgi-authored.md)。仅用显式 .vgi 顶点，逐实例绑定 MeshFilter 与资产，关闭 Read/Write 仍可接收。三条旧路径已移除。
 
 - **小屋 Scene 实时观察（2026-12-21）** [临时设置与 macOS 取像风险](2026-12-21-vgi-scene-view.md)。编辑态建议逐帧观测。多屏 Retina 下避免直接调用 ReadScreenPixel 读取跨屏坐标。
 
