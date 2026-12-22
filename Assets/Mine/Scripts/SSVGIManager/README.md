@@ -1,4 +1,33 @@
-# SSVGI · 渲染网格顶点历史
+# SSVGI · 静态表面点与渲染顶点历史
+
+## PointLab 静态表面实验
+
+使用 [SSVGI_Pipeline](Demo/SSVGI_Pipeline.asset) 打开 [PointLab](Demo/PointLab.unity)。选中 **VGI**，切换 **Display**。默认 **Vertex Distribution** 显示独立 GI 点，青色有观测，橙色缺测或过期。可用 Vertex Radius 调整圆点大小。
+
+| Display | 读图方式 |
+|---|---|
+| Screen Input | 空间重建后的当前帧 DiffuseGI，直接取自 Gather 的输入纹理 |
+| Frag Output | 每个片元查询表面点历史后的纯 GI，未乘场景强度 |
+| Candidate Count | 当前重心坐标分区中要检查的候选点数 |
+| Point Coverage | 候选中距离小于影响半径的点数 |
+| Observed Coverage | 其中历史有效的点数 |
+| Vertex GI | 在原始场景上叠加 GI，强度为 2.35 |
+
+三张计数图的图例为红色 0、橙色 1–2、绿色 3–6、蓝色 7–12、紫色 13 以上。屏幕输入和片元输出应在固定机位比较，移动相机时历史会变化。
+
+**烘焙**　Tools → SSVGI → Create Point Lab 会生成新的场景与布局资产，保留已存在的同名文件。[编辑器工具](Editor/SurfacePointBaker.cs) 按相连边与端点法线划分平滑区域，跨 UV 缝焊接，硬边隔离。在每个区域的稠密重心坐标候选集上执行最远点采样。尺寸已写进几何，默认目标间距 18 cm，影响半径为目标的 1.85 倍。该间距约束候选点到最近采样点的距离，连续表面的最大距离可能稍大。
+
+**重建**　[布局资产](Demo/PointLab.asset) 保存局部位置、法线、半径和候选表。保留源三角形，按角拆点并用 TEXCOORD3 记录两个重心坐标、表偏移和分区数。分区包围盒与点的影响球相交时登记候选。[片元着色器](SSVGIPointQuery.hlsl) 查表、按距离剔除并以 Wendland C2 权重插值，排除缺测历史。点本身没有三角形。当前仅在原型 Renderer 上重绘，按实例各绘一次。同网格共享几何和查询表，观测与历史按实例及相机隔离。静态预计算只覆盖点位和候选关系，颜色仍由屏幕更新。
+
+**限制**　该构建器用于单子网格、无贴图的静态测试物体，生成的位置和法线网格未复制原 UV 与切线。区域内使用空间直线距离，适用于本次的平面和凸曲面。折叠曲面、非流形网格、重新缩放及跨几何 LOD 映射未验证。Gather 沿用深度、切平面和法线筛选，没有新增物体 ID 缓冲。
+
+**复现**　运行下列命令，在独立预览场景对比 18 cm 资产与临时重烘焙的 32 cm 布局。输出目录内的 index.html 内嵌全部图片。两次独立烘焙没有共享 LOD 序列。对比前 8 帧输入平均与第 8 帧片元结果，线性灰度误差使用半精度 HDR 目标回读。纯 GI 与差值 PNG 仅在显示时增加 3 倍增益。候选均值来自三角形上的测试网格，不能替代帧耗时。
+
+```sh
+unityctl script execute -t 150 -f Assets/Mine/Scripts/SSVGIManager/Validation~/SurfacePoints.cs --method Compare
+```
+
+## 原网格顶点回归
 
 首选 [BlockLab](Demo/BlockLab.unity)。房间、隔板、方块和两块灯板共 11 个 MeshRenderer，全部引用同一份 [Block](Demo/Block.asset)。每面 32×32 个四边形，硬边分离，共 6,534 个实际顶点、12,288 个三角形。地板与小方块使用不同缩放，可直接观察相同拓扑在不同面积上的采样密度。两个彩色点光源配合发光面板，另有一盏带阴影的中性方向光。使用 URP Lit，灯板开启 RealtimeDirectEmission。
 
@@ -17,7 +46,7 @@
 3. 更换接收面时，只需编辑 Receivers 数组或替换 sharedMesh。要求同场景、可读、具备法线、单个三角形子网格、baseVertex 为 0、可见的不透明 MeshRenderer。关闭静态合批，避免顶点变形、附加顶点流和改写索引的批处理。同网格同层的实例放在相邻位置，每组最多 250 个。重复引用同一 MeshFilter 只登记一次。当前不联动 LODGroup。
 4. 移动、旋转或缩放时只清空变化实例的历史。排序、增删、启停、换层、网格替换及顶点或索引数量改变会重新分配几何和全部历史。原地改写相同数量的位置、法线或索引后调用 `RefreshGeometry()`。隐藏或解绑接收器释放历史。相机离屏或普通遮挡只暂停相应顶点写入。
 
-## 每帧数据流
+## 原网格顶点的每帧数据流
 
 - [VGIReceiverGeometry](VGIReceiverGeometry.cs) 每份网格只上传一次局部位置和法线，每顶点 32 B。每个实例上传世界变换及法线逆转置矩阵，共 128 B。[SSVGIManager](SSVGIManager.cs) 为每台参与相机按所有有效实例的顶点总数分配历史，每槽 32 B，记录线性 HDR 均值、次数、首次及末次帧、时刻和置信度。
 - [Gather](SSVGIGather.compute) 在屏幕时域处理前读取 DiffuseGI 的空间重建结果。每批次横向派发顶点、纵向派发实例，一个线程处理一个实例顶点，先检查朝向和投影。边界处在 2×2 屏幕像素内取最近一个深度、切平面和法线匹配的样本。中心像素被明显更近的物体遮挡时直接跳过。有效黑色计入均值。前八次取算术均值，之后按更新间隔指数平滑。
