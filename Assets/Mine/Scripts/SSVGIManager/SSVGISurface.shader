@@ -75,17 +75,24 @@ Shader "SSVGI/PrototypeSurface"
         }
         Pass
         {
-            Name "ProbeGI"
-            Tags { "LightMode"="SSVGIProbeGI" }
+            Name "VertexGI"
+            Tags { "LightMode"="SSVGIVertexGI" }
             ZTest Equal
             ZWrite Off
             Blend One One
             ColorMask RGB
             HLSLPROGRAM
             #pragma target 4.5
-            #pragma vertex VertProbe
-            #pragma fragment FragProbeGI
-            #include "SSVGIProbeHistory.hlsl"
+            #pragma vertex VertGI
+            #pragma fragment FragVertexGI
+            #define SSVGI_VERTEX_DRAW
+            #include "SSVGIVertexHistory.hlsl"
+
+            float4 FragVertexGI(GIVaryings input) : SV_Target
+            {
+                float4 gi = ResolveVertexGI(input);
+                return float4(gi.rgb * gi.a * (_SSVGIDisplay.w < 0 ? 1 : _SSVGIDisplay.w), 0);
+            }
             ENDHLSL
         }
     }

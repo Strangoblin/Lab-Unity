@@ -1,97 +1,78 @@
-using UnityEngine;
 using System;
-using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Mine.SSVGI
 {
-    /// <summary>一份绑定对应一个接收实例。只在绑定或空间状态变化时重建顶点缓冲。</summary>
+    /// <summary>单个静态接收网格的只读快照。索引与 sharedMesh 完全一致。</summary>
     internal sealed class VGIReceiverGeometry : IDisposable
     {
-        internal readonly struct Receiver
+        struct Vertex
         {
-            public readonly MeshFilter filter;
-            public readonly Mesh mesh;
-            public readonly Matrix4x4 matrix;
-            public readonly int layer;
-            public readonly VGIProbeAsset layout;
-            public readonly float spacing;
-            public readonly bool available;
-            readonly Hash128 _revision;
-            readonly Bounds _bounds;
-
-            internal Receiver(VGIProbeBinding binding, SSVGIManager owner)
-            {
-                this = default;
-                filter = binding.filter;
-                layout = binding.layout;
-                if (!filter || !layout)
-                    return;
-                _revision = layout.Revision;
-                mesh = filter.sharedMesh;
-                if (!mesh || filter.gameObject.scene != owner.gameObject.scene ||
-                    !filter.TryGetComponent<MeshRenderer>(out var renderer) ||
-                    renderer.isPartOfStaticBatch || !renderer.enabled || renderer.forceRenderingOff ||
-                    !renderer.gameObject.activeInHierarchy || mesh.subMeshCount != 1 ||
-                    mesh.GetTopology(0) != MeshTopology.Triangles)
-                    return;
-
-                layer = filter.gameObject.layer;
-                matrix = renderer.localToWorldMatrix;
-                _bounds = mesh.bounds;
-                available = layout.TryGetWorldSpacing(_bounds, matrix, out spacing);
-            }
-
-            internal bool Matches(in Receiver other) =>
-                filter == other.filter && mesh == other.mesh && layout == other.layout &&
-                _revision == other._revision && available == other.available && layer == other.layer &&
-                matrix == other.matrix && _bounds == other._bounds;
+            public Vector4 positionWS;
+            public Vector4 normalWS;
         }
 
-        Receiver[] _snapshot = Array.Empty<Receiver>();
-        internal Receiver[] Entries { get; private set; } = Array.Empty<Receiver>();
-        internal SSVGIProbeGeometry ProbeGeometry { get; private set; }
-        internal uint Revision { get; private set; }
+        MeshFilter _filter;
+        uint _indexCount;
+        public Mesh Mesh { get; private set; }
+        public Matrix4x4 Matrix { get; private set; }
+        public GraphicsBuffer Vertices { get; private set; }
 
-        internal bool Sync(SSVGIManager manager)
+        internal bool Sync(SSVGIManager owner)
         {
-            var bindings = manager.ProbeBindings;
-            bool changed = bindings.Length != _snapshot.Length;
-            if (changed)
-                _snapshot = new Receiver[bindings.Length];
-            for (int i = 0; i < bindings.Length; i++)
-            {
-                var current = new Receiver(bindings[i], manager);
-                if (_snapshot[i].Matches(current))
-                    continue;
-                _snapshot[i] = current;
-                changed = true;
-            }
-            if (!changed)
+            var filter = owner.receiver;
+            var mesh = filter ? filter.sharedMesh : null;
+            if (!mesh || !mesh.isReadable || mesh.vertexCount == 0 || mesh.subMeshCount != 1 ||
+                mesh.GetTopology(0) != MeshTopology.Triangles || mesh.GetBaseVertex(0) != 0 ||
+                mesh.GetIndexCount(0) == 0 || !mesh.HasVertexAttribute(VertexAttribute.Normal) ||
+                filter.gameObject.scene != owner.gameObject.scene || !filter.gameObject.activeInHierarchy ||
+                !filter.TryGetComponent<MeshRenderer>(out var renderer) || !renderer.enabled ||
+                renderer.forceRenderingOff || renderer.isPartOfStaticBatch || renderer.additionalVertexStreams ||
+                !renderer.sharedMaterial || renderer.sharedMaterial.renderQueue > (int)RenderQueue.GeometryLast)
+                return Clear();
+
+            var matrix = renderer.localToWorldMatrix;
+            if (Mathf.Approximately(matrix.determinant, 0))
+                return Clear();
+            if (_filter == filter && Mesh == mesh && Matrix.Equals(matrix) &&
+                Vertices.count == mesh.vertexCount && _indexCount == mesh.GetIndexCount(0))
                 return false;
 
-            var unique = new HashSet<MeshFilter>();
-            var duplicate = new HashSet<MeshFilter>();
-            foreach (var entry in _snapshot)
-                if (entry.filter && !unique.Add(entry.filter))
-                    duplicate.Add(entry.filter);
+            var positions = mesh.vertices;
+            var normals = mesh.normals;
+            var normalMatrix = matrix.inverse.transpose;
+            var data = new Vertex[positions.Length];
+            for (int i = 0; i < positions.Length; i++)
+            {
+                data[i].positionWS = matrix.MultiplyPoint3x4(positions[i]);
+                data[i].normalWS = normalMatrix.MultiplyVector(normals[i]).normalized;
+            }
 
-            var entries = new List<Receiver>(_snapshot.Length);
-            foreach (var entry in _snapshot)
-                if (entry.available && !duplicate.Contains(entry.filter))
-                    entries.Add(entry);
+            Dispose();
+            Vertices = new GraphicsBuffer(GraphicsBuffer.Target.Structured, data.Length, 8 * sizeof(float));
+            Vertices.SetData(data);
+            _filter = filter;
+            Mesh = mesh;
+            Matrix = matrix;
+            _indexCount = mesh.GetIndexCount(0);
+            return true;
+        }
 
-            Entries = entries.ToArray();
-            ProbeGeometry?.Dispose();
-            ProbeGeometry = Entries.Length > 0 ? new SSVGIProbeGeometry(Entries) : null;
-            Revision++;
+        bool Clear()
+        {
+            if (Vertices == null)
+                return false;
+            Dispose();
             return true;
         }
 
         public void Dispose()
         {
-            ProbeGeometry?.Dispose();
-            ProbeGeometry = null;
-            Entries = _snapshot = Array.Empty<Receiver>();
+            Vertices?.Dispose();
+            Vertices = null;
+            Mesh = null;
+            _filter = null;
         }
     }
 }

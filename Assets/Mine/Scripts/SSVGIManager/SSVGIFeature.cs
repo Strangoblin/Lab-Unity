@@ -101,17 +101,8 @@ namespace Mine.SSVGI
                 var scene = frameData.Get<UniversalResourceData>();
                 var camera = cameraData.camera;
                 var manager = SSVGIManager.Find(camera);
-                var target = cameraData.cameraTargetDescriptor;
-                if (!manager || target.dimension != TextureDimension.Tex2D || target.msaaSamples != 1 ||
-                    camera.rect != new Rect(0, 0, 1, 1) || scene.isActiveTargetBackBuffer ||
-                    !scene.activeColorTexture.IsValid() || !scene.activeDepthTexture.IsValid() ||
-                    !scene.cameraDepthTexture.IsValid() || !scene.cameraNormalsTexture.IsValid())
-                    return;
-
-                var depth = graph.GetTextureDesc(scene.cameraDepthTexture);
-                var normals = graph.GetTextureDesc(scene.cameraNormalsTexture);
-                if (depth.width != target.width || depth.height != target.height ||
-                    normals.width != target.width || normals.height != target.height)
+                if (!manager || scene.isActiveTargetBackBuffer || !scene.activeColorTexture.IsValid() ||
+                    !SSGIVertexPass.SupportsCamera(graph, scene, cameraData))
                     return;
 
                 if (manager.display == SSVGIManager.DisplayMode.BaseOnly)
@@ -135,11 +126,11 @@ namespace Mine.SSVGI
                 cameraHistory.previousDisplay = manager.display;
 
                 bool useDiffuse = diagnostics || manager.intensity > 0;
-                bool showVertex = useDiffuse && !screen && SSGIVertexPass.HasReceivers(manager, camera);
+                bool showVertex = useDiffuse && !screen && SSGIVertexPass.HasReceiver(manager, camera);
                 if (!showVertex)
                     cameraHistory.PauseVertexUpdates();
                 uint interval = known ? 1u : (uint)Mathf.Clamp((int)manager.vertexUpdateRate, 1, 4);
-                bool updateVertex = showVertex && cameraHistory.NeedsVertexUpdate(interval, manager.ReceiverRevision);
+                bool updateVertex = showVertex && cameraHistory.NeedsVertexUpdate(interval);
 
                 // Trace only the opaque source, before the vertex contribution is drawn.
                 var source = scene.activeColorTexture;
@@ -156,6 +147,8 @@ namespace Mine.SSVGI
                     int diffuseFrame = screen ? frameIndex : (int)(cameraHistory.vertexObservations + 1);
                     diffuse = _diffuse.RecordIntegrated(graph, frameData, source, diffuseFrame,
                         _feature.quality, out var key);
+                    if (updateVertex && diffuse.IsValid())
+                        cameraHistory.SetTraceKey(key);
                     if (screenTemporal && diffuse.IsValid())
                         diffuse = _temporal.Resolve(graph, frameData, diffuse, SSGITemporalFilter.Signal.DiffuseGI,
                             _feature.screenHistory, key);
@@ -165,22 +158,19 @@ namespace Mine.SSVGI
                     _temporal.CompleteFrame(graph, frameData);
 
                 if (updateVertex && diffuse.IsValid())
-                    cameraHistory.EnsureBuffer(manager.VertexCount);
+                    cameraHistory.EnsureBuffer(manager.ActiveVertexCount);
 
                 if (showVertex && cameraHistory.vertices != null)
                 {
                     var history = graph.ImportBuffer(cameraHistory.vertices);
                     if (updateVertex && diffuse.IsValid())
                     {
-                        float observationStep = cameraHistory.RecordVertexObservation(interval, manager.ReceiverRevision, dt);
+                        float observationStep = cameraHistory.RecordVertexObservation(interval, dt);
                         _vertex.RecordGather(graph, scene, cameraData, manager, cameraHistory, history, diffuse, observationStep, known);
                     }
-                    if (cameraHistory.observedReceiverRevision == manager.ReceiverRevision)
-                    {
-                        float intensity = manager.display == SSVGIManager.DisplayMode.Samples ? -1 :
-                            manager.display == SSVGIManager.DisplayMode.Age ? -2 : manager.intensity;
-                        _vertex.RecordDisplay(graph, scene, manager, cameraHistory, history, intensity);
-                    }
+                    float intensity = manager.display == SSVGIManager.DisplayMode.Samples ? -1 :
+                        manager.display == SSVGIManager.DisplayMode.Age ? -2 : manager.intensity;
+                    _vertex.RecordDisplay(graph, scene, manager, cameraHistory, history, intensity);
                 }
 
                 if (screen && diffuse.IsValid())

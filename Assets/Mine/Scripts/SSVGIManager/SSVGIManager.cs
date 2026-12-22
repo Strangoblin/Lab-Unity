@@ -13,21 +13,11 @@ namespace Mine.SSVGI
         public enum DisplayMode { VertexGI, ScreenTemporal, ScreenCurrent, BaseOnly, Samples, Age }
         public enum InputMode { DiffuseGI, KnownColors }
         public enum VertexUpdateRate { EveryFrame = 1, Every2Frames = 2, Every4Frames = 4 }
-        public enum ProbeDetail { LOD0 = 0, LOD1 = 1, LOD2 = 2 }
 
         [Tooltip("Optional. Leave unassigned to use the Scene View and Base Game cameras automatically.")]
         public Camera samplingCamera;
-        [Header("VGI Assets")]
-        [Tooltip("Bind each visible mesh instance directly to its .vgi vertices.")]
-        [SerializeField] private VGIProbeBinding[] _probeBindings = Array.Empty<VGIProbeBinding>();
-        public VGIProbeBinding[] ProbeBindings
-        {
-            get => _probeBindings;
-            set => _probeBindings = value ?? Array.Empty<VGIProbeBinding>();
-        }
-
-        [Tooltip("Use only the selected subset of the authored vertices.")]
-        public ProbeDetail probeLod = ProbeDetail.LOD0;
+        [Tooltip("One readable, unbatched static mesh. Every render vertex owns one history slot.")]
+        public MeshFilter receiver;
         [Header("Display")]
         public DisplayMode display = DisplayMode.VertexGI;
         public InputMode input = InputMode.DiffuseGI;
@@ -44,16 +34,11 @@ namespace Mine.SSVGI
 
         // The offscreen validation driver uses a fixed observation clock.
         public float StepSecondsOverride { get; set; }
-        public int ActiveVertexCount => ProbeGeometry?.Count(Mathf.Clamp((int)probeLod, 0, VGIProbeAsset.MaxLevel)) ?? 0;
+        public int ActiveVertexCount => Geometry.Vertices?.count ?? 0;
         public uint Frame => _lastGameHistory?.frame ?? 0;
         public float SampleTime => _lastGameHistory?.sampleTime ?? 0;
 
-        readonly VGIReceiverGeometry _geometry = new();
-        internal SSVGIProbeGeometry ProbeGeometry => _geometry.ProbeGeometry;
-        internal int VertexCount => ProbeGeometry?.Count(0) ?? 0;
-        internal uint ReceiverRevision => _geometry.Revision;
-        internal GraphicsBuffer Anchors => ProbeGeometry.Anchors;
-        internal VGIReceiverGeometry.Receiver[] Entries => _geometry.Entries;
+        internal VGIReceiverGeometry Geometry { get; } = new();
 
         [StructLayout(LayoutKind.Sequential)]
         public struct VertexHistory
@@ -76,8 +61,6 @@ namespace Mine.SSVGI
             public DisplayMode previousDisplay;
             public uint vertexObservations;
             public uint lastVertexFrame;
-            public uint observedReceiverRevision;
-            public int probeLevel;
             public int? vertexOnlySettings;
             uint _vertexInterval;
             float _lastVertexTime;
@@ -101,17 +84,16 @@ namespace Mine.SSVGI
 
             public void PauseVertexUpdates() => lastVertexFrame = 0;
 
-            public bool NeedsVertexUpdate(uint interval, uint receiverRevision) =>
+            public bool NeedsVertexUpdate(uint interval) =>
                 vertexObservations < 8 || lastVertexFrame == 0 || _vertexInterval != interval ||
-                observedReceiverRevision != receiverRevision || frame - lastVertexFrame >= interval;
+                frame - lastVertexFrame >= interval;
 
-            public float RecordVertexObservation(uint interval, uint receiverRevision, float frameStep)
+            public float RecordVertexObservation(uint interval, float frameStep)
             {
                 float elapsed = lastVertexFrame == 0 || _vertexInterval != interval
                     ? frameStep : sampleTime - _lastVertexTime;
                 vertexObservations++;
                 lastVertexFrame = frame;
-                observedReceiverRevision = receiverRevision;
                 _lastVertexTime = sampleTime;
                 _vertexInterval = interval;
                 return Mathf.Max(frameStep, elapsed);
@@ -149,13 +131,12 @@ namespace Mine.SSVGI
         CameraHistory _lastGameHistory;
         InputMode _lastInput;
 
-
         void OnEnable() => Owners.Add(this);
 
         void OnDisable()
         {
             Owners.Remove(this);
-            _geometry.Dispose();
+            Geometry.Dispose();
             foreach (var history in _cameraHistories)
                 history.ReleaseBuffer();
             _cameraHistories.Clear();
@@ -215,9 +196,16 @@ namespace Mine.SSVGI
                 }
         }
 
+        // Call after editing a Mesh in place. Assigning a different Mesh is detected automatically.
+        public void RefreshGeometry()
+        {
+            Geometry.Dispose();
+            ResetHistory();
+        }
+
         internal void EnsureGeometry()
         {
-            if (_geometry.Sync(this))
+            if (Geometry.Sync(this))
                 ResetHistory();
         }
 
@@ -231,12 +219,6 @@ namespace Mine.SSVGI
             }
 
             history = GetHistory(camera);
-            int level = Mathf.Clamp((int)probeLod, 0, VGIProbeAsset.MaxLevel);
-            if (history.probeLevel != level)
-            {
-                history.probeLevel = level;
-                history.PauseVertexUpdates();
-            }
             double now = Time.realtimeSinceStartupAsDouble;
             float dt = StepSecondsOverride > 0 ? StepSecondsOverride : (float)(now - history.lastTime);
             history.lastTime = now;

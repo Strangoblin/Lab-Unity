@@ -30,11 +30,11 @@
   <img id="first" alt="左侧渲染">
 </figure>
 <input type="range" min="0" max="100" value="50" aria-label="分隔位置">
-<footer><span>在画面上拖动分隔线，观察水晶下方地面、石板和墙面。</span><a href="results.txt">查看数值</a></footer>
-<p>固定五个实例，切换同一组资产的三级顶点子集。各档显示第 12 次观测，屏幕参考为第 13 至 44 帧的均值。纯间接光图减去基础色后再放大。</p>
+<footer><span>在画面上拖动分隔线，观察水晶下方地面、石座凹槽和弧面。</span><a href="courtyard.png">场景默认效果</a><a href="results.txt">查看数值</a></footer>
+<p>固定相机、光源和造型，切换实际网格密度。屏幕参考取第 13 至 44 帧的均值。其他结果取第 12 帧。间接光减去基础色后放大 6 倍。仅庭院地面及两侧石座接收顶点 GI。</p>
 <script>
 const options = {
-  screen:'屏幕参考', lod0:'VGI · LOD 0 · 1596 顶点', lod1:'VGI · LOD 1 · 432 顶点', lod2:'VGI · LOD 2 · 108 顶点'
+  screen:'屏幕参考', temporal:'屏幕时域', mesh15:'顶点 · 0.15 米', mesh30:'顶点 · 0.30 米', mesh50:'顶点 · 0.50 米'
 };
 const [a,b] = document.querySelectorAll('select');
 const figure = document.querySelector('figure');
@@ -44,7 +44,7 @@ for (const select of [a,b]) {
   for (const [key,label] of Object.entries(options)) select.add(new Option(label,key));
   select.onchange = show;
 }
-b.value = 'lod0';
+b.value = 'mesh30';
 function show() {
   const suffix = giOnly.checked ? '-gi.png' : '.png';
   document.querySelector('#first').src = a.value + suffix;

@@ -96,15 +96,16 @@ public static class Script
                     if (mode == Output.Screen)
                         continue;
                     var history = manager.ReadHistoryForValidation(camera);
-                    if (!history.Any(h => h.count == traces) || (!update && !previous.SequenceEqual(history)))
+                    if (history.Length != manager.receiver.sharedMesh.vertexCount ||
+                        !history.Any(h => h.count == traces) || (!update && !previous.SequenceEqual(history)))
                         throw new InvalidOperationException($"{rate} frame {frame} vertex history mismatch");
                     previous = history;
                 }
                 report.AppendLine($"{mode} {rate} {traces}/16 diffuse traces");
             }
-            report.AppendLine(CheckProbeComposite(feature, manager, camera, request));
+            report.AppendLine(CheckVertexComposite(feature, manager, camera, request));
             CheckInputs(feature, manager, camera, request);
-            report.AppendLine("Asset VGI motion requests, skipped frames and composite inputs passed");
+            report.AppendLine("Mesh VGI motion requests, skipped frames and composite inputs passed");
             return report.ToString();
         }
         finally
@@ -119,7 +120,7 @@ public static class Script
         }
     }
 
-    static string CheckProbeComposite(SSGIFeature feature, SSVGIManager manager, Camera camera,
+    static string CheckVertexComposite(SSGIFeature feature, SSVGIManager manager, Camera camera,
         UniversalRenderPipeline.SingleCameraRequest request)
     {
         var settings = feature.settings;
@@ -135,19 +136,19 @@ public static class Script
             var screen = Capture(Output.Screen);
             var vertex = Capture(Output.Vertex);
             var hybrid = Capture(Output.Hybrid);
-            int probes = 0, fallback = 0;
+            int lit = 0, fallback = 0;
             for (int i = 0; i < vertex.Length; i++)
             {
                 if (Delta(vertex[i], screen[i]) < .005f)
                     continue;
                 if (Delta(vertex[i], baseline[i]) > .005f && Delta(hybrid[i], vertex[i]) < .001f)
-                    probes++;
+                    lit++;
                 if (Delta(vertex[i], baseline[i]) < .001f && Delta(hybrid[i], screen[i]) < .001f)
                     fallback++;
             }
-            if (probes < 500 || fallback < 500)
-                throw new Exception($"Unexpected Hybrid output: probes {probes}, fallback {fallback}");
-            return $"Hybrid matched Vertex on {probes} lit pixels and Screen on {fallback} fallback pixels";
+            if (lit < 500 || fallback < 500)
+                throw new Exception($"Unexpected Hybrid output: lit {lit}, fallback {fallback}");
+            return $"Hybrid matched Vertex on {lit} lit pixels and Screen on {fallback} fallback pixels";
         }
         finally
         {
@@ -232,7 +233,7 @@ public static class Script
         manager.vertexUpdateRate = SSVGIManager.VertexUpdateRate.EveryFrame;
         Check(Output.Hybrid, false, true, true);
         manager.vertexUpdateRate = SSVGIManager.VertexUpdateRate.Every4Frames;
-        manager.ProbeBindings = Array.Empty<VGIProbeBinding>();
+        manager.receiver = null;
         Check(Output.Hybrid, false, true, false);
         Check(Output.Vertex, false, false, false, false);
         manager.enabled = false;

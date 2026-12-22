@@ -2,6 +2,13 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "SSVGIVertexHistory.hlsl"
 
+struct VGIVertex
+{
+    float4 positionWS;
+    float4 normalWS;
+};
+StructuredBuffer<VGIVertex> _SSVGIVertices;
+
 RWStructuredBuffer<VertexHistory> _SSVGIHistory;
 Texture2D<float> _SSVGIDepth;
 Texture2D<float4> _SSVGINormals;
@@ -14,7 +21,6 @@ float4 _SSVGITiming;   // seconds, observation interval, time constant, eye-dept
 int _SSVGIKnownColors;
 int _SSVGIVertexCount;
 int _SSVGIFrame;
-int _SSVGICullingMask;
 
 void AccumulateGI(inout VertexHistory state, float4 sample, float elapsed)
 {
@@ -27,6 +33,49 @@ void AccumulateGI(inout VertexHistory state, float4 sample, float elapsed)
     state.lastTime = _SSVGITiming.x;
 }
 
+// At a hard edge the nearest pixel can belong to the other face. Pick a single
+// compatible texel from the projected 2x2 footprint. Never look past a foreground occluder.
+bool FindSurfacePixel(float2 projected, float3 anchor, float3 normalWS, float eyeDepth, out int2 pixel)
+{
+    int2 center = int2(projected);
+    float2 offset = frac(projected) - 0.5;
+    int2 stepDir = int2(offset.x >= 0 ? 1 : -1, offset.y >= 0 ? 1 : -1);
+    float tolerance = min(_SSVGITiming.w, max(0.012, eyeDepth * 0.004));
+    pixel = center;
+    [loop]
+    for (int i = 0; i < 4; ++i)
+    {
+        // Visit the center, then the two axial neighbors in distance order, then the diagonal.
+        int2 axes = int2(i & 1, i >> 1);
+        int2 p = center + stepDir * (abs(offset.x) >= abs(offset.y) ? axes : axes.yx);
+        if (any(p < 0) || any(p >= int2(_SSVGIViewport.xy)))
+            continue;
+        float raw = _SSVGIDepth.Load(int3(p, 0));
+        #if UNITY_REVERSED_Z
+            if (raw <= 0.000001)
+                continue;
+            float deviceDepth = raw;
+        #else
+            if (raw >= 0.999999)
+                continue;
+            float deviceDepth = lerp(UNITY_NEAR_CLIP_VALUE, 1, raw);
+        #endif
+        float2 uv = (float2(p) + 0.5) / _SSVGIViewport.xy;
+        float3 visible = ComputeWorldSpacePosition(uv, deviceDepth, _SSVGIInverseViewProjection);
+        float delta = -mul(_SSVGIView, float4(visible, 1)).z - eyeDepth;
+        if (i == 0 && delta < -tolerance)
+            return false;
+        if (abs(delta) > tolerance || abs(dot(visible - anchor, normalWS)) > min(tolerance, 0.012))
+            continue;
+        float3 n = _SSVGINormals.Load(int3(p, 0)).xyz;
+        if (dot(n,n) < 0.25 || dot(normalWS, normalize(n)) < 0.82)
+            continue;
+        pixel = p;
+        return true;
+    }
+    return false;
+}
+
 // ════════════════════════════════════════════════════════════
 //  一个线程直接观测一个资产顶点，遮挡和离屏时不改写历史
 // ════════════════════════════════════════════════════════════
@@ -35,19 +84,16 @@ void Gather(uint3 id : SV_DispatchThreadID)
 {
     if (id.x >= (uint)_SSVGIVertexCount)
         return;
-    VGIVertex vertex = _SSVGIAnchors[id.x];
-    float4 anchor = vertex.positionLayer;
-    float3 normalWS = vertex.normalSpacing.xyz;
-    uint layer = (uint)anchor.w;
-    if (((uint)_SSVGICullingMask & (1u << layer)) == 0)
-        return;
+    VGIVertex vertex = _SSVGIVertices[id.x];
+    float3 anchor = vertex.positionWS.xyz;
+    float3 normalWS = vertex.normalWS.xyz;
     float3 toEye = _SSVGICameraPosition.w > 0.5 ? _SSVGICameraToEye.xyz
-        : SafeNormalize(_SSVGICameraPosition.xyz - anchor.xyz);
+        : SafeNormalize(_SSVGICameraPosition.xyz - anchor);
     if (dot(toEye, normalWS) <= 0.035)
         return;
 
-    float4 clip = mul(_SSVGIViewProjection, float4(anchor.xyz, 1));
-    float eyeDepth = -mul(_SSVGIView, float4(anchor.xyz, 1)).z;
+    float4 clip = mul(_SSVGIViewProjection, float4(anchor, 1));
+    float eyeDepth = -mul(_SSVGIView, float4(anchor, 1)).z;
     if (clip.w <= 0 || eyeDepth <= _SSVGIViewport.z || eyeDepth >= _SSVGIViewport.w)
         return;
     float2 uv = clip.xy / clip.w * 0.5 + 0.5;
@@ -57,26 +103,8 @@ void Gather(uint3 id : SV_DispatchThreadID)
     if (any(uv < 0) || any(uv >= 1))
         return;
 
-    int2 pixel = int2(uv * _SSVGIViewport.xy);
-    float rawDepth = _SSVGIDepth.Load(int3(pixel, 0));
-    #if UNITY_REVERSED_Z
-        if (rawDepth <= 0.000001)
-            return;
-        float deviceDepth = rawDepth;
-    #else
-        if (rawDepth >= 0.999999)
-            return;
-        float deviceDepth = lerp(UNITY_NEAR_CLIP_VALUE, 1, rawDepth);
-    #endif
-    float3 sampleNormal = _SSVGINormals.Load(int3(pixel, 0)).xyz;
-    if (dot(sampleNormal, sampleNormal) < 0.25 || dot(normalWS, normalize(sampleNormal)) < 0.82)
-        return;
-
-    float2 pixelUV = (float2(pixel) + 0.5) / _SSVGIViewport.xy;
-    float3 visibleWS = ComputeWorldSpacePosition(pixelUV, deviceDepth, _SSVGIInverseViewProjection);
-    float visibleEye = -mul(_SSVGIView, float4(visibleWS, 1)).z;
-    float tolerance = min(_SSVGITiming.w, max(0.012, eyeDepth * 0.004));
-    if (abs(visibleEye - eyeDepth) > tolerance)
+    int2 pixel;
+    if (!FindSurfacePixel(uv * _SSVGIViewport.xy, anchor, normalWS, eyeDepth, pixel))
         return;
 
     float4 observation;

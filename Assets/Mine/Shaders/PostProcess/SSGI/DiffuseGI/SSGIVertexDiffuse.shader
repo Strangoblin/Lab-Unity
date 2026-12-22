@@ -6,16 +6,22 @@ Shader "Hidden/SSGI/VertexDiffuse"
 
         Pass
         {
-            Name "ProbeDiffuse"
-            Tags { "LightMode"="SSVGIProbeDiffuse" }
+            Name "VertexDiffuse"
+            Tags { "LightMode"="SSVGIVertexDiffuse" }
             ZTest Equal
             ZWrite Off
             Blend Off
             HLSLPROGRAM
             #pragma target 4.5
-            #pragma vertex VertProbe
-            #pragma fragment FragProbeDiffuse
-            #include "Assets/Mine/Scripts/SSVGIManager/SSVGIProbeHistory.hlsl"
+            #pragma vertex VertGI
+            #pragma fragment FragVertexDiffuse
+            #define SSVGI_VERTEX_DRAW
+            #include "Assets/Mine/Scripts/SSVGIManager/SSVGIVertexHistory.hlsl"
+
+            float4 FragVertexDiffuse(GIVaryings input) : SV_Target
+            {
+                return ResolveVertexGI(input);
+            }
             ENDHLSL
         }
     }
