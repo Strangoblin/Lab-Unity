@@ -7,6 +7,7 @@ using Mine.Surfaces;
 
 namespace Mine.SSVGI
 {
+    /// <summary>为场景选择接收几何，按相机隔离观测时间、更新频率与光照历史。</summary>
     [ExecuteAlways, DisallowMultipleComponent]
     public sealed class SSVGIManager : MonoBehaviour
     {
@@ -57,22 +58,17 @@ namespace Mine.SSVGI
         public uint Frame => _lastGameHistory?.frame ?? 0;
         public float SampleTime => _lastGameHistory?.sampleTime ?? 0;
 
-        internal StaticReceiverRegistry StaticRegistry { get; private set; }
+        readonly VGIReceiverGeometry _geometry = new();
+        internal StaticReceiverRegistry StaticRegistry => _geometry.StaticRegistry;
+        internal int VertexCount => _geometry.VertexCount;
+        internal uint ReceiverRevision => _geometry.ReceiverRevision;
+        internal GraphicsBuffer Anchors => _geometry.Anchors;
+        internal SSVGIProbeGeometry ProbeGeometry => _geometry.ProbeGeometry;
+        internal IReadOnlyList<VGIReceiverGeometry.Receiver> Entries => _geometry.Entries;
+        internal float Spacing => float.IsFinite(probeSpacing) ? Mathf.Clamp(probeSpacing, 0.05f, 1f) : 0.2f;
+
         public void RefreshStaticReceivers() => StaticRegistry?.Invalidate();
-
-        internal int VertexCount { get; private set; }
-        internal uint ReceiverRevision { get; private set; }
-        internal GraphicsBuffer Anchors { get; private set; }
-        internal SSVGIProbeGeometry ProbeGeometry { get; private set; }
-        private float _builtSpacing;
-        private float Spacing => float.IsFinite(probeSpacing) ? Mathf.Clamp(probeSpacing, 0.05f, 1f) : 0.2f;
-        internal IReadOnlyList<Receiver> Entries => _entries;
-
-        [StructLayout(LayoutKind.Sequential)]
-        internal struct AnchorPair
-        {
-            public Vector4 positionA, normalA, positionB, normalB;
-        }
+        internal void RefreshReceivers() => _geometry.RefreshReceivers();
 
         [StructLayout(LayoutKind.Sequential)]
         public struct VertexHistory
@@ -83,21 +79,6 @@ namespace Mine.SSVGI
             public uint generation;
             public float lastTime;
             public float confidence;
-        }
-
-        internal sealed class Receiver
-        {
-            public MeshFilter filter;
-            public MeshRenderer renderer;
-            public Mesh mesh;
-            public int offset;
-            public int sourceCount;
-            public AnchorPair[] localAnchors;
-            public Matrix4x4 matrix;
-            public uint generation;
-            public uint uploadedGeneration;
-            public int layer;
-            public bool available;
         }
 
         internal sealed class CameraHistory
@@ -182,13 +163,9 @@ namespace Mine.SSVGI
         }
 
         static readonly List<SSVGIManager> Owners = new();
-        readonly List<Receiver> _entries = new();
         readonly List<CameraHistory> _cameraHistories = new();
-        MeshFilter[] _registered = Array.Empty<MeshFilter>();
-        readonly HashSet<MeshFilter> _unsupported = new();
         CameraHistory _lastGameHistory;
         InputMode _lastInput;
-        bool _ready;
 
         void OnValidate() => probeSpacing = Spacing;
 
@@ -197,7 +174,9 @@ namespace Mine.SSVGI
         void OnDisable()
         {
             Owners.Remove(this);
-            ReleaseGeometry();
+            _geometry.Dispose();
+            foreach (var history in _cameraHistories)
+                history.ReleaseBuffer();
             _cameraHistories.Clear();
             _lastGameHistory = null;
         }
@@ -228,8 +207,7 @@ namespace Mine.SSVGI
 
         public void ResetHistory()
         {
-            foreach (var entry in _entries)
-                entry.generation++;
+            _geometry.InvalidateAnchors();
             foreach (var history in _cameraHistories)
             {
                 if (ProbeGeometry != null || StaticRegistry != null)
@@ -275,35 +253,13 @@ namespace Mine.SSVGI
 
         internal void EnsureGeometry()
         {
-            if (sampling == ReceiverSampling.StaticVGI)
-            {
-                if (StaticRegistry == null)
-                {
-                    ReleaseGeometry();
-                    StaticRegistry = new StaticReceiverRegistry();
-                }
-                if (StaticRegistry.Sync(this))
-                    ReceiverRevision++;
+            if (!_geometry.Sync(this))
                 return;
-            }
-            if (StaticRegistry != null)
-                ReleaseGeometry();
-            bool probes = sampling == ReceiverSampling.SurfaceProbes;
-            bool rebuild = !_ready || receivers.Length != _registered.Length ||
-                probes != (ProbeGeometry != null) || (probes && _builtSpacing != Spacing);
-            for (int i = 0; !rebuild && i < receivers.Length; i++)
-                rebuild = receivers[i] != _registered[i];
-            foreach (var entry in _entries)
+            foreach (var history in _cameraHistories)
             {
-                if (rebuild)
-                    break;
-                rebuild = !entry.filter || !entry.renderer || entry.filter.sharedMesh != entry.mesh ||
-                    !entry.mesh || entry.mesh.vertexCount != entry.sourceCount ||
-                    (probes && (entry.matrix != entry.renderer.localToWorldMatrix ||
-                        entry.available != IsAvailable(entry.renderer) || entry.layer != entry.renderer.gameObject.layer));
+                history.ReleaseBuffer();
+                history.ResetTime();
             }
-            if (rebuild)
-                Rebuild();
         }
 
         internal float BeginObservation(Camera camera, out CameraHistory history, int targetHeight = 0)
@@ -361,170 +317,6 @@ namespace Mine.SSVGI
             if (camera.cameraType == CameraType.Game)
                 _lastGameHistory = match;
             return match;
-        }
-
-        internal void RefreshReceivers()
-        {
-            if (StaticRegistry != null || ProbeGeometry != null)
-                return;
-            bool changed = false;
-            foreach (var entry in _entries)
-            {
-                var current = entry.renderer.localToWorldMatrix;
-                bool available = IsAvailable(entry.renderer);
-                int layer = entry.renderer.gameObject.layer;
-                if (entry.matrix == current && entry.generation == entry.uploadedGeneration &&
-                    entry.available == available && entry.layer == layer)
-                    continue;
-                if (entry.matrix != current)
-                {
-                    entry.matrix = current;
-                    entry.generation++;
-                }
-                entry.available = available;
-                entry.layer = layer;
-                Upload(entry);
-                changed = true;
-            }
-            if (changed)
-                ReceiverRevision++;
-        }
-
-        static bool IsAvailable(MeshRenderer renderer) => renderer.enabled && renderer.gameObject.activeInHierarchy;
-
-        void Rebuild()
-        {
-            ReleaseGeometry();
-            _registered = (MeshFilter[])receivers.Clone();
-            bool probes = sampling == ReceiverSampling.SurfaceProbes;
-            var seen = new HashSet<MeshFilter>();
-            foreach (var filter in _registered)
-            {
-                if (!filter || !seen.Add(filter))
-                    continue;
-                var mesh = filter.sharedMesh;
-                if (!filter.TryGetComponent<MeshRenderer>(out var renderer) || !mesh || !mesh.isReadable ||
-                    mesh.subMeshCount != 1 || mesh.vertexCount == 0 || mesh.GetTopology(0) != MeshTopology.Triangles ||
-                    mesh.GetBaseVertex(0) != 0 || renderer.isPartOfStaticBatch || filter.gameObject.scene != gameObject.scene)
-                {
-                    if (_unsupported.Add(filter))
-                        Debug.LogWarning("SSVGI requires a readable, single-submesh triangle mesh with base vertex zero and no static batching.", filter);
-                    continue;
-                }
-
-                var entry = new Receiver
-                {
-                    filter = filter, renderer = renderer, mesh = mesh, offset = VertexCount,
-                    matrix = renderer.localToWorldMatrix, generation = 1, sourceCount = mesh.vertexCount,
-                    localAnchors = probes ? null : BuildAnchors(mesh),
-                    available = IsAvailable(renderer), layer = renderer.gameObject.layer
-                };
-                VertexCount += mesh.vertexCount;
-                _entries.Add(entry);
-            }
-
-            if (probes)
-            {
-                _builtSpacing = Spacing;
-                ProbeGeometry = new SSVGIProbeGeometry(_entries, _builtSpacing);
-                VertexCount = ProbeGeometry.Set.Count(0);
-            }
-            _ready = true;
-            if (VertexCount == 0)
-                return;
-            Anchors = new GraphicsBuffer(GraphicsBuffer.Target.Structured, VertexCount, Marshal.SizeOf<AnchorPair>());
-            if (probes)
-            {
-                ProbeGeometry.Upload(Anchors, _entries);
-                return;
-            }
-            foreach (var entry in _entries)
-                Upload(entry);
-        }
-
-        static AnchorPair[] BuildAnchors(Mesh mesh)
-        {
-            var positions = mesh.vertices;
-            var normals = mesh.normals;
-            var indices = mesh.GetIndices(0);
-            var anchors = new AnchorPair[positions.Length];
-            for (int i = 0; i < indices.Length; i += 3)
-            {
-                int a = indices[i], b = indices[i + 1], c = indices[i + 2];
-                var faceNormal = Vector3.Cross(positions[b] - positions[a], positions[c] - positions[a]);
-                if (faceNormal.sqrMagnitude < 1e-12f)
-                    continue;
-                faceNormal.Normalize();
-                AddAnchor(a, b, c, faceNormal);
-                AddAnchor(b, c, a, faceNormal);
-                AddAnchor(c, a, b, faceNormal);
-            }
-            return anchors;
-
-            void AddAnchor(int i, int j, int k, Vector3 faceNormal)
-            {
-                var offset = ((positions[j] - positions[i]) + (positions[k] - positions[i])) * 0.08f;
-                var position = positions[i] + Vector3.ClampMagnitude(offset, 0.16f);
-                var normal = normals.Length == positions.Length ? normals[i] : faceNormal;
-                if (Vector3.Dot(normal, faceNormal) < 0.35f)
-                    return;
-                ref var pair = ref anchors[i];
-                var p = new Vector4(position.x, position.y, position.z, 1);
-                var n = new Vector4(normal.x, normal.y, normal.z, 0);
-                if (pair.positionA.w == 0)
-                    (pair.positionA, pair.normalA) = (p, n);
-                else if (pair.positionB.w == 0)
-                    (pair.positionB, pair.normalB) = (p, n);
-            }
-        }
-
-        void Upload(Receiver entry)
-        {
-            var normalMatrix = entry.matrix.inverse.transpose;
-            var world = new AnchorPair[entry.localAnchors.Length];
-            for (int i = 0; i < world.Length; i++)
-            {
-                var source = entry.localAnchors[i];
-                world[i] = new AnchorPair
-                {
-                    positionA = TransformPoint(source.positionA),
-                    normalA = TransformNormal(source.normalA),
-                    positionB = TransformPoint(source.positionB),
-                    normalB = TransformNormal(source.normalB)
-                };
-            }
-            entry.uploadedGeneration = entry.generation;
-            Anchors.SetData(world, 0, entry.offset, world.Length);
-
-            Vector4 TransformPoint(Vector4 value)
-            {
-                Vector3 position = entry.matrix.MultiplyPoint3x4(value);
-                // Zero marks a missing anchor. Otherwise w stores layer + 1 for camera-specific filtering.
-                float layer = entry.available && value.w != 0 ? entry.layer + 1 : 0;
-                return new Vector4(position.x, position.y, position.z, layer);
-            }
-            Vector4 TransformNormal(Vector4 value)
-            {
-                Vector3 normal = normalMatrix.MultiplyVector(value).normalized;
-                return new Vector4(normal.x, normal.y, normal.z, entry.generation);
-            }
-        }
-
-        void ReleaseGeometry()
-        {
-            StaticRegistry = null;
-            ProbeGeometry?.Dispose();
-            ProbeGeometry = null;
-            Anchors?.Dispose();
-            Anchors = null;
-            foreach (var history in _cameraHistories)
-            {
-                history.ReleaseBuffer();
-                history.ResetTime();
-            }
-            VertexCount = 0;
-            _entries.Clear();
-            _ready = false;
         }
     }
 }

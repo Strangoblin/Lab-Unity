@@ -11,7 +11,7 @@ namespace Mine.SSVGI
         internal readonly SurfaceProbeSet Set;
         private readonly GraphicsBuffer[] _grids = new GraphicsBuffer[SurfaceSampleLod.MaxLevel + 1];
 
-        internal SSVGIProbeGeometry(IReadOnlyList<SSVGIManager.Receiver> entries, float spacing)
+        internal SSVGIProbeGeometry(IReadOnlyList<VGIReceiverGeometry.Receiver> entries, float spacing)
         {
             var templates = new Dictionary<Mesh, SurfaceMesh>();
             var points = new List<SurfaceProbeSet.Probe>();
@@ -31,9 +31,9 @@ namespace Mine.SSVGI
             Set = new SurfaceProbeSet(points, spacing);
         }
 
-        internal void Upload(GraphicsBuffer anchors, IReadOnlyList<SSVGIManager.Receiver> entries)
+        internal void Upload(GraphicsBuffer anchors, IReadOnlyList<VGIReceiverGeometry.Receiver> entries)
         {
-            var data = new SSVGIManager.AnchorPair[Set.Count(0)];
+            var data = new VGIReceiverGeometry.AnchorPair[Set.Count(0)];
             for (int i = 0; i < data.Length; i++)
             {
                 var p = Set.Probes[i];
