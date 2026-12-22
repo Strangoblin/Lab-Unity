@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **VGI 静态表面点（2026-12-22）** [PointLab 采样、分区和片元对照](2026-12-22-vgi-pointlab.md)。新实验用 PointLab，BlockLab 留作原始顶点回归。
+
 - **VGI 方块场景（2026-12-22）** [BlockLab 实例与顶点分布](2026-12-22-vgi-blocks.md)。优先使用全量接收的 BlockLab，VGI 的 Vertex Distribution 显示真实顶点，单实例小屋留作回归。
 
 - **VGI 单网格（2026-12-22）** [小屋石庭、顶点寻址与 Metal 回归](2026-12-22-vgi-native.md)。可读静态 Mesh 按实际顶点数分配独立相机历史，SV_VertexID 读取并由硬件插值。离线点位、均布探针与动态驻留均已退役。VGI 对照页由生成器内嵌图片和数值，交付前单独打开 HTML 验证。
