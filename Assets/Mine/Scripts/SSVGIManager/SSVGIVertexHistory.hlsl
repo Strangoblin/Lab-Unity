@@ -20,6 +20,9 @@ float4 _SSVGIDisplay; // time, hold, fade, intensity or debug mode
 
 struct GIVaryings { float4 positionCS : SV_POSITION; float4 color : TEXCOORD0; };
 
+// ════════════════════════════════════════════════════════════
+//  根据观测次数和年龄生成预乘颜色与权重
+// ════════════════════════════════════════════════════════════
 float4 SSVGI_HistoryColor(VertexHistory history)
 {
     float age = max(0, _SSVGIDisplay.x - history.lastTime);
@@ -33,6 +36,9 @@ float4 SSVGI_HistoryColor(VertexHistory history)
     return float4(history.mean * weight, weight);
 }
 
+// ════════════════════════════════════════════════════════════
+//  按原网格索引读取相机历史，交由光栅器插值
+// ════════════════════════════════════════════════════════════
 GIVaryings VertGI(float3 positionOS : POSITION, uint vertexId : SV_VertexID)
 {
     GIVaryings output;

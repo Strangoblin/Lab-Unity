@@ -1,5 +1,18 @@
 Shader "Hidden/SSGI/VertexDiffuse"
 {
+    HLSLINCLUDE
+    #define SSVGI_VERTEX_DRAW
+    #include "Assets/Mine/Scripts/SSVGIManager/SSVGIVertexHistory.hlsl"
+
+    // ════════════════════════════════════════════════════════════
+    //  正式合成输出归一化漫反射和有效覆盖率
+    // ════════════════════════════════════════════════════════════
+    float4 FragVertexDiffuse(GIVaryings input) : SV_Target
+    {
+        return ResolveVertexGI(input);
+    }
+    ENDHLSL
+
     SubShader
     {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" }
@@ -15,13 +28,6 @@ Shader "Hidden/SSGI/VertexDiffuse"
             #pragma target 4.5
             #pragma vertex VertGI
             #pragma fragment FragVertexDiffuse
-            #define SSVGI_VERTEX_DRAW
-            #include "Assets/Mine/Scripts/SSVGIManager/SSVGIVertexHistory.hlsl"
-
-            float4 FragVertexDiffuse(GIVaryings input) : SV_Target
-            {
-                return ResolveVertexGI(input);
-            }
             ENDHLSL
         }
     }

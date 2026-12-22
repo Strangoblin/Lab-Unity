@@ -22,6 +22,9 @@ int _SSVGIKnownColors;
 int _SSVGIVertexCount;
 int _SSVGIFrame;
 
+// ════════════════════════════════════════════════════════════
+//  前八次求均值，随后按观测间隔指数平滑
+// ════════════════════════════════════════════════════════════
 void AccumulateGI(inout VertexHistory state, float4 sample, float elapsed)
 {
     float weight = state.count < 8 ? rcp(state.count + 1.0)
@@ -33,8 +36,9 @@ void AccumulateGI(inout VertexHistory state, float4 sample, float elapsed)
     state.lastTime = _SSVGITiming.x;
 }
 
-// At a hard edge the nearest pixel can belong to the other face. Pick a single
-// compatible texel from the projected 2x2 footprint. Never look past a foreground occluder.
+// ════════════════════════════════════════════════════════════
+//  在投影附近选择一个与顶点表面匹配的屏幕像素
+// ════════════════════════════════════════════════════════════
 bool FindSurfacePixel(float2 projected, float3 anchor, float3 normalWS, float eyeDepth, out int2 pixel)
 {
     int2 center = int2(projected);

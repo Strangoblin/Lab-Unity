@@ -40,6 +40,20 @@ Shader "SSVGI/PrototypeSurface"
     }
 
     half4 DepthFrag(Varyings input) : SV_Target { return 0; }
+
+    #if SHADER_TARGET >= 45
+    #define SSVGI_VERTEX_DRAW
+    #include "SSVGIVertexHistory.hlsl"
+
+    // ════════════════════════════════════════════════════════════
+    //  小屋预览按覆盖率和显示强度叠加漫反射
+    // ════════════════════════════════════════════════════════════
+    float4 FragVertexGI(GIVaryings input) : SV_Target
+    {
+        float4 gi = ResolveVertexGI(input);
+        return float4(gi.rgb * gi.a * (_SSVGIDisplay.w < 0 ? 1 : _SSVGIDisplay.w), 0);
+    }
+    #endif
     ENDHLSL
 
     SubShader
@@ -85,14 +99,6 @@ Shader "SSVGI/PrototypeSurface"
             #pragma target 4.5
             #pragma vertex VertGI
             #pragma fragment FragVertexGI
-            #define SSVGI_VERTEX_DRAW
-            #include "SSVGIVertexHistory.hlsl"
-
-            float4 FragVertexGI(GIVaryings input) : SV_Target
-            {
-                float4 gi = ResolveVertexGI(input);
-                return float4(gi.rgb * gi.a * (_SSVGIDisplay.w < 0 ? 1 : _SSVGIDisplay.w), 0);
-            }
             ENDHLSL
         }
     }
