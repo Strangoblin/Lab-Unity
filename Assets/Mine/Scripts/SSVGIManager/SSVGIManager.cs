@@ -10,7 +10,8 @@ namespace Mine.SSVGI
     [ExecuteAlways, DisallowMultipleComponent]
     public sealed class SSVGIManager : MonoBehaviour
     {
-        public enum DisplayMode { VertexGI, ScreenTemporal, ScreenCurrent, BaseOnly, Samples, Age, VertexDistribution }
+        public enum DisplayMode { VertexGI, ScreenTemporal, ScreenCurrent, BaseOnly, Samples, Age, VertexDistribution,
+            ScreenInput, FragOutput, PointCoverage, ObservedCoverage, CandidateCount }
         public enum InputMode { DiffuseGI, KnownColors }
         public enum VertexUpdateRate { EveryFrame = 1, Every2Frames = 2, Every4Frames = 4 }
 
@@ -18,6 +19,17 @@ namespace Mine.SSVGI
         public Camera samplingCamera;
         [Tooltip("Readable, unbatched MeshFilters. Keep instances sharing a mesh and layer together.")]
         public MeshFilter[] receivers = Array.Empty<MeshFilter>();
+        [Tooltip("Optional baked point layouts, keyed by their annotated render mesh. Call RefreshGeometry after editing a bake in place.")]
+        public VGIPointLayout[] pointLayouts = Array.Empty<VGIPointLayout>();
+
+        internal VGIPointLayout LayoutFor(Mesh mesh)
+        {
+            if (pointLayouts != null)
+                foreach (var layout in pointLayouts)
+                    if (layout && layout.mesh == mesh)
+                        return layout;
+            return null;
+        }
         [Header("Display")]
         public DisplayMode display = DisplayMode.VertexGI;
         [Tooltip("Vertex Distribution dot radius in pixels. Cyan = observed, amber = missing or expired.")]

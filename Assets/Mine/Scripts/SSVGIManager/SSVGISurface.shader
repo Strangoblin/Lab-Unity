@@ -55,6 +55,7 @@ Shader "SSVGI/PrototypeSurface"
     }
     uint _SSVGIInstanceBase, _SSVGIMeshBase;
     float _SSVGIRadius;
+    #include "SSVGIPointQuery.hlsl"
 
     struct DotVaryings
     {
@@ -149,6 +150,19 @@ Shader "SSVGI/PrototypeSurface"
             #pragma multi_compile_instancing
             #pragma vertex VertGI
             #pragma fragment FragVertexGI
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "PointGI"
+            Tags { "LightMode"="SSVGIPointGI" }
+            ZTest Equal ZWrite Off
+            Blend One One
+            ColorMask RGB
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex VertPoint
+            #pragma fragment FragPoint
             ENDHLSL
         }
         Pass

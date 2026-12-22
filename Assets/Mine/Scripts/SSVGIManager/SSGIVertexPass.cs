@@ -9,7 +9,7 @@ namespace Mine.SSVGI
     {
         readonly ComputeShader _gatherShader;
         readonly Material _display;
-        readonly int _gatherKernel, _displayPass, _diffusePass, _dimPass, _dotPass;
+        readonly int _gatherKernel, _displayPass, _diffusePass, _dimPass, _dotPass, _pointPass;
 
         public SSGIVertexPass(ComputeShader gatherShader, Material display)
         {
@@ -21,6 +21,7 @@ namespace Mine.SSVGI
             _dimPass = display.FindPass("DimScene");
             _dotPass = display.FindPass("VertexDistribution");
             _diffusePass = display.FindPass("VertexDiffuse");
+            _pointPass = display.FindPass("PointGI");
         }
 
         public bool SupportsDiffuse => _diffusePass >= 0;
@@ -72,6 +73,7 @@ namespace Mine.SSVGI
         {
             public Material material;
             public int pass, dimPass;
+            public int pointPass, diagnostic;
             public float radius;
             public GraphicsBuffer history;
             public VGIReceiverGeometry geometry;
@@ -179,18 +181,23 @@ namespace Mine.SSVGI
                 diffuse ? "DiffuseGI.VertexResolve" : "SSVGI.DrawReceivers", out var data);
             data.material = _display;
             data.pass = passIndex;
+            data.pointPass = dots ? -1 : _pointPass;
+            data.diagnostic = !diffuse && manager.display >= SSVGIManager.DisplayMode.FragOutput
+                ? 1 + (int)manager.display - (int)SSVGIManager.DisplayMode.FragOutput : 0;
             data.dimPass = dots ? _dimPass : -1;
             data.radius = manager.vertexRadius;
-            if (dots)
-            {
+            if (dots || manager.Geometry.HasPoints)
                 builder.UseBuffer(graph.ImportBuffer(manager.Geometry.Vertices), AccessFlags.Read);
+            if (dots)
                 builder.UseBuffer(graph.ImportBuffer(manager.Geometry.Transforms), AccessFlags.Read);
-            }
+            else
+                foreach (var query in manager.Geometry.Queries)
+                    builder.UseBuffer(graph.ImportBuffer(query), AccessFlags.Read);
             data.history = cameraHistory.vertices;
             data.geometry = manager.Geometry;
             data.mask = cameraHistory.camera.cullingMask;
             data.display = new Vector4(cameraHistory.sampleTime, manager.holdSeconds,
-                manager.staleFadeSeconds, intensity);
+                manager.staleFadeSeconds, data.diagnostic == 1 ? 1 : intensity);
             builder.UseBuffer(history, AccessFlags.Read);
             builder.SetRenderAttachment(diffuse ? target : scene.activeColorTexture, 0,
                 diffuse ? AccessFlags.Write : AccessFlags.ReadWrite);
@@ -200,6 +207,8 @@ namespace Mine.SSVGI
                 var properties = new MaterialPropertyBlock();
                 properties.SetBuffer("_SSVGIHistory", pass.history);
                 properties.SetVector("_SSVGIDisplay", pass.display);
+                if (pass.diagnostic > 0)
+                    ctx.cmd.ClearRenderTarget(RTClearFlags.Color, Color.black, 1f, 0);
                 if (pass.dimPass >= 0)
                 {
                     ctx.cmd.DrawProcedural(Matrix4x4.identity, pass.material, pass.dimPass,
@@ -214,6 +223,8 @@ namespace Mine.SSVGI
                     var batch = batches[i];
                     if (!batch.Visible(pass.mask))
                         continue;
+                    if (pass.diagnostic > 1 && batch.query == null)
+                        continue;
                     properties.SetInteger("_SSVGIVertexCount", batch.stride);
                     if (pass.dimPass >= 0)
                     {
@@ -222,6 +233,22 @@ namespace Mine.SSVGI
                         properties.SetInteger("_SSVGIHistoryBase", batch.firstHistory);
                         ctx.cmd.DrawProcedural(Matrix4x4.identity, pass.material, pass.pass,
                             MeshTopology.Triangles, batch.stride * batch.matrices.Length * 6, 1, properties);
+                    }
+                    else if (batch.query != null)
+                    {
+                        // Point indices are independent of SV_VertexID. Never use the vertex fallback here.
+                        if (pass.pointPass < 0)
+                            continue;
+                        properties.SetBuffer("_SSVGIVertices", pass.geometry.Vertices);
+                        properties.SetInteger("_SSVGIMeshBase", batch.firstVertex);
+                        properties.SetBuffer("_PointTable", batch.query);
+                        properties.SetFloat("_PointInvRadius", 1f / batch.radius);
+                        properties.SetInteger("_PointDiagnostic", pass.diagnostic);
+                        for (int j = 0; j < batch.matrices.Length; j++)
+                        {
+                            properties.SetInteger("_SSVGIHistoryBase", batch.firstHistory + j * batch.stride);
+                            ctx.cmd.DrawMesh(batch.mesh, batch.matrices[j], pass.material, 0, pass.pointPass, properties);
+                        }
                     }
                     else if (pass.material.enableInstancing && batch.matrices.Length > 1)
                     {

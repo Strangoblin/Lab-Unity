@@ -75,6 +75,7 @@ namespace Mine.SSVGI
                 public Material material;
                 public TextureHandle source, diffuse;
                 public float intensity;
+                public bool raw;
             }
 
             public PrototypePass(SSVGIFeature feature, Material trace, Material display, Material composite)
@@ -114,11 +115,12 @@ namespace Mine.SSVGI
 
                 float dt = manager.BeginObservation(camera, out var cameraHistory);
                 bool screenTemporal = manager.display == SSVGIManager.DisplayMode.ScreenTemporal;
-                bool screen = screenTemporal || manager.display == SSVGIManager.DisplayMode.ScreenCurrent;
+                bool raw = manager.display == SSVGIManager.DisplayMode.ScreenInput;
+                bool screen = raw || screenTemporal || manager.display == SSVGIManager.DisplayMode.ScreenCurrent;
                 bool known = manager.input == SSVGIManager.InputMode.KnownColors;
                 if (screen && known)
                     return;
-                bool diagnostics = known || manager.display == SSVGIManager.DisplayMode.VertexDistribution || manager.display == SSVGIManager.DisplayMode.Samples ||
+                bool diagnostics = known || manager.display >= SSVGIManager.DisplayMode.VertexDistribution || manager.display == SSVGIManager.DisplayMode.Samples ||
                     manager.display == SSVGIManager.DisplayMode.Age;
 
                 if (cameraHistory.previousDisplay != manager.display || cameraHistory.frame == 1)
@@ -174,10 +176,10 @@ namespace Mine.SSVGI
                 }
 
                 if (screen && diffuse.IsValid())
-                    RecordScreenComposite(graph, scene, diffuse, manager.intensity);
+                    RecordScreenComposite(graph, scene, diffuse, manager.intensity, raw);
             }
 
-            void RecordScreenComposite(RenderGraph graph, UniversalResourceData scene, TextureHandle diffuse, float intensity)
+            void RecordScreenComposite(RenderGraph graph, UniversalResourceData scene, TextureHandle diffuse, float intensity, bool raw)
             {
                 TextureDesc desc = graph.GetTextureDesc(scene.activeColorTexture);
                 desc.name = "SSVGI.Composite";
@@ -188,6 +190,7 @@ namespace Mine.SSVGI
                 data.source = scene.activeColorTexture;
                 data.diffuse = diffuse;
                 data.intensity = intensity;
+                data.raw = raw;
                 builder.UseTexture(data.source, AccessFlags.Read);
                 builder.UseTexture(scene.cameraDepthTexture, AccessFlags.Read);
                 builder.UseTexture(diffuse, AccessFlags.Read);
@@ -195,6 +198,11 @@ namespace Mine.SSVGI
                 builder.AllowGlobalStateModification(true);
                 builder.SetRenderFunc((CompositeData pass, RasterGraphContext ctx) =>
                 {
+                    if (pass.raw)
+                    {
+                        Blitter.BlitTexture(ctx.cmd, pass.diffuse, new Vector4(1, 1, 0, 0), 0, false);
+                        return;
+                    }
                     pass.material.SetVector(CompositeParamsID, new Vector4(0, pass.intensity, 0, 0));
                     pass.material.SetVector(ModuleFlagsID, new Vector4(0, 1, 0, 0));
                     pass.material.SetFloat(DebugModeID, 0);

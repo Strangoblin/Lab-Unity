@@ -21,6 +21,8 @@ namespace Mine.SSVGI
         public sealed class Batch
         {
             public Mesh mesh;
+            public GraphicsBuffer query;
+            public float radius;
             public int layer, firstInstance, firstVertex, firstHistory, stride;
             public Matrix4x4[] matrices;
             public bool Visible(int mask) => (mask & (1 << layer)) != 0;
@@ -30,28 +32,33 @@ namespace Mine.SSVGI
         {
             public readonly MeshFilter filter;
             public readonly Mesh mesh;
+            public readonly VGIPointLayout layout;
             public readonly int count, layer;
             public readonly uint indices;
             public readonly Matrix4x4 matrix;
 
-            public Instance(MeshFilter filter, Mesh mesh, Matrix4x4 matrix)
+            public Instance(MeshFilter filter, Mesh mesh, Matrix4x4 matrix, VGIPointLayout layout)
             {
                 this.filter = filter;
                 this.mesh = mesh;
                 this.matrix = matrix;
-                count = mesh.vertexCount;
+                this.layout = layout;
+                count = layout ? layout.positions.Length : mesh.vertexCount;
                 indices = mesh.GetIndexCount(0);
                 layer = filter.gameObject.layer;
             }
 
             public bool SameLayout(in Instance other) => filter == other.filter && mesh == other.mesh &&
-                count == other.count && indices == other.indices && layer == other.layer;
+                layout == other.layout && count == other.count && indices == other.indices && layer == other.layer;
         }
 
         readonly HashSet<MeshFilter> _seen = new();
         readonly List<Instance> _current = new();
         readonly List<Instance> _next = new();
         readonly List<Batch> _batches = new();
+        readonly Dictionary<Mesh, GraphicsBuffer> _queries = new();
+        public IEnumerable<GraphicsBuffer> Queries => _queries.Values;
+        public bool HasPoints => _queries.Count != 0;
         TransformData[] _transforms;
         public IReadOnlyList<Batch> Batches => _batches;
         public GraphicsBuffer Vertices { get; private set; }
@@ -77,7 +84,7 @@ namespace Mine.SSVGI
                     continue;
                 var matrix = renderer.localToWorldMatrix;
                 if (!Mathf.Approximately(matrix.determinant, 0))
-                    _next.Add(new Instance(filter, mesh, matrix));
+                    _next.Add(new Instance(filter, mesh, matrix, owner.LayoutFor(mesh)));
             }
 
             bool rebuild = _next.Count != _current.Count;
@@ -125,8 +132,15 @@ namespace Mine.SSVGI
                 if (!offsets.TryGetValue(mesh, out int offset))
                 {
                     offsets.Add(mesh, offset = vertices.Count);
-                    var positions = mesh.vertices;
-                    var normals = mesh.normals;
+                    var positions = first.layout ? first.layout.positions : mesh.vertices;
+                    var normals = first.layout ? first.layout.normals : mesh.normals;
+                    if (first.layout)
+                    {
+                        var table = first.layout.table;
+                        var query = new GraphicsBuffer(GraphicsBuffer.Target.Structured, table.Length, sizeof(int));
+                        _queries.Add(mesh, query);
+                        query.SetData(table);
+                    }
                     for (int i = 0; i < first.count; i++)
                         vertices.Add(new Vertex { positionOS = positions[i], normalOS = normals[i] });
                 }
@@ -137,6 +151,7 @@ namespace Mine.SSVGI
                 _batches.Add(new Batch
                 {
                     mesh = mesh, layer = first.layer, firstInstance = start, firstVertex = offset,
+                    query = first.layout ? _queries[mesh] : null, radius = first.layout ? first.layout.radius : 0,
                     firstHistory = HistoryCount, stride = first.count, matrices = new Matrix4x4[end - start]
                 });
                 HistoryCount = checked(HistoryCount + (end - start) * first.count);
@@ -150,6 +165,9 @@ namespace Mine.SSVGI
 
         void ReleaseBuffers()
         {
+            foreach (var query in _queries.Values)
+                query.Dispose();
+            _queries.Clear();
             Vertices?.Dispose();
             Transforms?.Dispose();
             Vertices = Transforms = null;
