@@ -14,16 +14,25 @@ namespace Mine.SSVGI
         public enum DisplayMode { VertexGI, ScreenTemporal, ScreenCurrent, BaseOnly, Samples, Age }
         public enum InputMode { DiffuseGI, KnownColors }
         public enum VertexUpdateRate { EveryFrame = 1, Every2Frames = 2, Every4Frames = 4 }
-        public enum ReceiverSampling { MeshVertices, SurfaceProbes, StaticVGI }
+        public enum ReceiverSampling { MeshVertices = 0, SurfaceProbes = 1, StaticVGI = 2, AuthoredProbes = 3 }
         public enum ProbeDetail { Auto = -1, LOD0 = 0, LOD1 = 1, LOD2 = 2 }
 
         [Tooltip("Optional. Leave unassigned to use the Scene View and Base Game cameras automatically.")]
         public Camera samplingCamera;
         public MeshFilter[] receivers = Array.Empty<MeshFilter>();
-        [Tooltip("Static VGI places persistent world-space points on visible surfaces. Surface Probes uses a prebuilt grid.")]
+        [Tooltip("Authored Probes uses imported layouts. Surface Probes samples readable meshes at runtime. Static VGI samples visible surfaces.")]
         public ReceiverSampling sampling = ReceiverSampling.MeshVertices;
-        [Header("Surface Probes")]
-        [Tooltip("World-space spacing. Changes rebuild all static probes and clear their history.")]
+        [Header("Authored Probes")]
+        [Tooltip("One .vgi layout per distinct receiver mesh. Instances share positions in local space.")]
+        [SerializeField] private VGIProbeBinding[] _probeBindings = Array.Empty<VGIProbeBinding>();
+        public VGIProbeBinding[] ProbeBindings
+        {
+            get => _probeBindings;
+            set => _probeBindings = value ?? Array.Empty<VGIProbeBinding>();
+        }
+
+        [Header("Surface and Authored Probes")]
+        [Tooltip("World-space spacing. Authored layouts must match this after uniform scale.")]
         [Delayed] public float probeSpacing = 0.2f;
         [Tooltip("Auto uses projected spacing on orthographic cameras. Perspective uses LOD 0.")]
         public ProbeDetail probeLod = ProbeDetail.LOD0;

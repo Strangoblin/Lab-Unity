@@ -14,7 +14,10 @@ namespace Mine.SSVGI
         internal uint ReceiverRevision { get; private set; }
         internal GraphicsBuffer Anchors { get; private set; }
         internal SSVGIProbeGeometry ProbeGeometry { get; private set; }
-        private float _builtSpacing;
+        float _builtSpacing;
+        ReceiverSampling _sampling;
+        VGIProbeBinding[] _bindings = Array.Empty<VGIProbeBinding>();
+        Hash128[] _revisions = Array.Empty<Hash128>();
         internal IReadOnlyList<Receiver> Entries => _entries;
 
         [StructLayout(LayoutKind.Sequential)]
@@ -36,10 +39,13 @@ namespace Mine.SSVGI
             public uint uploadedGeneration;
             public int layer;
             public bool available;
+            public bool compatible;
+            public VGIProbeAsset layout;
+            public Bounds bounds;
         }
 
         readonly List<Receiver> _entries = new();
-        MeshFilter[] _registered = Array.Empty<MeshFilter>();
+        (MeshFilter filter, Mesh mesh)[] _registered = Array.Empty<(MeshFilter, Mesh)>();
         readonly HashSet<MeshFilter> _unsupported = new();
         bool _ready;
 
@@ -62,11 +68,15 @@ namespace Mine.SSVGI
             }
 
             var receivers = manager.receivers;
-            bool probes = manager.sampling == ReceiverSampling.SurfaceProbes;
-            bool rebuild = !_ready || receivers.Length != _registered.Length ||
-                probes != (ProbeGeometry != null) || (probes && _builtSpacing != manager.Spacing);
+            bool authored = manager.sampling == ReceiverSampling.AuthoredProbes;
+            bool probes = authored || manager.sampling == ReceiverSampling.SurfaceProbes;
+            bool rebuild = !_ready || receivers.Length != _registered.Length || manager.sampling != _sampling ||
+                (probes && _builtSpacing != manager.Spacing) || (authored && BindingsChanged(manager.ProbeBindings));
             for (int i = 0; !rebuild && i < receivers.Length; i++)
-                rebuild = receivers[i] != _registered[i];
+            {
+                var filter = receivers[i];
+                rebuild = filter != _registered[i].filter || (filter && filter.sharedMesh != _registered[i].mesh);
+            }
             foreach (var entry in _entries)
             {
                 if (rebuild)
@@ -74,7 +84,8 @@ namespace Mine.SSVGI
                 rebuild = !entry.filter || !entry.renderer || entry.filter.sharedMesh != entry.mesh ||
                     !entry.mesh || entry.mesh.vertexCount != entry.sourceCount ||
                     (probes && (entry.matrix != entry.renderer.localToWorldMatrix ||
-                        entry.available != IsAvailable(entry.renderer) || entry.layer != entry.renderer.gameObject.layer));
+                        entry.available != (entry.compatible && IsAvailable(entry.renderer)) ||
+                        entry.layer != entry.renderer.gameObject.layer || (authored && entry.mesh.bounds != entry.bounds)));
             }
             if (!rebuild)
                 return false;
@@ -119,22 +130,59 @@ namespace Mine.SSVGI
         static bool IsAvailable(MeshRenderer renderer) => renderer.enabled && !renderer.forceRenderingOff &&
             renderer.gameObject.activeInHierarchy;
 
+        bool BindingsChanged(VGIProbeBinding[] bindings)
+        {
+            if (_bindings.Length != bindings.Length)
+                return true;
+            for (int i = 0; i < bindings.Length; i++)
+            {
+                var layout = bindings[i].layout;
+                if (_bindings[i].mesh != bindings[i].mesh || _bindings[i].layout != layout ||
+                    _revisions[i] != (layout ? layout.Revision : default))
+                    return true;
+            }
+            return false;
+        }
+
+        Dictionary<Mesh, VGIProbeAsset> IndexBindings(VGIProbeBinding[] bindings)
+        {
+            _bindings = (VGIProbeBinding[])bindings.Clone();
+            _revisions = new Hash128[bindings.Length];
+            var layouts = new Dictionary<Mesh, VGIProbeAsset>();
+            for (int i = 0; i < bindings.Length; i++)
+            {
+                var binding = bindings[i];
+                _revisions[i] = binding.layout ? binding.layout.Revision : default;
+                if (binding.mesh && !layouts.TryAdd(binding.mesh, binding.layout))
+                    layouts[binding.mesh] = null;
+            }
+            return layouts;
+        }
+
+        // ════════════════════════════════════════════════════════════
+        //  资产只提供局部点位，实例仍按接收列表登记和绘制
+        // ════════════════════════════════════════════════════════════
         void Rebuild(SSVGIManager manager, bool probes)
         {
             Dispose();
-            _registered = (MeshFilter[])manager.receivers.Clone();
+            _sampling = manager.sampling;
+            bool authored = _sampling == ReceiverSampling.AuthoredProbes;
+            var layouts = authored ? IndexBindings(manager.ProbeBindings) : null;
+            _registered = new (MeshFilter, Mesh)[manager.receivers.Length];
             var seen = new HashSet<MeshFilter>();
-            foreach (var filter in _registered)
+            for (int i = 0; i < manager.receivers.Length; i++)
             {
+                var filter = manager.receivers[i];
+                _registered[i] = (filter, filter ? filter.sharedMesh : null);
                 if (!filter || !seen.Add(filter))
                     continue;
                 var mesh = filter.sharedMesh;
-                if (!filter.TryGetComponent<MeshRenderer>(out var renderer) || !mesh || !mesh.isReadable ||
+                if (!filter.TryGetComponent<MeshRenderer>(out var renderer) || !mesh || (!authored && !mesh.isReadable) ||
                     mesh.subMeshCount != 1 || mesh.vertexCount == 0 || mesh.GetTopology(0) != MeshTopology.Triangles ||
                     mesh.GetBaseVertex(0) != 0 || renderer.isPartOfStaticBatch || filter.gameObject.scene != manager.gameObject.scene)
                 {
                     if (_unsupported.Add(filter))
-                        Debug.LogWarning("SSVGI requires a readable, single-submesh triangle mesh with base vertex zero and no static batching.", filter);
+                        Debug.LogWarning("VGI requires a local, unbatched, single triangle submesh with base vertex zero. Runtime sampling also requires Read/Write.", filter);
                     continue;
                 }
 
@@ -143,8 +191,17 @@ namespace Mine.SSVGI
                     filter = filter, renderer = renderer, mesh = mesh, offset = VertexCount,
                     matrix = renderer.localToWorldMatrix, generation = 1, sourceCount = mesh.vertexCount,
                     localAnchors = probes ? null : BuildAnchors(mesh),
-                    available = IsAvailable(renderer), layer = renderer.gameObject.layer
+                    compatible = true, layer = renderer.gameObject.layer
                 };
+                if (authored)
+                {
+                    entry.bounds = mesh.bounds;
+                    entry.compatible = layouts.TryGetValue(mesh, out entry.layout) && entry.layout &&
+                        entry.layout.Fits(entry.bounds, entry.matrix, manager.Spacing);
+                    if (!entry.compatible && _unsupported.Add(filter))
+                        Debug.LogWarning($"VGI skipped {filter.name}. Check unique layout binding, bounds and uniform scale × spacing.", filter);
+                }
+                entry.available = entry.compatible && IsAvailable(renderer);
                 VertexCount += mesh.vertexCount;
                 _entries.Add(entry);
             }
@@ -248,7 +305,9 @@ namespace Mine.SSVGI
             Anchors = null;
             VertexCount = 0;
             _entries.Clear();
-            _registered = Array.Empty<MeshFilter>();
+            _registered = Array.Empty<(MeshFilter, Mesh)>();
+            _bindings = Array.Empty<VGIProbeBinding>();
+            _revisions = Array.Empty<Hash128>();
             _ready = false;
         }
     }

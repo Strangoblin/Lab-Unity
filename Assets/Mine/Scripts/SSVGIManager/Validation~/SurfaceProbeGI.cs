@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using Mine.SSVGI;
+using Mine.SSVGI.Editor;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -71,7 +72,40 @@ public static class Script
             double probes = Compare("probes");
             if (!(probes < vertex))
                 throw new Exception("No improvement on B. " + report);
+            manager.sampling = SSVGIManager.ReceiverSampling.AuthoredProbes;
+            if (manager.ProbeBindings.Length != 4 || !(Compare("authored") < vertex))
+                throw new Exception("Authored probe coverage failed. " + report);
+            int[] authoredCounts = { 1596, 432, 108 };
+            for (int level = 0; level < authoredCounts.Length; level++)
+            {
+                manager.probeLod = (SSVGIManager.ProbeDetail)level;
+                manager.ResetHistory();
+                Render(1);
+                var h = History();
+                if (h.Length != authoredCounts[0] || h.Count(p => p.generation != 0) != authoredCounts[level])
+                    throw new Exception($"Unexpected authored LOD {level}.");
+            }
+            manager.probeLod = SSVGIManager.ProbeDetail.LOD0;
             manager.input = SSVGIManager.InputMode.KnownColors;
+            manager.receivers = registered.Where(f => f.sharedMesh.vertexCount == 36).ToArray();
+            Render(3);
+            var slabs = History();
+            if (slabs.Length != 18 || !slabs.Any(p => p.count == 3 && p.mean.x > .79f) ||
+                !slabs.Any(p => p.count == 3 && p.mean.z > .79f))
+                throw new Exception("Shared layout did not produce independent observations.");
+            var bindings = manager.ProbeBindings;
+            manager.ProbeBindings = Array.Empty<VGIProbeBinding>();
+            Render(1);
+            if (History().Length != 0)
+                throw new Exception("Unbound layouts retained stale GI.");
+            manager.ProbeBindings = bindings;
+            Render(1);
+            if (History().Length != 18 || History().Max(v => v.count) != 1)
+                throw new Exception("Rebinding failed to reset history.");
+            report.AppendLine("Authored LOD 1596/432/108, shared instances and rebinding passed");
+            CheckLayouts();
+            report.AppendLine("Invalid files, duplicate bindings, scale, bounds and non-readable mesh passed");
+            manager.sampling = SSVGIManager.ReceiverSampling.SurfaceProbes;
             manager.receivers = registered.Where(f => f.sharedMesh.vertexCount == 665).ToArray();
             Render(8);
             var isolated = Read();
@@ -163,6 +197,75 @@ public static class Script
             File.WriteAllText(Output + "results.txt", report.ToString());
             File.Copy("Assets/Mine/Scripts/SSVGIManager/Validation~/SurfaceProbeGI.html", Output + "index.html");
             return report.ToString();
+
+            void CheckLayouts()
+            {
+                string json = File.ReadAllText(Demo + "Terrace.vgi");
+                var parsed = VGIProbeImporter.Parse(json);
+                try
+                {
+                    if (parsed.Count != 525 || parsed[0].normal != Vector3.up)
+                        throw new Exception("Grid expansion or handedness mismatch.");
+                }
+                finally { UnityEngine.Object.DestroyImmediate(parsed); }
+
+                Reject(json.Replace("\"version\": 1", "\"version\": 2"));
+                Reject(json.Replace("\"columns\": 25", "\"columns\": 2147483647"));
+                Reject(json.Replace("\"z\":-1", "\"z\":0"));
+                string slab = File.ReadAllText(Demo + "Slab.vgi");
+                Reject(slab.Replace("\"lastLevel\":2", "\"lastLevel\":3"));
+                Reject(slab.Replace("\"lastLevel\":2", "\"lastLevel\":1"));
+                Reject(slab.Replace("\"y\":1", "\"y\":0"));
+                Reject(slab.Replace("\"x\":-0.2", "\"x\":0.2"));
+
+                var filter = manager.receivers[0];
+                var mesh = filter.sharedMesh;
+                var scale = filter.transform.localScale;
+                var copy = UnityEngine.Object.Instantiate(mesh);
+                try
+                {
+                    manager.receivers = new[] { filter };
+                    var binding = bindings.Single(b => b.mesh == mesh);
+                    manager.ProbeBindings = new[] { binding, binding };
+                    Expect(0);
+                    manager.ProbeBindings = new[] { binding };
+                    filter.transform.localScale = new Vector3(1, 1, 2);
+                    Expect(0);
+                    filter.transform.localScale = scale;
+                    Expect(9);
+                    manager.ProbeBindings[0].layout = bindings.Single(b => b.mesh.vertexCount == 4).layout;
+                    Expect(0);
+                    copy.UploadMeshData(true);
+                    if (copy.isReadable) throw new Exception("Expected a GPU-only mesh.");
+                    filter.sharedMesh = copy;
+                    binding.mesh = copy;
+                    manager.ProbeBindings[0] = binding;
+                    Expect(9);
+                }
+                finally
+                {
+                    filter.sharedMesh = mesh;
+                    filter.transform.localScale = scale;
+                    manager.ProbeBindings = bindings;
+                    manager.receivers = registered;
+                    UnityEngine.Object.DestroyImmediate(copy);
+                }
+
+                void Expect(int count)
+                {
+                    Render(1);
+                    var h = History();
+                    if (h.Length != count || (count > 0 && h.Max(p => p.count) != 1))
+                        throw new Exception($"Expected {count} fresh slots, got {h.Length}.");
+                }
+
+                void Reject(string data)
+                {
+                    try { UnityEngine.Object.DestroyImmediate(VGIProbeImporter.Parse(data)); }
+                    catch (InvalidDataException) { return; }
+                    throw new Exception("Invalid VGI layout accepted.");
+                }
+            }
 
             SSVGIManager.VertexHistory[] History() => manager.ReadHistoryForValidation(camera);
 

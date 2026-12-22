@@ -109,12 +109,16 @@ public static class Script
             manager.sampling = SSVGIManager.ReceiverSampling.MeshVertices;
             CheckInputs(feature, manager, camera, request);
             report.AppendLine("Motion requests and composite inputs passed");
-            manager.enabled = true;
-            manager.receivers = receivers;
-            manager.sampling = SSVGIManager.ReceiverSampling.SurfaceProbes;
-            report.AppendLine(CheckProbeComposite(feature, manager, camera, request));
-            CheckInputs(feature, manager, camera, request);
-            report.AppendLine("Probe motion requests, skipped frames and composite inputs passed");
+            foreach (var sampling in new[] { SSVGIManager.ReceiverSampling.SurfaceProbes,
+                SSVGIManager.ReceiverSampling.AuthoredProbes })
+            {
+                manager.enabled = true;
+                manager.receivers = receivers;
+                manager.sampling = sampling;
+                report.AppendLine(CheckProbeComposite(feature, manager, camera, request));
+                CheckInputs(feature, manager, camera, request);
+                report.AppendLine($"{sampling} motion requests, skipped frames and composite inputs passed");
+            }
             manager.enabled = true;
             manager.receivers = receivers;
             manager.sampling = SSVGIManager.ReceiverSampling.StaticVGI;

@@ -1576,6 +1576,16 @@ MonoBehaviour:
   - {fileID: 1117955959}
   - {fileID: 164620157}
   - {fileID: 1381383346}
+  sampling: 3
+  _probeBindings:
+  - mesh: {fileID: 4300000, guid: da36e30a1a1ce469789a318e4112bbdc, type: 2}
+    layout: {fileID: 1085065214571716103, guid: 14d980b82adb248aeae89e1bcd381e0f, type: 3}
+  - mesh: {fileID: 2832018253184880164, guid: da36e30a1a1ce469789a318e4112bbdc, type: 2}
+    layout: {fileID: 1085065214571716103, guid: 14d980b82adb248aeae89e1bcd381e0f, type: 3}
+  - mesh: {fileID: 228549945908985997, guid: da36e30a1a1ce469789a318e4112bbdc, type: 2}
+    layout: {fileID: 1085065214571716103, guid: 871adc7f2d3f2446b9f6d75a6a692297, type: 3}
+  - mesh: {fileID: -7219839336701453448, guid: da36e30a1a1ce469789a318e4112bbdc, type: 2}
+    layout: {fileID: 1085065214571716103, guid: f3095899044fb4ad5b35ccd7df4f0892, type: 3}
   display: 0
   input: 0
   intensity: 2.65

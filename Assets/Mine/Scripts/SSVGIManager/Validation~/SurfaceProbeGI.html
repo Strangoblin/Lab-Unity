@@ -34,7 +34,7 @@
 <p>五个接收器为原场景配置。整屋在预览副本中临时登记 29 个接收器，间距 0.2。各组均显示第 12 次观测的结果，参考图为第 13 至 44 帧屏幕 GI 的均值。纯间接光图减去基础色后再放大。</p>
 <script>
 const options = {
-  vertices:'五个 · 原顶点', probes:'五个 · 探针 0.2', fine:'五个 · 探针 0.1', sparse:'五个 · 探针 0.4',
+  vertices:'五个 · 原顶点', authored:'五个 · 手作探针', probes:'五个 · 探针 0.2', fine:'五个 · 探针 0.1', sparse:'五个 · 探针 0.4',
   house0:'整屋 · LOD 0', house1:'整屋 · LOD 1', house2:'整屋 · LOD 2', screen:'参考 · 屏幕均值'
 };
 const [a,b] = document.querySelectorAll('select');
@@ -45,7 +45,7 @@ for (const select of [a,b]) {
   for (const [key,label] of Object.entries(options)) select.add(new Option(label,key));
   select.onchange = show;
 }
-b.value = 'probes';
+b.value = 'authored';
 function show() {
   const suffix = giOnly.checked ? '-gi.png' : '.png';
   document.querySelector('#first').src = a.value + suffix;

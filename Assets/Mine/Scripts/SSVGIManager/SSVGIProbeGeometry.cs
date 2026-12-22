@@ -20,6 +20,11 @@ namespace Mine.SSVGI
                 var entry = entries[i];
                 if (!entry.available || entry.matrix.determinant == 0)
                     continue;
+                if (entry.layout)
+                {
+                    entry.layout.AppendInstance(points, i, entry.matrix);
+                    continue;
+                }
                 if (!templates.TryGetValue(entry.mesh, out var surface))
                 {
                     surface = SurfaceMeshBuilder.Build(entry.mesh);
