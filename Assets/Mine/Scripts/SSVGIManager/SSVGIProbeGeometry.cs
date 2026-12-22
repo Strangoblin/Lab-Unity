@@ -1,53 +1,63 @@
 using UnityEngine;
 using System;
-using System.Collections.Generic;
-using Mine.Surfaces;
+using System.Runtime.InteropServices;
 
 namespace Mine.SSVGI
 {
-    /// <summary>静态接收器的世界空间探针及按 LOD 延迟创建的 GPU 邻域索引。</summary>
+    /// <summary>资产顶点在世界空间中的 GPU 副本，所有相机共享几何及各档邻域索引。</summary>
     internal sealed class SSVGIProbeGeometry : IDisposable
     {
-        internal readonly SurfaceProbeSet Set;
-        private readonly GraphicsBuffer[] _grids = new GraphicsBuffer[SurfaceSampleLod.MaxLevel + 1];
-
-        internal SSVGIProbeGeometry(IReadOnlyList<VGIReceiverGeometry.Receiver> entries, float spacing)
+        [StructLayout(LayoutKind.Sequential)]
+        struct Vertex
         {
-            var templates = new Dictionary<Mesh, SurfaceMesh>();
-            var points = new List<SurfaceProbeSet.Probe>();
-            for (int i = 0; i < entries.Count; i++)
-            {
-                var entry = entries[i];
-                if (!entry.available || entry.matrix.determinant == 0)
-                    continue;
-                if (entry.layout)
-                {
-                    entry.layout.AppendInstance(points, i, entry.matrix);
-                    continue;
-                }
-                if (!templates.TryGetValue(entry.mesh, out var surface))
-                {
-                    surface = SurfaceMeshBuilder.Build(entry.mesh);
-                    templates.Add(entry.mesh, surface);
-                }
-                var lod = new SurfaceSampleLod(SurfaceSampling.Build(surface, entry.matrix, spacing));
-                SurfaceProbeSet.AppendInstance(points, i, surface, entry.matrix, lod);
-            }
-            Set = new SurfaceProbeSet(points, spacing);
+            public Vector4 positionLayer;
+            public Vector4 normalSpacing;
         }
 
-        internal void Upload(GraphicsBuffer anchors, IReadOnlyList<VGIReceiverGeometry.Receiver> entries)
+        const int Levels = VGIProbeAsset.MaxLevel + 1;
+        readonly GraphicsBuffer[] _grids = new GraphicsBuffer[Levels];
+        readonly int[] _counts = new int[Levels];
+        readonly Vertex[] _vertices;
+        readonly float _maxSpacing;
+        internal GraphicsBuffer Anchors { get; }
+        internal int Count(int level) => _counts[level];
+
+        // ════════════════════════════════════════════════════════════
+        //  粗档优先排列，各级共用一个连续前缀和稳定的历史地址
+        // ════════════════════════════════════════════════════════════
+        internal SSVGIProbeGeometry(VGIReceiverGeometry.Receiver[] entries)
         {
-            var data = new VGIReceiverGeometry.AnchorPair[Set.Count(0)];
-            for (int i = 0; i < data.Length; i++)
+            int total = 0;
+            foreach (var entry in entries)
             {
-                var p = Set.Probes[i];
-                data[i].positionA = p.Position;
-                data[i].positionA.w = entries[p.Instance].layer + 1;
-                data[i].normalA = p.Normal;
-                data[i].normalA.w = 1;
+                total = checked(total + entry.layout.Count);
+                _maxSpacing = Mathf.Max(_maxSpacing, entry.spacing);
             }
-            anchors.SetData(data);
+
+            _vertices = new Vertex[total];
+            int index = 0;
+            for (int level = Levels - 1; level >= 0; level--)
+            {
+                foreach (var entry in entries)
+                {
+                    var normalMatrix = entry.matrix.inverse.transpose;
+                    for (int i = 0; i < entry.layout.Count; i++)
+                    {
+                        var vertex = entry.layout[i];
+                        if (vertex.lastLevel != level)
+                            continue;
+                        ref var data = ref _vertices[index++];
+                        data.positionLayer = entry.matrix.MultiplyPoint3x4(vertex.position);
+                        data.positionLayer.w = entry.layer;
+                        data.normalSpacing = normalMatrix.MultiplyVector(vertex.normal).normalized;
+                        data.normalSpacing.w = entry.spacing;
+                    }
+                }
+                _counts[level] = index;
+            }
+
+            Anchors = new GraphicsBuffer(GraphicsBuffer.Target.Structured, total, Marshal.SizeOf<Vertex>());
+            Anchors.SetData(_vertices);
         }
 
         // ════════════════════════════════════════════════════════════
@@ -56,10 +66,11 @@ namespace Mine.SSVGI
 
         internal GraphicsBuffer Grid(int level, out Vector4 parameters)
         {
-            int count = Set.Count(level);
+            int count = Count(level);
             int buckets = Mathf.NextPowerOfTwo(Mathf.Clamp(count * 4, 256, 1 << 23));
-            float inverseRadius = 1f / Set.Radius(level);
-            parameters = new Vector4(inverseRadius, Set.PlaneTolerance, SurfaceProbeSet.NormalThreshold, buckets - 1);
+            float radiusScale = 1.5f * (1 << level);
+            float inverseRadius = 1f / (_maxSpacing * radiusScale);
+            parameters = new Vector4(inverseRadius, radiusScale, 0.8f, buckets - 1);
             if (_grids[level] != null)
                 return _grids[level];
 
@@ -83,7 +94,7 @@ namespace Mine.SSVGI
             {
                 for (int i = 0; i < count; i++)
                 {
-                    var cell = Vector3Int.FloorToInt(Set.Probes[i].Position * inverseRadius);
+                    var cell = Vector3Int.FloorToInt((Vector3)_vertices[i].positionLayer * inverseRadius);
                     for (int x = -1; x <= 1; x++)
                     for (int y = -1; y <= 1; y++)
                     for (int z = -1; z <= 1; z++)
@@ -102,6 +113,7 @@ namespace Mine.SSVGI
 
         public void Dispose()
         {
+            Anchors.Dispose();
             foreach (var grid in _grids)
                 grid?.Dispose();
         }

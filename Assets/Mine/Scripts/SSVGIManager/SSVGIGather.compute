@@ -1,21 +1,7 @@
 #pragma kernel Gather
-#pragma kernel StaticClear
-#pragma kernel StaticReproject
-#pragma kernel StaticGather
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#include "SSVGIVertexHistory.hlsl"
 
-struct AnchorPair { float4 positionA, normalA, positionB, normalB; };
-struct VertexHistory
-{
-    float3 mean;
-    uint count;
-    uint lastFrame;
-    uint generation;
-    float lastTime;
-    float confidence;
-};
-
-StructuredBuffer<AnchorPair> _SSVGIAnchors;
 RWStructuredBuffer<VertexHistory> _SSVGIHistory;
 Texture2D<float> _SSVGIDepth;
 Texture2D<float4> _SSVGINormals;
@@ -41,14 +27,18 @@ void AccumulateGI(inout VertexHistory state, float4 sample, float elapsed)
     state.lastTime = _SSVGITiming.x;
 }
 
-#include "StaticSurface.hlsl"
-#include "StaticGather.hlsl"
-
-void Observe(float4 anchor, float3 normalWS, inout float4 sum, inout uint count)
+// ════════════════════════════════════════════════════════════
+//  一个线程直接观测一个资产顶点，遮挡和离屏时不改写历史
+// ════════════════════════════════════════════════════════════
+[numthreads(64, 1, 1)]
+void Gather(uint3 id : SV_DispatchThreadID)
 {
-    if (anchor.w == 0)
+    if (id.x >= (uint)_SSVGIVertexCount)
         return;
-    uint layer = (uint)anchor.w - 1u;
+    VGIVertex vertex = _SSVGIAnchors[id.x];
+    float4 anchor = vertex.positionLayer;
+    float3 normalWS = vertex.normalSpacing.xyz;
+    uint layer = (uint)anchor.w;
     if (((uint)_SSVGICullingMask & (1u << layer)) == 0)
         return;
     float3 toEye = _SSVGICameraPosition.w > 0.5 ? _SSVGICameraToEye.xyz
@@ -94,40 +84,11 @@ void Observe(float4 anchor, float3 normalWS, inout float4 sum, inout uint count)
         observation = anchor.x < 0 ? float4(0.80, 0.20, 0.05, 1) : float4(0.04, 0.30, 0.80, 1);
     else
         observation = _SSVGISignal.Load(int3(pixel, 0));
-    if (all(isfinite(observation)))
-    {
-        sum += observation;
-        count++;
-    }
-}
-
-[numthreads(64, 1, 1)]
-void Gather(uint3 id : SV_DispatchThreadID)
-{
-    if (id.x >= (uint)_SSVGIVertexCount)
+    if (!all(isfinite(observation)))
         return;
-    AnchorPair anchors = _SSVGIAnchors[id.x];
     VertexHistory state = _SSVGIHistory[id.x];
-    uint generation = (uint)anchors.normalA.w;
-    bool reset = state.generation != generation;
-    if (reset)
-    {
-        state = (VertexHistory)0;
-        state.generation = generation;
-    }
-
-    float4 sum = 0;
-    uint validCount = 0;
-    Observe(anchors.positionA, anchors.normalA.xyz, sum, validCount);
-    Observe(anchors.positionB, anchors.normalB.xyz, sum, validCount);
-    if (validCount == 0)
-    {
-        if (reset)
-            _SSVGIHistory[id.x] = state;
-        return;
-    }
-
-    float4 sample = sum / validCount;
-    AccumulateGI(state, sample, _SSVGITiming.y);
+    if (state.count == 0)
+        state.firstFrame = (uint)_SSVGIFrame;
+    AccumulateGI(state, observation, _SSVGITiming.y);
     _SSVGIHistory[id.x] = state;
 }

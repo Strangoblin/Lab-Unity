@@ -40,11 +40,12 @@ public static class Script
                 throw new InvalidOperationException("SingleCameraRequest unsupported.");
 
             var report = new System.Text.StringBuilder();
-            var registered = manager.receivers;
+            var bindings = manager.ProbeBindings;
+            if (bindings.Length != 5 || bindings.Any(b => !b.filter || !b.layout))
+                throw new Exception("Missing cottage vertex asset.");
+            var registered = bindings.Select(b => b.filter).ToArray();
             manager.intensity = 1;
             manager.vertexUpdateRate = SSVGIManager.VertexUpdateRate.EveryFrame;
-            manager.probeSpacing = .2f;
-            manager.sampling = SSVGIManager.ReceiverSampling.MeshVertices;
             manager.input = SSVGIManager.InputMode.DiffuseGI;
             manager.display = SSVGIManager.DisplayMode.BaseOnly;
             Render(2);
@@ -66,80 +67,15 @@ public static class Script
             }
             Save("screen", reference);
             manager.display = SSVGIManager.DisplayMode.VertexGI;
-            double vertex = Compare("vertices");
-            manager.sampling = SSVGIManager.ReceiverSampling.SurfaceProbes;
-            manager.probeLod = SSVGIManager.ProbeDetail.LOD0;
-            double probes = Compare("probes");
-            if (!(probes < vertex))
-                throw new Exception("No improvement on B. " + report);
-            manager.sampling = SSVGIManager.ReceiverSampling.AuthoredProbes;
-            if (manager.ProbeBindings.Length != 4 || !(Compare("authored") < vertex))
-                throw new Exception("Authored probe coverage failed. " + report);
-            int[] authoredCounts = { 1596, 432, 108 };
-            for (int level = 0; level < authoredCounts.Length; level++)
-            {
-                manager.probeLod = (SSVGIManager.ProbeDetail)level;
-                manager.ResetHistory();
-                Render(1);
-                var h = History();
-                if (h.Length != authoredCounts[0] || h.Count(p => p.generation != 0) != authoredCounts[level])
-                    throw new Exception($"Unexpected authored LOD {level}.");
-            }
-            manager.probeLod = SSVGIManager.ProbeDetail.LOD0;
-            manager.input = SSVGIManager.InputMode.KnownColors;
-            manager.receivers = registered.Where(f => f.sharedMesh.vertexCount == 36).ToArray();
-            Render(3);
-            var slabs = History();
-            if (slabs.Length != 18 || !slabs.Any(p => p.count == 3 && p.mean.x > .79f) ||
-                !slabs.Any(p => p.count == 3 && p.mean.z > .79f))
-                throw new Exception("Shared layout did not produce independent observations.");
-            var bindings = manager.ProbeBindings;
-            manager.ProbeBindings = Array.Empty<VGIProbeBinding>();
-            Render(1);
-            if (History().Length != 0)
-                throw new Exception("Unbound layouts retained stale GI.");
-            manager.ProbeBindings = bindings;
-            Render(1);
-            if (History().Length != 18 || History().Max(v => v.count) != 1)
-                throw new Exception("Rebinding failed to reset history.");
-            report.AppendLine("Authored LOD 1596/432/108, shared instances and rebinding passed");
-            CheckLayouts();
-            report.AppendLine("Invalid files, duplicate bindings, scale, bounds and non-readable mesh passed");
-            manager.sampling = SSVGIManager.ReceiverSampling.SurfaceProbes;
-            manager.receivers = registered.Where(f => f.sharedMesh.vertexCount == 665).ToArray();
-            Render(8);
-            var isolated = Read();
-            manager.receivers = registered;
-            Render(8);
-            var together = Read();
-            int changed = wall.Count(i => Delta(isolated[i], together[i]) > .002f);
-            report.AppendLine($"Known colors, wall alone vs with floors and slabs: {changed} changed on C");
-            if (changed != 0 || wall.Count(i => Delta(isolated[i], baseline[i]) > .002f) < wall.Length / 2)
-                throw new Exception("Missing or contaminated wall signal");
-            manager.receivers = registered.Where(f => f.sharedMesh.vertexCount == 4).ToArray();
-            Render(8);
-            var isolatedFloor = Read();
-            int shared = floor.Count(i => Delta(isolatedFloor[i], together[i]) > .002f);
-            report.AppendLine($"Known colors, B alone vs with neighbours: {shared} changed on B");
-            manager.receivers = registered;
-            manager.input = SSVGIManager.InputMode.DiffuseGI;
-            manager.probeSpacing = .1f;
-            Compare("fine");
-            manager.probeSpacing = .4f;
-            Compare("sparse");
-            manager.probeSpacing = .2f;
-            manager.receivers = roots.SelectMany(o => o.GetComponentsInChildren<MeshFilter>())
-                .Where(f => f.TryGetComponent<MeshRenderer>(out var r) && r.enabled).ToArray();
-            int[] counts = { 19015, 4818, 1245 };
-            int[] lit = Enumerable.Range(0, baseline.Length)
-                .Where(i => Delta(baseline[i], reference[i]) > .005f).ToArray();
+            int[] counts = { 1596, 432, 108 };
             for (int i = 0; i < counts.Length; i++)
             {
                 manager.probeLod = (SSVGIManager.ProbeDetail)i;
-                Compare("house" + i, lit);
+                double error = Compare("lod" + i);
                 var h = History();
-                if (h.Length != counts[0] || h.Count(v => v.generation != 0) != counts[i])
-                    throw new Exception("Incorrect active range " + report);
+                if (h.Length != counts[0] || manager.ActiveVertexCount != counts[i] ||
+                    h.Skip(counts[i]).Any(v => v.count != 0) || (i == 0 && !(error < .01)))
+                    throw new Exception($"Unexpected asset LOD {i}: " + report);
             }
             manager.vertexUpdateRate = SSVGIManager.VertexUpdateRate.Every4Frames;
             manager.ResetHistory();
@@ -156,21 +92,9 @@ public static class Script
             Render(1);
             if (!full.Skip(counts[2]).SequenceEqual(History().Skip(counts[2])))
                 throw new Exception("Inactive history changed");
-            manager.probeSpacing = .4f;
             Render(1);
-            var sparse = History();
-            if (sparse.Length >= counts[0] || sparse.Max(v => v.count) != 1)
-                throw new Exception("Spacing failed to invalidate history");
-            report.AppendLine($"LOD, skip and spacing passed, {sparse.Length} slots at 0.4");
-            manager.probeSpacing = .2f;
-            manager.probeLod = SSVGIManager.ProbeDetail.Auto;
-            var size = camera.orthographicSize;
-            camera.orthographicSize = Height * .2f / (2 * 2f);
-            Render(1);
-            var far = History();
-            if (far.Count(v => v.generation != 0) != counts[2])
-                throw new Exception("Auto failed at 2 pixels");
-            camera.orthographicSize = size;
+            var first = History();
+            manager.probeLod = SSVGIManager.ProbeDetail.LOD0;
             var other = UnityEngine.Object.Instantiate(camera, manager.transform, true);
             try
             {
@@ -178,11 +102,11 @@ public static class Script
                 other.overrideSceneCullingMask = camera.overrideSceneCullingMask;
                 RenderPipeline.SubmitRenderRequest(other, request);
                 var near = manager.ReadHistoryForValidation(other);
-                if (near.Count(v => v.generation != 0) != counts[0] || !far.SequenceEqual(History()))
-                    throw new Exception($"Camera {other.gameObject.scene.name}, LOD slots {near.Count(v => v.generation != 0)}, first camera stable {far.SequenceEqual(History())}");
+                if (near.Length != counts[0] || near.Max(v => v.count) != 1 || !first.SequenceEqual(History()))
+                    throw new Exception("Camera histories overlapped");
             }
             finally { UnityEngine.Object.DestroyImmediate(other.gameObject); }
-            report.AppendLine("Auto LOD and per-camera history isolation passed");
+            report.AppendLine("Asset LOD, skip and per-camera history isolation passed");
             var terrace = registered.Single(f => f.sharedMesh.vertexCount == 4);
             terrace.GetComponent<MeshRenderer>().enabled = false;
             Render(1);
@@ -194,6 +118,24 @@ public static class Script
             Render(1);
             if (History().Max(v => v.count) != 1) throw new Exception("Old world-space samples survived a move");
             report.AppendLine("Receiver disable, re-enable and motion reset passed");
+            manager.input = SSVGIManager.InputMode.KnownColors;
+            var slabs = bindings.Where(b => b.filter.sharedMesh.vertexCount == 36).ToArray();
+            manager.ProbeBindings = slabs;
+            Render(3);
+            var observed = History();
+            if (observed.Length != 18 || !observed.Any(p => p.count == 3 && p.mean.x > .79f) ||
+                !observed.Any(p => p.count == 3 && p.mean.z > .79f))
+                throw new Exception("Shared layout did not produce independent observations.");
+            manager.ProbeBindings = Array.Empty<VGIProbeBinding>();
+            Render(1);
+            if (History().Length != 0 || manager.ActiveVertexCount != 0)
+                throw new Exception("Unbound layouts retained stale GI.");
+            manager.ProbeBindings = slabs;
+            Render(1);
+            if (History().Length != 18 || History().Max(v => v.count) != 1)
+                throw new Exception("Rebinding failed to reset history.");
+            CheckLayouts();
+            report.AppendLine("Shared instances, one-vertex replacement, invalid files, empty/duplicate bindings, scale, bounds and non-readable mesh passed");
             File.WriteAllText(Output + "results.txt", report.ToString());
             File.Copy("Assets/Mine/Scripts/SSVGIManager/Validation~/SurfaceProbeGI.html", Output + "index.html");
             return report.ToString();
@@ -205,27 +147,25 @@ public static class Script
                 try
                 {
                     if (parsed.Count != 525 || parsed[0].normal != Vector3.up)
-                        throw new Exception("Grid expansion or handedness mismatch.");
+                        throw new Exception("Explicit asset vertices or handedness mismatch.");
                 }
                 finally { UnityEngine.Object.DestroyImmediate(parsed); }
 
                 Reject(json.Replace("\"version\": 1", "\"version\": 2"));
-                Reject(json.Replace("\"columns\": 25", "\"columns\": 2147483647"));
-                Reject(json.Replace("\"z\":-1", "\"z\":0"));
+                Reject("{\"version\":1,\"spacing\":0.2,\"samples\":[]}");
                 string slab = File.ReadAllText(Demo + "Slab.vgi");
                 Reject(slab.Replace("\"lastLevel\":2", "\"lastLevel\":3"));
                 Reject(slab.Replace("\"lastLevel\":2", "\"lastLevel\":1"));
                 Reject(slab.Replace("\"y\":1", "\"y\":0"));
                 Reject(slab.Replace("\"x\":-0.2", "\"x\":0.2"));
 
-                var filter = manager.receivers[0];
+                var filter = slabs[0].filter;
                 var mesh = filter.sharedMesh;
                 var scale = filter.transform.localScale;
                 var copy = UnityEngine.Object.Instantiate(mesh);
                 try
                 {
-                    manager.receivers = new[] { filter };
-                    var binding = bindings.Single(b => b.mesh == mesh);
+                    var binding = slabs[0];
                     manager.ProbeBindings = new[] { binding, binding };
                     Expect(0);
                     manager.ProbeBindings = new[] { binding };
@@ -233,12 +173,22 @@ public static class Script
                     Expect(0);
                     filter.transform.localScale = scale;
                     Expect(9);
-                    manager.ProbeBindings[0].layout = bindings.Single(b => b.mesh.vertexCount == 4).layout;
+                    var single = VGIProbeImporter.Parse(
+                        "{\"version\":1,\"spacing\":0.2,\"samples\":[" +
+                        "{\"position\":{\"x\":0,\"y\":0,\"z\":0},\"normal\":{\"x\":0,\"y\":1,\"z\":0},\"lastLevel\":2}]}");
+                    try
+                    {
+                        manager.ProbeBindings[0].layout = single;
+                        Expect(1);
+                    }
+                    finally { UnityEngine.Object.DestroyImmediate(single); }
+                    manager.ProbeBindings[0].layout = null;
+                    Expect(0);
+                    manager.ProbeBindings[0].layout = bindings.Single(b => b.filter.sharedMesh.vertexCount == 4).layout;
                     Expect(0);
                     copy.UploadMeshData(true);
                     if (copy.isReadable) throw new Exception("Expected a GPU-only mesh.");
                     filter.sharedMesh = copy;
-                    binding.mesh = copy;
                     manager.ProbeBindings[0] = binding;
                     Expect(9);
                 }
@@ -247,7 +197,6 @@ public static class Script
                     filter.sharedMesh = mesh;
                     filter.transform.localScale = scale;
                     manager.ProbeBindings = bindings;
-                    manager.receivers = registered;
                     UnityEngine.Object.DestroyImmediate(copy);
                 }
 
@@ -296,7 +245,7 @@ public static class Script
                 }
             }
 
-            double Compare(string label, int[] region = null)
+            double Compare(string label)
             {
                 manager.ResetHistory();
                 Render(12);
@@ -311,20 +260,9 @@ public static class Script
                     var d = result[i] - reference[i];
                     return (d.r*d.r + d.g*d.g + d.b*d.b) / 3.0;
                 }));
-                report.AppendLine($"{label} observed {h.Count(v => v.count > 0)}/{h.Length} " +
+                report.AppendLine($"{label} observed {h.Count(v => v.count > 0)}/{manager.ActiveVertexCount} " +
                     $"RGB RMSE A/B/C {Error(dense):F6}/{Error(floor):F6}/{Error(wall):F6}");
-                if (region != null)
-                {
-                    int covered = region.Count(i => Delta(result[i], baseline[i]) > .002f);
-                    report.AppendLine($"Lit pixels {covered}/{region.Length}, RGB RMSE {Error(region):F6}");
-                }
                 return Error(floor);
-            }
-
-            float Delta(Color a, Color b)
-            {
-                var d = a - b;
-                return Mathf.Max(Mathf.Abs(d.r), Mathf.Abs(d.g), Mathf.Abs(d.b));
             }
 
             void Save(string label, Color[] result)

@@ -27,7 +27,7 @@ Transparent 管线按 `TransparentDepth` LightMode 收集所有队列的遮挡�
 | Vertex | 只重绘注册网格，按有效权重淡入淡出 | 漫反射贡献为零，保留场景与其他分量 | 不申请 |
 | Hybrid | 按顶点有效权重从 Screen 插值到 Vertex | 使用 Screen | 与 Screen 相同 |
 
-Vertex 和 Hybrid 依赖 `SSVGIManager`、接收网格、`SSVGIGather.compute` 和 `Hidden/SSGI/VertexDiffuse`。接收器按不透明深度匹配写入独立纹理，RGB 为线性漫反射信号，A 由顶点样本数和年龄决定。Hybrid 不自动检测网格稀疏程度。旧 Renderer 序列化值 1 保留原有混合行为并显示为 Hybrid，纯 Vertex 使用 2，Screen 继续使用 0。新建 Renderer 默认 Screen。
+Vertex 和 Hybrid 依赖 `SSVGIManager`、[显式 .vgi 资产与实例绑定](../../../Scripts/SSVGIManager/README.md)、`SSVGIGather.compute` 和 `Hidden/SSGI/VertexDiffuse`。接收器按不透明深度匹配写入独立纹理，RGB 为线性漫反射信号，A 由顶点样本数和年龄决定。每个 VGI 顶点的位置与法线均来自资产。缺少有效绑定时不生成顶点，Hybrid 使用屏幕回退。旧 Renderer 序列化值 1 保留原有混合行为并显示为 Hybrid，纯 Vertex 使用 2，Screen 继续使用 0。新建 Renderer 默认 Screen。
 
 统一入口在相机入队前重新设置输入。已启用的 AO 或 Specular GI 开启时域滤波时，会独立触发 Motion。缺少时域 Shader 时不为其请求运动矢量。独立 AO、Diffuse GI 和 Specular GI 的请求取决于各自的时域 Shader 与混合权重。其他 Feature 或相机设置仍可能触发 URP 生成运动矢量。
 

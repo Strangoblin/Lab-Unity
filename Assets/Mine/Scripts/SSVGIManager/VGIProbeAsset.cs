@@ -1,21 +1,21 @@
 using UnityEngine;
 using System;
-using System.Collections.Generic;
-using Mine.Surfaces;
 
 namespace Mine.SSVGI
 {
-    /// <summary>按 Mesh 引用绑定局部探针模板。不同实例仅共享几何，不共享光照。</summary>
+    /// <summary>接收实例直接绑定局部 VGI 顶点资产。</summary>
     [Serializable]
     public struct VGIProbeBinding
     {
-        public Mesh mesh;
+        public MeshFilter filter;
         public VGIProbeAsset layout;
     }
 
-    /// <summary>导入时展开的局部空间单方向探针。运行时无需读回源网格。</summary>
+    /// <summary>显式局部顶点，位置、方向与所属 LOD 均来自资产。</summary>
     public sealed class VGIProbeAsset : ScriptableObject
     {
+        public const int MaxLevel = 2;
+
         [Serializable]
         public struct Sample
         {
@@ -48,36 +48,27 @@ namespace Mine.SSVGI
         }
 #endif
 
-        // ════════════════════════════════════════════════════════════
-        //  同一邻域索引共用世界间距，拒绝拉伸、剪切及错位模板
-        // ════════════════════════════════════════════════════════════
-        internal bool Fits(Bounds bounds, Matrix4x4 matrix, float spacing)
+        internal bool TryGetWorldSpacing(Bounds bounds, Matrix4x4 matrix, out float spacing)
         {
-            if (Count == 0 || !(_spacing > 0))
-                return false;
+            spacing = 0;
             bounds.Expand(0.002f);
-            if (!bounds.Contains(_bounds.min) || !bounds.Contains(_bounds.max))
+            if (Count == 0 || !bounds.Contains(_bounds.min) || !bounds.Contains(_bounds.max))
                 return false;
 
-            float ratio = _spacing / spacing;
-            Vector3 x = matrix.MultiplyVector(Vector3.right) * ratio;
-            Vector3 y = matrix.MultiplyVector(Vector3.up) * ratio;
-            Vector3 z = matrix.MultiplyVector(Vector3.forward) * ratio;
+            Vector3 x = matrix.MultiplyVector(Vector3.right);
+            Vector3 y = matrix.MultiplyVector(Vector3.up);
+            Vector3 z = matrix.MultiplyVector(Vector3.forward);
+            float scale = x.magnitude;
+            spacing = _spacing * scale;
+            if (!(spacing > 0) || !float.IsFinite(spacing) || matrix.determinant == 0)
+                return false;
+            x /= scale;
+            y /= scale;
+            z /= scale;
             const float tolerance = 0.001f;
-            return Mathf.Abs(x.sqrMagnitude - 1) < tolerance && Mathf.Abs(y.sqrMagnitude - 1) < tolerance &&
-                Mathf.Abs(z.sqrMagnitude - 1) < tolerance && Mathf.Abs(Vector3.Dot(x, y)) < tolerance &&
-                Mathf.Abs(Vector3.Dot(y, z)) < tolerance && Mathf.Abs(Vector3.Dot(z, x)) < tolerance;
-        }
-
-        internal void AppendInstance(List<SurfaceProbeSet.Probe> points, int instance, Matrix4x4 matrix)
-        {
-            var normalMatrix = matrix.inverse.transpose;
-            for (int i = 0; i < Count; i++)
-            {
-                var sample = _samples[i];
-                points.Add(new SurfaceProbeSet.Probe(matrix.MultiplyPoint3x4(sample.position),
-                    normalMatrix.MultiplyVector(sample.normal), instance, i, sample.lastLevel));
-            }
+            return Mathf.Abs(y.sqrMagnitude - 1) < tolerance && Mathf.Abs(z.sqrMagnitude - 1) < tolerance &&
+                Mathf.Abs(Vector3.Dot(x, y)) < tolerance && Mathf.Abs(Vector3.Dot(y, z)) < tolerance &&
+                Mathf.Abs(Vector3.Dot(z, x)) < tolerance;
         }
     }
 }

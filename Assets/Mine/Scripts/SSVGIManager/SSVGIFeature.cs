@@ -121,7 +121,7 @@ namespace Mine.SSVGI
                     return;
                 }
 
-                float dt = manager.BeginObservation(camera, out var cameraHistory, target.height);
+                float dt = manager.BeginObservation(camera, out var cameraHistory);
                 bool screenTemporal = manager.display == SSVGIManager.DisplayMode.ScreenTemporal;
                 bool screen = screenTemporal || manager.display == SSVGIManager.DisplayMode.ScreenCurrent;
                 bool known = manager.input == SSVGIManager.InputMode.KnownColors;
@@ -135,13 +135,8 @@ namespace Mine.SSVGI
                 cameraHistory.previousDisplay = manager.display;
 
                 bool useDiffuse = diagnostics || manager.intensity > 0;
-                bool showVertex = useDiffuse && !screen && (manager.StaticRegistry != null
-                    ? manager.StaticRegistry.Visible(camera) : manager.VertexCount > 0);
-                if (!showVertex && manager.StaticRegistry != null)
-                    cameraHistory.ReleaseBuffer();
-                if (showVertex)
-                    manager.RefreshReceivers();
-                else
+                bool showVertex = useDiffuse && !screen && SSGIVertexPass.HasReceivers(manager, camera);
+                if (!showVertex)
                     cameraHistory.PauseVertexUpdates();
                 uint interval = known ? 1u : (uint)Mathf.Clamp((int)manager.vertexUpdateRate, 1, 4);
                 bool updateVertex = showVertex && cameraHistory.NeedsVertexUpdate(interval, manager.ReceiverRevision);
@@ -169,12 +164,6 @@ namespace Mine.SSVGI
                 if (screenTemporal)
                     _temporal.CompleteFrame(graph, frameData);
 
-                if (showVertex && manager.StaticRegistry != null)
-                {
-                    _vertex.RecordStatic(graph, scene, cameraData, manager, cameraHistory, diffuse,
-                        interval, dt, known, false);
-                    return;
-                }
                 if (updateVertex && diffuse.IsValid())
                     cameraHistory.EnsureBuffer(manager.VertexCount);
 

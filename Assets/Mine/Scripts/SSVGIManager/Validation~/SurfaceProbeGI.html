@@ -30,12 +30,11 @@
   <img id="first" alt="左侧渲染">
 </figure>
 <input type="range" min="0" max="100" value="50" aria-label="分隔位置">
-<footer><span>在画面上拖动分隔线，观察水晶下方地面、窗框和屋顶。</span><a href="results.txt">查看数值</a></footer>
-<p>五个接收器为原场景配置。整屋在预览副本中临时登记 29 个接收器，间距 0.2。各组均显示第 12 次观测的结果，参考图为第 13 至 44 帧屏幕 GI 的均值。纯间接光图减去基础色后再放大。</p>
+<footer><span>在画面上拖动分隔线，观察水晶下方地面、石板和墙面。</span><a href="results.txt">查看数值</a></footer>
+<p>固定五个实例，切换同一组资产的三级顶点子集。各档显示第 12 次观测，屏幕参考为第 13 至 44 帧的均值。纯间接光图减去基础色后再放大。</p>
 <script>
 const options = {
-  vertices:'五个 · 原顶点', authored:'五个 · 手作探针', probes:'五个 · 探针 0.2', fine:'五个 · 探针 0.1', sparse:'五个 · 探针 0.4',
-  house0:'整屋 · LOD 0', house1:'整屋 · LOD 1', house2:'整屋 · LOD 2', screen:'参考 · 屏幕均值'
+  screen:'屏幕参考', lod0:'VGI · LOD 0 · 1596 顶点', lod1:'VGI · LOD 1 · 432 顶点', lod2:'VGI · LOD 2 · 108 顶点'
 };
 const [a,b] = document.querySelectorAll('select');
 const figure = document.querySelector('figure');
@@ -45,7 +44,7 @@ for (const select of [a,b]) {
   for (const [key,label] of Object.entries(options)) select.add(new Option(label,key));
   select.onchange = show;
 }
-b.value = 'authored';
+b.value = 'lod0';
 function show() {
   const suffix = giOnly.checked ? '-gi.png' : '.png';
   document.querySelector('#first').src = a.value + suffix;

@@ -75,28 +75,6 @@ Shader "SSVGI/PrototypeSurface"
         }
         Pass
         {
-            Name "VertexGI"
-            Tags { "LightMode"="SSVGIVertexGI" }
-            ZTest Equal
-            ZWrite Off
-            Blend One One
-            ColorMask RGB
-            HLSLPROGRAM
-            #pragma target 4.5
-            #pragma vertex VertGI
-            #pragma fragment FragGI
-            #include "SSVGIVertexHistory.hlsl"
-
-            float4 FragGI(GIVaryings input) : SV_Target
-            {
-                float weight = input.color.w;
-                float3 mean = input.color.rgb / max(weight, 0.00001);
-                return float4(mean * smoothstep(0, 0.5, weight) * (_SSVGIDisplay.w < 0 ? 1 : _SSVGIDisplay.w), 0);
-            }
-            ENDHLSL
-        }
-        Pass
-        {
             Name "ProbeGI"
             Tags { "LightMode"="SSVGIProbeGI" }
             ZTest Equal
@@ -108,36 +86,6 @@ Shader "SSVGI/PrototypeSurface"
             #pragma vertex VertProbe
             #pragma fragment FragProbeGI
             #include "SSVGIProbeHistory.hlsl"
-            ENDHLSL
-        }
-        Pass
-        {
-            Name "StaticOwner"
-            Tags { "LightMode"="SSVGIStaticOwner" }
-            ZTest Equal
-            ZWrite Off
-            Blend Off
-            HLSLPROGRAM
-            #pragma target 4.5
-            #pragma vertex VertStaticOwner
-            #pragma fragment FragStaticOwner
-            #include "Assets/Mine/Scripts/SSVGIManager/StaticResolve.hlsl"
-            ENDHLSL
-        }
-        Pass
-        {
-            Name "StaticResolve"
-            Tags { "LightMode"="SSVGIStaticResolve" }
-            ZTest Always
-            ZWrite Off
-            Cull Off
-            Blend One One
-            ColorMask RGB
-            HLSLPROGRAM
-            #pragma target 4.5
-            #pragma vertex VertStaticResolve
-            #pragma fragment FragStaticGI
-            #include "Assets/Mine/Scripts/SSVGIManager/StaticResolve.hlsl"
             ENDHLSL
         }
     }
