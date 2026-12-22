@@ -2,6 +2,19 @@
 #ifndef SSVGI_VERTEX_HISTORY_INCLUDED
 #define SSVGI_VERTEX_HISTORY_INCLUDED
 
+struct VGIVertex
+{
+    float4 positionOS;
+    float4 normalOS;
+};
+StructuredBuffer<VGIVertex> _SSVGIVertices;
+struct VGITransform
+{
+    float4x4 toWorld;
+    float4x4 normalToWorld;
+};
+StructuredBuffer<VGITransform> _SSVGITransforms;
+
 struct VertexHistory
 {
     float3 mean;

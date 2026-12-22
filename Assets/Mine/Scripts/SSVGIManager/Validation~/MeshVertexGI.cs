@@ -17,10 +17,13 @@ public static class Script
     static readonly string Output = $"tmp/sessions/{DateTime.Now:yyyy-MM-dd}-meshgi-{Guid.NewGuid().ToString("N").Substring(0,8)}/output/";
     const int Width = 960, Height = 640;
 
-    public static object Main()
+    public static object Main() => Run(false);
+    public static object Blocks() => Run(true);
+
+    static object Run(bool blocks)
     {
         Directory.CreateDirectory(Output);
-        var preview = EditorSceneManager.OpenPreviewScene(Demo + "EmberfallCottage.unity");
+        var preview = EditorSceneManager.OpenPreviewScene(Demo + (blocks ? "BlockLab.unity" : "EmberfallCottage.unity"));
         var oldPipeline = QualitySettings.renderPipeline;
         var oldActive = RenderTexture.active;
         var target = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
@@ -43,6 +46,15 @@ public static class Script
                 throw new InvalidOperationException("SingleCameraRequest unsupported.");
 
             var report = new System.Text.StringBuilder();
+            Color[] baseline = null;
+            float sceneIntensity = manager.intensity;
+            if (blocks)
+            {
+                CheckBlocks();
+                File.WriteAllText(Output + "results.txt", report.ToString());
+                WritePreview(Output, true);
+                return report.ToString();
+            }
             var receiver = manager.receivers.Single();
             var renderer = receiver.GetComponent<MeshRenderer>();
             var original = receiver.sharedMesh;
@@ -69,7 +81,7 @@ public static class Script
             manager.vertexUpdateRate = SSVGIManager.VertexUpdateRate.EveryFrame;
             manager.display = Mode.BaseOnly;
             Render(2);
-            var baseline = Read();
+            baseline = Read();
             Save("courtyard", sceneImage);
             renderer.sharedMaterial = marker;
             Render(1);
@@ -198,6 +210,114 @@ public static class Script
                     $"{Error(mask):F6}/{Error(flat):F6}/{Error(corners):F6}, dark excess {excess:F6}, temporal RMS {Math.Sqrt(noise):F6}");
             }
 
+            void CheckBlocks()
+            {
+                var filters = manager.receivers;
+                var all = roots.SelectMany(o => o.GetComponentsInChildren<MeshFilter>()).ToArray();
+                if (!SystemInfo.supportsInstancing || filters.Length != all.Length || !all.All(filters.Contains)
+                    || filters.Select(f => f.sharedMesh).Distinct().Count() != 1)
+                    throw new Exception("Expected every visible block to instance the same mesh.");
+                int n = filters[0].sharedMesh.vertexCount;
+                int Index(string name) => Array.FindIndex(filters, f => f.name == name);
+                var west = Index("West");
+                var east = Index("East");
+                var amber = filters[Index("Amber panel")].GetComponent<MeshRenderer>();
+                var ice = filters[Index("Ice panel")].GetComponent<MeshRenderer>();
+                var lights = roots.SelectMany(o => o.GetComponentsInChildren<Light>()).Where(l => l.type == LightType.Point).ToArray();
+                if (lights.Length != 2 || !amber.sharedMaterial.IsKeywordEnabled("_EMISSION") ||
+                    !ice.sharedMaterial.IsKeywordEnabled("_EMISSION"))
+                    throw new Exception("Missing emitter or point light");
+                report.AppendLine($"{Output} {SystemInfo.graphicsDeviceType} {Width}x{Height}");
+                Vector3[] Capture(string label, bool log = false)
+                {
+                    manager.display = Mode.BaseOnly;
+                    Render(2);
+                    baseline = Read();
+                    manager.display = Mode.VertexGI;
+                    manager.ResetHistory();
+                    Render(48);
+                    Save(label, Read());
+                    var history = History();
+                    if (manager.BatchCount != 1 || manager.SharedVertexCount != n || history.Length != n * filters.Length)
+                        throw new Exception("Instanced geometry or slot count mismatch");
+                    var means = new Vector3[filters.Length];
+                    for (int i = 0; i < filters.Length; i++)
+                    {
+                        var hits = history.Skip(i*n).Take(n).Where(v => v.count > 0).ToArray();
+                        if (hits.Length == 0) throw new Exception("No observations on " + filters[i].name);
+                        means[i] = hits.Aggregate(Vector3.zero, (sum,v) => sum + v.mean) / hits.Length;
+                        if (log) report.AppendLine($"{filters[i].name} {hits.Length}/{n} RGB {means[i].ToString("F4")}");
+                    }
+                    return means;
+                }
+
+                var initial = Capture("vertex", true);
+                if (initial[west].x <= initial[west].z || initial[east].z <= initial[east].x)
+                    throw new Exception("Unexpected warm/cool GI");
+                manager.display = Mode.VertexDistribution;
+                manager.vertexRadius = .8f;
+                Render(1);
+                var dots = Read();
+                if (dots.Count(c => c.g > .65f && c.b > .55f && c.r < .2f) < 1000)
+                    throw new Exception("Missing vertex overlay");
+                Save("dots", dots);
+                manager.display = Mode.ScreenTemporal;
+                Render(48);
+                Save("screen", Read());
+
+                // Known colors let us compare a single instance against the same pixels in a batch.
+                manager.display = Mode.VertexGI;
+                manager.input = SSVGIManager.InputMode.KnownColors;
+                manager.intensity = 1;
+                Render(8);
+                var known = Read();
+                Save("known", known);
+                var before = History();
+                filters[west].transform.position += Vector3.right * .1f;
+                Render(1);
+                var moved = History();
+                if (moved.Skip(west*n).Take(n).Max(v=>v.count) != 1 ||
+                    moved.Skip(east*n).Take(n).Max(v=>v.count) != 9 ||
+                    !before.Skip(west*n).Take(n).Any(v=>v.mean.x > .79f) ||
+                    !before.Skip(east*n).Take(n).Any(v=>v.mean.z > .79f))
+                    throw new Exception("Instances share a history range or reset each other");
+                filters[west].transform.position -= Vector3.right * .1f;
+                foreach (int index in new[] { west, east })
+                {
+                    manager.receivers = new[] { filters[index] };
+                    Render(8);
+                    var single = Read();
+                    var pixels = Enumerable.Range(0, single.Length).Where(i =>
+                        (single[i]-baseline[i]).grayscale > .15f).ToArray();
+                    int matches = pixels.Count(i => Mathf.Abs((known[i]-single[i]).grayscale) < .002f);
+                    if (pixels.Length < 500 || matches < pixels.Length * .99f)
+                        throw new Exception($"Batch and single disagree on {filters[index].name} {matches}/{pixels.Length}");
+                    report.AppendLine($"{filters[index].name} instanced vs single {matches}/{pixels.Length} pixels");
+                }
+                manager.receivers = filters;
+                manager.input = SSVGIManager.InputMode.DiffuseGI;
+                manager.intensity = sceneIntensity;
+                (amber.sharedMaterial, ice.sharedMaterial) = (ice.sharedMaterial, amber.sharedMaterial);
+                (lights[0].color, lights[1].color) = (lights[1].color, lights[0].color);
+                var swapped = Capture("swapped");
+                if (swapped[west].z <= swapped[west].x || swapped[east].x <= swapped[east].z)
+                    throw new Exception("Swapping emitters failed to reverse colors");
+                foreach (var l in lights) l.enabled = false;
+                foreach (var panel in new[] { amber, ice })
+                {
+                    var dark = new Material(panel.sharedMaterial);
+                    temporary.Add(dark);
+                    dark.DisableKeyword("_EMISSION");
+                    panel.sharedMaterial = dark;
+                }
+                var off = Capture("off");
+                report.AppendLine($"Swapped West/East {swapped[west].ToString("F4")} / {swapped[east].ToString("F4")}");
+                report.AppendLine($"Lights off West/East {off[west].ToString("F4")} / {off[east].ToString("F4")}");
+                if (off[west].magnitude >= initial[west].magnitude || off[east].magnitude >= initial[east].magnitude)
+                    throw new Exception("Missing light-off response");
+                report.AppendLine($"One batch, {n} shared vertices, {filters.Length*n} slots. Motion reset isolated.");
+            }
+
             void CheckQuad()
             {
                 const float r = 1.005f;
@@ -294,7 +414,8 @@ public static class Script
                     png.SetPixels(result.Select(c => c.gamma).ToArray());
                     png.Apply(false, false);
                     File.WriteAllBytes(Output + label + ".png", png.EncodeToPNG());
-                    png.SetPixels(result.Select((c,i) => ((c - baseline[i]) * 6).gamma).ToArray());
+                    if (label != "dots")
+                        png.SetPixels(result.Select((c,i) => ((c - baseline[i]) * (blocks ? 2 : 6)).gamma).ToArray());
                     png.Apply(false, false);
                     File.WriteAllBytes(Output + label + "-gi.png", png.EncodeToPNG());
                 }
@@ -324,24 +445,34 @@ public static class Script
     // ════════════════════════════════════════════════════════════
     //  单文件对照页 — 预览器可能只提供 HTML，所有图片和数值随页交付
     // ════════════════════════════════════════════════════════════
-    static void WritePreview(string directory)
+    static void WritePreview(string directory, bool blocks = false)
     {
         const string template = "Assets/Mine/Scripts/SSVGIManager/Validation~/MeshVertexGI.html";
-        var html = File.ReadAllText(template);
-        var frames = new HashSet<string>();
-        html = System.Text.RegularExpressions.Regex.Replace(html, "data-frame=\"([a-z0-9-]+)\"", match =>
+        string[] names = blocks ? new[] { "vertex", "dots", "screen", "swapped", "off", "known" }
+            : new[] { "screen", "mesh30", "mesh15", "mesh50", "temporal", "courtyard" };
+        string[] labels = blocks ? new[] { "顶点 GI", "顶点分布", "屏幕时域", "冷暖互换", "关闭彩灯", "已知颜色" }
+            : new[] { "屏幕参考", "顶点 · 0.30 米", "顶点 · 0.15 米", "顶点 · 0.50 米", "屏幕时域", "场景默认效果" };
+        var images = new System.Text.StringBuilder();
+        foreach (var suffix in new[] { "", "-gi" })
+        for (int i = 0; i < names.Length; i++)
         {
-            string name = match.Groups[1].Value;
+            string name = names[i] + suffix;
             byte[] png = File.ReadAllBytes(Path.Combine(directory, name + ".png"));
-            if (!frames.Add(name) || png.Length < 24 || png[0] != 137 || png[1] != 80 || png[2] != 78 || png[3] != 71)
-                throw new InvalidDataException("Duplicate or invalid preview frame " + name);
-            return match.Value + " src=\"data:image/png;base64," + Convert.ToBase64String(png) + "\"";
-        });
-        if (frames.Count != 12 || !html.Contains("{{results}}"))
-            throw new InvalidDataException("Incomplete VGI preview template");
+            if (png.Length < 24 || png[0] != 137 || png[1] != 80 || png[2] != 78 || png[3] != 71)
+                throw new InvalidDataException("Invalid preview frame " + name);
+            string side = suffix.Length != 0 ? "" : i == 0 ? "left" : i == 1 ? "right" : "";
+            images.AppendLine($"<img class='{side}' data-frame='{name}' alt='{labels[i]}' src='data:image/png;base64,{Convert.ToBase64String(png)}'>");
+        }
         string results = File.ReadAllText(Path.Combine(directory, "results.txt"));
-        File.WriteAllText(Path.Combine(directory, "index.html"),
-            html.Replace("{{results}}", System.Net.WebUtility.HtmlEncode(results)));
+        var html = File.ReadAllText(template)
+            .Replace("{{title}}", blocks ? "方块实验室 · 实例化 VGI" : "静态小屋 · 漫反射 GI 对照")
+            .Replace("{{scale}}", blocks ? "2" : "6")
+            .Replace("{{description}}", blocks
+                ? "青色表示已观测，橙色表示缺测或过期。顶点分布始终保留底图。冷暖互换同时交换点光源与灯板，关闭彩灯保留主光。光照对照取第 48 帧。"
+                : "屏幕参考为第 13 至 44 帧均值。场景默认效果取第 48 帧，强度 2.65。其余对照取第 12 帧，强度 1。仅石庭接收顶点 GI。")
+            .Replace("{{results}}", System.Net.WebUtility.HtmlEncode(results))
+            .Replace("{{images}}", images.ToString());
+        File.WriteAllText(Path.Combine(directory, "index.html"), html);
     }
 
     // Offline fixture only. The two stone seats are cut into the floor topology.

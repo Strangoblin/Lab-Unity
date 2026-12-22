@@ -9,7 +9,7 @@ namespace Mine.SSVGI
     {
         readonly ComputeShader _gatherShader;
         readonly Material _display;
-        readonly int _gatherKernel, _displayPass, _diffusePass;
+        readonly int _gatherKernel, _displayPass, _diffusePass, _dimPass, _dotPass;
 
         public SSGIVertexPass(ComputeShader gatherShader, Material display)
         {
@@ -18,6 +18,8 @@ namespace Mine.SSVGI
             _display.enableInstancing = SystemInfo.supportsInstancing;
             _gatherKernel = gatherShader.FindKernel("Gather");
             _displayPass = display.FindPass("VertexGI");
+            _dimPass = display.FindPass("DimScene");
+            _dotPass = display.FindPass("VertexDistribution");
             _diffusePass = display.FindPass("VertexDiffuse");
         }
 
@@ -69,7 +71,8 @@ namespace Mine.SSVGI
         sealed class DrawData
         {
             public Material material;
-            public int pass;
+            public int pass, dimPass;
+            public float radius;
             public GraphicsBuffer history;
             public VGIReceiverGeometry geometry;
             public int mask;
@@ -168,13 +171,21 @@ namespace Mine.SSVGI
             TextureHandle target = default)
         {
             bool diffuse = target.IsValid();
-            int passIndex = diffuse ? _diffusePass : _displayPass;
+            bool dots = !diffuse && manager.display == SSVGIManager.DisplayMode.VertexDistribution;
+            int passIndex = diffuse ? _diffusePass : dots ? _dotPass : _displayPass;
             if (passIndex < 0)
                 return;
             using var builder = graph.AddRasterRenderPass<DrawData>(
                 diffuse ? "DiffuseGI.VertexResolve" : "SSVGI.DrawReceivers", out var data);
             data.material = _display;
             data.pass = passIndex;
+            data.dimPass = dots ? _dimPass : -1;
+            data.radius = manager.vertexRadius;
+            if (dots)
+            {
+                builder.UseBuffer(graph.ImportBuffer(manager.Geometry.Vertices), AccessFlags.Read);
+                builder.UseBuffer(graph.ImportBuffer(manager.Geometry.Transforms), AccessFlags.Read);
+            }
             data.history = cameraHistory.vertices;
             data.geometry = manager.Geometry;
             data.mask = cameraHistory.camera.cullingMask;
@@ -189,6 +200,14 @@ namespace Mine.SSVGI
                 var properties = new MaterialPropertyBlock();
                 properties.SetBuffer("_SSVGIHistory", pass.history);
                 properties.SetVector("_SSVGIDisplay", pass.display);
+                if (pass.dimPass >= 0)
+                {
+                    ctx.cmd.DrawProcedural(Matrix4x4.identity, pass.material, pass.dimPass,
+                        MeshTopology.Triangles, 3, 1);
+                    properties.SetBuffer("_SSVGIVertices", pass.geometry.Vertices);
+                    properties.SetBuffer("_SSVGITransforms", pass.geometry.Transforms);
+                    properties.SetFloat("_SSVGIRadius", pass.radius);
+                }
                 var batches = pass.geometry.Batches;
                 for (int i = 0; i < batches.Count; i++)
                 {
@@ -196,7 +215,15 @@ namespace Mine.SSVGI
                     if (!batch.Visible(pass.mask))
                         continue;
                     properties.SetInteger("_SSVGIVertexCount", batch.stride);
-                    if (pass.material.enableInstancing && batch.matrices.Length > 1)
+                    if (pass.dimPass >= 0)
+                    {
+                        properties.SetInteger("_SSVGIMeshBase", batch.firstVertex);
+                        properties.SetInteger("_SSVGIInstanceBase", batch.firstInstance);
+                        properties.SetInteger("_SSVGIHistoryBase", batch.firstHistory);
+                        ctx.cmd.DrawProcedural(Matrix4x4.identity, pass.material, pass.pass,
+                            MeshTopology.Triangles, batch.stride * batch.matrices.Length * 6, 1, properties);
+                    }
+                    else if (pass.material.enableInstancing && batch.matrices.Length > 1)
                     {
                         properties.SetInteger("_SSVGIHistoryBase", batch.firstHistory);
                         ctx.cmd.DrawMeshInstanced(batch.mesh, 0, pass.material, pass.pass,

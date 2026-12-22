@@ -118,7 +118,7 @@ namespace Mine.SSVGI
                 bool known = manager.input == SSVGIManager.InputMode.KnownColors;
                 if (screen && known)
                     return;
-                bool diagnostics = known || manager.display == SSVGIManager.DisplayMode.Samples ||
+                bool diagnostics = known || manager.display == SSVGIManager.DisplayMode.VertexDistribution || manager.display == SSVGIManager.DisplayMode.Samples ||
                     manager.display == SSVGIManager.DisplayMode.Age;
 
                 if (cameraHistory.previousDisplay != manager.display || cameraHistory.frame == 1)

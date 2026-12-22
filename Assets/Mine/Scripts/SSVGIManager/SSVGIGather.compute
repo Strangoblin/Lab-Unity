@@ -2,18 +2,6 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "SSVGIVertexHistory.hlsl"
 
-struct VGIVertex
-{
-    float4 positionOS;
-    float4 normalOS;
-};
-StructuredBuffer<VGIVertex> _SSVGIVertices;
-struct VGITransform
-{
-    float4x4 toWorld;
-    float4x4 normalToWorld;
-};
-StructuredBuffer<VGITransform> _SSVGITransforms;
 uint _SSVGIInstanceBase, _SSVGIMeshBase, _SSVGIHistoryBase, _SSVGIInstanceCount;
 
 RWStructuredBuffer<VertexHistory> _SSVGIHistory;

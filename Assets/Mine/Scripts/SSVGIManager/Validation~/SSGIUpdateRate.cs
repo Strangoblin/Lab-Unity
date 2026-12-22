@@ -16,10 +16,13 @@ public static class Script
 {
     const string Demo = "Assets/Mine/Scripts/SSVGIManager/Demo/";
 
-    public static object Main()
+    public static object Main() => Run("EmberfallCottage.unity");
+    public static object Blocks() => Run("BlockLab.unity");
+
+    static object Run(string sceneName)
     {
         var originalPipeline = QualitySettings.renderPipeline;
-        var scene = EditorSceneManager.OpenPreviewScene(Demo + "EmberfallCottage.unity");
+        var scene = EditorSceneManager.OpenPreviewScene(Demo + sceneName);
         SSGIFeature feature = null;
         UniversalRendererData renderer = null;
         UniversalRenderPipelineAsset pipeline = null;
@@ -136,19 +139,26 @@ public static class Script
             var screen = Capture(Output.Screen);
             var vertex = Capture(Output.Vertex);
             var hybrid = Capture(Output.Hybrid);
+            // In a fully bound scene there may be no fallback pixels at all.
+            // Omit the floor in the preview only to exercise a known fallback region.
+            var receivers = manager.receivers;
+            var partial = receivers.Where(f => f.name != "Floor").ToArray();
+            manager.receivers = partial;
+            var partialVertex = partial.Length == receivers.Length ? vertex : Capture(Output.Vertex);
+            var partialHybrid = partial.Length == receivers.Length ? hybrid : Capture(Output.Hybrid);
+            manager.receivers = receivers;
             int lit = 0, fallback = 0;
             for (int i = 0; i < vertex.Length; i++)
             {
-                if (Delta(vertex[i], screen[i]) < .005f)
-                    continue;
-                if (Delta(vertex[i], baseline[i]) > .005f && Delta(hybrid[i], vertex[i]) < .001f)
+                if (Delta(vertex[i], screen[i]) >= .005f && Delta(vertex[i], baseline[i]) > .005f && Delta(hybrid[i], vertex[i]) < .001f)
                     lit++;
-                if (Delta(vertex[i], baseline[i]) < .001f && Delta(hybrid[i], screen[i]) < .001f)
+                if (Delta(partialVertex[i], screen[i]) >= .005f && Delta(partialVertex[i], baseline[i]) < .001f &&
+                    Delta(partialHybrid[i], screen[i]) < .001f)
                     fallback++;
             }
             if (lit < 500 || fallback < 500)
                 throw new Exception($"Unexpected Hybrid output: lit {lit}, fallback {fallback}");
-            return $"Hybrid matched Vertex on {lit} lit pixels and Screen on {fallback} fallback pixels";
+            return $"Hybrid matched Vertex on {lit} lit pixels and Screen on {fallback} fallback pixels ({receivers.Length - partial.Length} deliberately omitted)";
         }
         finally
         {

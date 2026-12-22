@@ -10,7 +10,7 @@ namespace Mine.SSVGI
     [ExecuteAlways, DisallowMultipleComponent]
     public sealed class SSVGIManager : MonoBehaviour
     {
-        public enum DisplayMode { VertexGI, ScreenTemporal, ScreenCurrent, BaseOnly, Samples, Age }
+        public enum DisplayMode { VertexGI, ScreenTemporal, ScreenCurrent, BaseOnly, Samples, Age, VertexDistribution }
         public enum InputMode { DiffuseGI, KnownColors }
         public enum VertexUpdateRate { EveryFrame = 1, Every2Frames = 2, Every4Frames = 4 }
 
@@ -20,6 +20,8 @@ namespace Mine.SSVGI
         public MeshFilter[] receivers = Array.Empty<MeshFilter>();
         [Header("Display")]
         public DisplayMode display = DisplayMode.VertexGI;
+        [Tooltip("Vertex Distribution dot radius in pixels. Cyan = observed, amber = missing or expired.")]
+        [Range(.5f, 4)] public float vertexRadius = 1.2f;
         public InputMode input = InputMode.DiffuseGI;
         [Header("Diffuse GI")]
         [Min(0)] public float intensity = 1;
