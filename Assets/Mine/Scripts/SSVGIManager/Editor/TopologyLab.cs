@@ -65,19 +65,28 @@ namespace Mine.SSVGI.Editor
         }
 
         public static VGIPointLayout Generate(int id, Sampling mode, out SurfacePointBaker.Analysis trace)
+            => Generate(id,mode,Budget[id],out trace);
+
+        public static VGIPointLayout Generate(int id, Sampling mode, int budget, out SurfacePointBaker.Analysis trace)
         {
             var source = Strip(id);
-            try { return SurfacePointBaker.Bake(source, Vector3.one, Spacing, Names[id], mode, Budget[id], out trace); }
+            try { return SurfacePointBaker.Bake(source, Vector3.one, Spacing, Names[id], mode, budget, out trace); }
             finally { Object.DestroyImmediate(source); }
         }
 
         [MenuItem("Tools/SSVGI/Create Topology Lab")]
         public static void Create() => Debug.Log(Build());
 
-        public static string Build()
+        [MenuItem("Tools/SSVGI/Create Direct Topology Lab")]
+        public static void CreateDirect() => Debug.Log(Build(Sampling.Direct));
+
+        public static string Build() => Build(Sampling.Weighted);
+
+        static string Build(Sampling mode)
         {
-            string path = AssetDatabase.GenerateUniqueAssetPath(Demo + "TopologyLab.unity");
-            string asset = AssetDatabase.GenerateUniqueAssetPath(Demo + "TopologyLab.asset");
+            string stem = mode==Sampling.Direct ? "DirectTopologyLab" : "TopologyLab";
+            string path = AssetDatabase.GenerateUniqueAssetPath(Demo + stem + ".unity");
+            string asset = AssetDatabase.GenerateUniqueAssetPath(Demo + stem + ".asset");
             if (!AssetDatabase.CopyAsset(Demo + "PointLab.unity", path))
                 throw new InvalidOperationException("Cannot copy PointLab.");
             var previous = SceneManager.GetActiveScene();
@@ -89,7 +98,7 @@ namespace Mine.SSVGI.Editor
                 string[] old = { "Box", "Sphere", "Cylinder", "Capsule" };
                 for (int i = 0; i < Names.Length; i++)
                 {
-                    var layout = Generate(i, Sampling.Weighted, out _);
+                    var layout = Generate(i, mode, out _);
                     if (i == 0) AssetDatabase.CreateAsset(layout, asset);
                     else AssetDatabase.AddObjectToAsset(layout, asset);
                     AssetDatabase.AddObjectToAsset(layout.mesh, asset);

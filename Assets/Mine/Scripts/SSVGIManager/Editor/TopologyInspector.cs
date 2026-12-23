@@ -8,10 +8,15 @@ namespace Mine.SSVGI.Editor
     /// <summary>Unroll the four test strips by arc length for inspection only. No UV data enters the bake.</summary>
     public sealed class TopologyInspector : EditorWindow
     {
-        public enum Layer { Mesh, Paths, Distance, Importance, InitialRegions, FinalRegions, Order, Points }
+        public enum Layer { Mesh, Paths, Distance, Importance, InitialRegions, FinalRegions, Order, Points, Confidence, Residual }
+        static readonly Sampling[] Methods = {Sampling.Geodesic,Sampling.Weighted,Sampling.Direct};
+        static readonly Layer[] GraphLayers = {Layer.Mesh,Layer.Paths,Layer.Distance,Layer.Importance,Layer.InitialRegions,Layer.FinalRegions,Layer.Order,Layer.Points};
+        static readonly Layer[] DirectLayers = {Layer.Mesh,Layer.Points,Layer.Order,Layer.Importance,Layer.Confidence,Layer.Residual,Layer.Distance,Layer.FinalRegions};
         int _shape = 1;
-        Layer _layer = Layer.Paths;
-        bool _weighted = true;
+        Layer _layer = Layer.Points;
+        int _method = 2;
+        SurfacePointBaker.Analysis _trace;
+        Vector3[] _points;
         Texture2D _map;
 
         [MenuItem("Tools/SSVGI/Topology Inspector")]
@@ -28,16 +33,29 @@ namespace Mine.SSVGI.Editor
         {
             EditorGUI.BeginChangeCheck();
             _shape = EditorGUILayout.Popup("Source", _shape, TopologyLab.Names);
-            _layer = (Layer)EditorGUILayout.EnumPopup("Layer",_layer);
-            _weighted = EditorGUILayout.Toggle("Weighted",_weighted);
-            if (EditorGUI.EndChangeCheck() || !_map)
+            _method = EditorGUILayout.Popup("Sampling",_method,new[] {"Geodesic","Weighted","Direct"});
+            bool bake = EditorGUI.EndChangeCheck() || _trace == null;
+            bool direct = Methods[_method] == Sampling.Direct;
+            var layers = direct ? DirectLayers : GraphLayers;
+            if (!layers.Contains(_layer)) _layer = Layer.Points;
+            EditorGUI.BeginChangeCheck();
+            _layer = layers[EditorGUILayout.Popup("Layer",System.Array.IndexOf(layers,_layer),
+                layers.Select(l=>ObjectNames.NicifyVariableName(l.ToString())).ToArray())];
+            if (EditorGUI.EndChangeCheck() || bake || !_map)
             {
                 ReleaseMap();
-                var layout = TopologyLab.Generate(_shape, _weighted ? Sampling.Weighted : Sampling.Geodesic, out var trace);
-                try { _map = Plot(_shape,_layer,trace,layout.positions); }
-                finally { DestroyImmediate(layout.mesh); DestroyImmediate(layout); }
+                if (bake)
+                {
+                    var layout = TopologyLab.Generate(_shape,Methods[_method],out _trace);
+                    _points = layout.positions;
+                    DestroyImmediate(layout.mesh);
+                    DestroyImmediate(layout);
+                }
+                _map = Plot(_shape,_layer,_trace,_points);
             }
-            EditorGUILayout.HelpBox("横轴为截面弧长，纵轴为高度。A 青、B 橙、C 白。距离和密度从暗到亮，Order 从青到橙。仅分析原型数据，不改变当前场景。",MessageType.Info);
+            EditorGUILayout.HelpBox(direct
+                ? "横轴为截面弧长。Order 按生成顺序从青到橙。Confidence 越亮两组射线越一致，Residual 越红表示 SH9 插值误差越大。仅分析物体空间。"
+                : "横轴为截面弧长，纵轴为高度。A 青、B 橙、C 白。距离和密度从暗到亮，Order 从青到橙。仅分析原型数据，不改变当前场景。",MessageType.Info);
             var rect = GUILayoutUtility.GetRect(20,20,GUILayout.ExpandWidth(true),GUILayout.ExpandHeight(true));
             GUI.DrawTexture(rect,_map,ScaleMode.ScaleToFit);
         }
@@ -114,15 +132,17 @@ namespace Mine.SSVGI.Editor
                 for (int i=0; i<trace.nodes.Length; i++)
                 {
                     Color c = layer switch {
-                        Layer.Distance => Color.Lerp(ink,mint,trace.distance[i]/max),
+                        Layer.Distance => Color.Lerp(ink,mint,trace.distance[i]/Mathf.Max(max,1e-6f)),
+                        Layer.Confidence => Color.Lerp(ink,mint,trace.confidence[i]),
+                        Layer.Residual => Color.Lerp(ink,new Color(1,.25f,.18f),trace.residual[i]/.35f),
                         Layer.Importance => Color.Lerp(new Color(.09f,.23f,.34f),orange,(trace.importance[i]-1)/.75f),
                         Layer.InitialRegions => colors[trace.region[i]]*.58f,
                         _ => Color.HSVToRGB((trace.owner[i]*.618034f)%1,.62f,.57f)
                     };
-                    Dot(Map(trace.nodes[i]),16,c,true);
+                    Dot(Map(trace.nodes[i]),trace.confidence==null ? 16 : 36,c,true);
                 }
             }
-            if (layer == Layer.Paths || layer == Layer.InitialRegions || layer == Layer.Distance)
+            if (trace.landmarks != null && (layer == Layer.Paths || layer == Layer.InitialRegions || layer == Layer.Distance))
                 for (int i=0; i<3; i++)
                 {
                     var p = Map(trace.original[trace.landmarks[i]]);
@@ -133,7 +153,7 @@ namespace Mine.SSVGI.Editor
                 for (int i=0; i<points.Length; i++)
                 {
                     bool order = layer == Layer.Order;
-                    var p = Map(order ? trace.nodes[trace.seeds[i]] : points[i]);
+                    var p = Map(order && trace.seeds!=null ? trace.nodes[trace.seeds[i]] : points[i]);
                     Dot(p,6,ink);
                     Dot(p,4,order ? Color.Lerp(mint,orange,i/(float)points.Length) : Color.white);
                 }

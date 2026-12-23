@@ -20,6 +20,11 @@ public static class Script
     static readonly string Root = $"tmp/sessions/{DateTime.Now:yyyy-MM-dd}-pointlab-{Guid.NewGuid():N}/output/";
     static string Output;
     static readonly StringBuilder Report = new();
+    static Color[] matchedInput;
+    static readonly Color[][] sideInputs = new Color[2][];
+    static readonly StringBuilder SideSummary = new();
+    static readonly StringBuilder Summary = new();
+    static readonly List<float> TransferErrors = new();
 
     public static object Main() => Run(false);
     public static object Coarse() => Run(true);
@@ -77,6 +82,10 @@ summary{cursor:pointer}pre{overflow:auto;font-size:13px}details{margin-top:1em;b
 
     public static object Topology()
     {
+        matchedInput = null;
+        Array.Clear(sideInputs,0,sideInputs.Length);
+        SideSummary.Clear();
+        Summary.Clear();
         var results = new StringBuilder();
         var html = new StringBuilder(@"<!doctype html><html lang='zh-CN'><meta charset='utf-8'>
 <meta name='viewport' content='width=device-width,initial-scale=1'><title>TopologyLab · 从网格生成 GI 点</title>
@@ -86,10 +95,12 @@ b{color:#43e6c7}p{color:#b9c9dc}h2{margin:1.5em 0 .25em}section{display:grid;gap
 figure{margin:0;overflow:hidden;border-radius:9px;background:#142539;cursor:zoom-in}
 figcaption,summary{padding:.6em 1em}img{display:block;width:100%;height:auto}
 figure:focus{grid-column:1/-1;outline:2px solid #43e6c7}pre{overflow:auto;font-size:13px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:.55em;border-bottom:1px solid #25435a}td:first-child,th:first-child{text-align:left;color:#43e6c7}
 @media(max-width:720px){section{grid-template-columns:1fr}}</style><body>
 <b>SSVGI　 /　 TOPOLOGY LAB</b><h1>网格如何决定 GI 点的位置</h1>
 <p>所有图使用同一组测试网格。四个接收面从左至右为平面 A、折面、波面、平面 B，点预算为 64、136、104、64。两端平面仅改变对角线。点击图片可放大。</p>");
-        foreach (var strategy in new[] {Sampling.Chord, Sampling.Geodesic, Sampling.Weighted})
+        var strategies = new[] {Sampling.Chord, Sampling.Geodesic, Sampling.Weighted, Sampling.Direct};
+        foreach (var strategy in strategies)
         {
             results.AppendLine(Run(false, strategy).ToString());
             if (!File.ReadAllBytes(Root+"Chord/screen.png").SequenceEqual(File.ReadAllBytes(Output+"screen.png")))
@@ -101,11 +112,17 @@ figure:focus{grid-column:1/-1;outline:2px solid #43e6c7}pre{overflow:auto;font-s
             html.Append($"<figure tabindex='0'><figcaption>{title}</figcaption><img alt='{title}' src='data:image/png;base64,{Convert.ToBase64String(bytes)}'></figure>");
         }
         void Image(string name, string title) => Figure(title,File.ReadAllBytes(Root+name+".png"));
-        html.Append("<h2>固定机位 · 屏幕输入与加权重建</h2><p>1080 × 720，Metal。输入为前八帧均值，片元输出用第八帧历史。两图只显示四块接收面，增益均为 3 倍。</p><section>");
-        Image("Weighted/input","SSGI 输入");
-        Image("Weighted/frag","加权图距离 · 片元输出");
+        html.Append("<h2>同预算重建误差</h2><p>前两列是物体空间独立表面位置的 SH9 向量误差，按面积求均方根。MAE 为屏幕输入与片元输出的线性灰度平均绝对差。两项越低越好，量纲不同。覆盖缺失分别统计几何空洞和无有效历史的像素。</p>");
+        html.Append("<table><tr><th>方法</th><th>折面 SH9</th><th>波面 SH9</th><th>MAE</th><th>覆盖缺失</th></tr>").Append(Summary).Append("</table>");
+        html.Append("<h2>同一份点位 · 左右斜视复测</h2><p>预览相机左右平移 2.4 m 后看向原目标。每次清空历史，再采集八帧。每列独立核对四组输入。</p>");
+        html.Append("<table><tr><th>方法</th><th>左视 MAE</th><th>覆盖缺失</th><th>右视 MAE</th><th>覆盖缺失</th></tr>").Append(SideSummary).Append("</table>");
+        html.Append("<h2>固定机位 · 屏幕输入与重建</h2><p>1080 × 720，Metal。四组输入的浮点回读逐像素一致。输入为前八帧均值，片元输出用第八帧历史。只显示四块接收面，增益均为 3 倍。</p><section>");
+        Image("Direct/input","SSGI 输入");
+        Image("Direct/frag","Direct · 直接生成");
+        Image("Geodesic/frag","Geodesic · 细分");
+        Image("Weighted/frag","Weighted · 加权细分");
         html.Append("</section><h2>折面 · 沿截面弧长展开</h2><p>中央为凹槽底部。A 青、B 橙、C 白。距离从暗到亮，权重从蓝到橙。区域图中的白点是最后选出的表面代表点。展开只用于读图。</p><section>");
-        foreach (var mode in new[] {Sampling.Geodesic,Sampling.Weighted})
+        foreach (var mode in new[] {Sampling.Direct,Sampling.Geodesic,Sampling.Weighted})
         {
             var layout = TopologyLab.Generate(1,mode,out var trace);
             try
@@ -116,7 +133,16 @@ figure:focus{grid-column:1/-1;outline:2px solid #43e6c7}pre{overflow:auto;font-s
                     try { Figure(label,map.EncodeToPNG()); }
                     finally { UnityEngine.Object.DestroyImmediate(map); }
                 }
-                if (mode == Sampling.Geodesic)
+                if (mode == Sampling.Direct)
+                {
+                    Map(TopologyInspector.Layer.Importance,"Direct · SH9 初始权重，蓝至橙为 1 至 1.75");
+                    Map(TopologyInspector.Layer.Confidence,"Direct · 两组射线的一致性，越亮越高");
+                    Map(TopologyInspector.Layer.Order,"Direct · 生成顺序，由青到橙");
+                    Map(TopologyInspector.Layer.Residual,"Direct · SH9 残差，红色为 0.35 以上");
+                    Map(TopologyInspector.Layer.Points,"Direct · 136 点");
+                    Map(TopologyInspector.Layer.Distance,"Direct · 到最近 GI 点的表面距离");
+                }
+                else if (mode == Sampling.Geodesic)
                 {
                     Map(TopologyInspector.Layer.Mesh,"原始网格");
                     Map(TopologyInspector.Layer.Paths,"普通图距离 · 三条特征路径");
@@ -135,14 +161,16 @@ figure:focus{grid-column:1/-1;outline:2px solid #43e6c7}pre{overflow:auto;font-s
             }
             finally { UnityEngine.Object.DestroyImmediate(layout.mesh); UnityEngine.Object.DestroyImmediate(layout); }
         }
-        html.Append("</section><h2>相同预算 · 三种方法</h2><p>青色点有观测，橙色点缺测。绝对差显示增益 3 倍。覆盖数图中红为 0，橙为 1–2，绿为 3–6，蓝为 7–12，紫为 13 以上。</p>");
-        foreach (string mode in new[] {"Chord","Geodesic","Weighted"})
+        html.Append("</section><h2>相同预算 · 四种方法</h2><p>青色点有观测，橙色点缺测。绝对差显示增益 3 倍。覆盖数图中红为 0，橙为 1–2，绿为 3–6，蓝为 7–12，紫为 13 以上。</p>");
+        foreach (var mode in strategies)
         {
             html.Append($"<h3>{mode}</h3><section>");
             Image(mode+"/dots","点位与可见性");
             Image(mode+"/error","与 SSGI 的 RGB 绝对差");
             Image(mode+"/coverage","几何覆盖数");
             Image(mode+"/observed","有观测的点数");
+            Image(mode+"/left","左侧机位 · 片元输出");
+            Image(mode+"/right","右侧机位 · 片元输出");
             html.Append("</section>");
         }
         html.Append($"<h2>原始统计</h2><pre>{results}</pre></body></html>");
@@ -153,18 +181,36 @@ figure:focus{grid-column:1/-1;outline:2px solid #43e6c7}pre{overflow:auto;font-s
     static void PrepareTopology(SSVGIManager manager, Sampling strategy, List<VGIPointLayout> temporary)
     {
         var receivers = new List<MeshFilter>();
+        TransferErrors.Clear();
         for (int i = 0; i < TopologyLab.Names.Length; i++)
         {
             var filter = manager.receivers.Single(f=>f.name == TopologyLab.Names[i]);
             var layout = TopologyLab.Generate(i, strategy, out var trace);
             temporary.Add(layout);
             if (layout.positions.Length != TopologyLab.Budget[i]) throw new Exception("Budget mismatch");
-            if (trace != null)
+            if (strategy==Sampling.Direct)
+            {
+                int prefix = TopologyLab.Budget[i]/2;
+                var lower = TopologyLab.Generate(i,strategy,prefix,out _);
+                try
+                {
+                    if (!lower.positions.SequenceEqual(layout.positions.Take(prefix)) ||
+                        !lower.normals.SequenceEqual(layout.normals.Take(prefix)))
+                        throw new Exception("Unstable LOD prefix");
+                    Report.AppendLine($"{filter.name} prefix {prefix} exact, integration sites {trace.nodes.Length}, avg confidence {trace.confidence.Average():F3}, peak density {trace.importance.Max():F2}, peak distance {trace.maxRadius:F3}");
+                }
+                finally { UnityEngine.Object.DestroyImmediate(lower.mesh); UnityEngine.Object.DestroyImmediate(lower); }
+            }
+            else if (trace != null)
             {
                 if (trace.landmarks.Distinct().Count() != 3 || trace.owner.Distinct().Count() != layout.positions.Length)
                     throw new Exception("Invalid seed partition");
                 Report.AppendLine($"{filter.name} ABC {string.Join(",",trace.landmarks)} AB cost {trace.diameter:F3}, refined {trace.nodes.Length}, peak density {trace.importance.Max():F2}");
             }
+            float rms = SurfacePointBaker.TransferError(layout);
+            if (!float.IsFinite(rms) || ((i==0 || i==3) && rms>.0001f)) throw new Exception("Bad SH9 reference");
+            TransferErrors.Add(rms);
+            Report.AppendLine($"{filter.name} held-out SH9 RMS {rms:F7}");
             if (strategy == Sampling.Weighted)
             {
                 var saved = manager.pointLayouts.Single(a=>a.mesh == filter.sharedMesh);
@@ -251,6 +297,11 @@ figure:focus{grid-column:1/-1;outline:2px solid #43e6c7}pre{overflow:auto;font-s
             Save("base", Capture(Mode.BaseOnly, 2));
             manager.ResetHistory();
             var screen = Capture(Mode.ScreenInput, Frames, true);
+            if (strategy.HasValue)
+            {
+                if (matchedInput==null) matchedInput=screen;
+                else if (!matchedInput.SequenceEqual(screen)) throw new Exception("Float SSGI input changed");
+            }
             manager.ResetHistory();
             var frag = Capture(Mode.FragOutput, Frames);
             Save("screen", screen, 3);
@@ -298,6 +349,7 @@ figure:focus{grid-column:1/-1;outline:2px solid #43e6c7}pre{overflow:auto;font-s
             Report.AppendLine($"Linear grayscale mean input {input/visible:F6}, output {output/visible:F6}, MAE {error/visible:F6}");
             if (strategy.HasValue)
             {
+                Summary.Append($"<tr><td>{strategy}</td><td>{TransferErrors[1]:F5}</td><td>{TransferErrors[2]:F5}</td><td>{error/visible:F6}</td><td>{holes} / {missing}</td></tr>");
                 Save("input",screen.Select((color,i)=>coverage[i].maxColorComponent > .1f ? color : Color.black).ToArray(),3);
                 var all = manager.receivers;
                 foreach (var receiver in all)
@@ -316,6 +368,40 @@ figure:focus{grid-column:1/-1;outline:2px solid #43e6c7}pre{overflow:auto;font-s
                     Report.AppendLine($"{receiver.name} pixels {count}, MAE {e/count:F6}");
                 }
                 manager.receivers = all;
+                // This is the isolated preview camera. Keep the same in-memory bake across poses.
+                var origin = camera.transform.position;
+                var aim = origin+camera.transform.forward*11.2f;
+                SideSummary.Append($"<tr><td>{strategy}</td>");
+                for (int side=0;side<2;side++)
+                {
+                    string label = side==0 ? "left" : "right";
+                    camera.transform.position = origin+Vector3.right*(side==0 ? -2.4f : 2.4f);
+                    camera.transform.LookAt(aim);
+                    manager.ResetHistory();
+                    var source = Capture(Mode.ScreenInput,Frames,true);
+                    if (sideInputs[side]==null) sideInputs[side]=source;
+                    else if (!sideInputs[side].SequenceEqual(source)) throw new Exception("SSGI mismatch at "+label);
+                    manager.ResetHistory();
+                    var result = Capture(Mode.FragOutput,Frames);
+                    var mask = Capture(Mode.PointCoverage);
+                    var seen = Capture(Mode.ObservedCoverage);
+                    int count=0, empty=0, unseen=0;
+                    double mae=0;
+                    for (int i=0;i<mask.Length;i++)
+                    {
+                        if (mask[i].maxColorComponent<.1f) continue;
+                        count++;
+                        if (Red(mask[i])) empty++;
+                        if (Red(seen[i])) unseen++;
+                        mae+=Math.Abs(source[i].grayscale-result[i].grayscale);
+                    }
+                    if (count<W*H/12 || empty>0) throw new Exception($"Invalid {label} coverage {empty}/{count}");
+                    Save(label,result,3);
+                    Save(label+"-input",source,3);
+                    Report.AppendLine($"{label} pixels {count}, geometric holes {empty}, no observation {unseen}, MAE {mae/count:F6}");
+                    SideSummary.Append($"<td>{mae/count:F6}</td><td>{empty} / {unseen}</td>");
+                }
+                SideSummary.Append("</tr>");
             }
             File.WriteAllText(Output + "results.txt", Report.ToString());
             if (visible < W * H / (strategy.HasValue ? 12 : 3) || holes != 0 || !(input > 0 && output > 0))

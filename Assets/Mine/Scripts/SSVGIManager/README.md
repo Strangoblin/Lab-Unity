@@ -4,7 +4,18 @@
 
 打开 [TopologyLab](Demo/TopologyLab.unity)，场景使用加权版。两块 1.62 × 2 m 平面采用相反对角线，中间依次为 20 cm 狭缝折面与波面。四块测试面各用 64、136、104、64 个点。房间和灯板沿用 PointLab。切换 VGI 的 Display 查看光照与点分布，覆盖图见验证报告。
 
-**Tools → SSVGI → Topology Inspector** 可在编辑器中切换测试面和普通或加权图距离。此窗口重新计算样例，不写入场景。横轴按截面弧长展开，仅供读图。
+**Tools → SSVGI → Topology Inspector** 的 Sampling 可切换 Geodesic、Weighted、Direct。此窗口重新计算样例，不写入场景。横轴按截面弧长展开，仅供读图。
+
+### Direct 逐点生成
+
+**Tools → SSVGI → Create Direct Topology Lab** 可另建 Direct 场景与布局资产，原 TopologyLab 仍用 Weighted。运行时仍读同一格式的点位和查询表，点颜色由 SSGI 更新。Display 的 Vertex Distribution、Screen Input 和 Frag Output 可分别查看点位、输入与输出。
+
+1. [物体空间自遮挡](Editor/SelfTransfer.cs) 只对输入网格建 BVH，在面内以面积积分估计可见性乘余弦的 9 项实球谐系数。用两组各 64 条方向射线检查一致性，差异大时改用两组各 256 条。Confidence 是数值稳定性指标，不能预测外部物体遮挡。这里只计算漫反射方向响应，未预计算多次反射。
+2. [直接生成](Editor/DirectSampling.cs) 以相邻面局部留一插值的 SH9 误差估计初始权重。首点为加权面积中心投到表面的位置。每次用最近距离、初始权重、插值残差选择局部区域。最大距离超过半径的 80% 时先补最远区域。面内搜索局部峰值，再将邻域加权重心投回原三角面，退化时使用峰值。点写入后固定。
+3. 每点只启动一次增量 Dijkstra。共享边上的离散位置用于跨面传播，面内走直线。传播到无法改善最近距离且已超出查询支持范围时截止。查询候选按物理路径筛选，误差按实际片元单元与 Wendland C2 更新。积分位置只供计算，GI 点不吸附到这些位置。测距、积分与极值搜索都有离散误差，结果仍可能受三角划分影响。
+4. Order 展示写入顺序，Distance 展示最终最近距离，Importance 展示初始权重，Residual 展示最终 SH9 向量残差。Final Regions 按最近点着色。固定预算仅支持单个平滑连通片。每级可以按较小预算独立重烘焙查询表，过低的预算可能无法覆盖，尚未接入运行时 LOD 切换。
+
+### Geodesic 与 Weighted 细分对照
 
 | 图层 | 内容 |
 |---|---|
@@ -19,7 +30,9 @@
 
 普通图距离与加权版均使用未加权的局部路径筛选候选。影响半径 33.3 cm，路径搜索额外容许 12% 绕行与一个临时图步长，分区包围盒附近须存在可达节点。片元继续用空间直线距离和原有插值核。该算法近似表面距离，未生成独立 GI 三角网或运行时 LOD。固定预算入口仅支持一个平滑连通片，焊接键按位置取整，避免用于自交、重叠或非流形输入。
 
-运行下面的命令生成独立 HTML。验证时只有四块测试面消费 GI，房间继续提供光照输入。三个版本使用同一固定机位及前八帧序列。Chord 是固定预算的原版 FPS，Geodesic 和 Weighted 对照密度权重。跨缝计数统计指定壁面网格测试位置、候选点对中位于对岸且落入半径的数量，包含尚未观测的点。可见像素误差与其分开记录。Tools → SSVGI → Create Topology Lab 可另建同配置的场景和资产。
+### 复现对照
+
+运行下面的命令生成独立 HTML。验证时只有四块测试面消费 GI，房间继续提供光照输入。Chord 是固定预算的原版 FPS。四种方法都以独立表面位置、每位置 512 条射线检验查询表的面积加权 SH9 向量均方根误差，另核对 Direct 半预算点位和法线是否为完整序列前缀。三个机位分别重置历史，逐像素确认八帧平均 SSGI 输入相同，再比较第八帧片元输出。相机和光照不参与烘焙。跨缝计数统计指定壁面测试位置、候选点对中位于对岸且落入半径的数量，包含尚未观测的点。可见像素误差与其分开记录。Tools → SSVGI → Create Topology Lab 可另建原加权场景和资产。
 
 ```sh
 unityctl script execute -t 150 -f Assets/Mine/Scripts/SSVGIManager/Validation~/SurfacePoints.cs --method Topology
