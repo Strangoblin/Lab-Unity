@@ -65,7 +65,7 @@ namespace Mine.SSVGI
         public GraphicsBuffer Transforms { get; private set; }
         public int HistoryCount { get; private set; }
 
-        internal void Sync(SSVGIManager owner)
+        internal void Sync(SSVGIManager owner, bool pointsOnly = false)
         {
             _next.Clear();
             _seen.Clear();
@@ -82,9 +82,17 @@ namespace Mine.SSVGI
                     mesh.GetTopology(0) != MeshTopology.Triangles || mesh.GetBaseVertex(0) != 0 ||
                     mesh.GetIndexCount(0) == 0 || !mesh.HasVertexAttribute(VertexAttribute.Normal))
                     continue;
+                var layout = owner.LayoutFor(mesh);
+                // The separate SSGI Vertex/Hybrid renderer still consumes raw mesh vertices.
+                if (pointsOnly && (!layout || layout.positions == null || layout.positions.Length == 0 ||
+                    layout.normals == null || layout.normals.Length != layout.positions.Length ||
+                    layout.table == null || layout.table.Length <= layout.cells || layout.cells < 1 ||
+                    !(layout.radius > 0) || !mesh.HasVertexAttribute(VertexAttribute.TexCoord3) ||
+                    mesh.GetVertexAttributeDimension(VertexAttribute.TexCoord3) != 4))
+                    continue;
                 var matrix = renderer.localToWorldMatrix;
                 if (!Mathf.Approximately(matrix.determinant, 0))
-                    _next.Add(new Instance(filter, mesh, matrix, owner.LayoutFor(mesh)));
+                    _next.Add(new Instance(filter, mesh, matrix, layout));
             }
 
             bool rebuild = _next.Count != _current.Count;

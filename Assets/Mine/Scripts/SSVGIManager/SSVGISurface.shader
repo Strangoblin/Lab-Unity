@@ -1,58 +1,12 @@
 Shader "SSVGI/PrototypeSurface"
 {
-    Properties
-    {
-        _BaseColor ("Base Color", Color) = (0.7, 0.7, 0.7, 1)
-        [HDR] _EmissionColor ("Emission", Color) = (0, 0, 0, 0)
-    }
-
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-    CBUFFER_START(UnityPerMaterial)
-        half4 _BaseColor;
-        half4 _EmissionColor;
-    CBUFFER_END
-
-    struct Attributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; };
-    struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; };
-
-    Varyings Vert(Attributes input)
-    {
-        Varyings output;
-        output.positionCS = TransformObjectToHClip(input.positionOS);
-        output.normalWS = TransformObjectToWorldNormal(input.normalOS);
-        return output;
-    }
-
-    half4 BaseFrag(Varyings input) : SV_Target
-    {
-        float3 n = normalize(input.normalWS);
-        float key = saturate(dot(n, normalize(float3(-0.48, 0.72, -0.5))));
-        float rim = saturate(dot(n, normalize(float3(0.32, 0.57, 0.75))));
-        float3 light = float3(0.24, 0.28, 0.34) + key * float3(0.56, 0.48, 0.39)
-            + rim * float3(0.13, 0.17, 0.24);
-        return half4(_BaseColor.rgb * light + _EmissionColor.rgb, 1);
-    }
-
-    half4 NormalFrag(Varyings input) : SV_Target
-    {
-        return half4(normalize(input.normalWS), 1);
-    }
-
-    half4 DepthFrag(Varyings input) : SV_Target { return 0; }
 
     #if SHADER_TARGET >= 45
-    #define SSVGI_VERTEX_DRAW
+    #define SSVGI_POINT_DRAW
     #include "SSVGIVertexHistory.hlsl"
 
-    // ════════════════════════════════════════════════════════════
-    //  小屋预览按覆盖率和显示强度叠加漫反射
-    // ════════════════════════════════════════════════════════════
-    float4 FragVertexGI(GIVaryings input) : SV_Target
-    {
-        float4 gi = ResolveVertexGI(input);
-        return float4(gi.rgb * gi.a * (_SSVGIDisplay.w < 0 ? 1 : _SSVGIDisplay.w), 0);
-    }
     uint _SSVGIInstanceBase, _SSVGIMeshBase;
     float _SSVGIRadius;
     #include "SSVGIPointQuery.hlsl"
@@ -65,7 +19,7 @@ Shader "SSVGI/PrototypeSurface"
     };
 
     // ════════════════════════════════════════════════════════════
-    //  按真实顶点和当前实例展开像素大小的圆点，背面剔除，使用场景深度遮挡
+    //  按 GI 点和当前实例展开像素大小的圆点，背面剔除，使用场景深度遮挡
     // ════════════════════════════════════════════════════════════
     DotVaryings VertDot(uint id : SV_VertexID)
     {
@@ -109,49 +63,6 @@ Shader "SSVGI/PrototypeSurface"
     SubShader
     {
         Tags { "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" }
-        Pass
-        {
-            Name "Base"
-            Tags { "LightMode"="UniversalForwardOnly" }
-            HLSLPROGRAM
-            #pragma vertex Vert
-            #pragma fragment BaseFrag
-            ENDHLSL
-        }
-        Pass
-        {
-            Name "DepthNormals"
-            Tags { "LightMode"="DepthNormals" }
-            HLSLPROGRAM
-            #pragma vertex Vert
-            #pragma fragment NormalFrag
-            ENDHLSL
-        }
-        Pass
-        {
-            Name "DepthOnly"
-            Tags { "LightMode"="DepthOnly" }
-            ColorMask 0
-            HLSLPROGRAM
-            #pragma vertex Vert
-            #pragma fragment DepthFrag
-            ENDHLSL
-        }
-        Pass
-        {
-            Name "VertexGI"
-            Tags { "LightMode"="SSVGIVertexGI" }
-            ZTest Equal
-            ZWrite Off
-            Blend One One
-            ColorMask RGB
-            HLSLPROGRAM
-            #pragma target 4.5
-            #pragma multi_compile_instancing
-            #pragma vertex VertGI
-            #pragma fragment FragVertexGI
-            ENDHLSL
-        }
         Pass
         {
             Name "PointGI"

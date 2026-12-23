@@ -9,7 +9,7 @@ namespace Mine.SSVGI
     {
         readonly ComputeShader _gatherShader;
         readonly Material _display;
-        readonly int _gatherKernel, _displayPass, _diffusePass, _dimPass, _dotPass, _pointPass;
+        readonly int _gatherKernel, _diffusePass, _dimPass, _dotPass, _pointPass;
 
         public SSGIVertexPass(ComputeShader gatherShader, Material display)
         {
@@ -17,7 +17,6 @@ namespace Mine.SSVGI
             _display = display;
             _display.enableInstancing = SystemInfo.supportsInstancing;
             _gatherKernel = gatherShader.FindKernel("Gather");
-            _displayPass = display.FindPass("VertexGI");
             _dimPass = display.FindPass("DimScene");
             _dotPass = display.FindPass("VertexDistribution");
             _diffusePass = display.FindPass("VertexDiffuse");
@@ -73,7 +72,8 @@ namespace Mine.SSVGI
         {
             public Material material;
             public int pass, dimPass;
-            public int pointPass, diagnostic;
+            public int diagnostic;
+            public bool diffuse;
             public float radius;
             public GraphicsBuffer history;
             public VGIReceiverGeometry geometry;
@@ -174,14 +174,14 @@ namespace Mine.SSVGI
         {
             bool diffuse = target.IsValid();
             bool dots = !diffuse && manager.display == SSVGIManager.DisplayMode.VertexDistribution;
-            int passIndex = diffuse ? _diffusePass : dots ? _dotPass : _displayPass;
+            int passIndex = diffuse ? _diffusePass : dots ? _dotPass : _pointPass;
             if (passIndex < 0)
                 return;
             using var builder = graph.AddRasterRenderPass<DrawData>(
                 diffuse ? "DiffuseGI.VertexResolve" : "SSVGI.DrawReceivers", out var data);
             data.material = _display;
             data.pass = passIndex;
-            data.pointPass = dots ? -1 : _pointPass;
+            data.diffuse = diffuse;
             data.diagnostic = !diffuse && manager.display >= SSVGIManager.DisplayMode.FragOutput
                 ? 1 + (int)manager.display - (int)SSVGIManager.DisplayMode.FragOutput : 0;
             data.dimPass = dots ? _dimPass : -1;
@@ -223,7 +223,8 @@ namespace Mine.SSVGI
                     var batch = batches[i];
                     if (!batch.Visible(pass.mask))
                         continue;
-                    if (pass.diagnostic > 1 && batch.query == null)
+                    // The external SSGI diffuse pass addresses vertices. This demo only reads point tables.
+                    if (pass.diffuse ? batch.query != null : batch.query == null)
                         continue;
                     properties.SetInteger("_SSVGIVertexCount", batch.stride);
                     if (pass.dimPass >= 0)
@@ -234,11 +235,8 @@ namespace Mine.SSVGI
                         ctx.cmd.DrawProcedural(Matrix4x4.identity, pass.material, pass.pass,
                             MeshTopology.Triangles, batch.stride * batch.matrices.Length * 6, 1, properties);
                     }
-                    else if (batch.query != null)
+                    else if (!pass.diffuse)
                     {
-                        // Point indices are independent of SV_VertexID. Never use the vertex fallback here.
-                        if (pass.pointPass < 0)
-                            continue;
                         properties.SetBuffer("_SSVGIVertices", pass.geometry.Vertices);
                         properties.SetInteger("_SSVGIMeshBase", batch.firstVertex);
                         properties.SetBuffer("_PointTable", batch.query);
@@ -247,7 +245,7 @@ namespace Mine.SSVGI
                         for (int j = 0; j < batch.matrices.Length; j++)
                         {
                             properties.SetInteger("_SSVGIHistoryBase", batch.firstHistory + j * batch.stride);
-                            ctx.cmd.DrawMesh(batch.mesh, batch.matrices[j], pass.material, 0, pass.pointPass, properties);
+                            ctx.cmd.DrawMesh(batch.mesh, batch.matrices[j], pass.material, 0, pass.pass, properties);
                         }
                     }
                     else if (pass.material.enableInstancing && batch.matrices.Length > 1)

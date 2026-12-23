@@ -25,13 +25,14 @@ struct VertexHistory
     float confidence;
 };
 
-#ifdef SSVGI_VERTEX_DRAW
+#if defined(SSVGI_VERTEX_DRAW) || defined(SSVGI_POINT_DRAW)
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
 StructuredBuffer<VertexHistory> _SSVGIHistory;
 uint _SSVGIHistoryBase, _SSVGIVertexCount;
 float4 _SSVGIDisplay; // time, hold, fade, intensity or debug mode
 
+#ifdef SSVGI_VERTEX_DRAW
 struct GIAttributes
 {
     float3 positionOS : POSITION;
@@ -40,6 +41,7 @@ struct GIAttributes
 };
 
 struct GIVaryings { float4 positionCS : SV_POSITION; float4 color : TEXCOORD0; };
+#endif
 
 // ════════════════════════════════════════════════════════════
 //  根据观测次数和年龄生成预乘颜色与权重
@@ -60,6 +62,7 @@ float4 SSVGI_HistoryColor(VertexHistory history)
 // ════════════════════════════════════════════════════════════
 //  按原网格索引读取相机历史，交由光栅器插值
 // ════════════════════════════════════════════════════════════
+#ifdef SSVGI_VERTEX_DRAW
 GIVaryings VertGI(GIAttributes input)
 {
     UNITY_SETUP_INSTANCE_ID(input);
@@ -80,5 +83,6 @@ float4 ResolveVertexGI(GIVaryings input)
     float w = input.color.a;
     return w > 0 ? float4(input.color.rgb / max(w, 1e-8), saturate(w)) : 0;
 }
+#endif
 #endif
 #endif

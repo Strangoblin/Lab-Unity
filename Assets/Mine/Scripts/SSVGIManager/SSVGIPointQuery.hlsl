@@ -54,6 +54,7 @@ float4 FragPoint(PointVaryings input) : SV_Target
     float4 sum = 0;
     uint covered = 0, observed = 0;
     float supportedWeight = 0;
+    float squaredWeight = 0;
     [loop]
     for (uint i = 0; i < count; ++i)
     {
@@ -67,8 +68,12 @@ float4 FragPoint(PointVaryings input) : SV_Target
         float s = 1 - q;
         float weight = s * s * s * s * (4 * q + 1);
         if (gi.a > 0) supportedWeight += weight;
+        if (_PointDiagnostic == 5) squaredWeight += (gi.a * weight) * (gi.a * weight);
         sum += gi * weight;
     }
+    // Diagnostic RGB stores list length, live support and effective contributor count.
+    if (_PointDiagnostic == 5)
+        return float4(count, observed, sum.a * sum.a / max(squaredWeight, 1e-30), 0);
     if (_PointDiagnostic == 2 || _PointDiagnostic == 3)
         return float4(SSVGI_CountColor(_PointDiagnostic == 2 ? covered : observed), 0);
 
