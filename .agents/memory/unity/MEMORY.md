@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **VGI 网格驱动生成（2026-12-23）** [TopologyLab 路径、分区和狭缝测试](2026-12-23-vgi-topology.md)。原始网格决定初始特征点，图距离限制可达候选，加权版待更多机位验证。
+
 - **VGI 静态表面点（2026-12-22）** [PointLab 采样、分区和片元对照](2026-12-22-vgi-pointlab.md)。新实验用 PointLab，BlockLab 留作原始顶点回归。
 
 - **VGI 方块场景（2026-12-22）** [BlockLab 实例与顶点分布](2026-12-22-vgi-blocks.md)。优先使用全量接收的 BlockLab，VGI 的 Vertex Distribution 显示真实顶点，单实例小屋留作回归。
