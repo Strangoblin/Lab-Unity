@@ -5,9 +5,12 @@ using UnityEngine.Rendering;
 
 namespace Mine.SSVGI.Editor
 {
-    /// <summary>Static, single-submesh test geometry. Distances are chords within smooth convex patches.</summary>
-    public static class SurfacePointBaker
+    /// <summary>Static test geometry with an optional fixed-budget graph partition for a single smooth patch.</summary>
+    public static partial class SurfacePointBaker
     {
+        const float RadiusScale = 1.85f;
+        const float GraphStep = .4f;
+        static float StepSquared(float spacing) => spacing * spacing * (GraphStep * GraphStep);
         readonly struct Sample
         {
             public readonly Vector3 p, n;
@@ -76,7 +79,7 @@ namespace Mine.SSVGI.Editor
         }
 
         // Dense barycentric lattice, inset from boundaries to avoid ambiguous screen observations.
-        static void SamplePatch(List<Face> patch, float spacing, List<Vector3> points, List<Vector3> normals)
+        static void SamplePatch(List<Face> patch, float spacing, List<Vector3> points, List<Vector3> normals, int budget)
         {
             var pool = new List<Sample>();
             foreach (var f in patch)
@@ -105,13 +108,15 @@ namespace Mine.SSVGI.Editor
                     if (d < nearest[i]) nearest[i] = d;
                     if (nearest[i] > max) { max = nearest[i]; next = i; }
                 }
-                if (max <= spacing * spacing) break;
+                if (budget > 0 ? points.Count >= budget : max <= spacing * spacing) break;
+                if (max == 0) throw new ArgumentException("Budget exceeds distinct samples.");
             }
         }
 
         // Conservative cell bounds include shared edges. Fragment support is evaluated exactly.
-        static void IndexFace(Face f, int first, float spacing, VGIPointLayout layout, List<Vector3> points,
-            List<Vector3> positions, List<Vector3> normals, List<Vector4> coords, List<int> table)
+        static int IndexFace(Face f, int first, float spacing, List<Vector3> points,
+            List<Vector3> positions, List<Vector3> normals, List<Vector4> coords, List<int> table,
+            Support reachable)
         {
             int n = Mathf.CeilToInt(f.Size / spacing);
             int start = table.Count;
@@ -125,11 +130,11 @@ namespace Mine.SSVGI.Editor
             Corner(f.b, 1, 0);
             Corner(f.c, 0, 1);
             int cells = checked(n * (n + 1) / 2);
-            layout.cells += cells;
             table.AddRange(new int[cells]);
             var u = f.U / n;
             var v = f.V / n;
-            float r2 = layout.radius * layout.radius;
+            float radius = spacing * RadiusScale;
+            float r2 = radius * radius;
             for (int y = 0; y < n; y++)
             for (int x = 0; x < n - y; x++)
             {
@@ -143,38 +148,56 @@ namespace Mine.SSVGI.Editor
                 table[start++] = list;
                 table.Add(0);
                 for (int i = first; i < points.Count; i++)
-                    if (bounds.SqrDistance(points[i]) <= r2) table.Add(i);
+                    if (bounds.SqrDistance(points[i]) <= r2 &&
+                        (reachable == null || reachable.Intersects(i,bounds,StepSquared(spacing))))
+                        table.Add(i);
                 table[list] = table.Count - list - 1;
                 if (table[list] == 0) throw new InvalidOperationException("Empty surface query cell");
             }
+            return cells;
         }
 
         public static VGIPointLayout Bake(Mesh source, Vector3 scale, float spacing, string name)
+            => Bake(source, scale, spacing, name, Sampling.Chord, 0, out _);
+
+        public static VGIPointLayout Bake(Mesh source, Vector3 scale, float spacing, string name,
+            Sampling mode, int budget, out Analysis analysis)
         {
+            analysis = null;
             if (!source || !source.isReadable || source.subMeshCount != 1 ||
                 source.GetTopology(0) != MeshTopology.Triangles || !source.HasVertexAttribute(VertexAttribute.Normal) ||
                 scale.x <= 0 || scale.y <= 0 || scale.z <= 0 || !(spacing > 0))
                 throw new ArgumentException("Expected readable triangle mesh with normals, positive scale and spacing.");
 
-            var layout = ScriptableObject.CreateInstance<VGIPointLayout>();
-            layout.name = name + " points";
-            layout.radius = 1.85f * spacing;
+            var patches = Patches(source, scale);
+            if (budget < 0 || (mode != Sampling.Chord && budget < 3) ||
+                (budget > 0 && patches.Count != 1))
+                throw new ArgumentException("Fixed-budget experiment requires one connected smooth patch.");
+            int cells = 0;
             var points = new List<Vector3>();
             var directions = new List<Vector3>();
             var positions = new List<Vector3>();
             var normals = new List<Vector3>();
             var coords = new List<Vector4>();
             var table = new List<int>();
-            foreach (var patch in Patches(source, scale))
+            foreach (var patch in patches)
             {
-                layout.patches++;
                 int first = points.Count;
-                SamplePatch(patch, spacing, points, directions);
-                foreach (var face in patch)
-                    IndexFace(face, first, spacing, layout, points, positions, normals, coords, table);
+                Support[] reachable = null;
+                if (mode == Sampling.Chord)
+                    SamplePatch(patch, spacing, points, directions, budget);
+                else
+                    analysis = SampleGraph(patch, spacing, mode, budget, points, directions, out reachable);
+                for (int i = 0; i < patch.Count; i++)
+                    cells += IndexFace(patch[i], first, spacing, points, positions, normals, coords, table, reachable?[i]);
             }
             if (points.Count == 0 || table.Count >= 1 << 24)
                 throw new InvalidOperationException("Invalid size for float32 query offsets.");
+            var layout = ScriptableObject.CreateInstance<VGIPointLayout>();
+            layout.name = name + " points";
+            layout.radius = RadiusScale * spacing;
+            layout.cells = cells;
+            layout.patches = patches.Count;
             layout.positions = points.ToArray();
             layout.normals = directions.ToArray();
             layout.table = table.ToArray();
