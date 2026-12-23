@@ -113,6 +113,19 @@ namespace Mine.SSVGI.Editor
             }
         }
 
+        static Bounds CellBounds(Face f, int n, int x, int y)
+        {
+            var u = f.U / n;
+            var v = f.V / n;
+            Vector3 p = f.a.p + u * x + v * y;
+            var bounds = new Bounds(p, Vector3.zero);
+            bounds.Encapsulate(p + u);
+            bounds.Encapsulate(p + v);
+            if (x + y + 1 < n) bounds.Encapsulate(p + u + v);
+            bounds.Expand(1e-4f);
+            return bounds;
+        }
+
         // Conservative cell bounds include shared edges. Fragment support is evaluated exactly.
         static int IndexFace(Face f, int first, float spacing, List<Vector3> points,
             List<Vector3> positions, List<Vector3> normals, List<Vector4> coords, List<int> table,
@@ -131,19 +144,12 @@ namespace Mine.SSVGI.Editor
             Corner(f.c, 0, 1);
             int cells = checked(n * (n + 1) / 2);
             table.AddRange(new int[cells]);
-            var u = f.U / n;
-            var v = f.V / n;
             float radius = spacing * RadiusScale;
             float r2 = radius * radius;
             for (int y = 0; y < n; y++)
             for (int x = 0; x < n - y; x++)
             {
-                Vector3 p = f.a.p + u * x + v * y;
-                var bounds = new Bounds(p, Vector3.zero);
-                bounds.Encapsulate(p + u);
-                bounds.Encapsulate(p + v);
-                if (x + y + 1 < n) bounds.Encapsulate(p + u + v);
-                bounds.Expand(1e-4f);
+                var bounds = CellBounds(f,n,x,y);
                 int list = table.Count;
                 table[start++] = list;
                 table.Add(0);
@@ -170,7 +176,7 @@ namespace Mine.SSVGI.Editor
                 throw new ArgumentException("Expected readable triangle mesh with normals, positive scale and spacing.");
 
             var patches = Patches(source, scale);
-            if (budget < 0 || (mode != Sampling.Chord && budget < 3) ||
+            if (budget < 0 || (mode != Sampling.Chord && budget < (mode == Sampling.Direct ? 1 : 3)) ||
                 (budget > 0 && patches.Count != 1))
                 throw new ArgumentException("Fixed-budget experiment requires one connected smooth patch.");
             int cells = 0;
@@ -186,6 +192,8 @@ namespace Mine.SSVGI.Editor
                 Support[] reachable = null;
                 if (mode == Sampling.Chord)
                     SamplePatch(patch, spacing, points, directions, budget);
+                else if (mode == Sampling.Direct)
+                    analysis = new DirectSampler(patch,spacing).Bake(budget,points,directions,out reachable);
                 else
                     analysis = SampleGraph(patch, spacing, mode, budget, points, directions, out reachable);
                 for (int i = 0; i < patch.Count; i++)

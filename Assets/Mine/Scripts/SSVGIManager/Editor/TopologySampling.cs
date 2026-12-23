@@ -6,7 +6,7 @@ namespace Mine.SSVGI.Editor
 {
     public static partial class SurfacePointBaker
     {
-        public enum Sampling { Chord, Geodesic, Weighted }
+        public enum Sampling { Chord, Geodesic, Weighted, Direct }
 
         /// <summary>Editor-only measurements, indexed by the original mesh or refined graph.</summary>
         public sealed class Analysis
@@ -14,6 +14,7 @@ namespace Mine.SSVGI.Editor
             public Vector3[] original, nodes;
             public int[] triangles, landmarks, ab, bc, ca, region, owner, seeds;
             public float[] importance, distance;
+            public float[] confidence, residual;
             public float diameter, maxRadius;
         }
 
@@ -268,6 +269,12 @@ namespace Mine.SSVGI.Editor
         // a ball wrap around a tight fold even when the surface path is much longer.
         sealed class Support
         {
+            readonly Dictionary<int, List<(Vector3 p, float remaining)>> routes = new();
+            public void Route(int id, Vector3 p, float remaining)
+            {
+                if (!routes.TryGetValue(id,out var list)) routes[id] = list = new();
+                list.Add((p,remaining));
+            }
             readonly Dictionary<int, List<Vector3>> locations = new();
             public void Add(int id, Vector3 p)
             {
@@ -276,6 +283,9 @@ namespace Mine.SSVGI.Editor
             }
             public bool Intersects(int id, Bounds cell, float margin2)
             {
+                if (routes.TryGetValue(id,out var paths))
+                    foreach (var path in paths)
+                        if (cell.SqrDistance(path.p) <= path.remaining*path.remaining) return true;
                 if (locations.TryGetValue(id, out var list))
                     foreach (var p in list)
                         if (cell.SqrDistance(p) <= margin2) return true;
