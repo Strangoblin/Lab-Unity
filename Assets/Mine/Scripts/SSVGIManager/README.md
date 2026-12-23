@@ -2,7 +2,7 @@
 
 ## TopologyLab 网格驱动实验
 
-打开 [TopologyLab](Demo/TopologyLab.unity)，场景使用加权版。两块 1.62 × 2 m 平面采用相反对角线，中间依次为 20 cm 狭缝折面与波面。四块测试面各用 64、136、104、64 个点。房间和灯板沿用 PointLab。切换 VGI 的 Display 查看光照与候选覆盖。
+打开 [TopologyLab](Demo/TopologyLab.unity)，场景使用加权版。两块 1.62 × 2 m 平面采用相反对角线，中间依次为 20 cm 狭缝折面与波面。四块测试面各用 64、136、104、64 个点。房间和灯板沿用 PointLab。切换 VGI 的 Display 查看光照与点分布，覆盖图见验证报告。
 
 **Tools → SSVGI → Topology Inspector** 可在编辑器中切换测试面和普通或加权图距离。此窗口重新计算样例，不写入场景。横轴按截面弧长展开，仅供读图。
 
@@ -31,14 +31,13 @@ unityctl script execute -t 150 -f Assets/Mine/Scripts/SSVGIManager/Validation~/S
 
 | Display | 读图方式 |
 |---|---|
+| Vertex GI | 在原始场景上叠加 GI，强度为 2.35 |
+| Base Only | 关闭 SSVGI 贡献，查看基础光照 |
+| Vertex Distribution | 查看点位与观测状态，此时显示 Vertex Radius |
 | Screen Input | 空间重建后的当前帧 DiffuseGI，直接取自 Gather 的输入纹理 |
 | Frag Output | 每个片元查询表面点历史后的纯 GI，未乘场景强度 |
-| Candidate Count | 当前重心坐标分区中要检查的候选点数 |
-| Point Coverage | 候选中距离小于影响半径的点数 |
-| Observed Coverage | 其中历史有效的点数 |
-| Vertex GI | 在原始场景上叠加 GI，强度为 2.35 |
 
-三张计数图的图例为红色 0、橙色 1–2、绿色 3–6、蓝色 7–12、紫色 13 以上。屏幕输入和片元输出应在固定机位比较，移动相机时历史会变化。
+屏幕输入和片元输出应在固定机位比较，移动相机时历史会变化。验证脚本保留 Candidate Count（候选点）、Point Coverage（半径内）和 Observed Coverage（历史有效）。计数图的图例为红色 0、橙色 1–2、绿色 3–6、蓝色 7–12、紫色 13 以上。若加载时已有其他诊断模式，面板会保留当前值直至手动切换。
 
 **烘焙**　Tools → SSVGI → Create Point Lab 会生成新的场景与布局资产，保留已存在的同名文件。[编辑器工具](Editor/SurfacePointBaker.cs) 按相连边与端点法线划分平滑区域，跨 UV 缝焊接，硬边隔离。在每个区域的稠密重心坐标候选集上执行最远点采样。尺寸已写进几何，默认目标间距 18 cm，影响半径为目标的 1.85 倍。该间距约束候选点到最近采样点的距离，连续表面的最大距离可能稍大。
 
@@ -67,7 +66,7 @@ unityctl script execute -t 150 -f Assets/Mine/Scripts/SSVGIManager/Validation~/S
 ## 在 Unity 中查看
 
 1. 使用 [SSVGI_Pipeline](Demo/SSVGI_Pipeline.asset) 和 [SSVGI_Renderer](Demo/SSVGI_Renderer.asset) 打开 BlockLab 或小屋。Sampling Camera 留空时，同场景 Base Game 相机与当前场景的 Scene View 各自累积。
-2. 小屋默认 VertexGI、DiffuseGI、每帧更新、强度 2.65、时间常数 0.5 秒。ScreenCurrent、ScreenTemporal 与 BaseOnly 提供对照。Samples 显示预热进度，Age 显示距离上次观测的时间。KnownColors 供顶点模式检查左右颜色和三角形插值。
+2. 小屋默认 VertexGI、DiffuseGI、每帧更新、强度 2.65、时间常数 0.5 秒。验证脚本可继续使用 ScreenCurrent、ScreenTemporal、Samples、Age 和 KnownColors。仅已启用测试输入时显示 Input，便于切回 DiffuseGI。
 3. 更换接收面时，只需编辑 Receivers 数组或替换 sharedMesh。要求同场景、可读、具备法线、单个三角形子网格、baseVertex 为 0、可见的不透明 MeshRenderer。关闭静态合批，避免顶点变形、附加顶点流和改写索引的批处理。同网格同层的实例放在相邻位置，每组最多 250 个。重复引用同一 MeshFilter 只登记一次。当前不联动 LODGroup。
 4. 移动、旋转或缩放时只清空变化实例的历史。排序、增删、启停、换层、网格替换及顶点或索引数量改变会重新分配几何和全部历史。原地改写相同数量的位置、法线或索引后调用 `RefreshGeometry()`。隐藏或解绑接收器释放历史。相机离屏或普通遮挡只暂停相应顶点写入。
 
