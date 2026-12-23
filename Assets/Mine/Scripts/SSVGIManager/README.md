@@ -1,5 +1,30 @@
 # SSVGI · 静态表面点与渲染顶点历史
 
+## TopologyLab 网格驱动实验
+
+打开 [TopologyLab](Demo/TopologyLab.unity)，场景使用加权版。两块 1.62 × 2 m 平面采用相反对角线，中间依次为 20 cm 狭缝折面与波面。四块测试面各用 64、136、104、64 个点。房间和灯板沿用 PointLab。切换 VGI 的 Display 查看光照与候选覆盖。
+
+**Tools → SSVGI → Topology Inspector** 可在编辑器中切换测试面和普通或加权图距离。此窗口重新计算样例，不写入场景。横轴按截面弧长展开，仅供读图。
+
+| 图层 | 内容 |
+|---|---|
+| Mesh / Paths | 原始网格及 A、B、C 间的最短路径。A 青、B 橙、C 白，三条路径可重合 |
+| Distance / Importance | 临时图节点到三个特征点的最小代价、局部密度系数 |
+| Initial Regions / Final Regions | 最初三个区域与按点预算细分后的图分区，白点是区域代表 |
+| Order / Points | 分区种子插入顺序与最终 GI 点位置 |
+
+[烘焙器](Editor/TopologySampling.cs) 从源网格建立邻接图，用双次 Dijkstra 扫描取近似直径 AB，从整条 AB 路径多源传播选出最远的 C。这些顶点在任何 GI 点产生前确定。三条路径不保证围成简单三角形，故以最近特征点划区。原始网格边的方向会影响 AB，本例两个平面分别为 3.620 与 2.574 m。
+
+只在编辑器内按最长边二分，直至边长不超过 7.2 cm。用多源 Dijkstra 更新距离场，逐次在未覆盖距离最大处细分。加权版以单位长度法线变化和向内弯曲程度提高路径代价，节点系数限制在 1–1.75。分区结束后才按面积与密度系数平方求中心，取该区最接近中心的图节点作为 GI 点。不存在预先给定的 GI 点集合。
+
+普通图距离与加权版均使用未加权的局部路径筛选候选。影响半径 33.3 cm，路径搜索额外容许 12% 绕行与一个临时图步长，分区包围盒附近须存在可达节点。片元继续用空间直线距离和原有插值核。该算法近似表面距离，未生成独立 GI 三角网或运行时 LOD。固定预算入口仅支持一个平滑连通片，焊接键按位置取整，避免用于自交、重叠或非流形输入。
+
+运行下面的命令生成独立 HTML。验证时只有四块测试面消费 GI，房间继续提供光照输入。三个版本使用同一固定机位及前八帧序列。Chord 是固定预算的原版 FPS，Geodesic 和 Weighted 对照密度权重。跨缝计数统计指定壁面网格测试位置、候选点对中位于对岸且落入半径的数量，包含尚未观测的点。可见像素误差与其分开记录。Tools → SSVGI → Create Topology Lab 可另建同配置的场景和资产。
+
+```sh
+unityctl script execute -t 150 -f Assets/Mine/Scripts/SSVGIManager/Validation~/SurfacePoints.cs --method Topology
+```
+
 ## PointLab 静态表面实验
 
 使用 [SSVGI_Pipeline](Demo/SSVGI_Pipeline.asset) 打开 [PointLab](Demo/PointLab.unity)。选中 **VGI**，切换 **Display**。默认 **Vertex Distribution** 显示独立 GI 点，青色有观测，橙色缺测或过期。可用 Vertex Radius 调整圆点大小。

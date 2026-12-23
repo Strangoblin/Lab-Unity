@@ -4,6 +4,8 @@ using System.Linq;
 using System.Text;
 using System.Collections.Generic;
 using Mine.SSVGI;
+using Mine.SSVGI.Editor;
+using Sampling = Mine.SSVGI.Editor.SurfacePointBaker.Sampling;
 using Mode = Mine.SSVGI.SSVGIManager.DisplayMode;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -73,13 +75,121 @@ summary{cursor:pointer}pre{overflow:auto;font-size:13px}details{margin-top:1em;b
         return Root + "index.html";
     }
 
-    static object Run(bool coarse)
+    public static object Topology()
+    {
+        var results = new StringBuilder();
+        var html = new StringBuilder(@"<!doctype html><html lang='zh-CN'><meta charset='utf-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1'><title>TopologyLab · 从网格生成 GI 点</title>
+<style>
+body{margin:3vw auto;width:94%;max-width:1600px;background:#0b131f;color:#eaf4ff;font:16px/1.6 system-ui}
+b{color:#43e6c7}p{color:#b9c9dc}h2{margin:1.5em 0 .25em}section{display:grid;gap:14px;grid-template-columns:1fr 1fr}
+figure{margin:0;overflow:hidden;border-radius:9px;background:#142539;cursor:zoom-in}
+figcaption,summary{padding:.6em 1em}img{display:block;width:100%;height:auto}
+figure:focus{grid-column:1/-1;outline:2px solid #43e6c7}pre{overflow:auto;font-size:13px}
+@media(max-width:720px){section{grid-template-columns:1fr}}</style><body>
+<b>SSVGI　 /　 TOPOLOGY LAB</b><h1>网格如何决定 GI 点的位置</h1>
+<p>所有图使用同一组测试网格。四个接收面从左至右为平面 A、折面、波面、平面 B，点预算为 64、136、104、64。两端平面仅改变对角线。点击图片可放大。</p>");
+        foreach (var strategy in new[] {Sampling.Chord, Sampling.Geodesic, Sampling.Weighted})
+        {
+            results.AppendLine(Run(false, strategy).ToString());
+            if (!File.ReadAllBytes(Root+"Chord/screen.png").SequenceEqual(File.ReadAllBytes(Output+"screen.png")))
+                throw new Exception("SSGI input changed");
+        }
+        File.WriteAllText(Root + "comparison.txt", results.ToString());
+        void Figure(string title, byte[] bytes)
+        {
+            html.Append($"<figure tabindex='0'><figcaption>{title}</figcaption><img alt='{title}' src='data:image/png;base64,{Convert.ToBase64String(bytes)}'></figure>");
+        }
+        void Image(string name, string title) => Figure(title,File.ReadAllBytes(Root+name+".png"));
+        html.Append("<h2>固定机位 · 屏幕输入与加权重建</h2><p>1080 × 720，Metal。输入为前八帧均值，片元输出用第八帧历史。两图只显示四块接收面，增益均为 3 倍。</p><section>");
+        Image("Weighted/input","SSGI 输入");
+        Image("Weighted/frag","加权图距离 · 片元输出");
+        html.Append("</section><h2>折面 · 沿截面弧长展开</h2><p>中央为凹槽底部。A 青、B 橙、C 白。距离从暗到亮，权重从蓝到橙。区域图中的白点是最后选出的表面代表点。展开只用于读图。</p><section>");
+        foreach (var mode in new[] {Sampling.Geodesic,Sampling.Weighted})
+        {
+            var layout = TopologyLab.Generate(1,mode,out var trace);
+            try
+            {
+                void Map(TopologyInspector.Layer layer, string label)
+                {
+                    var map = TopologyInspector.Plot(1,layer,trace,layout.positions);
+                    try { Figure(label,map.EncodeToPNG()); }
+                    finally { UnityEngine.Object.DestroyImmediate(map); }
+                }
+                if (mode == Sampling.Geodesic)
+                {
+                    Map(TopologyInspector.Layer.Mesh,"原始网格");
+                    Map(TopologyInspector.Layer.Paths,"普通图距离 · 三条特征路径");
+                    Map(TopologyInspector.Layer.FinalRegions,"普通图距离 · 最终分区");
+                    Map(TopologyInspector.Layer.Points,"普通图距离 · 136 点");
+                }
+                else
+                {
+                    Map(TopologyInspector.Layer.Importance,"加权 · 法线变化与内凹权重");
+                    Map(TopologyInspector.Layer.Paths,"加权 · 三条特征路径");
+                    Map(TopologyInspector.Layer.Distance,"到三个初始特征点的最近加权距离");
+                    Map(TopologyInspector.Layer.InitialRegions,"三个初始区域");
+                    Map(TopologyInspector.Layer.Order,"区域细分顺序 · 由青到橙");
+                    Map(TopologyInspector.Layer.FinalRegions,"加权 · 最终分区与 136 点");
+                }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(layout.mesh); UnityEngine.Object.DestroyImmediate(layout); }
+        }
+        html.Append("</section><h2>相同预算 · 三种方法</h2><p>青色点有观测，橙色点缺测。绝对差显示增益 3 倍。覆盖数图中红为 0，橙为 1–2，绿为 3–6，蓝为 7–12，紫为 13 以上。</p>");
+        foreach (string mode in new[] {"Chord","Geodesic","Weighted"})
+        {
+            html.Append($"<h3>{mode}</h3><section>");
+            Image(mode+"/dots","点位与可见性");
+            Image(mode+"/error","与 SSGI 的 RGB 绝对差");
+            Image(mode+"/coverage","几何覆盖数");
+            Image(mode+"/observed","有观测的点数");
+            html.Append("</section>");
+        }
+        html.Append($"<h2>原始统计</h2><pre>{results}</pre></body></html>");
+        File.WriteAllText(Root+"index.html",html.ToString());
+        return results.ToString();
+    }
+
+    static void PrepareTopology(SSVGIManager manager, Sampling strategy, List<VGIPointLayout> temporary)
+    {
+        var receivers = new List<MeshFilter>();
+        for (int i = 0; i < TopologyLab.Names.Length; i++)
+        {
+            var filter = manager.receivers.Single(f=>f.name == TopologyLab.Names[i]);
+            var layout = TopologyLab.Generate(i, strategy, out var trace);
+            temporary.Add(layout);
+            if (layout.positions.Length != TopologyLab.Budget[i]) throw new Exception("Budget mismatch");
+            if (trace != null)
+            {
+                if (trace.landmarks.Distinct().Count() != 3 || trace.owner.Distinct().Count() != layout.positions.Length)
+                    throw new Exception("Invalid seed partition");
+                Report.AppendLine($"{filter.name} ABC {string.Join(",",trace.landmarks)} AB cost {trace.diameter:F3}, refined {trace.nodes.Length}, peak density {trace.importance.Max():F2}");
+            }
+            if (strategy == Sampling.Weighted)
+            {
+                var saved = manager.pointLayouts.Single(a=>a.mesh == filter.sharedMesh);
+                var oldCoords = new List<Vector4>();
+                var newCoords = new List<Vector4>();
+                saved.mesh.GetUVs(3,oldCoords);
+                layout.mesh.GetUVs(3,newCoords);
+                if (!saved.positions.SequenceEqual(layout.positions) || !saved.table.SequenceEqual(layout.table) ||
+                    !oldCoords.SequenceEqual(newCoords))
+                    throw new Exception("Baked asset and regenerated graph differ on " + filter.name);
+            }
+            else filter.sharedMesh = layout.mesh;
+            receivers.Add(filter);
+        }
+        manager.receivers = receivers.ToArray();
+        if (strategy != Sampling.Weighted) manager.pointLayouts = temporary.ToArray();
+    }
+
+    static object Run(bool coarse, Sampling? strategy = null)
     {
         Report.Clear();
-        Output = Root + (coarse ? "32/" : "18/");
+        Output = Root + (strategy.HasValue ? strategy.Value + "/" : coarse ? "32/" : "18/");
         var temporary = new List<VGIPointLayout>();
         Directory.CreateDirectory(Output);
-        var preview = EditorSceneManager.OpenPreviewScene(Demo + "PointLab.unity");
+        var preview = EditorSceneManager.OpenPreviewScene(Demo + (strategy.HasValue ? "TopologyLab.unity" : "PointLab.unity"));
         var old = QualitySettings.renderPipeline;
         var active = RenderTexture.active;
         var target = new RenderTexture(W, H, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
@@ -90,12 +200,17 @@ summary{cursor:pointer}pre{overflow:auto;font-size:13px}details{margin-top:1em;b
             var objects = preview.GetRootGameObjects();
             var camera = objects.Select(o => o.GetComponent<Camera>()).Single(c => c);
             var manager = objects.Select(o => o.GetComponent<SSVGIManager>()).Single(m => m);
+            if (strategy.HasValue) PrepareTopology(manager,strategy.Value,temporary);
             if (coarse)
             {
                 foreach (var layout in manager.pointLayouts)
                 {
                     var reduced = Mine.SSVGI.Editor.SurfacePointBaker.Bake(layout.mesh, Vector3.one, .32f, layout.mesh.name);
                     temporary.Add(reduced);
+                    if (!layout.mesh.vertices.SequenceEqual(reduced.mesh.vertices))
+                        throw new Exception("Receiver geometry changed in density comparison.");
+                    // A second normalization of the source normals changes a few Metal trace samples.
+                    reduced.mesh.normals = layout.mesh.normals;
                     foreach (var receiver in manager.receivers)
                         if (receiver.sharedMesh == layout.mesh) receiver.sharedMesh = reduced.mesh;
                 }
@@ -112,7 +227,8 @@ summary{cursor:pointer}pre{overflow:auto;font-size:13px}details{margin-top:1em;b
             var request = new UniversalRenderPipeline.SingleCameraRequest { destination = target };
             if (!RenderPipeline.SupportsRenderRequest(camera, request)) throw new Exception("No camera request");
             Report.AppendLine($"{Output} {SystemInfo.graphicsDeviceType} {W}x{H}, {Frames} frames, radius {manager.pointLayouts[0].radius:F3} m");
-            foreach (var layout in manager.pointLayouts) Check(layout);
+            foreach (var layout in strategy.HasValue ? temporary.ToArray() : manager.pointLayouts)
+                Check(layout, strategy);
 
             Color[] Capture(Mode mode, int frames = 1, bool average = false)
             {
@@ -180,8 +296,29 @@ summary{cursor:pointer}pre{overflow:auto;font-size:13px}details{margin-top:1em;b
             Save("error", difference, 3);
             Report.AppendLine($"Visible {visible}, geometric holes {holes}, no observation {missing}");
             Report.AppendLine($"Linear grayscale mean input {input/visible:F6}, output {output/visible:F6}, MAE {error/visible:F6}");
+            if (strategy.HasValue)
+            {
+                Save("input",screen.Select((color,i)=>coverage[i].maxColorComponent > .1f ? color : Color.black).ToArray(),3);
+                var all = manager.receivers;
+                foreach (var receiver in all)
+                {
+                    manager.receivers = new[] { receiver };
+                    var mask = Capture(Mode.PointCoverage);
+                    double e = 0;
+                    int count = 0;
+                    for (int i = 0; i < mask.Length; i++)
+                        if (mask[i].maxColorComponent > .1f)
+                        {
+                            count++;
+                            e += Math.Abs(screen[i].grayscale - frag[i].grayscale);
+                        }
+                    if (count == 0) throw new Exception("Missing receiver mask");
+                    Report.AppendLine($"{receiver.name} pixels {count}, MAE {e/count:F6}");
+                }
+                manager.receivers = all;
+            }
             File.WriteAllText(Output + "results.txt", Report.ToString());
-            if (visible < W * H / 3 || holes != 0 || !(input > 0 && output > 0))
+            if (visible < W * H / (strategy.HasValue ? 12 : 3) || holes != 0 || !(input > 0 && output > 0))
                 throw new Exception(Report.ToString());
             return Report.ToString();
         }
@@ -202,13 +339,14 @@ summary{cursor:pointer}pre{overflow:auto;font-size:13px}details{margin-top:1em;b
     }
 
     // Independent samples include triangle vertices, both sides of seams and cell boundaries.
-    static void Check(VGIPointLayout layout)
+    static void Check(VGIPointLayout layout, Sampling? strategy)
     {
         var vertices = layout.mesh.vertices;
         var uv = new List<Vector4>();
         layout.mesh.GetUVs(3, uv);
         int tests = 0, total = 0, accepted = 0, max = 0, min = int.MaxValue;
         float worst = 0;
+        int crossGap = 0, inside = 0;
         for (int k = 0; k < vertices.Length; k += 3)
         {
             int n = (int)uv[k].w, steps = 2 * n;
@@ -223,11 +361,16 @@ summary{cursor:pointer}pre{overflow:auto;font-size:13px}details{margin-top:1em;b
                 float nearest = float.PositiveInfinity;
                 for (int j = 1; j <= count; j++)
                 {
-                    float d = Vector3.Distance(p, layout.positions[layout.table[start+j]]);
+                    var sample = layout.positions[layout.table[start+j]];
+                    float d = Vector3.Distance(p, sample);
+                    // The two walls are 20 cm apart. At z <= 0, the only connecting bend is outside the ball.
+                    if (layout.mesh.name == "Fold" && p.z <= 0 && Mathf.Abs(Mathf.Abs(p.x)-.1f)<.001f &&
+                        sample.x * p.x < 0 && d < layout.radius) crossGap++;
                     nearest = Mathf.Min(nearest, d);
                     if (d < layout.radius) used++;
                 }
                 tests++;
+                if (layout.mesh.name == "Fold" && p.z <= 0 && Mathf.Abs(Mathf.Abs(p.x)-.1f)<.001f) inside++;
                 total += count;
                 accepted += used;
                 min = Math.Min(min, used);
@@ -236,6 +379,13 @@ summary{cursor:pointer}pre{overflow:auto;font-size:13px}details{margin-top:1em;b
             }
         }
         Report.AppendLine($"{layout.mesh.name}: {layout.patches} patches, {tests} tests, candidates avg {(float)total/tests:F2} max {max}, support avg {(float)accepted/tests:F2} min {min}, max nearest {worst:F3} m");
+        if (layout.mesh.name == "Fold")
+        {
+            int bend = layout.positions.Count(p=>p.z > .26f);
+            Report.AppendLine($"Fold gap tests {inside}, cross-gap contributions {crossGap}, bend points {bend}");
+            if (inside == 0 || (strategy == Sampling.Chord ? crossGap == 0 : crossGap > 0))
+                throw new Exception(Report.ToString());
+        }
         if (min < 1) throw new Exception(Report.ToString());
     }
 
