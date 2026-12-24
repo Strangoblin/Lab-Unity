@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **纤维族整合与闪粉/薄膜干涉（2026-12-24）** [FiberFunction、GlitterFunction、ThinFilmFunction 接入 RenderProcessor](2026-12-24-fiber-glitter-thinfilm.md)。`FiberFunction.hlsl` 聚合 Fabric/Hair/Sheen 叶子库；新增离散微片闪粉（`Glitter_*`，cell 内圆盘微片 + `fwidth` 抗锯齿/足迹淡回 `Spec_CK`）与薄膜干涉（`ThinFilm_Airy` 三波长 / `ThinFilm_TwoBeam`）；`Render/Glitter`、`Render/ThinFilm` 两个 Shader 与材质落在 `Shaders/Render/{Glitter,ThinFilm}`，RenderScene 新增 `Glitter Sphere` / `ThinFilm Sphere`。全 Pass 编译 0 消息，离屏截图见记录。**块状亮斑成因**：旧版整 cell 共用一片法线、整块同亮；改为 `Glitter_CellMask` 圆盘后修复。
+
 - **SSVGI 离线评估器（2026-12-24）** [离线重建与缺测压力测试](2026-12-24-ssvgi-offline.md)。Tools → SSVGI → Evaluate Demo Surfaces。读固定布局与查询表，按表面积计算两种核、16 项指标，输出可旋转热图与 CSV。
 - **SSVGI 采样（2026-12-24）** [Balanced 权重修正与同历史对照](2026-12-24-ssvgi-balanced.md)。固定布局，四面单点占比超过 75% 的像素由 32.1% 降到 3.1%，硬边更软。后续分布实验保持核与点数预算一致。
 - **SSVGI 固定布局基准（2026-12-23）** [单场景固定点位、有效贡献数与渐变误差](2026-12-23-ssvgi-single.md)。后续用 SSVGI.unity 和 SurfacePoints.cs，以下各 Lab 的入口、生成器和独立场景均已退役。
