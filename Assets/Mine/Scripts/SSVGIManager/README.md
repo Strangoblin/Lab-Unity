@@ -37,7 +37,34 @@ Balanced 分两步计算，正常绘制只遍历一次候选表。
 
 这种局部修正不保证精确还原线性函数，也不判断点间遮挡。锐利光照边界可能变宽，不能用更大的有效点数单独评判画质。
 
-## 复测
+## 离线评估点布局
+
+在 Unity Editor 选择 **Tools → SSVGI → Evaluate Demo Surfaces**。生成后会定位到本次的 `index.html`，同目录的 `summary.csv` 汇总各网格、核、缺测比例和指标。报告可直接离线打开，选择网格、点击指标、拖动旋转两幅热图、叠加探针或导出当前条件的逐样本 CSV。命令行入口如下。
+
+```sh
+unityctl script eval -t 120 'Mine.SSVGI.Editor.SurfaceEvaluationReport.Generate()'
+unityctl script execute -t 120 -f Assets/Mine/Scripts/SSVGIManager/Validation~/CheckEvaluator.cs
+```
+
+[评估器](Editor/SurfaceEvaluator.cs) 直接读布局和可读网格，不打开场景、查找光源或提交绘制。[报告入口](Editor/SurfaceEvaluationReport.cs) 默认按 Mesh 评估 Demo 资产内所有布局，每种网格只算一次。传入其他资产路径即可评估其中的 VGIPointLayout。要求一个三角形子网格、法线、与运行时一致的 TEXCOORD3 和候选表。单位按物体空间 1 单位为 1 m。位置、点数或半径变化时应同步重建查询表。此工具只读表，不生成或修补布局。
+
+在 Editor 代码里可以单独评估一份布局，返回每个位置的 Measurement。改变观测掩码时复用同一个评估器，改变布局后重新构造。
+
+```csharp
+var evaluator = new Mine.SSVGI.Editor.SurfaceEvaluator(layout, sampleCount: 8192, rays: 256);
+var missing = new bool[layout.positions.Length]; // true 表示该 ID 缺测
+var samples = evaluator.Evaluate(Mine.SSVGI.SSVGIManager.PointKernel.Balanced, missing);
+```
+
+### 评估条件
+
+- **采样位置**　按三角形累计面积等距分层，面内使用二、三进制 Halton 序列折回三角形。每个网格默认 8,192 个等权样本，独立于 GI 点位置。两核、各缺测比例使用相同位置。比较不同布局时固定查询网格、三角形顺序、物体尺度、样本数与射线数。抽样无空洞不能保证连续表面无空洞。
+- **可用性**　有效点均视为预热完成，缺测点完全剔除。种子 35719 将探针 ID 洗牌，取前 0%、25%、50% 停用，各组嵌套。每档是一次固定故障模拟，不等价于相机遮挡或时间衰减。几何空洞指范围内无点，无有效点包含几何空洞。单点占比超过 75% 的分母为有观测样本数。
+- **权重**　按片元公式逐个计算修正后的显式权重。中心偏移为重建点重心到样本的距离，单位 m。中心偏移、最大占比、有效点数只统计有观测位置，无定义值在 CSV 中记为 -1。其他指标包含所有位置，无观测时返回黑色并照常计误差。分开阅读均值、RMS 和 P95，不合并不同量纲的指标。
+- **[合成信号](Editor/SurfaceSignals.cs)**　常数 1、包围盒归一化 XYZ 渐变（平坦轴取 0.5）、三轴平方均值、X 中线阶跃、8 个固定表面中心的高斯最大值（σ = 0.22 m），以及沿三轴和三个面对角线的正弦（周期 1.2 / 0.45 m）。正弦先取六方向绝对误差均值。SH9 用 256 条余弦加权半球射线估算自身可见性乘余弦的传输系数，取重建向量与参考向量的距离。射线只检测该网格，三角形双面遮挡，结果受积分精度影响。
+- **[自检](Validation~/CheckEvaluator.cs)**　用旧版独立稠密平面测试交叉检查两核渐变和阶跃，检查重心与线性误差的恒等关系、常数和无遮挡 SH。额外模拟全缺测、单点、缩小半径、损坏候选表。后两项在内存副本上执行。
+
+## 相机复测
 
 ```sh
 unityctl script execute -t 120 -f Assets/Mine/Scripts/SSVGIManager/Validation~/SurfacePoints.cs
