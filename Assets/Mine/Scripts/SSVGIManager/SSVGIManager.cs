@@ -11,7 +11,8 @@ namespace Mine.SSVGI
     public sealed class SSVGIManager : MonoBehaviour
     {
         public enum DisplayMode { VertexGI, ScreenTemporal, ScreenCurrent, BaseOnly, Samples, Age, VertexDistribution,
-            ScreenInput, FragOutput, PointCoverage, ObservedCoverage, CandidateCount, PointWeights }
+            ScreenInput, FragOutput, PointCoverage, ObservedCoverage, CandidateCount, PointWeights, PeakWeight }
+        public enum PointKernel { Balanced, WendlandC2 }
         public enum InputMode { DiffuseGI, KnownColors }
         public enum VertexUpdateRate { EveryFrame = 1, Every2Frames = 2, Every4Frames = 4 }
 
@@ -36,6 +37,8 @@ namespace Mine.SSVGI
         [Range(.5f, 4)] public float vertexRadius = 1.2f;
         public InputMode input = InputMode.DiffuseGI;
         [Header("Diffuse GI")]
+        [Tooltip("Surface points only. Balanced shares weight with neighbors and corrects for uneven spacing. Wendland C2 preserves a narrower response.")]
+        public PointKernel pointKernel = PointKernel.Balanced;
         [Min(0)] public float intensity = 1;
         [Header("Performance")]
         [Tooltip("Refresh vertex DiffuseGI history at this interval after the first eight observations.")]

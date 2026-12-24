@@ -73,6 +73,7 @@ namespace Mine.SSVGI
             public Material material;
             public int pass, dimPass;
             public int diagnostic;
+            public SSVGIManager.PointKernel pointKernel;
             public bool diffuse;
             public float radius;
             public GraphicsBuffer history;
@@ -182,6 +183,7 @@ namespace Mine.SSVGI
             data.material = _display;
             data.pass = passIndex;
             data.diffuse = diffuse;
+            data.pointKernel = manager.pointKernel;
             data.diagnostic = !diffuse && manager.display >= SSVGIManager.DisplayMode.FragOutput
                 ? 1 + (int)manager.display - (int)SSVGIManager.DisplayMode.FragOutput : 0;
             data.dimPass = dots ? _dimPass : -1;
@@ -242,6 +244,7 @@ namespace Mine.SSVGI
                         properties.SetBuffer("_PointTable", batch.query);
                         properties.SetFloat("_PointInvRadius", 1f / batch.radius);
                         properties.SetInteger("_PointDiagnostic", pass.diagnostic);
+                        properties.SetInteger("_PointKernel", (int)pass.pointKernel);
                         for (int j = 0; j < batch.matrices.Length; j++)
                         {
                             properties.SetInteger("_SSVGIHistoryBase", batch.firstHistory + j * batch.stride);
