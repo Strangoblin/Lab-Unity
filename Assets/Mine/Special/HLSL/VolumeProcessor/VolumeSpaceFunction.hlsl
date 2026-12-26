@@ -78,4 +78,3 @@ bool Volume_BoxInterval(RayStepRay rayOS, float3 size, out float2 interval)
 }
 
 #endif // VOLUMESPACEFUNCTION_HLSL_INCLUDED
-

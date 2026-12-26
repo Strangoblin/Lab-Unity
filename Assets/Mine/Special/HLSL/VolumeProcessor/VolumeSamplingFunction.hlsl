@@ -98,4 +98,3 @@ VolumeSample Volume_Sample(TEXTURE2D_PARAM(tex, samp), float2 positionOS, float3
 }
 
 #endif // VOLUMESAMPLINGFUNCTION_HLSL_INCLUDED
-

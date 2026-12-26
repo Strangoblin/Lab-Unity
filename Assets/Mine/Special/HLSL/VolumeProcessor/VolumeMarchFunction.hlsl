@@ -76,4 +76,3 @@ void Volume_March(TEXTURE2D_PARAM(tex, samp), RayStepRay rayOS, float3 size, Vol
 }
 
 #endif // VOLUMEMARCHFUNCTION_HLSL_INCLUDED
-

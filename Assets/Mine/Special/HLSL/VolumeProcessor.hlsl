@@ -15,4 +15,3 @@
 #include "Assets/Mine/Special/HLSL/VolumeProcessor/VolumeMarchFunction.hlsl"
 
 #endif // VOLUMEPROCESSOR_HLSL_INCLUDED
-

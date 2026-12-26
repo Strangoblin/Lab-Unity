@@ -90,4 +90,3 @@ void Volume_IntegrateStep(inout VolumeResult result, float3 radiance, float opti
 }
 
 #endif // VOLUMELIGHTINGFUNCTION_HLSL_INCLUDED
-
