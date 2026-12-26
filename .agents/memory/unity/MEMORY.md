@@ -14,6 +14,15 @@
 
 ## 关键架构决策
 
+- **Mist 面板与独立全局层（2026-12-27）** [五组面板、三轴范围、四种开关组合与实际 Inspector 验证](2026-12-27-mist-panel.md)。局部使用 Mesh 或 AABB，双色为普通 RGB，全局采用独立世界空间盒。
+- **Mist 体积渲染对齐（2026-12-27）** [SSC 共用模块、贴地采样与实际开销](2026-12-27-mist-volume.md)。Mesh 以地表为基准，两条路径使用相同的纹理、光照和步进。流体交互待做。
+- **SSC 体积公共库（2026-12-26）** [空间、纹理、散射、任意步数与回归证据](2026-12-26-ssc-volume.md)。SSC 已接入 VolumeProcessor，复用 RayStep。
+- **Mist 贴地网格与参数收口（2026-12-26）** [Mesh 迁移、地表 UV、Hash 抖动与渲染测试](2026-12-26-mist-mesh.md)。渲染设置只在 MistFieldProvider，预制体默认 Mesh。Mist 和 SSC 步进统一使用 Hash_Sine21。SSC 只保留双层 AABB。下方 2A 和 SSC Phase 1 记录描述的是此前版本。
+
+- **Mist 2.5D 雾场阶段 2A 基础设施（2026-12-26）** [FieldManager/Mist 数据层、正交地表捕获、HDR AABB 渲染与 MistDemo](2026-12-26-mist-phase2a-infrastructure.md)。核心代码收口于 `Assets/Mine/Scripts/FieldManager/Mist/`，零改动 `PC_Renderer`/`IA_Renderer`/`PC_RPAsset`；`FieldManager.prefab` 已挂载 `Mist` 子物体（`MistFieldProvider` + `Mist Ground Camera`），`MistFieldProvider.OnEnable/SimulateField` 跳过 Prefab Stage 且绝不同步调 `SubmitRenderRequest`（避免 URP `Blitter` 重入报错，统一在 `LateUpdate`/`EditorTick` 提交）。`MistGroundHeightCapturePass` 复用 `IA_Renderer`（`requiresDepthOption=On`）按需捕获 `RFloat` 世界 Y（静置 0 开销，墙 10.00 m/桥 7.50 m/Layer6 3.00 m 零误差）；`MistRenderPass` + `MistRenderController` 在 HDR 阶段（`BeforeRenderingPostProcessing`）执行域扭曲 3 倍频 FBM 雾团造型 + 雾顶起伏 + 1-tap 主光自阴影 + 三段式无缝全局雾 + 双边上采样 + 5 种 Debug 视图。`MistPhase2AChecks` 5/5、`FieldChecks` 10/10 通过。
+
+- **SSC 网格壳体阶段一（2026-12-25）** [云高度场顶面、世界均布网格与 VolumeMode](2026-12-25-ssc-mesh-shell-phase1.md)。新增 `volumeMode`（AABB / Mesh，默认 Mesh）与 `meshSpacing`（Mesh 模式的世界间距，默认 1 m/点；另 `shellTopMargin` 1 m）；**没有**新增 jitter 或步数模式（仍为 `Hash_Sine21` 与 Low/Medium/High 步数档）。Mesh 模式：`MeshVolumeShell` 世界均布盒壳，顶点着色器按 `DensityLOD` LOD4 + 剖面反解阈值交点（+margin）下落顶面盖住云顶、底面不变；RenderGraph 录制 Front Depth + Back Max（BlendOp Max 非凸最远退出）+ Shell Ray March 三 Pass；步进步长/LOD 分段仍锚定 AABB 解析区间，网格只裁剪 `[tStart,tStop]` 并跳过前导/顶部空采样（`tSpanEnd` 步长钳制保持采样逐点一致）。`ShellMeshCache` 延迟销毁修复切换参数触发 `OnValidate→Create` 的 Mesh DestroyImmediate 报错。当前 500×500 大云上三 Pass 网格版比 AABB 慢（1 m 间距 1.08M 三角形）；Geometry 成本 > 顶部裁剪收益，待更粗间距/减 Pass；Hash 下网格与 AABB 逐像素 dither 图案不同（RMS 1.2–2.7，形态一致）。
+
 - **编辑器升级到 Unity 6000.7.1f1（2026-12-19）** [安装、包升级与 EntityId 迁移](2026-12-19-unity-670-upgrade.md)。新编辑器装到 Hub 目录并登记；Lab 包自动升到 URP 17.7.0；`GetInstanceID()` 改为 `GetEntityId()`，历史字典与 `HistoryKey` 改用 `EntityId`。长路径安装会丢文件，需从短路径安装后移动。
 
 - **静态 VGI 按投影面积驻留（2026-12-18）** [预算与极端视角实测](2026-12-18-static-vgi.md)。密度由像素间距决定，每相机格数和更新次数另设上限。世界坐标旧点优先复用，Hybrid 按几何支持度回退。
