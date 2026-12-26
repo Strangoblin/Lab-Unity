@@ -48,14 +48,15 @@ float Volume_EdgeWeight(float3 uvw, int mode, float fade)
 // ════════════════════════════════════════════════════════════
 //  Volume_TextureDensity — 一次基频采样，按 LOD 最多追加四次倍频采样
 // ════════════════════════════════════════════════════════════
-float Volume_TextureDensity(TEXTURE2D_PARAM(tex, samp), float2 positionOS, VolumeSamplingParams shape, int lod,
+float Volume_TextureDensity(TEXTURE2D_PARAM(tex, samp), float2 positionOS, VolumeSamplingParams shape, float lod,
     out float weightSum)
 {
     float2 uv = positionOS * shape.frequency;
     float low = SAMPLE_TEXTURE2D_LOD(tex, samp, uv + shape.scrollA.xy, 0).r;
-    int octaves = clamp(min(lod, shape.tapCount - 1), 0, 4);
+    float octaves = clamp(min(lod, (float)(shape.tapCount - 1)), 0.0, 4.0);
     float detail = 0.0;
     float weight = 0.5;
+    weightSum = 1.0;
     static const float ratios[4] = {2.02, 2.23, 2.41, 2.62};
     [unroll]
     for (int i = 0; i < 4; ++i)
@@ -65,13 +66,17 @@ float Volume_TextureDensity(TEXTURE2D_PARAM(tex, samp), float2 positionOS, Volum
         {
             uv *= ratios[i];
             float2 phase = i == 0 ? shape.scrollA.zw : (i == 1 ? shape.scrollB.xy : (i == 2 ? shape.scrollB.zw : shape.scrollC));
-            detail += weight * SAMPLE_TEXTURE2D_LOD(tex, samp, uv + phase, 0).r;
+            // Only the finest active octave can be fractional. No second LOD lookup.
+            float activeWeight = weight * saturate(octaves - i);
+            detail += activeWeight * SAMPLE_TEXTURE2D_LOD(tex, samp, uv + phase, 0).r;
+            weightSum += activeWeight;
             weight *= 0.5;
         }
     }
-    // The last halved weight is exactly the missing tail of the geometric sum.
-    weightSum = octaves == 0 ? 1.0 : 1.0 - weight;
-    return octaves == 0 ? low : (low + detail) * 0.5;
+    // Retain SSC's original scale at every integer LOD, including a single base tap.
+    float scale = 1.0 - 0.5 * saturate(octaves);
+    weightSum *= scale;
+    return (low + detail) * scale;
 }
 
 // ════════════════════════════════════════════════════════════

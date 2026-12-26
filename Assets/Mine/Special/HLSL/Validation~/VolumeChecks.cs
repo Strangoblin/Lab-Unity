@@ -1,4 +1,5 @@
 using System;
+using Mine.Rendering;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -8,9 +9,18 @@ public class Script
 {
     public static object Main()
     {
+        // Detail layers alternate directions. The base direction and SSC defaults stay unchanged.
+        const double time = 12345.678;
+        VolumeScroll.Compute(time,-.65f,25,.025f,out var a,out var b,out var c,15);
+        VolumeScroll.Compute(time,-.65f,25,.025f,out var aligned,out _,out _);
+        VolumeScroll.Compute(time,-.65f,40,.025f,out var plusA,out var plusB,out _);
+        VolumeScroll.Compute(time,-.65f,10,.025f,out _,out var minusB,out var minusC);
+        if (a != new Vector4(aligned.x,aligned.y,plusA.z,plusA.w) ||
+            b != new Vector4(minusB.x,minusB.y,plusB.z,plusB.w) || c != minusC)
+            throw new Exception("Incorrect wrapped detail directions.");
         // Box / ground mapping, shape, scattering, then a white homogeneous slab at different budgets.
         int[] steps = {1,2,3,4,7,8,13,32,37,48,64,96,128,256};
-        int width = 7 + steps.Length;
+        int width = 8 + steps.Length;
         string source = @"Shader ""Hidden/SSC/VolumeContract"" {
 SubShader { Pass {
 ZTest Always Cull Off ZWrite Off
@@ -73,10 +83,19 @@ float4 Frag(float4 px : SV_POSITION) : SV_Target
         }
         return sums;
     }
-    if (px.x >= 7)
+    if (px.x >= 7 && px.x < 8)
+    {
+        float w;
+        float n = Volume_TextureDensity(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),local.xz,shape,2.5,w);
+        shape.tapCount = 2;
+        float cappedWeight;
+        float capped = Volume_TextureDensity(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),local.xz,shape,2.5,cappedWeight);
+        return float4(n,w,n/w,capped);
+    }
+    if (px.x >= 8)
     {
         static const int counts[" + steps.Length + @"] = {" + string.Join(",", steps) + @"};
-        int count = counts[(int)px.x-7];
+        int count = counts[(int)px.x-8];
         VolumeMarch march;
         if (!Volume_BeginMarch(float2(0,1), float2(0,1), count, 0, march)) return -1;
         ray.origin = 0.0;
@@ -117,7 +136,8 @@ ENDHLSL
             {
                 new Color(.75f,.75f,.75f,2), new Color(.75f,.5f,.75f,18),
                 new Color(.5f,1,0,1), new Color(.96875f,.75f,1,.5f),
-                new Color(.0625f,.0625f,.0625f,1.5f), new Color(.5f,0,.25f,.25f), Color.white
+                new Color(.0625f,.0625f,.0625f,1.5f), new Color(.5f,0,.25f,.25f), Color.white,
+                new Color(.90625f,.90625f,1f,.75f)
             };
             float transmission = Mathf.Exp(-1f);
             foreach (int n in steps)
