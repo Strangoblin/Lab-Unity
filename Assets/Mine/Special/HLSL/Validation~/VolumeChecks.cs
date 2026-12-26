@@ -10,7 +10,7 @@ public class Script
     {
         // Box / ground mapping, shape, scattering, then a white homogeneous slab at different budgets.
         int[] steps = {1,2,3,4,7,8,13,32,37,48,64,96,128,256};
-        int width = 6 + steps.Length;
+        int width = 7 + steps.Length;
         string source = @"Shader ""Hidden/SSC/VolumeContract"" {
 SubShader { Pass {
 ZTest Always Cull Off ZWrite Off
@@ -62,10 +62,21 @@ float4 Frag(float4 px : SV_POSITION) : SV_Target
         VolumeLight source = Volume_PrepareLight(lighting,ray.direction,ray.direction,0.0,0.0,1.0);
         return float4(Volume_Radiance(lighting,source,0.5,0.5),Volume_DualScattering(1,0.8,0.5));
     }
-    if (px.x >= 6)
+    if (px.x >= 6 && px.x < 7)
+    {
+        float4 sums;
+        for (int j = 0; j < 4; j++)
+        {
+            float w;
+            float n = Volume_TextureDensity(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),local.xz,shape,j+1,w);
+            sums[j] = n / w;
+        }
+        return sums;
+    }
+    if (px.x >= 7)
     {
         static const int counts[" + steps.Length + @"] = {" + string.Join(",", steps) + @"};
-        int count = counts[(int)px.x-6];
+        int count = counts[(int)px.x-7];
         VolumeMarch march;
         if (!Volume_BeginMarch(float2(0,1), float2(0,1), count, 0, march)) return -1;
         ray.origin = 0.0;
@@ -106,7 +117,7 @@ ENDHLSL
             {
                 new Color(.75f,.75f,.75f,2), new Color(.75f,.5f,.75f,18),
                 new Color(.5f,1,0,1), new Color(.96875f,.75f,1,.5f),
-                new Color(.0625f,.0625f,.0625f,1.5f), new Color(.5f,0,.25f,.25f)
+                new Color(.0625f,.0625f,.0625f,1.5f), new Color(.5f,0,.25f,.25f), Color.white
             };
             float transmission = Mathf.Exp(-1f);
             foreach (int n in steps)

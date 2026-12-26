@@ -48,7 +48,8 @@ float Volume_EdgeWeight(float3 uvw, int mode, float fade)
 // ════════════════════════════════════════════════════════════
 //  Volume_TextureDensity — 一次基频采样，按 LOD 最多追加四次倍频采样
 // ════════════════════════════════════════════════════════════
-float Volume_TextureDensity(TEXTURE2D_PARAM(tex, samp), float2 positionOS, VolumeSamplingParams shape, int lod)
+float Volume_TextureDensity(TEXTURE2D_PARAM(tex, samp), float2 positionOS, VolumeSamplingParams shape, int lod,
+    out float weightSum)
 {
     float2 uv = positionOS * shape.frequency;
     float low = SAMPLE_TEXTURE2D_LOD(tex, samp, uv + shape.scrollA.xy, 0).r;
@@ -68,7 +69,18 @@ float Volume_TextureDensity(TEXTURE2D_PARAM(tex, samp), float2 positionOS, Volum
             weight *= 0.5;
         }
     }
+    // The last halved weight is exactly the missing tail of the geometric sum.
+    weightSum = octaves == 0 ? 1.0 : 1.0 - weight;
     return octaves == 0 ? low : (low + detail) * 0.5;
+}
+
+// ════════════════════════════════════════════════════════════
+//  Volume_TextureDensity — preserve the original cloud weights without normalization
+// ════════════════════════════════════════════════════════════
+float Volume_TextureDensity(TEXTURE2D_PARAM(tex, samp), float2 positionOS, VolumeSamplingParams shape, int lod)
+{
+    float weightSum;
+    return Volume_TextureDensity(TEXTURE2D_ARGS(tex, samp), positionOS, shape, lod, weightSum);
 }
 
 // ════════════════════════════════════════════════════════════
