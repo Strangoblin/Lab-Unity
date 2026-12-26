@@ -1,0 +1,75 @@
+// ════════════════════════════════════════════════════════════
+//  MistField.compute — Phase 2A 2.5D mist state infrastructure kernels
+//
+//  Provides integer-texel domain reprojection with displacement-driven
+//  edge absorption (InteractionDomainEdge.hlsl) and open-boundary pressure
+//  reset, ready for Phase 2B fluid kernels to plug directly into the same
+//  ping-pong state/velocity/pressure buffers.
+// ════════════════════════════════════════════════════════════
+#pragma kernel ClearMistBuffers
+#pragma kernel ReprojectAndFade
+
+#include "Assets/Mine/Scripts/InteractionManager/Shaders/InteractionDomainEdge.hlsl"
+
+int    _Resolution;
+int2   _DeltaPixels;
+float2 _EdgeAbsorb;
+float  _DeltaTime;
+float  _StateRecoverRate;
+float  _VelocityDamping;
+
+Texture2D<float4>   _StatePrev;
+RWTexture2D<float4> _StateNext;
+
+Texture2D<float2>   _VelocityPrev;
+RWTexture2D<float2> _VelocityNext;
+
+Texture2D<float>    _PressurePrev;
+RWTexture2D<float>  _PressureNext;
+
+// ════════════════════════════════════════════════════════════
+//  ClearMistBuffers — reset delta state, velocity and pressure to zero
+// ════════════════════════════════════════════════════════════
+[numthreads(8, 8, 1)]
+void ClearMistBuffers(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)_Resolution || id.y >= (uint)_Resolution)
+        return;
+
+    _StateNext[id.xy]    = float4(0.0, 0.0, 0.0, 0.0);
+    _VelocityNext[id.xy] = float2(0.0, 0.0);
+    _PressureNext[id.xy] = 0.0;
+}
+
+// ════════════════════════════════════════════════════════════
+//  ReprojectAndFade — integer texel shift, displacement edge absorb & decay
+// ════════════════════════════════════════════════════════════
+[numthreads(8, 8, 1)]
+void ReprojectAndFade(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)_Resolution || id.y >= (uint)_Resolution)
+        return;
+
+    int2 coord = int2(id.xy);
+    int2 src   = coord + _DeltaPixels;
+    bool inBounds = (src.x >= 0 && src.y >= 0 && src.x < _Resolution && src.y < _Resolution);
+
+    float4 state    = inBounds ? _StatePrev[src]    : float4(0.0, 0.0, 0.0, 0.0);
+    float2 velocity = inBounds ? _VelocityPrev[src] : float2(0.0, 0.0);
+    float  pressure = inBounds ? _PressurePrev[src] : 0.0;
+
+    float absorb = InteractionDomainAbsorb(coord, (float)_Resolution, _EdgeAbsorb);
+    float stateDecay = exp(-max(_StateRecoverRate, 0.0) * max(_DeltaTime, 0.0));
+    float velDecay   = exp(-max(_VelocityDamping, 0.0) * max(_DeltaTime, 0.0));
+
+    state    *= absorb * stateDecay;
+    velocity *= absorb * velDecay;
+
+    bool isOuterBorder = (coord.x == 0 || coord.y == 0 || coord.x == _Resolution - 1 || coord.y == _Resolution - 1);
+    if (isOuterBorder)
+        pressure = 0.0;
+
+    _StateNext[id.xy]    = state;
+    _VelocityNext[id.xy] = velocity;
+    _PressureNext[id.xy] = pressure;
+}

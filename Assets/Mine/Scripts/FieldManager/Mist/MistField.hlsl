@@ -1,0 +1,107 @@
+// ════════════════════════════════════════════════════════════
+//  MistField — shared 2.5D mist state, velocity and ground height sampling
+//  Self-declared global resources; usable from material, post-process and Compute shaders.
+// ════════════════════════════════════════════════════════════
+#ifndef MISTFIELD_HLSL_INCLUDED
+#define MISTFIELD_HLSL_INCLUDED
+
+Texture2D<float>  _MistGroundHeightTex;
+SamplerState      sampler_MistGroundHeightTex;
+
+Texture2D<float4> _MistStateTex;
+SamplerState      sampler_MistStateTex;
+
+Texture2D<float2> _MistVelocityTex;
+SamplerState      sampler_MistVelocityTex;
+
+Texture2D<float>  _MistPressureTex;
+SamplerState      sampler_MistPressureTex;
+
+// xy = domain originXZ, zw = 1 / areaSizeXZ
+float4 _MistFieldWorldToUV;
+// xyz = snappedCenterWS, w = sizeX
+float4 _MistFieldDomainParams;
+// x = resolution, y = 1 / resolution, z = texelSizeX, w = domainFadeWidth
+float4 _MistFieldTexelParams;
+// x = sizeZ, y = texelSizeZ, z = mesh thickness, w = height fade
+float4 _MistFieldHeightParams;
+// x = aabbMinY, y = aabbMaxY, z = defaultGroundY, w = unused
+float4 _MistFieldVerticalBounds;
+
+float _MistFieldValid;
+float _MistFieldTime;
+float _MistFieldVersion;
+
+// ════════════════════════════════════════════════════════════
+//  MistWorldToUV — world XZ to local mist domain UV [0, 1]
+// ════════════════════════════════════════════════════════════
+float2 MistWorldToUV(float3 positionWS)
+{
+    return (positionWS.xz - _MistFieldWorldToUV.xy) * _MistFieldWorldToUV.zw;
+}
+
+// ════════════════════════════════════════════════════════════
+//  MistDomainMask — hard inside/outside coverage check
+// ════════════════════════════════════════════════════════════
+float MistDomainMask(float2 uv)
+{
+    float2 inside = step(abs(uv - 0.5), 0.5);
+    return inside.x * inside.y * saturate(_MistFieldValid);
+}
+
+// ════════════════════════════════════════════════════════════
+//  MistDomainEdgeFade — smooth edge weight for local-to-global transition
+// ════════════════════════════════════════════════════════════
+float MistDomainEdgeFade(float2 uv)
+{
+    float fadeWidth = max(_MistFieldTexelParams.w, 0.001);
+    float2 lo = smoothstep(0.0, fadeWidth, uv);
+    float2 hi = smoothstep(0.0, fadeWidth, 1.0 - uv);
+    return lo.x * lo.y * hi.x * hi.y * saturate(_MistFieldValid);
+}
+
+// ════════════════════════════════════════════════════════════
+//  SampleMistGroundHeightWS — world-space terrain/surface Y in metres
+// ════════════════════════════════════════════════════════════
+float SampleMistGroundHeightWS(float3 positionWS)
+{
+    float2 uv = MistWorldToUV(positionWS);
+    float mask = MistDomainMask(uv);
+    float sampledY = _MistGroundHeightTex.SampleLevel(sampler_MistGroundHeightTex, saturate(uv), 0);
+    return lerp(_MistFieldVerticalBounds.z, sampledY, mask);
+}
+
+// ════════════════════════════════════════════════════════════
+//  SampleMistStateWS — delta state (DensityLow, DensityHigh, HeightOffset, Turbulence)
+// ════════════════════════════════════════════════════════════
+float4 SampleMistStateWS(float3 positionWS)
+{
+    float2 uv = MistWorldToUV(positionWS);
+    float mask = MistDomainMask(uv);
+    float4 state = _MistStateTex.SampleLevel(sampler_MistStateTex, saturate(uv), 0);
+    return state * mask;
+}
+
+// ════════════════════════════════════════════════════════════
+//  SampleMistVelocityWS — local horizontal perturbation velocity (vx, vz) in m/s
+// ════════════════════════════════════════════════════════════
+float2 SampleMistVelocityWS(float3 positionWS)
+{
+    float2 uv = MistWorldToUV(positionWS);
+    float mask = MistDomainMask(uv);
+    float2 vel = _MistVelocityTex.SampleLevel(sampler_MistVelocityTex, saturate(uv), 0);
+    return vel * mask;
+}
+
+// ════════════════════════════════════════════════════════════
+//  SampleMistPressureWS — 2D projection pressure (Phase 2B warm-start)
+// ════════════════════════════════════════════════════════════
+float SampleMistPressureWS(float3 positionWS)
+{
+    float2 uv = MistWorldToUV(positionWS);
+    float mask = MistDomainMask(uv);
+    float pressure = _MistPressureTex.SampleLevel(sampler_MistPressureTex, saturate(uv), 0);
+    return pressure * mask;
+}
+
+#endif // MISTFIELD_HLSL_INCLUDED

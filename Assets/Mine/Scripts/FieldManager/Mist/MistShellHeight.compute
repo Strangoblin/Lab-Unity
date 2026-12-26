@@ -1,0 +1,39 @@
+// ════════════════════════════════════════════════════════════
+//  MistShellHeight — conservative world Y bounds for each displaced shell vertex
+// ════════════════════════════════════════════════════════════
+#pragma kernel CalculateHeights
+
+Texture2D<float> _MistGroundHeightTex;
+Texture2D<float4> _MistStateTex;
+RWTexture2D<float2> _MistShellHeights;
+float4 _ShellGrid; // XZ segments, field resolution, automatic clearance
+float _ShellMaxHeight;
+
+// ════════════════════════════════════════════════════════════
+//  CalculateHeights — include all bilinear taps of every incident grid cell
+// ════════════════════════════════════════════════════════════
+[numthreads(8, 8, 1)]
+void CalculateHeights(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy > (uint2)_ShellGrid.xy))
+        return;
+
+    float2 center = float2(id.xy);
+    float2 stride = _ShellGrid.z / _ShellGrid.xy;
+    int2 lo = max(int2(0, 0), (int2)floor((center - 1) * stride - 0.5));
+    int2 hi = min((int)_ShellGrid.z - 1, (int2)ceil((center + 1) * stride - 0.5));
+    float groundMin = 1e30;
+    float baseMax = -1e30;
+    for (int y = lo.y; y <= hi.y; ++y)
+    for (int x = lo.x; x <= hi.x; ++x)
+    {
+        float ground = _MistGroundHeightTex.Load(int3(x, y, 0));
+        float offset = _MistStateTex.Load(int3(x, y, 0)).b;
+        groundMin = min(groundMin, ground);
+        baseMax = max(baseMax, ground + offset);
+    }
+
+    float bottom = groundMin - 0.25 - _ShellGrid.w;
+    float top = baseMax + _ShellMaxHeight + _ShellGrid.w;
+    _MistShellHeights[id.xy] = float2(bottom, max(bottom + 0.01, top));
+}
