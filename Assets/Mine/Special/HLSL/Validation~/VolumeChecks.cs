@@ -1,0 +1,130 @@
+using System;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+using System.Collections.Generic;
+
+public class Script
+{
+    public static object Main()
+    {
+        // Box / ground mapping, shape, scattering, then a white homogeneous slab at different budgets.
+        int[] steps = {1,2,3,4,7,8,13,32,37,48,64,96,128,256};
+        int width = 6 + steps.Length;
+        string source = @"Shader ""Hidden/SSC/VolumeContract"" {
+SubShader { Pass {
+ZTest Always Cull Off ZWrite Off
+HLSLPROGRAM
+#pragma target 3.5
+#pragma vertex Vert
+#pragma fragment Frag
+#include ""Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl""
+#include ""Assets/Mine/Special/HLSL/VolumeProcessor.hlsl""
+TEXTURE2D(_ProbeTex);
+SAMPLER(sampler_ProbeTex);
+float4 Vert(uint index : SV_VertexID) : SV_POSITION { return GetFullScreenTriangleVertexPosition(index); }
+float4 Frag(float4 px : SV_POSITION) : SV_Target
+{
+    VolumeSpace space = Volume_CreateSpace(float3(5,7,2), float3(8,4,16), float4(0,0.70710678,0,0.70710678));
+    float3 local = Volume_ToLocal(space, float3(9,8,0));
+    RayStepRay ray;
+    if (!RayStep_CreateRay(float3(-5,7,2), float3(1,0,0), float2(0,25), ray)) return -1;
+    ray = Volume_LocalRay(space, ray);
+    float2 hit;
+    if (!Volume_BoxInterval(ray, space.size, hit)) return -1;
+    VolumeSamplingParams shape = (VolumeSamplingParams)0;
+    shape.middle = 0.5;
+    shape.tapCount = 5;
+    if (px.x >= 3 && px.x < 4)
+        return float4(Volume_TextureDensity(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),local.xz,shape,4),
+            Volume_TextureDensity(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),local.xz,shape,1),
+            Volume_TextureDensity(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),local.xz,shape,0),
+            Volume_HeightProfile(.25,.5,0));
+    if (px.x >= 2 && px.x < 3)
+        return float4(Volume_EdgeWeight(float3(.875,.5,.5),VOLUME_EDGE_CIRCLE,.5),
+            Volume_EdgeWeight(float3(.75,.5,.25),VOLUME_EDGE_RECTANGLE,.5),
+            Volume_EdgeWeight(float3(.5,1,.5),VOLUME_EDGE_BOX,.5),
+            Volume_EdgeWeight(float3(2,2,2),VOLUME_EDGE_NONE,.5));
+    if (px.x >= 5 && px.x < 6)
+    {
+        VolumeResult output = Volume_Empty();
+        Volume_IntegrateStep(output, float3(1,0,0), log(2.0));
+        Volume_IntegrateStep(output, float3(0,0,1), log(2.0));
+        return float4(output.radiance, output.transmittance);
+    }
+    if (px.x >= 4 && px.x < 5)
+    {
+        VolumeLightingParams lighting = (VolumeLightingParams)0;
+        lighting.baseColorA = 1;
+        lighting.ambientIntensity = 1;
+        lighting.phaseG = 0.8;
+        lighting.secondaryScattering = 0.5;
+        VolumeLight source = Volume_PrepareLight(lighting,ray.direction,ray.direction,0.0,0.0,1.0);
+        return float4(Volume_Radiance(lighting,source,0.5,0.5),Volume_DualScattering(1,0.8,0.5));
+    }
+    if (px.x >= 6)
+    {
+        static const int counts[" + steps.Length + @"] = {" + string.Join(",", steps) + @"};
+        int count = counts[(int)px.x-6];
+        VolumeMarch march;
+        if (!Volume_BeginMarch(float2(0,1), float2(0,1), count, 0, march)) return -1;
+        ray.origin = 0.0;
+        ray.direction = float3(1,0,0);
+        shape.tapCount = 1;
+        VolumeLightingParams lighting = (VolumeLightingParams)0;
+        lighting.baseColorB = 1.0;
+        lighting.ambientIntensity = 1.0;
+        lighting.softness = 1.0;
+        VolumeLight source = Volume_PrepareLight(lighting,ray.direction,ray.direction,0.0,1.0,1.0);
+        VolumeResult output = Volume_Empty();
+        Volume_March(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),ray,space.size,march,shape,lighting,source,0.0,output);
+        return float4(output.radiance.r,output.transmittance,Volume_BandEnd(count,4),Volume_BandEnd(count,1));
+    }
+    if (px.x < 1) return float4(Volume_UVW(local,space.size), hit.x);
+    return float4(Volume_GroundUVW(local,space.size,-1), hit.y);
+}
+ENDHLSL
+} } }";
+        Shader shader = ShaderUtil.CreateShaderAsset(source,true);
+        RenderTexture rt = RenderTexture.GetTemporary(width,1,0,RenderTextureFormat.ARGBFloat);
+        var old = RenderTexture.active;
+        var tex = new Texture2D(width,1,TextureFormat.RGBAFloat,false,true);
+        var mat = new Material(shader);
+        mat.SetTexture("_ProbeTex",Texture2D.whiteTexture);
+
+        try
+        {
+            ShaderUtil.CompilePass(mat,0,true);
+            foreach (var msg in ShaderUtil.GetShaderMessages(shader))
+                if (msg.severity.ToString()=="Error") throw new Exception(msg.message+" line "+msg.line);
+            RenderTexture.active=rt;
+            if(!mat.SetPass(0)) throw new Exception("pass");
+            Graphics.DrawProceduralNow(MeshTopology.Triangles,3);
+            tex.ReadPixels(new Rect(0,0,width,1),0,0);
+            Color[] actual=tex.GetPixels();
+            var expected = new List<Color>
+            {
+                new Color(.75f,.75f,.75f,2), new Color(.75f,.5f,.75f,18),
+                new Color(.5f,1,0,1), new Color(.96875f,.75f,1,.5f),
+                new Color(.0625f,.0625f,.0625f,1.5f), new Color(.5f,0,.25f,.25f)
+            };
+            float transmission = Mathf.Exp(-1f);
+            foreach (int n in steps)
+                expected.Add(new Color(1f - transmission, transmission, n, Mathf.Ceil(n / 4f)));
+            for (int i=0;i<expected.Count;i++)
+            {
+                for (int j=0;j<4;j++)
+                    if (!(Mathf.Abs(actual[i][j]-expected[i][j])<0.0001f)) throw new Exception(i+": "+actual[i]+" vs "+expected[i]);
+            }
+        }
+        finally
+        {
+            RenderTexture.active=old;
+            RenderTexture.ReleaseTemporary(rt);
+            UnityEngine.Object.DestroyImmediate(mat);
+            UnityEngine.Object.DestroyImmediate(shader);
+            UnityEngine.Object.DestroyImmediate(tex);
+        }
+        return new { passed = width, steps };
+    }
+}
