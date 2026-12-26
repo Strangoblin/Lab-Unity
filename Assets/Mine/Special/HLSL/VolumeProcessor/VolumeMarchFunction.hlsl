@@ -40,6 +40,20 @@ int Volume_BandEnd(int count, int band)
 }
 
 // ════════════════════════════════════════════════════════════
+//  Volume_TakeStep — 共享采样网格，调用方决定密度映射和积分权重
+// ════════════════════════════════════════════════════════════
+bool Volume_TakeStep(inout VolumeMarch march, float transmittance, float earlyExit,
+    out float distance, out float stepLength)
+{
+    distance = march.distance;
+    stepLength = min(march.stride, march.gridEnd - distance);
+    if (distance >= march.stop || transmittance <= earlyExit)
+        return false;
+    march.distance += stepLength;
+    return true;
+}
+
+// ════════════════════════════════════════════════════════════
 //  Volume_March — 同层的观察点和光探针使用相同的密度与纹理 LOD
 // ════════════════════════════════════════════════════════════
 void Volume_March(TEXTURE2D_PARAM(tex, samp), RayStepRay rayOS, float3 size, VolumeMarch march,
@@ -55,11 +69,11 @@ void Volume_March(TEXTURE2D_PARAM(tex, samp), RayStepRay rayOS, float3 size, Vol
         [loop]
         for (; index < end; ++index)
         {
-            if (march.distance >= march.stop || result.transmittance <= earlyExit)
+            float distance, stepLength;
+            if (!Volume_TakeStep(march, result.transmittance, earlyExit, distance, stepLength))
                 return;
 
-            float stepLength = min(march.stride, march.gridEnd - march.distance);
-            float3 p = RayStep_Position(rayOS, march.distance);
+            float3 p = RayStep_Position(rayOS, distance);
             VolumeSample value = Volume_Sample(TEXTURE2D_ARGS(tex, samp), p.xz, Volume_UVW(p, size), shape, lod);
             [branch]
             if (value.density > 0.0)
@@ -70,7 +84,6 @@ void Volume_March(TEXTURE2D_PARAM(tex, samp), RayStepRay rayOS, float3 size, Vol
                 float opticalDepth = value.density * stepLength / max(lighting.softness, 0.001);
                 Volume_IntegrateStep(result, radiance, opticalDepth);
             }
-            march.distance += stepLength;
         }
     }
 }
