@@ -23,6 +23,24 @@
 
 - **SSC 网格壳体阶段一（2026-12-25）** [云高度场顶面、世界均布网格与 VolumeMode](2026-12-25-ssc-mesh-shell-phase1.md)。新增 `volumeMode`（AABB / Mesh，默认 Mesh）与 `meshSpacing`（Mesh 模式的世界间距，默认 1 m/点；另 `shellTopMargin` 1 m）；**没有**新增 jitter 或步数模式（仍为 `Hash_Sine21` 与 Low/Medium/High 步数档）。Mesh 模式：`MeshVolumeShell` 世界均布盒壳，顶点着色器按 `DensityLOD` LOD4 + 剖面反解阈值交点（+margin）下落顶面盖住云顶、底面不变；RenderGraph 录制 Front Depth + Back Max（BlendOp Max 非凸最远退出）+ Shell Ray March 三 Pass；步进步长/LOD 分段仍锚定 AABB 解析区间，网格只裁剪 `[tStart,tStop]` 并跳过前导/顶部空采样（`tSpanEnd` 步长钳制保持采样逐点一致）。`ShellMeshCache` 延迟销毁修复切换参数触发 `OnValidate→Create` 的 Mesh DestroyImmediate 报错。当前 500×500 大云上三 Pass 网格版比 AABB 慢（1 m 间距 1.08M 三角形）；Geometry 成本 > 顶部裁剪收益，待更粗间距/减 Pass；Hash 下网格与 AABB 逐像素 dither 图案不同（RMS 1.2–2.7，形态一致）。
 
+- **纤维族整合与闪粉/薄膜干涉（2026-12-24）** [FiberFunction、GlitterFunction、ThinFilmFunction 接入 RenderProcessor](2026-12-24-fiber-glitter-thinfilm.md)。`FiberFunction.hlsl` 聚合 Fabric/Hair/Sheen 叶子库；新增离散微片闪粉（`Glitter_*`，cell 内圆盘微片 + `fwidth` 抗锯齿/足迹淡回 `Spec_CK`）与薄膜干涉（`ThinFilm_Airy` 三波长 / `ThinFilm_TwoBeam`）；`Render/Glitter`、`Render/ThinFilm` 两个 Shader 与材质落在 `Shaders/Render/{Glitter,ThinFilm}`，RenderScene 新增 `Glitter Sphere` / `ThinFilm Sphere`。全 Pass 编译 0 消息，离屏截图见记录。**块状亮斑成因**：旧版整 cell 共用一片法线、整块同亮；改为 `Glitter_CellMask` 圆盘后修复。
+
+- **SSVGI 离线评估器（2026-12-24）** [离线重建与缺测压力测试](2026-12-24-ssvgi-offline.md)。Tools → SSVGI → Evaluate Demo Surfaces。读固定布局与查询表，按表面积计算两种核、16 项指标，输出可旋转热图与 CSV。
+- **SSVGI 采样（2026-12-24）** [Balanced 权重修正与同历史对照](2026-12-24-ssvgi-balanced.md)。固定布局，四面单点占比超过 75% 的像素由 32.1% 降到 3.1%，硬边更软。后续分布实验保持核与点数预算一致。
+- **SSVGI 固定布局基准（2026-12-23）** [单场景固定点位、有效贡献数与渐变误差](2026-12-23-ssvgi-single.md)。后续用 SSVGI.unity 和 SurfacePoints.cs，以下各 Lab 的入口、生成器和独立场景均已退役。
+
+- **VGI 逐点生成（2026-12-23）** [Direct、SH9 自遮挡权重与三机位对照](2026-12-23-vgi-direct.md)。同预算下折面 SH9 误差下降，屏幕重建仍以普通细分较好。半预算位置与法线前缀已验证。
+
+- **VGI 网格驱动生成（2026-12-23）** [TopologyLab 路径、分区、狭缝测试与五项 Display](2026-12-23-vgi-topology.md)。原始网格决定初始特征点，图距离限制可达候选，加权版待更多机位验证。
+
+- **VGI 静态表面点（2026-12-22）** [PointLab 采样、分区和片元对照](2026-12-22-vgi-pointlab.md)。新实验用 PointLab，BlockLab 留作原始顶点回归。
+
+- **VGI 方块场景（2026-12-22）** [BlockLab 实例与顶点分布](2026-12-22-vgi-blocks.md)。优先使用全量接收的 BlockLab，VGI 的 Vertex Distribution 显示真实顶点，单实例小屋留作回归。
+
+- **VGI 单网格（2026-12-22）** [小屋石庭、顶点寻址与 Metal 回归](2026-12-22-vgi-native.md)。可读静态 Mesh 按实际顶点数分配独立相机历史，SV_VertexID 读取并由硬件插值。离线点位、均布探针与动态驻留均已退役。VGI 对照页由生成器内嵌图片和数值，交付前单独打开 HTML 验证。
+
+- **小屋 Scene 实时观察（2026-12-21）** [临时设置与 macOS 取像风险](2026-12-21-vgi-scene-view.md)。编辑态建议逐帧观测。多屏 Retina 下避免直接调用 ReadScreenPixel 读取跨屏坐标。
+
 - **编辑器升级到 Unity 6000.7.1f1（2026-12-19）** [安装、包升级与 EntityId 迁移](2026-12-19-unity-670-upgrade.md)。新编辑器装到 Hub 目录并登记；Lab 包自动升到 URP 17.7.0；`GetInstanceID()` 改为 `GetEntityId()`，历史字典与 `HistoryKey` 改用 `EntityId`。长路径安装会丢文件，需从短路径安装后移动。
 
 - **静态 VGI 按投影面积驻留（2026-12-18）** [预算与极端视角实测](2026-12-18-static-vgi.md)。密度由像素间距决定，每相机格数和更新次数另设上限。世界坐标旧点优先复用，Hybrid 按几何支持度回退。

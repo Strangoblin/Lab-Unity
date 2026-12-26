@@ -253,8 +253,7 @@ public class SSGIFeature : ScriptableRendererFeature
             if (!manager || DiffuseInterval(manager) == 1)
                 return false;
             manager.EnsureGeometry();
-            manager.RefreshReceivers();
-            return SSGIVertexPass.HasReceivers(manager, camera.camera);
+            return SSGIVertexPass.HasReceiver(manager, camera.camera);
         }
 
         int DiffuseInterval(SSVGIManager manager)
@@ -409,13 +408,8 @@ public class SSGIFeature : ScriptableRendererFeature
                 && SSGIVertexPass.SupportsCamera(graph, resources, camera))
             {
                 dt = manager.BeginObservation(camera.camera, out history);
-                manager.RefreshReceivers();
-                if (!SSGIVertexPass.HasReceivers(manager, camera.camera))
-                {
-                    if (manager.StaticRegistry != null)
-                        history.ReleaseBuffer();
+                if (!SSGIVertexPass.HasReceiver(manager, camera.camera))
                     history = null;
-                }
             }
             if (history == null)
             {
@@ -456,7 +450,7 @@ public class SSGIFeature : ScriptableRendererFeature
                     : TextureHandle.nullHandle;
             }
 
-            bool due = history.NeedsVertexUpdate((uint)interval, manager.ReceiverRevision);
+            bool due = history.NeedsVertexUpdate((uint)interval);
             // Pure Vertex has no screen history to reproject. Its observation clock is
             // independent of motion vectors and the shared screen ping-pong buffers.
             int sample = vertexOnly ? (int)history.vertexObservations : 0;
@@ -479,29 +473,21 @@ public class SSGIFeature : ScriptableRendererFeature
             TextureHandle diffuse, SSGITemporalFilter.HistoryKey key, uint interval, float dt)
         {
             // A camera cut or missing motion can force a Screen refresh between vertex observations.
-            if (manager.StaticRegistry != null)
-            {
-                if (diffuse.IsValid())
-                    history.SetTraceKey(key);
-                return _vertexPass.RecordStatic(graph, resources, camera, manager, history, diffuse,
-                    interval, dt, false, true, _settings.switches.diffuseColorOutput == DiffuseOutput.Hybrid);
-            }
             if (diffuse.IsValid())
             {
                 history.SetTraceKey(key);
-                history.EnsureBuffer(manager.VertexCount);
+                history.EnsureBuffer(manager.ActiveVertexCount);
             }
             if (history.vertices == null)
                 return TextureHandle.nullHandle;
 
             var vertices = graph.ImportBuffer(history.vertices);
-            if (diffuse.IsValid() && history.NeedsVertexUpdate(interval, manager.ReceiverRevision))
+            if (diffuse.IsValid() && history.NeedsVertexUpdate(interval))
             {
-                float step = history.RecordVertexObservation(interval, manager.ReceiverRevision, dt);
+                float step = history.RecordVertexObservation(interval, dt);
                 _vertexPass.RecordGather(graph, resources, camera, manager, history, vertices, diffuse, step, false);
             }
-            return history.observedReceiverRevision == manager.ReceiverRevision
-                ? _vertexPass.RecordDiffuse(graph, resources, manager, history, vertices) : TextureHandle.nullHandle;
+            return _vertexPass.RecordDiffuse(graph, resources, manager, history, vertices);
         }
 
         // The effective trace key (including Hi-Z availability) only exists after recording.

@@ -1,5 +1,18 @@
 Shader "Hidden/SSGI/VertexDiffuse"
 {
+    HLSLINCLUDE
+    #define SSVGI_VERTEX_DRAW
+    #include "Assets/Mine/Scripts/SSVGIManager/SSVGIVertexHistory.hlsl"
+
+    // ════════════════════════════════════════════════════════════
+    //  正式合成输出归一化漫反射和有效覆盖率
+    // ════════════════════════════════════════════════════════════
+    float4 FragVertexDiffuse(GIVaryings input) : SV_Target
+    {
+        return ResolveVertexGI(input);
+    }
+    ENDHLSL
+
     SubShader
     {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" }
@@ -7,66 +20,15 @@ Shader "Hidden/SSGI/VertexDiffuse"
         Pass
         {
             Name "VertexDiffuse"
+            Tags { "LightMode"="SSVGIVertexDiffuse" }
             ZTest Equal
             ZWrite Off
             Blend Off
-
             HLSLPROGRAM
             #pragma target 4.5
+            #pragma multi_compile_instancing
             #pragma vertex VertGI
             #pragma fragment FragVertexDiffuse
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Assets/Mine/Scripts/SSVGIManager/SSVGIVertexHistory.hlsl"
-
-            float4 FragVertexDiffuse(GIVaryings input) : SV_Target
-            {
-                float weight = input.color.w;
-                float3 radiance = input.color.rgb / max(weight, 0.00001);
-                return float4(radiance, smoothstep(0, 0.5, weight));
-            }
-            ENDHLSL
-        }
-        Pass
-        {
-            Name "ProbeDiffuse"
-            Tags { "LightMode"="SSVGIProbeDiffuse" }
-            ZTest Equal
-            ZWrite Off
-            Blend Off
-            HLSLPROGRAM
-            #pragma target 4.5
-            #pragma vertex VertProbe
-            #pragma fragment FragProbeDiffuse
-            #include "Assets/Mine/Scripts/SSVGIManager/SSVGIProbeHistory.hlsl"
-            ENDHLSL
-        }
-        Pass
-        {
-            Name "StaticOwner"
-            Tags { "LightMode"="SSVGIStaticOwner" }
-            ZTest Equal
-            ZWrite Off
-            Blend Off
-            HLSLPROGRAM
-            #pragma target 4.5
-            #pragma vertex VertStaticOwner
-            #pragma fragment FragStaticOwner
-            #include "Assets/Mine/Scripts/SSVGIManager/StaticResolve.hlsl"
-            ENDHLSL
-        }
-        Pass
-        {
-            Name "StaticResolve"
-            Tags { "LightMode"="SSVGIStaticResolve" }
-            ZTest Always
-            ZWrite Off
-            Cull Off
-            Blend Off
-            HLSLPROGRAM
-            #pragma target 4.5
-            #pragma vertex VertStaticResolve
-            #pragma fragment ResolveStatic
-            #include "Assets/Mine/Scripts/SSVGIManager/StaticResolve.hlsl"
             ENDHLSL
         }
     }

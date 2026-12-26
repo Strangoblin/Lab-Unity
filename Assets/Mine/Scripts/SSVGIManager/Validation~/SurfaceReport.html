@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SSVGI · 离线表面评估</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:32px 4%;max-width:1500px;background:#0c131e;color:#e7edf4;font:15px/1.55 system-ui;font-variant-numeric:tabular-nums}
+h1{font-size:28px;margin:0 0 4px}p{color:#aec2d2;margin:8px 0}nav,header,footer{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+nav{margin:20px 0 12px}select,button{border:1px solid #42566b;border-radius:6px;padding:7px 11px;background:#17283a;color:inherit;font:inherit;cursor:pointer}
+label{display:flex;align-items:center;gap:8px}button:hover,select:hover{border-color:#6ce1ce}input{accent-color:#65e1cd}
+main{display:grid;grid-template-columns:1fr 1fr;gap:14px}article{min-width:0;border:1px solid #2a4053;border-radius:12px;overflow:hidden;background:#101e2c}
+header{padding:13px 16px;justify-content:space-between}strong{color:#80e6d5}canvas{width:100%;aspect-ratio:1.42;display:block;touch-action:none;cursor:grab}
+footer{padding:12px 0 20px;color:#bfd1e0;font-size:14px}#scale{height:10px;width:155px;border-radius:5px;background:linear-gradient(90deg,#294078,#29bcbd,#f8d86a,#ff5b47)}
+table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap}td,th{padding:7px 12px;border-bottom:1px solid #26384a}th{font-weight:500;color:#adc5d9}
+td:first-child,th:first-child{text-align:left}tbody tr{cursor:pointer}tbody tr:hover,tr.active{background:#192f43;color:#93f4df}
+section{overflow:auto}small{color:#a9bed2}#summary{margin-right:auto}h2{font-size:18px;margin:20px 0 8px}
+@media(max-width:780px){main{grid-template-columns:1fr}body{padding:16px 3%}nav{gap:8px}header{font-size:13px}}
+</style>
+<h1>SSVGI · 离线表面评估</h1>
+<p id="summary"></p>
+<nav>
+<label>网格<select id="mesh"></select></label>
+<label>指标<select id="field"></select></label>
+<label>缺测<select id="loss"></select></label>
+<label><input type="checkbox" id="dots">叠加 GI 点</label>
+<button id="reset">重置视角</button><button id="download">导出当前采样 CSV</button>
+</nav>
+<main>
+<article><header><b>Wendland C2</b><strong></strong></header><canvas></canvas></article>
+<article><header><b>Balanced</b><strong></strong></header><canvas></canvas></article>
+</main>
+<footer>0 <span id="scale"></span><span id="upper"></span><span>粉色为无有效点　白圈为可用探针　灰圈为停用探针</span><span>拖动旋转两幅图，双击复位</span></footer>
+<p id="coverage"></p>
+<section><table><thead><tr><th>点击切换指标</th><th>原核均值</th><th>Balanced 均值</th><th>原核 P95</th><th>Balanced P95</th><th>原核 RMS</th><th>Balanced RMS</th></tr></thead><tbody></tbody></table></section>
+<h2>评估条件</h2>
+<p id="protocol"></p>
+<p>热图为物体空间采样点的正交投影。两图同色标，超过上限显示红色。高值只表示数值大。旋转可查看背面，叠加的探针包括背面。实际光源、相机和场景遮挡均未参与。</p>
+<p>前三项只统计有可用点的位置。其他误差均计入无支持位置的黑色输出。标量误差取绝对值，长短波分别取六方向绝对误差均值。SH9 取传输系数向量差的长度。表中 RMS 为各列对应样本量的均方根。缺测为固定种子的单次压力测试。</p>
+<script id="data" type="application/json">__SURFACE_DATA__</script>
+<script>
+const $=id=>document.getElementById(id), report=JSON.parse($('data').textContent), fields=report.fields;
+const canvases=[...document.querySelectorAll('canvas')], live=fields.findIndex(f=>f.key==='live');
+const format=v=>v<0?'—':v.toFixed(5);
+const short=v=>Number(v.toPrecision(5));
+const unpack=str=>new Float32Array(Uint8Array.from(atob(str),c=>c.charCodeAt(0)).buffer);
+const options=(id,labels)=>labels.forEach((s,i)=>$(id).add(new Option(s,i)));
+options('mesh',report.surfaces.map(s=>s.name));
+options('field',fields.map(f=>f.label));
+options('loss',[...new Set(report.surfaces[0].runs.map(r=>r.loss+'%'))]);
+$('mesh').selectedIndex=Math.max(0,report.surfaces.findIndex(s=>s.name==='Fold'));
+let surface,runs,locations,probes,values,yaw,pitch,origin,diameter;
+const stops=[[41,64,120],[41,188,189],[248,216,106],[255,91,71]];
+const colors=Array.from({length:256},(_,i)=>{
+    const x=i*3/255, j=Math.min(2,Math.floor(x));
+    return 'rgb('+stops[j].map((v,k)=>Math.round(v+(stops[j+1][k]-v)*(x-j))).join(',')+')';
+});
+function loadMesh(){
+    surface=report.surfaces[+$('mesh').value]; locations=unpack(surface.locations); probes=unpack(surface.probes);
+    const bounds=[0,1,2].map(k=>{
+        let a=Infinity,b=-Infinity;
+        for(let i=k;i<locations.length;i+=4){a=Math.min(a,locations[i]);b=Math.max(b,locations[i])}
+        return [a,b];
+    });
+    origin=bounds.map(([a,b])=>(a+b)/2);
+    const spans=bounds.map(([a,b])=>b-a);
+    diameter=Math.max(...spans);
+    $('summary').textContent=surface.points+' 个 GI 点　/　半径 '+short(surface.radius)+' m　/　表面积 '+surface.area.toFixed(3)+' m²　/　'+surface.count+' 个等面积权重样本';
+    reset();loadLoss();
+}
+function reset(){
+    yaw=surface.name==='Left'?Math.PI/2:0; pitch=surface.name==='Floor'?Math.PI/2:0;
+}
+function loadLoss(){
+    const start=+$('loss').value*2;
+    runs=surface.runs.slice(start,start+2);
+    values=runs.map(r=>unpack(r.values));
+    const a=runs[0], n=surface.count-a.missing;
+    const dominant=r=>n?(100*r.dominant/n).toFixed(2)+'%':'—';
+    $('coverage').textContent='停用 '+a.removed+' 个探针　·　几何空洞 '+a.holes+'　·　无有效点 '+a.missing+' / '+surface.count+'　·　单点权重超过 75% 的比例（仅有效样本） '+dominant(a)+' → '+dominant(runs[1]);
+    const body=document.querySelector('tbody');body.replaceChildren();
+    fields.forEach((f,i)=>{
+        const row=body.insertRow();row.insertCell().textContent=f.label;
+        for(const stat of ['mean','p95','rms'])for(const r of runs)row.insertCell().textContent=format(r[stat][i]);
+        row.onclick=()=>{$('field').value=i;draw()};
+    });
+    draw();
+}
+function draw(){
+    const k=+$('field').value, limit=fields[k].limit;
+    $('upper').textContent=short(limit)+' 及以上';
+    document.querySelectorAll('tbody tr').forEach((r,i)=>r.classList.toggle('active',i===k));
+    const c=Math.cos(yaw),s=Math.sin(yaw),u=Math.cos(pitch),v=Math.sin(pitch);
+    function project(data,i){
+        const x=data[4*i]-origin[0],y=data[4*i+1]-origin[1],z=data[4*i+2]-origin[2],d=z*c-x*s;
+        return [x*c+z*s,y*u-d*v,d*u+y*v,i];
+    }
+    const cloud=Array.from({length:surface.count},(_,i)=>project(locations,i)).sort((a,b)=>b[2]-a[2]);
+    let ex=diameter*.1,ey=ex;
+    for(const [x,y] of cloud){ex=Math.max(ex,Math.abs(x));ey=Math.max(ey,Math.abs(y))}
+    canvases.forEach((canvas,j)=>{
+        const ctx=canvas.getContext('2d'), w=canvas.width=1120,h=canvas.height=788;
+        const scale=.46*Math.min(w/ex,h/ey);
+        ctx.translate(w/2,h/2);
+        const data=values[j], stride=fields.length;
+        for(const [x,y,z,i] of cloud){
+            const value=data[i*stride+k];
+            ctx.fillStyle=data[i*stride+live]===0?'#ff4eac':colors[Math.min(255,Math.round(value/limit*255))];
+            ctx.fillRect(x*scale-4,-y*scale-4,8,8);
+        }
+        if($('dots').checked)for(let i=0;i<surface.points;i++){
+            const [x,y]=project(probes,i);
+            ctx.beginPath();ctx.arc(x*scale,-y*scale,5,0,Math.PI*2);
+            ctx.strokeStyle='#06101c';ctx.lineWidth=5;ctx.stroke();
+            ctx.strokeStyle=probes[4*i+3]<runs[j].removed?'#788392':'#fff';ctx.lineWidth=2.5;ctx.stroke();
+        }
+        canvas.previousElementSibling.lastElementChild.textContent='均值 '+format(runs[j].mean[k])+'　P95 '+format(runs[j].p95[k]);
+    });
+}
+for(const el of canvases){
+    let last;
+    el.onpointerdown=e=>{last=[e.clientX,e.clientY];el.setPointerCapture(e.pointerId)};
+    el.onpointermove=e=>{
+        if(!el.hasPointerCapture(e.pointerId))return;
+        yaw-=(e.clientX-last[0])*.01;pitch+=(e.clientY-last[1])*.01;last=[e.clientX,e.clientY];draw();
+    };
+    el.style.touchAction='none';
+    el.ondblclick=()=>{reset();draw()};
+}
+$('mesh').onchange=loadMesh;$('loss').onchange=loadLoss;$('field').onchange=$('dots').onchange=draw;
+$('reset').onclick=()=>{reset();draw()};
+$('download').onclick=()=>{
+    const lines=['x,y,z,triangle,kernel,loss_percent,'+fields.map(f=>f.key).join(',')];
+    for(let i=0;i<surface.count;i++)runs.forEach((r,j)=>{
+        const a=i*fields.length;
+        lines.push([locations.subarray(i*4,i*4+4),r.kernel,r.loss,values[j].subarray(a,a+fields.length)].join(','));
+    });
+    const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/csv'}));
+    link.download=surface.name+'-'+runs[0].loss+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+$('protocol').textContent='等面积分层与 Halton 三角形采样，缺测种子 '+report.seed+'。长波周期 '+short(report.longPeriod)+' m，短波周期 '+short(report.shortPeriod)+' m，高斯 σ '+short(report.sigma)+' m。每个点使用 '+report.rays+' 条余弦加权半球射线，仅检查网格自身的双面遮挡。';
+loadMesh();
+</script>
+</html>

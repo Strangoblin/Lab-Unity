@@ -1,21 +1,9 @@
 #pragma kernel Gather
-#pragma kernel StaticClear
-#pragma kernel StaticReproject
-#pragma kernel StaticGather
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#include "SSVGIVertexHistory.hlsl"
 
-struct AnchorPair { float4 positionA, normalA, positionB, normalB; };
-struct VertexHistory
-{
-    float3 mean;
-    uint count;
-    uint lastFrame;
-    uint generation;
-    float lastTime;
-    float confidence;
-};
+uint _SSVGIInstanceBase, _SSVGIMeshBase, _SSVGIHistoryBase, _SSVGIInstanceCount;
 
-StructuredBuffer<AnchorPair> _SSVGIAnchors;
 RWStructuredBuffer<VertexHistory> _SSVGIHistory;
 Texture2D<float> _SSVGIDepth;
 Texture2D<float4> _SSVGINormals;
@@ -28,8 +16,10 @@ float4 _SSVGITiming;   // seconds, observation interval, time constant, eye-dept
 int _SSVGIKnownColors;
 int _SSVGIVertexCount;
 int _SSVGIFrame;
-int _SSVGICullingMask;
 
+// ════════════════════════════════════════════════════════════
+//  前八次求均值，随后按观测间隔指数平滑
+// ════════════════════════════════════════════════════════════
 void AccumulateGI(inout VertexHistory state, float4 sample, float elapsed)
 {
     float weight = state.count < 8 ? rcp(state.count + 1.0)
@@ -41,23 +31,70 @@ void AccumulateGI(inout VertexHistory state, float4 sample, float elapsed)
     state.lastTime = _SSVGITiming.x;
 }
 
-#include "StaticSurface.hlsl"
-#include "StaticGather.hlsl"
-
-void Observe(float4 anchor, float3 normalWS, inout float4 sum, inout uint count)
+// ════════════════════════════════════════════════════════════
+//  在投影附近选择一个与顶点表面匹配的屏幕像素
+// ════════════════════════════════════════════════════════════
+bool FindSurfacePixel(float2 projected, float3 anchor, float3 normalWS, float eyeDepth, out int2 pixel)
 {
-    if (anchor.w == 0)
+    int2 center = int2(projected);
+    float2 offset = frac(projected) - 0.5;
+    int2 stepDir = int2(offset.x >= 0 ? 1 : -1, offset.y >= 0 ? 1 : -1);
+    float tolerance = min(_SSVGITiming.w, max(0.012, eyeDepth * 0.004));
+    pixel = center;
+    [loop]
+    for (int i = 0; i < 4; ++i)
+    {
+        // Visit the center, then the two axial neighbors in distance order, then the diagonal.
+        int2 axes = int2(i & 1, i >> 1);
+        int2 p = center + stepDir * (abs(offset.x) >= abs(offset.y) ? axes : axes.yx);
+        if (any(p < 0) || any(p >= int2(_SSVGIViewport.xy)))
+            continue;
+        float raw = _SSVGIDepth.Load(int3(p, 0));
+        #if UNITY_REVERSED_Z
+            if (raw <= 0.000001)
+                continue;
+            float deviceDepth = raw;
+        #else
+            if (raw >= 0.999999)
+                continue;
+            float deviceDepth = lerp(UNITY_NEAR_CLIP_VALUE, 1, raw);
+        #endif
+        float2 uv = (float2(p) + 0.5) / _SSVGIViewport.xy;
+        float3 visible = ComputeWorldSpacePosition(uv, deviceDepth, _SSVGIInverseViewProjection);
+        float delta = -mul(_SSVGIView, float4(visible, 1)).z - eyeDepth;
+        if (i == 0 && delta < -tolerance)
+            return false;
+        if (abs(delta) > tolerance || abs(dot(visible - anchor, normalWS)) > min(tolerance, 0.012))
+            continue;
+        float3 n = _SSVGINormals.Load(int3(p, 0)).xyz;
+        if (dot(n,n) < 0.25 || dot(normalWS, normalize(n)) < 0.82)
+            continue;
+        pixel = p;
+        return true;
+    }
+    return false;
+}
+
+// ════════════════════════════════════════════════════════════
+//  一个线程直接观测一个资产顶点，遮挡和离屏时不改写历史
+// ════════════════════════════════════════════════════════════
+[numthreads(64, 1, 1)]
+void Gather(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)_SSVGIVertexCount || id.y >= _SSVGIInstanceCount)
         return;
-    uint layer = (uint)anchor.w - 1u;
-    if (((uint)_SSVGICullingMask & (1u << layer)) == 0)
-        return;
+    uint slot = _SSVGIHistoryBase + id.y * (uint)_SSVGIVertexCount + id.x;
+    VGIVertex vertex = _SSVGIVertices[_SSVGIMeshBase + id.x];
+    VGITransform instance = _SSVGITransforms[_SSVGIInstanceBase + id.y];
+    float3 anchor = mul(instance.toWorld, float4(vertex.positionOS.xyz, 1)).xyz;
+    float3 normalWS = SafeNormalize(mul((float3x3)instance.normalToWorld, vertex.normalOS.xyz));
     float3 toEye = _SSVGICameraPosition.w > 0.5 ? _SSVGICameraToEye.xyz
-        : SafeNormalize(_SSVGICameraPosition.xyz - anchor.xyz);
+        : SafeNormalize(_SSVGICameraPosition.xyz - anchor);
     if (dot(toEye, normalWS) <= 0.035)
         return;
 
-    float4 clip = mul(_SSVGIViewProjection, float4(anchor.xyz, 1));
-    float eyeDepth = -mul(_SSVGIView, float4(anchor.xyz, 1)).z;
+    float4 clip = mul(_SSVGIViewProjection, float4(anchor, 1));
+    float eyeDepth = -mul(_SSVGIView, float4(anchor, 1)).z;
     if (clip.w <= 0 || eyeDepth <= _SSVGIViewport.z || eyeDepth >= _SSVGIViewport.w)
         return;
     float2 uv = clip.xy / clip.w * 0.5 + 0.5;
@@ -67,26 +104,8 @@ void Observe(float4 anchor, float3 normalWS, inout float4 sum, inout uint count)
     if (any(uv < 0) || any(uv >= 1))
         return;
 
-    int2 pixel = int2(uv * _SSVGIViewport.xy);
-    float rawDepth = _SSVGIDepth.Load(int3(pixel, 0));
-    #if UNITY_REVERSED_Z
-        if (rawDepth <= 0.000001)
-            return;
-        float deviceDepth = rawDepth;
-    #else
-        if (rawDepth >= 0.999999)
-            return;
-        float deviceDepth = lerp(UNITY_NEAR_CLIP_VALUE, 1, rawDepth);
-    #endif
-    float3 sampleNormal = _SSVGINormals.Load(int3(pixel, 0)).xyz;
-    if (dot(sampleNormal, sampleNormal) < 0.25 || dot(normalWS, normalize(sampleNormal)) < 0.82)
-        return;
-
-    float2 pixelUV = (float2(pixel) + 0.5) / _SSVGIViewport.xy;
-    float3 visibleWS = ComputeWorldSpacePosition(pixelUV, deviceDepth, _SSVGIInverseViewProjection);
-    float visibleEye = -mul(_SSVGIView, float4(visibleWS, 1)).z;
-    float tolerance = min(_SSVGITiming.w, max(0.012, eyeDepth * 0.004));
-    if (abs(visibleEye - eyeDepth) > tolerance)
+    int2 pixel;
+    if (!FindSurfacePixel(uv * _SSVGIViewport.xy, anchor, normalWS, eyeDepth, pixel))
         return;
 
     float4 observation;
@@ -94,40 +113,11 @@ void Observe(float4 anchor, float3 normalWS, inout float4 sum, inout uint count)
         observation = anchor.x < 0 ? float4(0.80, 0.20, 0.05, 1) : float4(0.04, 0.30, 0.80, 1);
     else
         observation = _SSVGISignal.Load(int3(pixel, 0));
-    if (all(isfinite(observation)))
-    {
-        sum += observation;
-        count++;
-    }
-}
-
-[numthreads(64, 1, 1)]
-void Gather(uint3 id : SV_DispatchThreadID)
-{
-    if (id.x >= (uint)_SSVGIVertexCount)
+    if (!all(isfinite(observation)))
         return;
-    AnchorPair anchors = _SSVGIAnchors[id.x];
-    VertexHistory state = _SSVGIHistory[id.x];
-    uint generation = (uint)anchors.normalA.w;
-    bool reset = state.generation != generation;
-    if (reset)
-    {
-        state = (VertexHistory)0;
-        state.generation = generation;
-    }
-
-    float4 sum = 0;
-    uint validCount = 0;
-    Observe(anchors.positionA, anchors.normalA.xyz, sum, validCount);
-    Observe(anchors.positionB, anchors.normalB.xyz, sum, validCount);
-    if (validCount == 0)
-    {
-        if (reset)
-            _SSVGIHistory[id.x] = state;
-        return;
-    }
-
-    float4 sample = sum / validCount;
-    AccumulateGI(state, sample, _SSVGITiming.y);
-    _SSVGIHistory[id.x] = state;
+    VertexHistory state = _SSVGIHistory[slot];
+    if (state.count == 0)
+        state.firstFrame = (uint)_SSVGIFrame;
+    AccumulateGI(state, observation, _SSVGITiming.y);
+    _SSVGIHistory[slot] = state;
 }

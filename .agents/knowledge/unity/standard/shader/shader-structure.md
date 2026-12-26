@@ -72,8 +72,12 @@ SubShader                       —— 仅包含 Pass 定义
     - `ShadowFunction.hlsl` — 阴影处理
     - `ENVFunction.hlsl` — 环境反射
     - `PBRFunction.hlsl` — PBR 光照（BRDF / BTDF / BSDF）
+    - `FiberFunction.hlsl` — 纤维族入口（聚合 FabricFunction / HairFunction / SheenFunction）
+    - `GlitterFunction.hlsl` — 离散微片闪粉（cell 法线、窄瓣闪烁、足迹淡回）
+    - `ThinFilmFunction.hlsl` — 薄膜干涉（Airy 三波长与二束近似）
     - `SheenFunction.hlsl` — Charlie / Neubelt 绒面散射
     - `HairFunction.hlsl` — 毛发高光瓣（2026-10-30 自 PBRFunction 拆出）
+    - `FabricFunction.hlsl` — 织物 KM 双流与 SGGX 微片
     - `NormalFunction.hlsl` — 法线计算
     - `LightFunction.hlsl` — 通用光照
   - 完整决策表 → [render 选型节](../../../../skills/agent-workflow/templates/shader/render/README.md) + [hlsl 三档依赖表](../../../../skills/agent-workflow/templates/shader/hlsl/README.md)

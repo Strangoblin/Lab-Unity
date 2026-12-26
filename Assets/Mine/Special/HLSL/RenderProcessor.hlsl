@@ -13,9 +13,9 @@
 #include "Assets/Mine/Special/HLSL/RenderProcessor/OutlineFunction.hlsl"
 #include "Assets/Mine/Special/HLSL/RenderProcessor/ENVFunction.hlsl"
 #include "Assets/Mine/Special/HLSL/RenderProcessor/PBRFunction.hlsl"
-#include "Assets/Mine/Special/HLSL/RenderProcessor/FabricFunction.hlsl"
-#include "Assets/Mine/Special/HLSL/RenderProcessor/HairFunction.hlsl"
-#include "Assets/Mine/Special/HLSL/RenderProcessor/SheenFunction.hlsl"
+#include "Assets/Mine/Special/HLSL/RenderProcessor/FiberFunction.hlsl"
+#include "Assets/Mine/Special/HLSL/RenderProcessor/GlitterFunction.hlsl"
+#include "Assets/Mine/Special/HLSL/RenderProcessor/ThinFilmFunction.hlsl"
 #include "Assets/Mine/Special/HLSL/RenderProcessor/SSSFunction.hlsl"
 
 #endif // RENDERPROCESSOR_HLSL_INCLUDED
