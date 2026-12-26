@@ -1,4 +1,36 @@
-# SSC quality validation
+# SSC 双层云与 VolumeProcessor 验证
+
+当前版本使用全屏 AABB。每层独立设置纹理、光照、中心高度、XZ 锚点和边缘宽度。纹理随锚点平移，Rotation 只改变滚动方向。SSCFeature 计算两层并集并发布给 SSGI。SSC 按进入距离逐层积分，前层透射率传给后层，最终向 `_SSCCloudTexture` 写入预乘 RGB 和覆盖率。
+
+- `stepCount = 0` 跟随质量档位或保留的旧预算。Low / Medium / High 每层分别为 32 / 64 / 128 步，分辨率分别为 1/8、1/4、1/2。正整数直接覆盖每层步数，不影响降采样。
+- `textureTaps` 限制单次密度查询的采样数，包含基频，范围 1–5。默认 5，远段按 LOD 减少采样。光探针另算一次查询。
+- `layer1EdgeFade` 和 `layer2EdgeFade` 按各自水平半径设定，默认 0.5。0 接近硬边。形状和步进细节见 [公共库约定](../../../../Special/HLSL/Validation~/VolumeProcessor.md)。
+
+在使用 PC_Renderer 且启用 SSC 的 Unity Editor 中依次执行。测试通过临时相机和克隆设置运行，输出位于 `tmp/sessions/`。
+
+```powershell
+$v = "Assets/Mine/Shaders/PostProcess/SSC/Validation~"
+unityctl script execute -f "Assets/Mine/Special/HLSL/Validation~/VolumeChecks.cs"
+unityctl script execute -f "$v/SSCCompileCheck.cs"
+unityctl script execute -f "$v/TierCheck.cs"
+```
+
+TierCheck 覆盖质量档、旧预算、任意步数、非方形并集和相机与云层同步平移。SSCDensityAB 需要改造前双层 Shader 的源文件路径，固定两层速度为零、每层 64 步和 5 tap。分别比较原分辨率与 1/4 分辨率的合成和 ShowSSC 相机读回。ShowSSC 仍可能受后续相机效果影响。
+
+```powershell
+$baseline = "tmp/sessions/2026-12-26-ssc-volume/SSC/SSC.shader"
+foreach ($view in "below", "above", "inside", "single") {
+    unityctl script execute -f "$v/SSCDensityAB.cs" -- $baseline $view
+}
+```
+
+---
+
+# 历史验证记录
+
+以下说明对应旧的单层字段或固定步数关键字。旧脚本和性能数据不适用于本次公共化后的版本。
+
+## SSC quality validation
 
 Run against the open SampleScene, PC_RPAsset / PC_Renderer and active SSCFeature:
 

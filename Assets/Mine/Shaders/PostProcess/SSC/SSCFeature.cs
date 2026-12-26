@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════════
 //  SSC Feature — screen space clouds
 // ════════════════════════════════════════════════════════════
+using Mine.Rendering;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -39,6 +40,16 @@ public sealed class SSCFeature : ScriptableRendererFeature
     {
         public readonly RayCount rayCount;
         public readonly int downsample;
+
+        // RayCount preserves the serialized enum indices, not the number of samples.
+        public int Steps => rayCount switch
+        {
+            RayCount.COUNT32 => 32,
+            RayCount.COUNT64 => 64,
+            RayCount.COUNT128 => 128,
+            RayCount.COUNT256 => 256,
+            _ => 64
+        };
 
         public Tier(RayCount rayCount, int downsample)
         {
@@ -98,10 +109,13 @@ public sealed class SSCFeature : ScriptableRendererFeature
     {
         [Header("Technical")]
         public Shader sscShader;
-        public Texture2D mainTex2D;
 
         [Header("Performance")]
         public Quality quality = Quality.Medium;
+        [Tooltip("Steps per cloud layer. Zero follows Quality (32 / 64 / 128).")]
+        [Min(0)] public int stepCount;
+        [Tooltip("Total noise samples per point, including the base frequency.")]
+        [Range(1, 5)] public int textureTaps = 5;
 
         [SerializeField, HideInInspector, FormerlySerializedAs("downsample")]
         int _legacyDownsample = -1;
@@ -110,32 +124,56 @@ public sealed class SSCFeature : ScriptableRendererFeature
         [SerializeField, HideInInspector] bool _preserveCustomBudget;
         [SerializeField, HideInInspector] Quality _customBudgetQuality = Quality.Medium;
 
-        [Header("Artistic")]
-        public Color baseColorA = Color.white;
-        public Color baseColorB = Color.black;
-
-        [Range(0f, 100.0f)] public float scale = 1.0f;
-        [Range(0f, 100.0f)] public float speed = 1.0f;
-        [Range(0f, 100.0f)] public float height = 100.0f;
-        [Range(0f, 360.0f)] public float rotation = 0.0f;
-        [Range(0f, 1.0f)] public float thickness = 0.5f;
-        [Range(0f, 1f)] public float middle = 0.5f;
-        [Range(0f, 1f)] public float threshold = 0.2f;
-        public Vector3 size = new Vector3(100, 50, 100);
-
+        [Header("Layer 1")]
+        [FormerlySerializedAs("mainTex2D")] public Texture2D layer1Tex;
+        [FormerlySerializedAs("baseColorA")] public Color layer1BaseColorA = Color.white;
+        [FormerlySerializedAs("baseColorB")] public Color layer1BaseColorB = Color.black;
+        [FormerlySerializedAs("scale")] [Range(0f, 100.0f)] public float layer1Scale = 1.0f;
+        [FormerlySerializedAs("speed")] [Range(0f, 100.0f)] public float layer1Speed = 1.0f;
+        [Range(0f, 100.0f)] public float layer1Height = 100.0f;
+        [Tooltip("World XZ center. The texture moves with this layer.")]
+        public Vector2 layer1AnchorXZ;
+        [Tooltip("Fade width relative to the horizontal radius.")]
+        [Range(0f, 1f)] public float layer1EdgeFade = 0.5f;
+        [FormerlySerializedAs("rotation")] [Range(0f, 360.0f)] public float layer1Rotation = 0.0f;
+        [FormerlySerializedAs("thickness")] [Range(0f, 1.0f)] public float layer1Thickness = 0.5f;
+        [FormerlySerializedAs("middle")] [Range(0f, 1f)] public float layer1Middle = 0.5f;
+        [FormerlySerializedAs("threshold")] [Range(0f, 1f)] public float layer1Threshold = 0.2f;
+        [FormerlySerializedAs("size")] public Vector3 layer1Size = new Vector3(100, 50, 100);
         [Tooltip("HG anisotropy: higher values concentrate direct light into the forward lobe.")]
-        [Range(-1f, 1f)] public float phaseG = 0.8f;
+        [FormerlySerializedAs("phaseG")] [Range(-1f, 1f)] public float layer1PhaseG = 0.8f;
         [Tooltip("Additive isotropic HG0 lobe used to approximate cloud multiple scattering.")]
-        [Range(0f, 2f)] public float secondaryScattering = 1.0f;
-        [Range(0f, 2f)] public float ambientIntensity = 1.0f;
+        [FormerlySerializedAs("secondaryScattering")] [Range(0f, 2f)] public float layer1SecondaryScattering = 1.0f;
+        [FormerlySerializedAs("ambientIntensity")] [Range(0f, 2f)] public float layer1AmbientIntensity = 1.0f;
+        [Tooltip("Light probe offset along the light direction, in world units.")]
+        [FormerlySerializedAs("lightDistance")] [Range(0f, 10f)] public float layer1LightDistance = 10.0f;
+        [Tooltip("Beer-Lambert extinction length: optical depth = density * march step / softness.")]
+        [FormerlySerializedAs("softness")] [Range(0f, 10f)] public float layer1Softness = 8.0f;
 
-        [Header("Integration")]
-        [Tooltip("Light probe offset along the light direction, in world units. The previous code used step * 20, so the effective distance drifted with the view ray's span through the cloud box. Above 10 world units the probe leaves the slab and the value stops changing the image.")]
-        [Range(0f, 10f)] public float lightDistance = 10.0f;
-        [Tooltip("Beer-Lambert extinction length: optical depth = density * march step / softness. 0 keeps the old hard integration, larger is softer; past 10 the cloud becomes translucent enough that the image stops changing.")]
-        [Range(0f, 10f)] public float softness = 8.0f;
-
-        [Range(0f, 1f)] public float jitter = 1.0f;
+        [Header("Layer 2")]
+        public bool layer2Enabled = true;
+        public Texture2D layer2Tex;
+        public Color layer2BaseColorA = Color.white;
+        public Color layer2BaseColorB = Color.black;
+        [Range(0f, 100.0f)] public float layer2Scale = 2.7f;
+        [Range(0f, 100.0f)] public float layer2Speed = 1.25f;
+        [Range(0f, 100.0f)] public float layer2Height = 67.0f;
+        [Tooltip("World XZ center. The texture moves with this layer.")]
+        public Vector2 layer2AnchorXZ;
+        [Tooltip("Fade width relative to the horizontal radius.")]
+        [Range(0f, 1f)] public float layer2EdgeFade = 0.5f;
+        [Range(0f, 360.0f)] public float layer2Rotation = 118.0f;
+        [Range(0f, 1.0f)] public float layer2Thickness = 0.42f;
+        [Range(0f, 1f)] public float layer2Middle = 0.38f;
+        [Range(0f, 1f)] public float layer2Threshold = 0.26f;
+        public Vector3 layer2Size = new Vector3(640, 12, 640);
+        [Range(-1f, 1f)] public float layer2PhaseG = 0.8f;
+        [Range(0f, 2f)] public float layer2SecondaryScattering = 1.0f;
+        [Range(0f, 2f)] public float layer2AmbientIntensity = 1.0f;
+        [Tooltip("Light probe offset along the light direction, in world units.")]
+        [Range(0f, 10f)] public float layer2LightDistance = 10.0f;
+        [Tooltip("Beer-Lambert extinction length: optical depth = density * march step / softness.")]
+        [Range(0f, 10f)] public float layer2Softness = 8.0f;
 
         [Header("Event")]
         [Tooltip("When the cloud buffer is produced and exported as _SSCCloudTexture. Consumers such as MaskRBR must run later than this.")]
@@ -167,7 +205,7 @@ public sealed class SSCFeature : ScriptableRendererFeature
             }
         }
 
-        // 验证脚本仍可设置旧组合；正常面板只使用三档。
+        // 兼容旧脚本的预算组合。显式正整数步数优先于档位。
         public RayCount rayCount
         {
             get => Budget.rayCount;
@@ -216,9 +254,32 @@ public sealed class SSCFeature : ScriptableRendererFeature
             _legacyDownsample = -1;
         }
 
+        internal static readonly int CountID = Shader.PropertyToID("_Count");
+        internal static readonly int TextureTapsID = Shader.PropertyToID("_TextureTaps");
+        internal static readonly int AnchorsID = Shader.PropertyToID("_CloudAnchors");
+        internal static readonly int EdgeFadeID = Shader.PropertyToID("_CloudEdgeFade");
+        internal static readonly int BoundsCenterID = Shader.PropertyToID("_CloudBoundsCenter");
+        internal static readonly int BoundsSizeID = Shader.PropertyToID("_CloudBoundsSize");
         internal static readonly int BaseColorAID = Shader.PropertyToID("_BaseColorA");
         internal static readonly int BaseColorBID = Shader.PropertyToID("_BaseColorB");
+        internal static readonly int BaseColor2AID = Shader.PropertyToID("_BaseColor2A");
+        internal static readonly int BaseColor2BID = Shader.PropertyToID("_BaseColor2B");
+        internal static readonly int Cloud2ParamAID = Shader.PropertyToID("_Cloud2ParamA");
+        internal static readonly int Cloud2ParamBID = Shader.PropertyToID("_Cloud2ParamB");
+        internal static readonly int Cloud2MiddleID = Shader.PropertyToID("_Cloud2Middle");
+        internal static readonly int Cloud2ThresholdID = Shader.PropertyToID("_Cloud2Threshold");
+        internal static readonly int Cloud2PhaseGID = Shader.PropertyToID("_Cloud2PhaseG");
+        internal static readonly int Cloud2SecondaryScatteringID = Shader.PropertyToID("_Cloud2SecondaryScattering");
+        internal static readonly int Cloud2AmbientIntensityID = Shader.PropertyToID("_Cloud2AmbientIntensity");
+        internal static readonly int Cloud2EnabledID = Shader.PropertyToID("_Cloud2Enabled");
+        internal static readonly int Scroll1AID = Shader.PropertyToID("_Scroll1A");
+        internal static readonly int Scroll1BID = Shader.PropertyToID("_Scroll1B");
+        internal static readonly int Scroll1CID = Shader.PropertyToID("_Scroll1C");
+        internal static readonly int Scroll2AID = Shader.PropertyToID("_Scroll2A");
+        internal static readonly int Scroll2BID = Shader.PropertyToID("_Scroll2B");
+        internal static readonly int Scroll2CID = Shader.PropertyToID("_Scroll2C");
         internal static readonly int MainTex2DID = Shader.PropertyToID("_MainTex2D");
+        internal static readonly int Layer2TexID = Shader.PropertyToID("_Layer2Tex");
         internal static readonly int ParamAID = Shader.PropertyToID("_CloudParamA");
         internal static readonly int ParamBID = Shader.PropertyToID("_CloudParamB");
         internal static readonly int CloudMiddleID = Shader.PropertyToID("_CloudMiddle");
@@ -228,7 +289,8 @@ public sealed class SSCFeature : ScriptableRendererFeature
         internal static readonly int AmbientIntensityID = Shader.PropertyToID("_AmbientIntensity");
         internal static readonly int LightDistanceID = Shader.PropertyToID("_LightDistance");
         internal static readonly int SoftnessID = Shader.PropertyToID("_Softness");
-        internal static readonly int JitterID = Shader.PropertyToID("_Jitter");
+        internal static readonly int Cloud2LightDistanceID = Shader.PropertyToID("_Cloud2LightDistance");
+        internal static readonly int Cloud2SoftnessID = Shader.PropertyToID("_Cloud2Softness");
         internal static readonly int SSCTexID = Shader.PropertyToID("_SSCTex");
         internal static readonly int TextureSizeID = Shader.PropertyToID("_SSCTextureSize");
         internal static readonly int DownsampleID = Shader.PropertyToID("_SSCDownsample");
@@ -255,10 +317,6 @@ public sealed class SSCFeature : ScriptableRendererFeature
         }
 
         const int RayMarchPassIndex = 0;
-        const string RayCount32Keyword = "SSC_RAY_COUNT_32";
-        const string RayCount64Keyword = "SSC_RAY_COUNT_64";
-        const string RayCount128Keyword = "SSC_RAY_COUNT_128";
-        const string RayCount256Keyword = "SSC_RAY_COUNT_256";
 
         readonly Settings _settings;
         readonly Material _material;
@@ -284,7 +342,8 @@ public sealed class SSCFeature : ScriptableRendererFeature
             if (!source.IsValid() || _material == null) return;
 
             Tier tier = _settings.Budget;
-            ConfigureMaterial(tier);
+            Bounds bounds = ComputeUnionBounds(_settings);
+            ConfigureMaterial(tier, bounds);
 
             RenderTextureDescriptor desc = cameraData.cameraTargetDescriptor;
             desc.depthBufferBits = 0;
@@ -310,12 +369,8 @@ public sealed class SSCFeature : ScriptableRendererFeature
             AddRayMarchPass(graph, source, cloudRT, depth);
             _state.cloudTexture = cloudRT;
             CloudOcclusionReady = true;
-            CloudCenterAndMiddle = new Vector4(0f, _settings.height, 0f, Mathf.Clamp01(_settings.middle));
-            CloudSize = new Vector4(
-                Mathf.Max(_settings.size.x, 0f),
-                Mathf.Max(_settings.size.y, 0f),
-                Mathf.Max(_settings.size.z, 0f),
-                0f);
+            CloudCenterAndMiddle = new Vector4(bounds.center.x, bounds.center.y, bounds.center.z, Mathf.Clamp01(_settings.layer1Middle));
+            CloudSize = bounds.size;
             CloudTextureSize = _state.textureSize;
             CloudDebugActive = _settings.showSSC;
         }
@@ -342,41 +397,83 @@ public sealed class SSCFeature : ScriptableRendererFeature
             }
         }
 
-        // ════════════════════════════════════════════════════════════
-        //  ConfigureMaterial — 每帧把 Inspector 参数与 ray count 变体写入材质
-        // ════════════════════════════════════════════════════════════
-        void ConfigureMaterial(Tier tier)
+        static Bounds ComputeUnionBounds(Settings settings)
         {
-            _material.SetColor(Settings.BaseColorAID, _settings.baseColorA);
-            _material.SetColor(Settings.BaseColorBID, _settings.baseColorB);
-            _material.SetTexture(Settings.MainTex2DID, _settings.mainTex2D);
+            static Bounds LayerBounds(Vector2 anchor, float height, Vector3 size)
+            {
+                var extent = new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z));
+                return new Bounds(new Vector3(anchor.x, height, anchor.y), Vector3.Max(extent, Vector3.one * 1e-6f));
+            }
+
+            Bounds bounds = LayerBounds(settings.layer1AnchorXZ, settings.layer1Height, settings.layer1Size);
+            if (settings.layer2Enabled)
+                bounds.Encapsulate(LayerBounds(settings.layer2AnchorXZ, settings.layer2Height, settings.layer2Size));
+            return bounds;
+        }
+
+        void ComputeScrollPhaseVectors(out Vector4 s1A, out Vector4 s1B, out Vector4 s1C,
+            out Vector4 s2A, out Vector4 s2B, out Vector4 s2C)
+        {
+            double time = Time.realtimeSinceStartupAsDouble;
+            VolumeScroll.Compute(time, _settings.layer1Speed, _settings.layer1Rotation, _settings.layer1Scale / 256f, out s1A, out s1B, out s1C);
+            VolumeScroll.Compute(time, _settings.layer2Speed, _settings.layer2Rotation, _settings.layer2Scale / 256f, out s2A, out s2B, out s2C);
+        }
+
+        // ════════════════════════════════════════════════════════════
+        //  ConfigureMaterial — 每帧把 Inspector 参数与实际步数写入材质
+        // ════════════════════════════════════════════════════════════
+        void ConfigureMaterial(Tier tier, Bounds bounds)
+        {
+            _material.SetColor(Settings.BaseColorAID, _settings.layer1BaseColorA);
+            _material.SetColor(Settings.BaseColorBID, _settings.layer1BaseColorB);
+            _material.SetColor(Settings.BaseColor2AID, _settings.layer2BaseColorA);
+            _material.SetColor(Settings.BaseColor2BID, _settings.layer2BaseColorB);
+            Texture tex1 = _settings.layer1Tex != null ? _settings.layer1Tex : Texture2D.whiteTexture;
+            Texture tex2 = _settings.layer2Tex != null ? _settings.layer2Tex : _settings.layer1Tex;
+            _material.SetTexture(Settings.MainTex2DID, tex1);
+            _material.SetTexture(Settings.Layer2TexID, tex2 != null ? tex2 : Texture2D.whiteTexture);
             _material.SetVector(Settings.ParamAID,
-                new Vector4(_settings.scale, _settings.speed, _settings.rotation, _settings.height));
+                new Vector4(_settings.layer1Scale, _settings.layer1Speed, _settings.layer1Rotation, _settings.layer1Height));
             _material.SetVector(Settings.ParamBID,
-                new Vector4(_settings.size.x, _settings.size.y, _settings.size.z, _settings.thickness));
-            _material.SetFloat(Settings.CloudMiddleID, _settings.middle);
-            _material.SetFloat(Settings.CloudThresholdID, _settings.threshold);
-            _material.SetFloat(Settings.PhaseGID, _settings.phaseG);
-            _material.SetFloat(Settings.SecondaryScatteringID, _settings.secondaryScattering);
-            _material.SetFloat(Settings.AmbientIntensityID, _settings.ambientIntensity);
-            _material.SetFloat(Settings.LightDistanceID, _settings.lightDistance);
-            _material.SetFloat(Settings.SoftnessID, _settings.softness);
-            _material.SetFloat(Settings.JitterID, _settings.jitter);
+                new Vector4(_settings.layer1Size.x, _settings.layer1Size.y, _settings.layer1Size.z, _settings.layer1Thickness));
+            _material.SetFloat(Settings.CloudMiddleID, _settings.layer1Middle);
+            _material.SetFloat(Settings.CloudThresholdID, _settings.layer1Threshold);
+            _material.SetFloat(Settings.PhaseGID, _settings.layer1PhaseG);
+            _material.SetFloat(Settings.SecondaryScatteringID, _settings.layer1SecondaryScattering);
+            _material.SetFloat(Settings.AmbientIntensityID, _settings.layer1AmbientIntensity);
+            _material.SetVector(Settings.Cloud2ParamAID,
+                new Vector4(_settings.layer2Scale, _settings.layer2Speed, _settings.layer2Rotation, _settings.layer2Height));
+            _material.SetVector(Settings.Cloud2ParamBID,
+                new Vector4(_settings.layer2Size.x, _settings.layer2Size.y, _settings.layer2Size.z, _settings.layer2Thickness));
+            _material.SetFloat(Settings.Cloud2MiddleID, _settings.layer2Middle);
+            _material.SetFloat(Settings.Cloud2ThresholdID, _settings.layer2Threshold);
+            _material.SetFloat(Settings.Cloud2PhaseGID, _settings.layer2PhaseG);
+            _material.SetFloat(Settings.Cloud2SecondaryScatteringID, _settings.layer2SecondaryScattering);
+            _material.SetFloat(Settings.Cloud2AmbientIntensityID, _settings.layer2AmbientIntensity);
+            _material.SetFloat(Settings.Cloud2EnabledID, _settings.layer2Enabled ? 1f : 0f);
+            ComputeScrollPhaseVectors(out Vector4 scroll1A, out Vector4 scroll1B, out Vector4 scroll1C,
+                out Vector4 scroll2A, out Vector4 scroll2B, out Vector4 scroll2C);
+            _material.SetVector(Settings.Scroll1AID, scroll1A);
+            _material.SetVector(Settings.Scroll1BID, scroll1B);
+            _material.SetVector(Settings.Scroll1CID, scroll1C);
+            _material.SetVector(Settings.Scroll2AID, scroll2A);
+            _material.SetVector(Settings.Scroll2BID, scroll2B);
+            _material.SetVector(Settings.Scroll2CID, scroll2C);
+            _material.SetFloat(Settings.LightDistanceID, _settings.layer1LightDistance);
+            _material.SetFloat(Settings.SoftnessID, _settings.layer1Softness);
+            _material.SetFloat(Settings.Cloud2LightDistanceID, _settings.layer2LightDistance);
+            _material.SetFloat(Settings.Cloud2SoftnessID, _settings.layer2Softness);
             _material.SetVector(Settings.TextureSizeID, _state.textureSize);
             _material.SetFloat(Settings.DownsampleID, _state.downsample);
 
-            _material.DisableKeyword(RayCount32Keyword);
-            _material.DisableKeyword(RayCount64Keyword);
-            _material.DisableKeyword(RayCount128Keyword);
-            _material.DisableKeyword(RayCount256Keyword);
-
-            switch (tier.rayCount)
-            {
-                case RayCount.COUNT32:  _material.EnableKeyword(RayCount32Keyword);  break;
-                case RayCount.COUNT64:  _material.EnableKeyword(RayCount64Keyword);  break;
-                case RayCount.COUNT256: _material.EnableKeyword(RayCount256Keyword); break;
-                default:                _material.EnableKeyword(RayCount128Keyword); break;
-            }
+            _material.SetInteger(Settings.CountID, _settings.stepCount > 0 ? _settings.stepCount : tier.Steps);
+            _material.SetInteger(Settings.TextureTapsID, Mathf.Clamp(_settings.textureTaps, 1, 5));
+            Vector2 a = _settings.layer1AnchorXZ;
+            Vector2 b = _settings.layer2AnchorXZ;
+            _material.SetVector(Settings.AnchorsID, new Vector4(a.x, a.y, b.x, b.y));
+            _material.SetVector(Settings.EdgeFadeID, new Vector4(_settings.layer1EdgeFade, _settings.layer2EdgeFade, 0f, 0f));
+            _material.SetVector(Settings.BoundsCenterID, bounds.center);
+            _material.SetVector(Settings.BoundsSizeID, bounds.size);
         }
     }
 
@@ -491,7 +588,8 @@ public sealed class SSCFeature : ScriptableRendererFeature
         CoreUtils.Destroy(_material);
         _material = settings.sscShader != null ? CoreUtils.CreateEngineMaterial(settings.sscShader) : null;
         _frameState = new FrameState();
-        _rayMarchPass = _material != null ? new RayMarchPass(settings, _material, _frameState) : null;
+        _rayMarchPass = _material != null
+            ? new RayMarchPass(settings, _material, _frameState) : null;
         _compositePass = _material != null ? new CompositePass(settings, _material, _frameState) : null;
     }
 

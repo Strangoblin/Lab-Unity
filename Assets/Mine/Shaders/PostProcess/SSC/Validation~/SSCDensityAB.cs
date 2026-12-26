@@ -10,8 +10,8 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 // 同会话 A/B：把一份旧的 SSC 源码编译成 Hidden shader，与当前 SSC.shader
-// 交替渲染同一相机，逐浮点比较原始云缓冲与合成结果。
-// 用途：证明纯收敛改动（去 branch、合并 heightDensity）不改变输出。
+// 交替渲染同一相机，逐浮点比较云调试视图与合成结果。
+// 固定两层滚动相位与 64 步，记录自对照噪声和版本差异。
 // baseline 默认 /tmp/ssc_head.shader；可传入任意保存的 shader 源码路径。
 // 相机 cullingMask=0 + 纯色背景，排除场景材质动画造成的非确定性。
 public class Script
@@ -35,6 +35,13 @@ public class Script
                 "Assets/Mine/Special/HLSL/MathProcessor.hlsl");
         if (!beforeSource.Contains(declaration)) throw new Exception("Baseline declaration missing");
 
+        // The old shader selected its sample count by keyword. Pin it before both versions
+        // are exercised by the same current feature, which only sets the integer uniform.
+        beforeSource = beforeSource.Replace(
+            "#pragma multi_compile _ SSC_RAY_COUNT_32 SSC_RAY_COUNT_64 SSC_RAY_COUNT_128 SSC_RAY_COUNT_256", "")
+            .Replace("_Count (\"Count\", Int)", "_Count (\"Count\", Integer)")
+            .Replace("HLSLINCLUDE", "HLSLINCLUDE\n    #define SSC_RAY_COUNT_64 1");
+
         var rendererData = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RendererPath);
         if (rendererData == null) throw new Exception("Renderer missing: " + RendererPath);
         SSCFeature feature = null;
@@ -43,7 +50,8 @@ public class Script
         if (feature == null || !feature.isActive) throw new Exception("Active SSC required");
 
         var scene = SceneManager.GetActiveScene();
-        string originalSettings = JsonUtility.ToJson(feature.settings);
+        var originalSettings = feature.settings;
+        RenderTexture previous = RenderTexture.active;
         bool dirtyBefore = scene.isDirty;
         string root = "tmp/sessions/" + DateTime.UtcNow.ToString("yyyy-MM-dd") + "-ssc-density-ab-"
                     + Guid.NewGuid().ToString("N").Substring(0, 8);
@@ -57,9 +65,23 @@ public class Script
         Shader baseline = null;
         try
         {
-            var position = new Vector3(0f, 25f, -90f);
+            feature.settings = new SSCFeature.Settings();
+            JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(originalSettings), feature.settings);
+            string view = args != null && args.Length > 1 ? args[1] : "below";
+            var position = new Vector3(0f, 25f, 90f);
+            var target = new Vector3(0f, 50f, 180f);
+            if (view == "above")
+                position.y = Mathf.Max(feature.settings.layer1Height + Mathf.Abs(feature.settings.layer1Size.y) * 0.5f,
+                    feature.settings.layer2Height + Mathf.Abs(feature.settings.layer2Size.y) * 0.5f) + 30f;
+            else if (view == "inside")
+                position.y = target.y = feature.settings.layer1Height;
+            else if (view == "single")
+                feature.settings.layer2Enabled = false;
+            else if (view != "below")
+                throw new ArgumentException("Expected below, above, inside or single.");
             camera.transform.SetPositionAndRotation(
-                position, Quaternion.LookRotation(new Vector3(0f, 50f, 0f) - position));
+                position, Quaternion.LookRotation(target - position));
+            camera.enabled = false;
             camera.cameraType = CameraType.Game;
             camera.fieldOfView = 60f;
             camera.nearClipPlane = 0.3f;
@@ -88,14 +110,17 @@ public class Script
             Shader current = AssetDatabase.LoadAssetAtPath<Shader>(ShaderPath);
             if (current == null) throw new Exception("Current shader missing: " + ShaderPath);
 
-            feature.settings.speed = 0f;
-            feature.settings.jitter = 0f;
+            feature.settings.layer1Speed = feature.settings.layer2Speed = 0f;
+            feature.settings.layer1AnchorXZ = feature.settings.layer2AnchorXZ = Vector2.zero;
+            feature.settings.layer1EdgeFade = feature.settings.layer2EdgeFade = 0.5f;
+            feature.settings.textureTaps = 5;
+            feature.settings.stepCount = 64;
 
             report.Add("baseline=" + baselinePath + " sha256=" + Hash(File.ReadAllBytes(baselinePath)));
             report.Add("current=" + ShaderPath + " sha256=" + Hash(File.ReadAllBytes(ShaderPath)));
-            report.Add("camera=" + position + " lookAt=(0,50,0) fov=60 " + Width + "x" + Height
+            report.Add("view=" + view + " camera=" + position + " lookAt=" + target + " fov=60 " + Width + "x" + Height
                        + " ARGBHalf cullingMask=0 solidBG");
-            report.Add("note=bufferOnly=true reads the raw cloud buffer (RGB premultiplied, A coverage)");
+            report.Add("note=bufferOnly=true uses showSSC, subsequent camera effects can still affect final readback");
 
             foreach (int shift in new[] { 0, 2 })
             {
@@ -144,13 +169,15 @@ public class Script
         }
         finally
         {
-            JsonUtility.FromJsonOverwrite(originalSettings, feature.settings);
+            RenderTexture.active = previous;
+            feature.settings = originalSettings;
             feature.Create();
             if (baseline != null) UnityEngine.Object.DestroyImmediate(baseline);
             if (readback != null) UnityEngine.Object.DestroyImmediate(readback);
             if (rt != null) { rt.Release(); UnityEngine.Object.DestroyImmediate(rt); }
             UnityEngine.Object.DestroyImmediate(go);
         }
+        if (dirtyBefore != scene.isDirty || originalSettings != feature.settings) throw new Exception("State restoration failed");
         return report;
     }
 
@@ -199,12 +226,5 @@ public class Script
     static string Hash(byte[] bytes)
     {
         using (var sha = SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
-    }
-
-    static string HashFloat(float[] values)
-    {
-        var bytes = new byte[values.Length * 4];
-        Buffer.BlockCopy(values, 0, bytes, 0, bytes.Length);
-        return Hash(bytes);
     }
 }

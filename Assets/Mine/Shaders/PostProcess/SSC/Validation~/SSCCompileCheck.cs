@@ -7,20 +7,26 @@ public class Script
     {
         var shader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Mine/Shaders/PostProcess/SSC/SSC.shader");
         if (shader == null) throw new Exception("SSC.shader missing");
+        if (shader.passCount != 2) throw new Exception("Expected SSC and Composite passes");
         var results = new System.Collections.Generic.List<string>();
         ShaderUtil.ClearShaderMessages(shader);
-        foreach (string keyword in new[]{"SSC_RAY_COUNT_32","SSC_RAY_COUNT_64","SSC_RAY_COUNT_128","SSC_RAY_COUNT_256"})
+        var material = new Material(shader);
+        try
         {
-            var material = new Material(shader);
-            material.EnableKeyword(keyword);
+            if (!material.HasProperty("_Count") || !material.HasProperty("_TextureTaps"))
+                throw new Exception("SSC volume controls are missing");
             for (int pass = 0; pass < shader.passCount; pass++)
                 ShaderUtil.CompilePass(material, pass, true);
-            UnityEngine.Object.DestroyImmediate(material);
         }
+        finally { UnityEngine.Object.DestroyImmediate(material); }
         var messages = ShaderUtil.GetShaderMessages(shader);
         results.Add("passes=" + shader.passCount + " messages=" + messages.Length);
         foreach (var message in messages)
+        {
+            if (message.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error)
+                throw new Exception(message.message);
             results.Add(message.severity + ": " + message.message);
+        }
         return results;
     }
 }

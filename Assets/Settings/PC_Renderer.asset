@@ -25,32 +25,54 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 44f6d307490e7be45bade008fd49f400, type: 3}
   m_Name: SSCFeature
   m_EditorClassIdentifier: Assembly-CSharp::SSCFeature
-  m_Active: 0
+  m_Active: 1
   settings:
     sscShader: {fileID: 4800000, guid: 3784ad67eb3b5304b9245dd051049729, type: 3}
-    mainTex2D: {fileID: 2800000, guid: b666157111b634ea093168db198dda8a, type: 2}
     quality: 2
+    stepCount: 0
+    textureTaps: 5
     _legacyDownsample: -1
     _customRayCount: 0
     _customDownsample: 2
     _preserveCustomBudget: 0
     _customBudgetQuality: 1
-    baseColorA: {r: 0.8443396, g: 0.96390486, b: 1, a: 1}
-    baseColorB: {r: 0, g: 0.51018333, b: 1, a: 1}
-    scale: 2
-    speed: 1
-    height: 50
-    rotation: 0
-    thickness: 0.5
-    middle: 0.2
-    threshold: 0.2
-    size: {x: 500, y: 20, z: 500}
-    phaseG: 0.8
-    secondaryScattering: 1
-    ambientIntensity: 1
-    lightDistance: 5
-    softness: 0.5
-    jitter: 1
+    layer1Tex: {fileID: 2800000, guid: b666157111b634ea093168db198dda8a, type: 2}
+    layer1BaseColorA: {r: 0.8443396, g: 0.96390486, b: 1, a: 1}
+    layer1BaseColorB: {r: 0, g: 0.50980395, b: 1, a: 1}
+    layer1Scale: 2
+    layer1Speed: 1
+    layer1Height: 60
+    layer1AnchorXZ: {x: 0, y: 0}
+    layer1EdgeFade: 0.5
+    layer1Rotation: 0
+    layer1Thickness: 0.5
+    layer1Middle: 0.2
+    layer1Threshold: 0.2
+    layer1Size: {x: 500, y: 20, z: 500}
+    layer1PhaseG: 0.8
+    layer1SecondaryScattering: 1
+    layer1AmbientIntensity: 1
+    layer1LightDistance: 5
+    layer1Softness: 0.5
+    layer2Enabled: 1
+    layer2Tex: {fileID: 2800000, guid: 181a09cc1b636c0438e1cc6074f1fdf6, type: 3}
+    layer2BaseColorA: {r: 0.8443396, g: 0.96390486, b: 1, a: 1}
+    layer2BaseColorB: {r: 0, g: 0.51018333, b: 1, a: 1}
+    layer2Scale: 1.5
+    layer2Speed: 2
+    layer2Height: 100
+    layer2AnchorXZ: {x: 0, y: 0}
+    layer2EdgeFade: 0.5
+    layer2Rotation: 15
+    layer2Thickness: 0.5
+    layer2Middle: 0.5
+    layer2Threshold: 0.25
+    layer2Size: {x: 600, y: 20, z: 600}
+    layer2PhaseG: 0.8
+    layer2SecondaryScattering: 1
+    layer2AmbientIntensity: 1
+    layer2LightDistance: 5
+    layer2Softness: 10
     cloudBufferEvent: 300
     compositeEvent: 500
     showSSC: 0

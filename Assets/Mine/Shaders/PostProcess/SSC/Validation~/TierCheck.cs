@@ -12,7 +12,7 @@ using UnityEditor;
 /// <summary>SSC quality migration and real RenderGraph budget wiring. No asset/scene saves.</summary>
 public class Script
 {
-    const string Root = "tmp/sessions/2026-11-13-ssc-cloud-occlusion/output";
+    static readonly string Root = "tmp/sessions/ssc-volume-tiers-" + Guid.NewGuid().ToString("N").Substring(0,8);
     const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
     static int assertions;
     static void Check(bool condition, string message)
@@ -37,16 +37,19 @@ public class Script
         Directory.CreateDirectory(Root);
         var rd = AssetDatabase.LoadAssetAtPath<UniversalRendererData>("Assets/Settings/PC_Renderer.asset");
         var f = rd.rendererFeatures.OfType<SSCFeature>().Single();
-        string original = JsonUtility.ToJson(f.settings);
+        var saved = f.settings;
+        string original = JsonUtility.ToJson(saved);
         bool originalActive = f.isActive;
         var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
         bool dirty = scene.isDirty;
         string failure = null;
         GameObject owner = null; RenderTexture rt = null; Texture2D readback = null;
         RenderTexture previous = RenderTexture.active;
-        var rows = new StringBuilder("quality,rays,shift,width,height,keyword,sha256,cloudChangedPixels\n");
+        var rows = new StringBuilder("quality,rays,shift,width,height,uniformSteps,sha256,cloudChangedPixels\n");
         try
         {
+            f.settings = new SSCFeature.Settings();
+            JsonUtility.FromJsonOverwrite(original, f.settings);
             var defaults = new SSCFeature.Settings();
             Check(defaults.quality == SSCFeature.Quality.Medium, "new default quality");
             Budget(defaults, 0, 2, "new default");
@@ -54,10 +57,10 @@ public class Script
             Budget(defaults, 0, 2, "new default roundtrip");
             for (int rays = 0; rays < 3; rays++) for (int shift = 0; shift <= 4; shift++)
             {
-                string legacy = "{\"_legacyDownsample\":" + shift + ",\"scale\":7.125}";
+                string legacy = "{\"_legacyDownsample\":" + shift + ",\"layer1Scale\":7.125}";
                 var s = JsonUtility.FromJson<SSCFeature.Settings>(legacy);
                 Check(s.quality == Expected(rays, shift), "old pair tier migration " + legacy);
-                Check(s.scale == 7.125f, "artistic field preserved");
+                Check(s.layer1Scale == 7.125f, "artistic field preserved");
                 Budget(s, TierRays(shift), TierShift(shift), "old pair migrated");
                 string migrated = JsonUtility.ToJson(s);
                 Check(migrated.Contains("\"_legacyDownsample\":-1"), "migration consumed");
@@ -75,7 +78,7 @@ public class Script
                 s = new SSCFeature.Settings(); s.downsample = shift; s.rayCount = (SSCFeature.RayCount)rays;
                 Budget(s, rays, shift, "old API shift then ray");
             }
-            var live = JsonUtility.FromJson<SSCFeature.Settings>(File.ReadAllText("tmp/sessions/2026-10-20-ssc-tiers/input/live-settings.json"));
+            var live = JsonUtility.FromJson<SSCFeature.Settings>("{\"_legacyDownsample\":2}");
             Check(live.quality == SSCFeature.Quality.Medium, "live64/2 migrated to Medium");
             Budget(live, 0, 2, "live budget");
             // Check real Inspector visibility, including fields Unity hides from NextVisible.
@@ -92,7 +95,8 @@ public class Script
                 if (child.depth <= depth) break;
                 if (child.depth == depth + 1) visible.Append(child.name).Append(",");
             } while (child.NextVisible(false));
-            Check(visible.ToString().Contains("quality,"), "quality visible");
+            foreach (string control in new[] { "quality", "stepCount", "textureTaps", "layer1AnchorXZ", "layer2AnchorXZ", "layer1EdgeFade", "layer2EdgeFade" })
+                Check(visible.ToString().Contains(control + ","), control + " visible");
             Check(!visible.ToString().Contains("downsample") && !visible.ToString().Contains("rayCount")
                 && !visible.ToString().Contains("_custom") && !visible.ToString().Contains("_legacy"), "raw budgets hidden");
 
@@ -109,14 +113,16 @@ public class Script
             camera.allowHDR = true; camera.allowDynamicResolution = false; camera.allowMSAA = false;
             camera.cullingMask = 1 << layer; camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(.4f, .2f, .1f, 1);
-            camera.transform.position = new Vector3(0, 25, -90); camera.transform.LookAt(new Vector3(0, 50, 0));
+            camera.transform.position = new Vector3(0, 25, 90); camera.transform.LookAt(new Vector3(0, 50, 180));
             var data = camera.GetUniversalAdditionalCameraData();
             data.SetRenderer(0); data.requiresDepthTexture = true; data.renderPostProcessing = false; data.antialiasing = AntialiasingMode.None;
             rt = new RenderTexture(961, 541, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
             readback = new Texture2D(961, 541, TextureFormat.RGBAFloat, false, true);
             Check(rt.Create(), "render target created");
             Check(RenderPipeline.SupportsRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = rt }), "request supported");
-            f.settings.speed = 0; f.settings.jitter = 0; f.settings.showSSC = false;
+            f.settings.layer1Speed = f.settings.layer2Speed = 0;
+            f.settings.stepCount = 0;
+            f.settings.showSSC = false;
             f.SetActive(false);
             byte[] background = Capture(camera, rt, readback);
             f.SetActive(true);
@@ -134,9 +140,10 @@ public class Script
                 int w = 961 >> shifts[i], h = 541 >> shifts[i];
                 Check(size.z == w && size.w == h && Mathf.Abs(size.x - 1f / w) < 1e-4f && Mathf.Abs(size.y - 1f / h) < 1e-4f, "actual odd-size RT/uniform " + qualities[i] + " expected=" + w + "x" + h + " actual=" + size + " shiftUniform=" + material.GetFloat("_SSCDownsample"));
                 Check(material.GetFloat("_SSCDownsample") == shifts[i], "actual shift uniform " + qualities[i]);
-                string keyword = "SSC_RAY_COUNT_" + steps[i];
-                Check(material.shaderKeywords.Count(k => k.StartsWith("SSC_RAY_COUNT_")) == 1 && material.IsKeywordEnabled(keyword), "actual keyword " + qualities[i]);
-                Check(Mathf.Abs(material.GetFloat("_SecondaryScattering") - 1.0f) < 1e-4f, "secondary scattering uniform " + qualities[i]);
+                int actual = material.GetInteger("_Count");
+                Check(actual == steps[i], "actual steps " + qualities[i]);
+                Check(Mathf.Approximately(material.GetFloat("_SecondaryScattering"), f.settings.layer1SecondaryScattering),
+                    "secondary scattering uniform " + qualities[i]);
                 int changed = 0; float[] floats = new float[pixels.Length / 4]; Buffer.BlockCopy(pixels, 0, floats, 0, pixels.Length);
                 for (int p = 0; p < floats.Length; p++)
                 {
@@ -145,7 +152,7 @@ public class Script
                     if (BitConverter.ToInt32(pixels, p * 4) != BitConverter.ToInt32(background, p * 4)) changed++;
                 }
                 Check(changed > 100, "cloud positive control " + qualities[i]);
-                rows.Append(qualities[i]).Append(',').Append(steps[i]).Append(',').Append(shifts[i]).Append(',').Append(w).Append(',').Append(h).Append(',').Append(keyword).Append(',').Append(Hash(pixels)).Append(',').Append(changed).Append('\n');
+                rows.Append(qualities[i]).Append(',').Append(steps[i]).Append(',').Append(shifts[i]).Append(',').Append(w).Append(',').Append(h).Append(',').Append(actual).Append(',').Append(Hash(pixels)).Append(',').Append(changed).Append('\n');
                 File.WriteAllBytes(Path.Combine(Root, qualities[i] + ".png"), readback.EncodeToPNG());
                 if (qualities[i] == SSCFeature.Quality.Medium) mediumPixels = pixels;
             }
@@ -155,13 +162,42 @@ public class Script
             Check(f.settings.Budget.rayCount == SSCFeature.RayCount.COUNT256 && f.settings.Budget.downsample == 4, "legacy validation budget preserved");
             f.settings.quality = SSCFeature.Quality.Medium; f.Create();
             Check(f.settings.Budget.rayCount == SSCFeature.RayCount.COUNT64 && f.settings.Budget.downsample == 2, "quality selection replaces legacy validation budget");
+            // Moving both layers and the camera together must preserve the local noise coordinates.
+            var delta = new Vector2(64, 32);
+            f.settings.layer1AnchorXZ += delta;
+            f.settings.layer2AnchorXZ += delta;
+            double layersOnly = Rms(mediumPixels, Capture(camera, rt, readback));
+            camera.transform.position += new Vector3(delta.x, 0, delta.y);
+            double together = Rms(mediumPixels, Capture(camera, rt, readback));
+            File.WriteAllText(Path.Combine(Root, "translation.txt"), $"layersOnly={layersOnly:R} together={together:R}");
+            Check(layersOnly > 0 && together < layersOnly * 0.05, "object-space translation");
+            camera.transform.position -= new Vector3(delta.x, 0, delta.y);
+            f.settings.layer1AnchorXZ = new Vector2(8, -12);
+            f.settings.layer1Height = 55;
+            f.settings.layer1Size = new Vector3(40, 10, 80);
+            f.settings.layer2Enabled = true;
+            f.settings.layer2AnchorXZ = new Vector2(16, 80);
+            f.settings.layer2Height = 80;
+            f.settings.layer2Size = new Vector3(80, 20, 100);
+            f.settings.textureTaps = 3;
+            foreach (int n in new[] {1, 3, 7, 13, 37, 96})
+            {
+                f.settings.stepCount = n;
+                Capture(camera, rt, readback);
+                var material = (Material)typeof(SSCFeature).GetField("_material", Private).GetValue(f);
+                Check(material.GetInteger("_Count") == n, "custom steps " + n);
+                Check(material.GetInteger("_TextureTaps") == 3, "tap override");
+                Check((Vector3)SSCFeature.CloudCenterAndMiddle == new Vector3(16,70,39), "translated union center");
+                Check((Vector3)SSCFeature.CloudSize == new Vector3(80,40,182), "non-square union size");
+                Check(SSCFeature.CloudOcclusionReady && SSCFeature.CloudComposited, "cloud publication");
+            }
             File.WriteAllText(Path.Combine(Root, "inspector-fields.txt"), visible.ToString());
             return Path.GetFullPath(Path.Combine(Root, "report.json"));
         }
         catch (Exception error) { failure = error.ToString(); throw; }
         finally
         {
-            JsonUtility.FromJsonOverwrite(original, f.settings); f.SetActive(originalActive); f.Create();
+            f.settings = saved; f.SetActive(originalActive); f.Create();
             RenderTexture.active = previous;
             if (rt != null) { rt.Release(); UnityEngine.Object.DestroyImmediate(rt); }
             if (readback != null) UnityEngine.Object.DestroyImmediate(readback);
@@ -177,6 +213,16 @@ public class Script
                 device = SystemInfo.graphicsDeviceName, api = SystemInfo.graphicsDeviceType.ToString()
             }, true));
         }
+    }
+    static double Rms(byte[] a, byte[] b)
+    {
+        double sum = 0;
+        for (int i = 0; i < a.Length; i += sizeof(float))
+        {
+            double d = BitConverter.ToSingle(a, i) - BitConverter.ToSingle(b, i);
+            sum += d * d;
+        }
+        return Math.Sqrt(sum / (a.Length / sizeof(float)));
     }
     static byte[] Capture(Camera camera, RenderTexture rt, Texture2D texture)
     {
