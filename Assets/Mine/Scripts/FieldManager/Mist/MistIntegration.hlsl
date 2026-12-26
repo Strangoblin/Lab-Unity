@@ -44,7 +44,7 @@ float Mist_EdgeWeight(float2 uv)
 //  Mist_SampleLocalDensity — query terrain independently at the eye and light samples.
 //  Local coordinates are in metres, with Y relative to the field anchor.
 // ════════════════════════════════════════════════════════════
-VolumeSample Mist_SampleLocalDensity(float3 p, VolumeSpace space, VolumeSamplingParams shape, int lod, float softness)
+VolumeSample Mist_SampleLocalDensity(float3 p, VolumeSpace space, VolumeSamplingParams shape, float lod, float softness)
 {
     VolumeSample value = (VolumeSample)0;
     float2 uv = Volume_UVW(p, space.size).xz;
@@ -120,6 +120,18 @@ int Mist_StepCount(float span)
 }
 
 // ════════════════════════════════════════════════════════════
+//  Mist_RayJitter — midpoint for fine strata, decorrelate undersampled silhouettes.
+// ════════════════════════════════════════════════════════════
+float Mist_RayJitter(float2 screenUV, float stride, int steps, float height, float frequency)
+{
+    // Compare the stride with both the vertical profile and 1/40 of a texture cycle.
+    float footprint = stride * max(rcp(height), 40.0 * frequency);
+    float coarse = smoothstep(0.5, 1.8, footprint);
+    float sparse = (1.0 - smoothstep(6.0, 12.0, (float)steps)) * smoothstep(0.1, 0.6, footprint);
+    return lerp(0.5, Hash_Sine21(screenUV), max(coarse, sparse));
+}
+
+// ════════════════════════════════════════════════════════════
 //  Mist_IntegrateRay — analytic outer segments and a ground-aware local march
 // ════════════════════════════════════════════════════════════
 float4 Mist_IntegrateRay(float3 rayOrigin, float3 rayDir, float sceneDist, float2 screenUV)
@@ -170,15 +182,17 @@ float4 Mist_IntegrateRay(float3 rayOrigin, float3 rayDir, float sceneDist, float
 
     // The shell allocates its full step budget to the visible segment.
     VolumeMarch march;
-    if (Volume_BeginMarch(interval, ray.distanceRange, steps, Hash_Sine21(screenUV), march))
+    float jitter = Mist_RayJitter(screenUV, (interval.y - interval.x) / steps, steps, size.y, shape.frequency);
+    if (Volume_BeginMarch(interval, ray.distanceRange, steps, jitter, march))
     {
         [loop]
         for (int i = 0; i < march.stepCount; ++i)
         {
             float t, remaining;
             if (!Volume_TakeStep(march, result.transmittance, 0.01, t, remaining)) break;
-            int lod = 4 - (int)(i >= Volume_BandEnd(steps, 1)) - (int)(i >= Volume_BandEnd(steps, 2))
-                        - (int)(i >= Volume_BandEnd(steps, 3));
+            // Full detail through 0.4 texture cycles, then fade one octave per distance doubling.
+            // Use the same footprint for the eye and its light probe, independent of the shell exit.
+            float lod = max(1.0, 4.0 - log2(max(1.0, t * shape.frequency * 2.5)));
             float3 p = RayStep_Position(ray, t);
             VolumeSample local = Mist_SampleLocalDensity(p, space, shape, lod, lighting.softness);
             // Integrate the exact global overlap per stratum, even for a thin second layer.

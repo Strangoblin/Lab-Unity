@@ -216,7 +216,7 @@ public class Script
                 settings.quality = MistQuality.Medium;
                 settings.stepCount = 1;
                 var last = Read();
-                foreach (int count in new[] {3, 7, 13, 37})
+                foreach (int count in new[] {3, 6, 7, 13, 37})
                 {
                     settings.stepCount = count;
                     var pixels = Read();
