@@ -1,0 +1,101 @@
+// ════════════════════════════════════════════════════════════
+//  VolumeSamplingFunction — 物体空间多频纹理采样、垂直剖面与边缘权重
+//  依赖 SDFFunction。调用方绑定循环纹理和双精度时钟换算的各频段 UV 相位。
+// ════════════════════════════════════════════════════════════
+#ifndef VOLUMESAMPLINGFUNCTION_HLSL_INCLUDED
+#define VOLUMESAMPLINGFUNCTION_HLSL_INCLUDED
+
+static const int VOLUME_EDGE_NONE = 0;
+static const int VOLUME_EDGE_CIRCLE = 1;
+static const int VOLUME_EDGE_RECTANGLE = 2;
+static const int VOLUME_EDGE_BOX = 3;
+
+struct VolumeSamplingParams
+{
+    float frequency;
+    float middle;
+    float thickness;
+    float threshold;
+    float edgeFade;
+    int edgeMode;
+    int tapCount;
+    float4 scrollA;
+    float4 scrollB;
+    float2 scrollC;
+};
+
+struct VolumeSample
+{
+    float density;
+    float height01;
+    float edgeFade;
+};
+
+// ════════════════════════════════════════════════════════════
+//  Volume_EdgeWeight — 归一化体积边缘权重，宽度按半尺寸计
+// ════════════════════════════════════════════════════════════
+float Volume_EdgeWeight(float3 uvw, int mode, float fade)
+{
+    float3 p = 2.0 * uvw - 1.0;
+    float coverage;
+    if (mode == VOLUME_EDGE_CIRCLE) coverage = SDF_Circle(p.xz, 1.0);
+    else if (mode == VOLUME_EDGE_RECTANGLE) coverage = SDF_Square(p.xz, 1.0);
+    else if (mode == VOLUME_EDGE_BOX) coverage = SDF_Box(p, 1.0);
+    else return 1.0;
+    return smoothstep(0.0, max(fade, 1e-6), coverage);
+}
+
+// ════════════════════════════════════════════════════════════
+//  Volume_TextureDensity — 一次基频采样，按 LOD 最多追加四次倍频采样
+// ════════════════════════════════════════════════════════════
+float Volume_TextureDensity(TEXTURE2D_PARAM(tex, samp), float2 positionOS, VolumeSamplingParams shape, int lod)
+{
+    float2 uv = positionOS * shape.frequency;
+    float low = SAMPLE_TEXTURE2D_LOD(tex, samp, uv + shape.scrollA.xy, 0).r;
+    int octaves = clamp(min(lod, shape.tapCount - 1), 0, 4);
+    float detail = 0.0;
+    float weight = 0.5;
+    static const float ratios[4] = {2.02, 2.23, 2.41, 2.62};
+    [unroll]
+    for (int i = 0; i < 4; ++i)
+    {
+        [branch]
+        if (i < octaves)
+        {
+            uv *= ratios[i];
+            float2 phase = i == 0 ? shape.scrollA.zw : (i == 1 ? shape.scrollB.xy : (i == 2 ? shape.scrollB.zw : shape.scrollC));
+            detail += weight * SAMPLE_TEXTURE2D_LOD(tex, samp, uv + phase, 0).r;
+            weight *= 0.5;
+        }
+    }
+    return octaves == 0 ? low : (low + detail) * 0.5;
+}
+
+// ════════════════════════════════════════════════════════════
+//  Volume_HeightProfile — middle 指定密度峰值高度，thickness 调节上下轮廓
+// ════════════════════════════════════════════════════════════
+float Volume_HeightProfile(float height01, float middle, float thickness)
+{
+    float left = height01 / max(middle, 1e-5);
+    float right = (1.0 - height01) / max(1.0 - middle, 1e-5);
+    float profile = height01 <= middle ? left : right;
+    return saturate(pow(max(profile, 0.0), max(1e-5, 1.0 - thickness)));
+}
+
+// ════════════════════════════════════════════════════════════
+//  Volume_Sample — uvw 管理剖面和边界，局部 XZ 米制坐标独立管理纹理频率
+// ════════════════════════════════════════════════════════════
+VolumeSample Volume_Sample(TEXTURE2D_PARAM(tex, samp), float2 positionOS, float3 uvw,
+    VolumeSamplingParams shape, int lod)
+{
+    VolumeSample value;
+    value.height01 = saturate(uvw.y);
+    value.edgeFade = Volume_EdgeWeight(uvw, shape.edgeMode, shape.edgeFade);
+    float noise = Volume_TextureDensity(TEXTURE2D_ARGS(tex, samp), positionOS, shape, lod);
+    float density = noise * Volume_HeightProfile(value.height01, shape.middle, shape.thickness);
+    value.density = density < shape.threshold ? 0.0 : saturate(density) * value.edgeFade;
+    return value;
+}
+
+#endif // VOLUMESAMPLINGFUNCTION_HLSL_INCLUDED
+
