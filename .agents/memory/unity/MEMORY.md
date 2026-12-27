@@ -14,6 +14,7 @@
 
 ## 关键架构决策
 
+- **Mist 排雾（2026-12-27）** [上下层密度尾迹、实心墙回归与 Pass 迁移判断](2026-12-27-mist-clearing.md)。静态地形与障碍共用 URP/Lit，暂保留地表层。动态互动按登记网格选择。
 - **Mist 互动（2026-12-27）** [阶段 B 运动捕获、拖拽、占用率和源汇](2026-12-27-mist-interaction.md)。Interaction 默认关闭，支持无管理器时的 Anchor 和 MistInteractionProcessor。
 - **Mist 目标散度（2026-12-27）** [源汇、封闭区域、RFloat 压力与 Motion 复用](2026-12-27-mist-divergence.md)。阶段 A 完成，后续互动实现见阶段 B。
 - **Mist 单层障碍（2026-12-27）** [非地面顶高、Base Thickness 和流场阻挡](2026-12-27-mist-obstacle.md)。Mesh 与 AABB 共用厚度。Planar Flow 关闭或 Obstacle 归零时释放障碍图并跳过阻挡。
