@@ -136,6 +136,26 @@ public class Script
             r.flowMap = null;
             r.flowStrength = 0;
             r.scale = 6.4f;
+            r.slopeWeight = 3;
+            Reset();
+            Step(15);
+            var terrain = Read(p.GroundHeightRT);
+            var velocity = Read(p.VelocityRT);
+            double downhill = 0;
+            for (int z=1; z<n-1; ++z) for (int x=1; x<n-1; ++x)
+            {
+                int k = (z*n+x)*4;
+                downhill += (terrain[k]-terrain[k+4])*n/p.Size.x*velocity[k]
+                          + (terrain[k]-terrain[k+4*n])*n/p.Size.z*velocity[k+1];
+            }
+            Check(downhill > 0, "Weight did not drive the Mesh flow downhill");
+            report.Add($"Slope-only velocity RMS {Rms(velocity):F3} m/s");
+            r.volumeMode = MistVolumeMode.AABB;
+            Reset();
+            Step(15);
+            Check(Rms(Read(p.VelocityRT)) == 0, "Ground influenced AABB");
+            r.volumeMode = MistVolumeMode.Mesh;
+            r.slopeWeight = 0;
             Reset();
             Step(15);
             var still = Render("terrain-0");
@@ -189,8 +209,10 @@ public class Script
             r.volumeMode = MistVolumeMode.Mesh;
             Reset();
             r.speed = .65f;
+            r.slopeWeight = 5;
             Step(30);
-            Check(Read(p.DisplacementRT).All(x=>x==0), "Base motion leaked into displacement");
+            Check(Read(p.DisplacementRT).All(x=>x==0), "Base motion or flat ground caused displacement");
+            r.slopeWeight = 0;
             r.speed = 0;
             Check(baseline.SequenceEqual(Render("zero")), "Neutral flow changed the image");
 

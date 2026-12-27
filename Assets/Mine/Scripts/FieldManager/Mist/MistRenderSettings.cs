@@ -108,6 +108,8 @@ namespace Mine.Fields
         public Texture2D flowMap;
         [Tooltip("Target local speed in m/s before projection. Zero lets existing eddies decay while texture scrolling continues.")]
         [Range(0f, 5f)] public float flowStrength = 1f;
+        [Tooltip("Downhill speed added per unit slope before pressure projection (m/s). Independent of Strength.")]
+        [Range(0f, 5f)] public float slopeWeight;
 
         public MistDebugMode debugMode = MistDebugMode.Off;
 

@@ -95,6 +95,9 @@ namespace Mine.Fields.Editor
                         {
                             Field("flowMap", "Flow Map");
                             Field("flowStrength", "Strength");
+                            var mode = _render.FindPropertyRelative("volumeMode");
+                            if (mode.hasMultipleDifferentValues || mode.intValue == (int)MistVolumeMode.Mesh)
+                                Field("slopeWeight", "Weight");
                         }
                         EditorGUILayout.Space(4);
                         Title("Shape");

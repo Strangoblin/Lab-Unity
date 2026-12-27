@@ -76,6 +76,9 @@ void ReprojectAndFade(uint3 id : SV_DispatchThreadID)
 
 // ── Planar flow. Only dispatched for the local field with Flow enabled. ──
 Texture2D<float4> _FlowSource;
+Texture2D<float> _MistGroundHeightTex;
+float _SlopeWeight;
+float _GroundFloor;
 SamplerState sampler_LinearRepeat;
 SamplerState sampler_LinearClamp;
 Texture2D<float4> _DisplacementPrev;
@@ -131,6 +134,17 @@ float2 Mist_FlowDirection(float2 position)
     return slope * rsqrt(1.0 + dot(slope, slope));
 }
 
+// Face velocities live between cell centres. Ignore missing ground on either side.
+float2 Mist_Downhill(int2 cell)
+{
+    float center = _MistGroundHeightTex[cell];
+    float east = _MistGroundHeightTex[min(cell + int2(1, 0), _Resolution - 1)];
+    float north = _MistGroundHeightTex[min(cell + int2(0, 1), _Resolution - 1)];
+    float2 drop = float2(center > _GroundFloor && east > _GroundFloor ? center - east : 0.0,
+                         center > _GroundFloor && north > _GroundFloor ? center - north : 0.0);
+    return drop / _FlowGrid.zw;
+}
+
 [numthreads(8, 8, 1)]
 void AdvectVelocity(uint3 id : SV_DispatchThreadID)
 {
@@ -140,15 +154,16 @@ void AdvectVelocity(uint3 id : SV_DispatchThreadID)
     float2 pos = (uv - 0.5) * _FlowGrid.xy;
     float2 flow = Fluid_AdvectVelocity(_VelocityPrev, sampler_LinearClamp,
         uv, rcp((float)_Resolution), _VelocityPrev[cell], _FlowMotion.xy, _DeltaTime / _FlowGrid.xy);
-    float2 impulse = 0;
+    float2 targetVelocity = 0;
     [branch]
     if (_FlowMotion.z > 0)
-    {
-        // ReprojectAndFade retained exp(-rate * dt) of the velocity.
-        // Apply the complementary weight so Strength is a target speed at any tick rate.
-        float response = 1.0 - exp(-_VelocityDamping * _DeltaTime);
-        impulse = Mist_FlowDirection(pos) * (_FlowMotion.z * response);
-    }
+        targetVelocity = Mist_FlowDirection(pos) * _FlowMotion.z;
+    [branch]
+    if (_SlopeWeight > 0)
+        targetVelocity += Mist_Downhill(cell) * _SlopeWeight;
+
+    // Complement the velocity retained by ReprojectAndFade.
+    float2 impulse = targetVelocity * (1.0 - exp(-_VelocityDamping * _DeltaTime));
     if (_PulseRadius > 0.0)
     {
         float2 halfFace = 0.5 * _FlowGrid.zw;

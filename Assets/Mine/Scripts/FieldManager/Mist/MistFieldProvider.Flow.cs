@@ -113,6 +113,9 @@ namespace Mine.Fields
                 GridOffset.y * frequency + phase.y, 0f, 0f));
             _computeShader.SetInt("_FlowVectorMap", settings.flowMap ? 1 : 0);
             _computeShader.SetTexture(_kVelocity, "_FlowSource", source ? source : Texture2D.blackTexture);
+            _computeShader.SetTexture(_kVelocity, MistFieldBindings.GroundHeightTexId, _groundHeightRT);
+            _computeShader.SetFloat("_SlopeWeight", settings.volumeMode == MistVolumeMode.Mesh ? settings.slopeWeight : 0f);
+            _computeShader.SetFloat("_GroundFloor", DefaultGroundY);
             _computeShader.SetFloat("_PulseRadius", _pulseRadius);
             _computeShader.SetVector("_FlowPulse", new Vector4(_flowPulse.x - _snappedCenter.x,
                 _flowPulse.y - _snappedCenter.z, _flowPulse.z, _flowPulse.w));
