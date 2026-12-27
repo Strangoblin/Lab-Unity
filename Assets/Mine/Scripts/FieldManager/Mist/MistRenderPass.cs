@@ -388,7 +388,7 @@ namespace Mine.Fields
             var offset = _provider.GridOffset;
             _material.SetVector(GridOffsetId, new Vector4(offset.x, offset.y, 0f, 0f));
             VolumeScroll.Compute(time, -_settings.speed, _settings.rotation, frequency,
-                out var a, out var b, out var c, detailSpreadDegrees: 15f);
+                out var a, out var b, out var c, _settings.directionAngle, _settings.fluidity, _settings.sparsity);
             _material.SetVector(MistRenderSettings.ScrollAId, a);
             _material.SetVector(MistRenderSettings.ScrollBId, b);
             _material.SetVector(MistRenderSettings.ScrollCId, c);

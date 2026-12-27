@@ -176,6 +176,7 @@ float4 Mist_IntegrateRay(float3 rayOrigin, float3 rayDir, float sceneDist, float
     shape.scrollA = _MistScrollA;
     shape.scrollB = _MistScrollB;
     shape.scrollC = _MistScrollC.xy;
+    shape.detailBias = _MistScrollC.z;
     VolumeLightingParams lighting = Mist_Lighting();
     VolumeLight source = Volume_PrepareLight(lighting, ray.direction, sun.direction,
         sun.color, unity_AmbientGround.rgb, unity_AmbientSky.rgb);

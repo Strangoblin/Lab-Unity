@@ -1,4 +1,5 @@
 using System;
+using Mine.Rendering;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.Serialization;
@@ -61,7 +62,6 @@ namespace Mine.Fields
         public MistQuality quality = MistQuality.Medium;
         [Tooltip("Zero follows the quality tier. Positive values override the ray budget.")]
         [Min(0)] public int stepCount;
-        [Range(1, 5)] public int textureTaps = 5;
         [Tooltip("Extinction length in metres. Larger values give lighter mist.")]
         [Min(0.001f)] public float softness = 6.25f;
 
@@ -75,12 +75,17 @@ namespace Mine.Fields
         [Tooltip("Exponential density fade from the bottom to the top of the box.")]
         [Min(0f)] public float globalHeightFade = 4f;
 
+        [Tooltip("Maximum samples per point. A single tap uses only the base texture.")]
+        [Range(1, 5)] public int textureTaps = 5;
         [Tooltip("Repeat texture, red channel. Empty gives uniform mist.")]
         public Texture2D densityTexture;
         [Tooltip("Texture cycles per 256 metres, as in SSC.")]
         [Min(0f)] public float scale = 6.4f;
         [FormerlySerializedAs("driftSpeedLow"), Min(0f)] public float speed = 0.65f;
         [FormerlySerializedAs("fallbackDriftAngle"), Range(0f, 360f)] public float rotation = 25f;
+        [Tooltip(VolumeScroll.SparsityTip), Range(0f, 1f)] public float sparsity = VolumeScroll.DefaultSparsity;
+        [Tooltip(VolumeScroll.FluidityTip), Range(0f, 2f)] public float fluidity = VolumeScroll.DefaultFluidity;
+        [Tooltip(VolumeScroll.DirectionAngleTip), Range(0f, 180f)] public float directionAngle = 15f;
         [Tooltip("Lower cutoff of the sampled density.")]
         [Range(0f, 1f)] public float threshold = 0.08f;
         [Tooltip("Fade width as a fraction of the field half-size.")]

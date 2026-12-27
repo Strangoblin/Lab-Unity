@@ -203,6 +203,7 @@ Shader "PostProcess/SSC"
         shape.scrollA = second ? _Scroll2A : _Scroll1A;
         shape.scrollB = second ? _Scroll2B : _Scroll1B;
         shape.scrollC = second ? _Scroll2C.xy : _Scroll1C.xy;
+        shape.detailBias = second ? _Scroll2C.z : _Scroll1C.z;
         return shape;
     }
 

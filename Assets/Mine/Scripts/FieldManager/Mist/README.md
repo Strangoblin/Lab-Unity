@@ -18,8 +18,9 @@
 | Camera | Ground Layer Mask 选择地表层。Resolution 为每轴 64、128、256 或 512 个纹素。范围直接沿用 Volume |
 | Volume | Mode 选择 Mesh 或 AABB。Anchor 指向体积中心，留空时取自身位置。Size 是沿世界 X、Y、Z 的完整尺寸，单位为米。预制体为 64 × 44 × 64 |
 | Mesh | Mesh Segments 控制水平长边格数，上限为 Resolution，短边按比例取整。Base Thickness 为离地基础厚度，单位为米。密度剖面与纹理共同决定可见雾顶，Volume 的上下界负责裁剪 |
-| Local Fog · Marching | Quality 选择渲染分辨率和步数预算。Step Count 为 0 时自动，正整数指定步数，保留低透射率早停。Texture Taps 限制单次密度采样为 1–5 层，高频随距离减少 |
-| Local Fog · Shape | Texture 取循环纹理的 R 通道，留空时使用白色并关闭纹理引起的雾顶起伏。Scale 为每 256 米的重复次数，Speed 为米/秒，Rotation 为水平角度。Threshold 截去低密度，Edge Fade 以水平半尺寸为单位 |
+| Local Fog · Marching | Quality 选择渲染分辨率和步数预算。Step Count 为 0 时自动，正整数指定步数，保留低透射率早停 |
+| Local Fog · Texture | Texture Taps 限制单次密度采样为 1–5 层。Density Texture 读取循环纹理的 R 通道，留空时使用白色。Scale 为每 256 米的重复次数，Speed 为米/秒，Rotation 为水平角度，Threshold 截去低密度。三个细节参数见下表 |
+| Local Fog · Shape | Edge Fade 以水平半尺寸为单位。Height Fade 控制垂直衰减 |
 | Local Fog · Scattering | Base Color A/B 对应受光与遮光色。Phase G 控制 HG 方向性，Secondary Scattering 控制各向同性二次散射，Ambient Intensity 控制环境光。Light Distance 是朝主光方向的探针距离，单位为米 |
 | Global Fog | Center 和 Size 定义固定世界空间盒，独立于局部 Anchor。只有 Color、Softness 和 Height Fade 三个外观参数，无纹理 |
 | Debug | View 可查看地表高度、状态、速度、雾缓冲、范围和步数。Step Count 展示分配的预算，不计提前退出 |
@@ -34,7 +35,13 @@
 
 ## 局部雾运动与近景采样
 
-- Rotation 控制主体方向。四个细节层依次偏转 +15°、−15°、+15°、−15°，使雾团内部产生相对运动。Texture Taps 为 1 时只剩基础层，Speed 为 0 时所有层都静止。
+| Texture 参数 | 默认值 | 调整方法 |
+|---|---|---|
+| Sparsity 稀疏度 | 0.5 | 0 偏向高频，0.5 保留原混合，1 只用低频。权重总和保持不变 |
+| Fluidity 流动性 | 1 | 范围 0–2。0 时各层同速，1 时四个细节层分别比主体快 15%、30%、45%、60% |
+| Direction Angle 方向角 | 15° | 范围 0–180°。四个细节层在 Rotation 两侧交替偏转，0° 时各层同向 |
+
+- Texture Taps 为 1 时只采基础层，三个细节参数均不影响画面。Speed 为 0 时各层静止。
 - Mesh 和 AABB 使用相机到采样点的距离选取细节。Scale 为 6.4 时，16 米内可用全部五层，之后每增加一倍距离渐隐一层，远处保留两层，实际层数始终受 Texture Taps 限制。光照探针沿用观察点的细节层数。
 - 步长相对层高和纹理周期较小时采样点靠近步段中心。长步或步数过低时增加 Hash 抖动，以减轻条带。近景建议使用自动步数，强制少量步数仍可能看到颗粒。
 
