@@ -24,7 +24,8 @@ namespace Mine.Fields
         MistBuffer = 4,
         DomainMask = 5,
         StepCount = 6,
-        Vorticity = 7
+        Vorticity = 7,
+        Obstacle = 8
     }
 
     public readonly struct MistQualityTier

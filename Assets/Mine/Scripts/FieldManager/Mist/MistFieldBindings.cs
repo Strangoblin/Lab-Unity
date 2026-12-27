@@ -13,6 +13,7 @@ namespace Mine.Fields
         public static readonly MistFieldBindings Instance = new MistFieldBindings();
 
         internal static readonly int GroundHeightTexId = Shader.PropertyToID("_MistGroundHeightTex");
+        internal static readonly int ObstacleHeightTexId = Shader.PropertyToID("_MistObstacleHeightTex");
         internal static readonly int StateTexId        = Shader.PropertyToID("_MistStateTex");
         internal static readonly int VelocityTexId     = Shader.PropertyToID("_MistVelocityTex");
         internal static readonly int PressureTexId     = Shader.PropertyToID("_MistPressureTex");
@@ -43,6 +44,7 @@ namespace Mine.Fields
         public void BindNeutral(ComputeShader shader, int kernel)
         {
             shader.SetTexture(kernel, GroundHeightTexId, Texture2D.blackTexture);
+            shader.SetTexture(kernel, ObstacleHeightTexId, Texture2D.blackTexture);
             shader.SetTexture(kernel, StateTexId, Texture2D.blackTexture);
             shader.SetTexture(kernel, VelocityTexId, Texture2D.blackTexture);
             shader.SetTexture(kernel, PressureTexId, Texture2D.blackTexture);
@@ -59,6 +61,7 @@ namespace Mine.Fields
         public void BindNeutralGlobals()
         {
             Shader.SetGlobalTexture(GroundHeightTexId, Texture2D.blackTexture);
+            Shader.SetGlobalTexture(ObstacleHeightTexId, Texture2D.blackTexture);
             Shader.SetGlobalTexture(StateTexId, Texture2D.blackTexture);
             Shader.SetGlobalTexture(VelocityTexId, Texture2D.blackTexture);
             Shader.SetGlobalTexture(PressureTexId, Texture2D.blackTexture);

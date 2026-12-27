@@ -8,6 +8,14 @@
 Texture2D<float>  _MistGroundHeightTex;
 SamplerState      sampler_MistGroundHeightTex;
 
+Texture2D<float> _MistObstacleHeightTex;
+SamplerState sampler_MistObstacleHeightTex;
+
+float Mist_Blockage(float obstacleTop, float fogBottom, float thickness)
+{
+    return saturate((obstacleTop - fogBottom) / max(thickness, 1e-4));
+}
+
 Texture2D<float4> _MistStateTex;
 SamplerState      sampler_MistStateTex;
 
@@ -23,7 +31,7 @@ float4 _MistFieldWorldToUV;
 float4 _MistFieldDomainParams;
 // x = resolution, y = 1 / resolution, z = texelSizeX, w = domainFadeWidth
 float4 _MistFieldTexelParams;
-// x = sizeZ, y = texelSizeZ, z = mesh thickness, w = height fade
+// x = sizeZ, y = texelSizeZ, z = base thickness, w = height fade
 float4 _MistFieldHeightParams;
 // x = aabbMinY, y = aabbMaxY, z = defaultGroundY, w = unused
 float4 _MistFieldVerticalBounds;

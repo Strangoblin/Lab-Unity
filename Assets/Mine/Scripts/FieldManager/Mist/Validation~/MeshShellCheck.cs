@@ -130,7 +130,7 @@ public class Script
                     provider.ForceStepSnapshot(0f, false);
                     if (captureCamera.enabled || (!settings.localEnabled && captureCamera.targetTexture))
                         throw new Exception("Ground camera entered automatic rendering or retained its target");
-                    if (!settings.localEnabled && (provider.GroundHeightRT || provider.StateRT ||
+                    if (!settings.localEnabled && (provider.GroundHeightRT || provider.ObstacleHeightRT || provider.StateRT ||
                         provider.VelocityRT || provider.PressureRT || provider.GroundCaptureCount != captures ||
                         provider.SimulationStepCount != simulation || Shader.GetGlobalFloat("_MistFieldValid") != 0))
                         throw new Exception("Inactive local field retained resources or executed");
@@ -254,7 +254,7 @@ public class Script
             settings.volumeMode = MistVolumeMode.AABB;
             var box = Read();
             provider.BaseThickness = thickness * 2;
-            if (!box.SequenceEqual(Read())) throw new Exception("Mesh thickness affected AABB.");
+            Changed("AABB base thickness", box, Read());
             provider.BaseThickness = thickness;
             settings.volumeMode = MistVolumeMode.Mesh;
             var shell = settings.shellHeightCompute;

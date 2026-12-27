@@ -49,7 +49,7 @@ Shader "Mist/Mist"
         float4 _MistGlobalColor;
         // x = phaseG, y = unused, z = ambientIntensity, w = shadowDistance
         float4 _MistLightParams;
-        // x = debugMode, y = heightMin, z = heightMax, w = unused
+        // x = debugMode, y = heightMin, z = heightMax, w = Mesh mode
         float4 _MistDebugParams;
     CBUFFER_END
 
@@ -190,6 +190,17 @@ Shader "Mist/Mist"
 
         if (isSky || inDomain < 0.5)
             return float4(scene.rgb * 0.25, scene.a);
+
+        if (mode == 8)
+        {
+            float thickness = _MistFieldHeightParams.z;
+            bool mesh = _MistDebugParams.w > 0.5;
+            if (!mesh) thickness = min(thickness, _MistFieldVerticalBounds.y - _MistFieldVerticalBounds.x);
+            float bottom = mesh ? SampleMistGroundHeightWS(worldPos) : _MistFieldDomainParams.y - 0.5 * thickness;
+            float top = _MistObstacleHeightTex.SampleLevel(sampler_MistObstacleHeightTex, domainUV, 0);
+            float blocked = Mist_Blockage(top, bottom, thickness);
+            return float4(lerp(scene.rgb * 0.18, float3(1.0, 0.22, 0.04), blocked), 1);
+        }
 
         if (mode == 1)
         {

@@ -407,7 +407,7 @@ namespace Mine.Fields
                 (float)_settings.debugMode,
                 _provider.PublishedCenter.y - _provider.Size.y * 0.5f,
                 _provider.PublishedCenter.y + _provider.Size.y * 0.5f,
-                0f));
+                _settings.volumeMode == MistVolumeMode.Mesh ? 1f : 0f));
         }
     }
 }

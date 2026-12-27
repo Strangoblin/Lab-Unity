@@ -36,7 +36,7 @@ namespace Mine.Fields
         private Transform _followTarget;
         [SerializeField, Tooltip("Full world-axis dimensions in metres. Also defines the capture bounds.")]
         private Vector3 _size = new Vector3(64f, 44f, 64f);
-        [SerializeField, Min(0.1f), Tooltip("Mesh thickness above the captured surface in metres.")]
+        [SerializeField, Min(0.1f), Tooltip("Fog height in metres. Mesh follows the ground. AABB is centered on the anchor.")]
         private float _baseThickness = 4f;
         [Tooltip("Exponential density fade per metre above ground for Mesh, or across the full height for AABB.")]
         [SerializeField, FormerlySerializedAs("_heightFalloff"), Min(0f)]
@@ -70,6 +70,7 @@ namespace Mine.Fields
 
         // ── Runtime resources ───────────────────────────────────────
         private RenderTexture _groundHeightRT;
+        private RTHandle _obstacleHeight;
         private RenderTexture _stateA, _stateB;
         private RenderTexture _velA, _velB;
         private RenderTexture _pressureA, _pressureB;
@@ -114,10 +115,12 @@ namespace Mine.Fields
         public float HeightFade { get => _heightFade; set { _heightFade = Mathf.Max(0f, value); PublishField(); } }
         private Vector2 TexelSize => new Vector2(Size.x, Size.z) / Resolution;
         private float DefaultGroundY => _snappedCenter.y - Size.y * 0.5f;
-        public bool LocalReady => IsReady && _renderSettings.localEnabled && _groundHeightRT && _stateA;
+        public bool LocalReady => IsReady && _renderSettings.localEnabled && _groundHeightRT && ObstacleHeightRT && _stateA;
         public Vector3 SnappedCenter => ComputeSnappedCenter();
         public Vector3 PublishedCenter => _snappedCenter;
         public RenderTexture GroundHeightRT => _groundHeightRT;
+        public RenderTexture ObstacleHeightRT => _obstacleHeight?.rt;
+        internal float BoxThickness => Mathf.Min(BaseThickness, Size.y);
         public RenderTexture StateRT => _stateA;
         public RenderTexture VelocityRT => _velA;
         public RenderTexture PressureRT => _pressureA;
@@ -146,7 +149,11 @@ namespace Mine.Fields
         public void DrawGizmos(GizmoCanvas canvas)
         {
             if (_renderSettings.localEnabled)
-                canvas.WireBox(ComputeSnappedCenter(), Size);
+            {
+                Vector3 size = Size;
+                if (_renderSettings.volumeMode == MistVolumeMode.AABB) size.y = BoxThickness;
+                canvas.WireBox(ComputeSnappedCenter(), size);
+            }
             if (_renderSettings.globalEnabled)
                 canvas.WireBox(_renderSettings.globalCenter, Vector3.Max(_renderSettings.globalSize, Vector3.one * 0.1f));
         }
@@ -245,6 +252,8 @@ namespace Mine.Fields
                 _groundCaptureCamera.targetTexture = null;
 
             ReleaseFlow();
+            _obstacleHeight?.Release();
+            _obstacleHeight = null;
             ReleaseRT(ref _groundHeightRT);
             ReleaseRT(ref _stateA);
             ReleaseRT(ref _stateB);
@@ -362,7 +371,9 @@ namespace Mine.Fields
             _groundCaptureCamera.aspect = size.x / size.z;
             _groundCaptureCamera.nearClipPlane = CaptureNearClip;
             _groundCaptureCamera.farClipPlane = farClip;
-            _groundCaptureCamera.cullingMask = _groundLayerMask;
+            // Ground and obstacles share culling, then get separate renderer lists.
+            _groundCaptureCamera.cullingMask = ~0;
+            _groundCaptureCamera.useOcclusionCulling = false;
             _groundCaptureCamera.clearFlags = CameraClearFlags.SolidColor;
             _groundCaptureCamera.backgroundColor = new Color(DefaultGroundY, 0f, 0f, 1f);
             _groundCaptureCamera.allowHDR = false;
@@ -378,7 +389,7 @@ namespace Mine.Fields
                 additional.requiresDepthOption = CameraOverrideOption.On;
             }
 
-            _groundCapturePass.Configure(_groundCaptureMaterial, _groundLayerMask, camY, CaptureNearClip, farClip, DefaultGroundY);
+            _groundCapturePass.Configure(_groundCaptureMaterial, _groundLayerMask, _obstacleHeight, camY, CaptureNearClip, farClip, DefaultGroundY);
 
             var request = new UniversalRenderPipeline.SingleCameraRequest
             {
@@ -415,6 +426,11 @@ namespace Mine.Fields
             var prev = RenderTexture.active;
             RenderTexture.active = _groundHeightRT;
             GL.Clear(true, true, new Color(DefaultGroundY, 0f, 0f, 1f));
+            if (ObstacleHeightRT)
+            {
+                RenderTexture.active = ObstacleHeightRT;
+                GL.Clear(false, true, new Color(DefaultGroundY, 0f, 0f, 1f));
+            }
             RenderTexture.active = prev;
         }
 
@@ -486,7 +502,7 @@ namespace Mine.Fields
         private void EnsureRenderTextures()
         {
             int res = Resolution;
-            if (_allocatedResolution == res && _groundHeightRT && _stateA && _velA && _pressureA)
+            if (_allocatedResolution == res && _groundHeightRT && ObstacleHeightRT && _stateA && _velA && _pressureA)
             {
                 if (_allocatedSize != Size)
                 {
@@ -507,6 +523,8 @@ namespace Mine.Fields
             GridOffset = Vector2.zero;
 
             ReleaseFlow();
+            _obstacleHeight?.Release();
+            _obstacleHeight = null;
             ReleaseRT(ref _groundHeightRT);
             ReleaseRT(ref _stateA);
             ReleaseRT(ref _stateB);
@@ -517,6 +535,8 @@ namespace Mine.Fields
 
             // RenderGraph requires camera target textures to carry a depth buffer.
             _groundHeightRT = CreateRT("Mist_GroundHeight", res, RenderTextureFormat.RFloat, depthBits: 24, randomWrite: false);
+            _obstacleHeight = RTHandles.Alloc(res, res, UnityEngine.Experimental.Rendering.GraphicsFormat.R32_SFloat,
+                filterMode: FilterMode.Point, wrapMode: TextureWrapMode.Clamp, name: "Mist_ObstacleHeight");
             _stateA         = CreateRT("Mist_StateA", res, RenderTextureFormat.ARGBHalf, depthBits: 0, randomWrite: true);
             _stateB         = CreateRT("Mist_StateB", res, RenderTextureFormat.ARGBHalf, depthBits: 0, randomWrite: true);
             _velA           = CreateRT("Mist_VelA", res, RenderTextureFormat.RGHalf, depthBits: 0, randomWrite: true);
@@ -545,6 +565,7 @@ namespace Mine.Fields
                 out Vector4 texelParams, out Vector4 heightParams, out Vector4 verticalBounds);
 
             Shader.SetGlobalTexture(MistFieldBindings.GroundHeightTexId, _groundHeightRT);
+            Shader.SetGlobalTexture(MistFieldBindings.ObstacleHeightTexId, ObstacleHeightRT);
             Shader.SetGlobalTexture(MistFieldBindings.StateTexId, _stateA);
             Shader.SetGlobalTexture(MistFieldBindings.VelocityTexId, _velA);
             Shader.SetGlobalTexture(MistFieldBindings.PressureTexId, _pressureA);
@@ -570,6 +591,7 @@ namespace Mine.Fields
                 out Vector4 texelParams, out Vector4 heightParams, out Vector4 verticalBounds);
 
             shader.SetTexture(kernel, MistFieldBindings.GroundHeightTexId, _groundHeightRT);
+            shader.SetTexture(kernel, MistFieldBindings.ObstacleHeightTexId, ObstacleHeightRT);
             shader.SetTexture(kernel, MistFieldBindings.StateTexId, _stateA);
             shader.SetTexture(kernel, MistFieldBindings.VelocityTexId, _velA);
             shader.SetTexture(kernel, MistFieldBindings.PressureTexId, _pressureA);

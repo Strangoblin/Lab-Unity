@@ -11,16 +11,9 @@ using UnityEngine.Rendering.Universal;
 namespace Mine.Fields
 {
     /// <summary>
-    /// Captures world-space ground elevation from a top-down orthographic camera into the camera's
-    /// RFloat target texture without modifying shared UniversalRendererData assets.
+    /// One orthographic cull, two independent depth buffers. The obstacle layer
+    /// complement never replaces the ground height, even below a bridge.
     /// </summary>
-    /// <remarks>
-    /// Pass 1 renders DepthOnly across all queues for the configured ground layer mask into a
-    /// private D32_SFloat attachment (supporting Mesh terrains, rocks, bridges, Layer 6 surfaces
-    /// and Unity Terrain). Pass 2 linearly decodes orthographic depth to world-space Y into
-    /// activeColorTexture. Scheduled at BeforeRenderingPostProcessing so it runs cleanly after
-    /// IA_Renderer's InteractionFeature pass.
-    /// </remarks>
     public sealed class MistGroundHeightCapturePass : ScriptableRenderPass
     {
         private static readonly int CaptureParamsId = Shader.PropertyToID("_MistCaptureParams");
@@ -28,6 +21,14 @@ namespace Mine.Fields
         {
             new ShaderTagId("DepthOnly")
         };
+
+        private static readonly List<ShaderTagId> ObstacleTags = new List<ShaderTagId>
+        {
+            new ShaderTagId("DepthOnly"), new ShaderTagId("UniversalForward"),
+            new ShaderTagId("UniversalForwardOnly"), new ShaderTagId("SRPDefaultUnlit"),
+            new ShaderTagId("UniversalGBuffer")
+        };
+        private RTHandle _obstacleTarget;
 
         private sealed class DepthPassData
         {
@@ -56,10 +57,11 @@ namespace Mine.Fields
         // ════════════════════════════════════════════════════════════
         //  Configure — update per-capture parameters before submission
         // ════════════════════════════════════════════════════════════
-        public void Configure(Material decodeMaterial, LayerMask layerMask, float cameraY, float nearClip, float farClip, float defaultGroundY)
+        public void Configure(Material decodeMaterial, LayerMask layerMask, RTHandle obstacleTarget, float cameraY, float nearClip, float farClip, float defaultGroundY)
         {
             _decodeMaterial = decodeMaterial;
             _layerMask = layerMask;
+            _obstacleTarget = obstacleTarget;
             _captureParams = new Vector4(cameraY, nearClip, farClip, defaultGroundY);
         }
 
@@ -72,13 +74,19 @@ namespace Mine.Fields
                 return;
 
             UniversalResourceData resources = frameData.Get<UniversalResourceData>();
+            TextureHandle ground = resources.activeColorTexture;
+            if (!ground.IsValid() || _obstacleTarget == null) return;
+            RecordHeight(graph, frameData, ground, _layerMask.value, DepthOnlyTags, "Mist Ground");
+            RecordHeight(graph, frameData, graph.ImportTexture(_obstacleTarget), ~_layerMask.value,
+                ObstacleTags, "Mist Obstacle");
+        }
+
+        private void RecordHeight(RenderGraph graph, ContextContainer frameData, TextureHandle colorTarget,
+            int mask, List<ShaderTagId> tags, string label)
+        {
             UniversalRenderingData renderingData = frameData.Get<UniversalRenderingData>();
             UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
             UniversalLightData lightData = frameData.Get<UniversalLightData>();
-
-            TextureHandle colorTarget = resources.activeColorTexture;
-            if (!colorTarget.IsValid())
-                return;
 
             RenderTextureDescriptor camDesc = cameraData.cameraTargetDescriptor;
             var depthDesc = new TextureDesc(camDesc.width, camDesc.height)
@@ -89,18 +97,18 @@ namespace Mine.Fields
                 clearBuffer = true,
                 clearColor = Color.clear,
                 msaaSamples = MSAASamples.None,
-                name = "_MistGroundCaptureDepth",
+                name = label + " Capture Depth",
             };
             TextureHandle privateDepth = graph.CreateTexture(depthDesc);
 
             DrawingSettings drawSettings = RenderingUtils.CreateDrawingSettings(
-                DepthOnlyTags, renderingData, cameraData, lightData, SortingCriteria.CommonOpaque);
+                tags, renderingData, cameraData, lightData, SortingCriteria.CommonOpaque);
             drawSettings.perObjectData = PerObjectData.None;
-            var filtering = new FilteringSettings(RenderQueueRange.all, _layerMask);
+            var filtering = new FilteringSettings(RenderQueueRange.all, mask);
             RendererListHandle list = graph.CreateRendererList(
                 new RendererListParams(renderingData.cullResults, drawSettings, filtering));
 
-            using (var builder = graph.AddRasterRenderPass<DepthPassData>("Mist Ground Depth", out var data))
+            using (var builder = graph.AddRasterRenderPass<DepthPassData>(label + " Depth", out var data))
             {
                 data.rendererList = list;
                 builder.UseRendererList(list);
@@ -112,7 +120,7 @@ namespace Mine.Fields
                 });
             }
 
-            using (var builder = graph.AddRasterRenderPass<DecodePassData>("Mist Ground WorldY", out var data))
+            using (var builder = graph.AddRasterRenderPass<DecodePassData>(label + " WorldY", out var data))
             {
                 data.material = _decodeMaterial;
                 data.depthTexture = privateDepth;

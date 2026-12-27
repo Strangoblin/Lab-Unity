@@ -76,7 +76,14 @@ VolumeSample Mist_SampleLocalDensity(float3 p, VolumeSpace space, VolumeSampling
         if (uvw.y >= 1.9 + 0.5 * _MistNoiseParams.w) return value;
     #else
         float3 uvw = Volume_UVW(p, space.size);
+        if (uvw.y < 0.0 || uvw.y > 1.0) return value;
+        groundY = space.anchorWS.y - 0.5 * space.size.y;
     #endif
+
+    // Each obstacle is a solid column. Low obstacles leave the upper layer open.
+    float obstacleTop = _MistObstacleHeightTex.SampleLevel(sampler_MistObstacleHeightTex, uv, 0);
+    float blocked = Mist_Blockage(obstacleTop, groundY, space.size.y);
+    if (blocked >= 1.0 || (blocked > 0.0 && worldY <= obstacleTop)) return value;
     float2 texturePosition = p.xz + _MistGridOffset.xy;
     [branch]
     if (_MistDensityParams.y > 0.5)
@@ -141,10 +148,9 @@ float4 Mist_IntegrateRay(RayStepRay world, float2 screenUV)
     Light sun = GetMainLight();
     float3 globalColor = _MistGlobalColor.rgb;
     bool heatmap = _MistDebugParams.x == 6.0;
-    float3 size = float3(_MistFieldDomainParams.w, _MistFieldVerticalBounds.y - _MistFieldVerticalBounds.x,
-        _MistFieldHeightParams.x);
-    #if defined(MIST_MESH)
-        size.y = _MistFieldHeightParams.z;
+    float3 size = float3(_MistFieldDomainParams.w, _MistFieldHeightParams.z, _MistFieldHeightParams.x);
+    #if !defined(MIST_MESH)
+        size.y = min(size.y, _MistFieldVerticalBounds.y - _MistFieldVerticalBounds.x);
     #endif
     VolumeSpace space = Volume_CreateSpace(_MistFieldDomainParams.xyz, size, float4(0,0,0,1));
     VolumeHeightLayer globalLayer = Mist_GlobalLayer(world);

@@ -54,6 +54,7 @@ namespace Mine.Fields.Editor
                     Field("volumeMode", "Mode");
                     Field("_followTarget", "Anchor");
                     Field("_size", "Size");
+                    Field("_baseThickness", "Base Thickness");
                 }
                 EditorGUILayout.Space(4);
 
@@ -64,7 +65,6 @@ namespace Mine.Fields.Editor
                     {
                         Title("Mesh");
                         Field("meshSegments");
-                        Field("_baseThickness", "Base Thickness");
                     }
                     EditorGUILayout.Space(4);
                 }
