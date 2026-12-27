@@ -3,8 +3,9 @@
 当前版本使用全屏 AABB。每层独立设置纹理、光照、中心高度、XZ 锚点和边缘宽度。纹理随锚点平移，Rotation 只改变滚动方向。SSCFeature 计算两层并集并发布给 SSGI。SSC 按进入距离逐层积分，前层透射率传给后层，最终向 `_SSCCloudTexture` 写入预乘 RGB 和覆盖率。
 
 - `stepCount = 0` 跟随质量档位或保留的旧预算。Low / Medium / High 每层分别为 32 / 64 / 128 步，分辨率分别为 1/8、1/4、1/2。正整数直接覆盖每层步数，不影响降采样。
-- Texture 分组中的 Texture Taps 是两层共用的采样上限，范围 1–5，默认 5，远段按 LOD 减少采样。光探针另算一次查询。设为 1 时只取基频。
-- Texture 内的两组纹理参数独立。Sparsity 为 0 时偏向细节，0.5 保留旧权重，1 只用基频。Fluidity 为 0 时所有频段同速，1 时最高频快 60%，2 时快 120%。Direction Angle 控制四个细节层在 Rotation 两侧交替偏转的角度。两层云的默认值均为 0.5、1、0°。
+- Texture 分组中的 Texture Taps 是两层共用的采样上限，范围 1–5，默认 5，从 0.4 个纹理周期起随距离连续减少细节。光探针沿用观察点的 LOD。设为 1 时只取基频。
+- Texture 内的两组纹理参数独立。Sparsity 为 0 时偏向细节，0.5 保留各频段的相对权重，1 只用基频。Fluidity 为 0 时所有频段同速，1 时最高频快 60%，2 时快 120%。Direction Angle 控制四个细节层在 Rotation 两侧交替偏转的角度。两层云的默认值均为 0.5、1、0°。
+- 每层按步长、层高和频率决定 Hash 抖动强度。采样点在可见步段内移动，积分长度只由步段边界决定。纹理权重与 Mist 一样归一化，旧场景在相同 Threshold 下可能出现更多云。Softness 只控制消光长度，光照探针使用未除以 Softness 的密度。
 - `layer1EdgeFade` 和 `layer2EdgeFade` 按各自水平半径设定，默认 0.5。0 接近硬边。形状和步进细节见 [公共库约定](../../../../Special/HLSL/Validation~/VolumeProcessor.md)。
 
 在使用 PC_Renderer 且启用 SSC 的 Unity Editor 中依次执行。测试通过临时相机和克隆设置运行，输出位于 `tmp/sessions/`。

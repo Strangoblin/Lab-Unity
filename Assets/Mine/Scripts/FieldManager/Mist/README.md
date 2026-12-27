@@ -19,13 +19,13 @@
 | Volume | Mode 选择 Mesh 或 AABB。Anchor 指向体积中心，留空时取自身位置。Size 是沿世界 X、Y、Z 的完整尺寸，单位为米。预制体为 64 × 44 × 64 |
 | Mesh | Mesh Segments 控制水平长边格数，上限为 Resolution，短边按比例取整。Base Thickness 为离地基础厚度，单位为米。密度剖面与纹理共同决定可见雾顶，Volume 的上下界负责裁剪 |
 | Local Fog · Marching | Quality 选择渲染分辨率和步数预算。Step Count 为 0 时自动，正整数指定步数，保留低透射率早停 |
-| Local Fog · Texture | Texture Taps 限制单次密度采样为 1–5 层。Density Texture 读取循环纹理的 R 通道，留空时使用白色。Scale 为每 256 米的重复次数，Speed 为米/秒，Rotation 为水平角度，Threshold 截去低密度。三个细节参数见下表 |
+| Local Fog · Texture | Texture Taps 限制单次密度采样为 1–5 层。Density Texture 读取循环纹理的 R 通道，留空时使用白色。Scale 为每 256 米的重复次数，Speed 为米/秒，Rotation 为水平角度，Threshold 在高度衰减和状态增量之后截去低密度，也参与 Mesh 雾顶起伏。三个细节参数见下表 |
 | Local Fog · Shape | Edge Fade 以水平半尺寸为单位。Height Fade 控制垂直衰减 |
 | Local Fog · Scattering | Base Color A/B 对应受光与遮光色。Phase G 控制 HG 方向性，Secondary Scattering 控制各向同性二次散射，Ambient Intensity 控制环境光。Light Distance 是朝主光方向的探针距离，单位为米 |
 | Global Fog | Center 和 Size 定义固定世界空间盒，独立于局部 Anchor。只有 Color、Softness 和 Height Fade 三个外观参数，无纹理 |
 | Debug | View 可查看地表高度、状态、速度、雾缓冲、范围和步数。Step Count 展示分配的预算，不计提前退出 |
 
-**Softness** 是消光长度，单位为米。数值越大，雾越淡。预制体局部值 6.25 对应原密度 0.16。**Height Fade** 越大，雾向上衰减越快。Mesh 按离地米数计算，AABB 和全局雾按各自盒底到盒顶的归一化高度计算，0 表示无额外高度衰减。
+**Softness** 是消光长度，单位为米。数值越大，雾越淡。局部雾与 SSC 只在观察方向积分时除以 Softness。调小后薄雾会更显眼，采样范围、密度阈值与单点探针遮光保持不变。**Height Fade** 越大，雾向上衰减越快。Mesh 按离地米数计算，AABB 和全局雾按各自盒底到盒顶的归一化高度计算，0 表示无额外高度衰减。
 
 | Quality | 各轴渲染尺寸 | AABB 自动步数 | Mesh 目标 / 上限 |
 |---|---|---|---|

@@ -12,9 +12,17 @@
 
 1. `Volume_Sample` 使用局部 XZ 米制坐标和独立的 UVW，前者控制纹理频率，后者控制剖面与边缘。传入可循环的 2D 纹理，读取 R 通道。frequency 单位为周期/米。edgeFade 按半尺寸归一化，支持圆形、矩形、盒形和关闭。
 2. scrollA.xy、scrollA.zw、scrollB.xy、scrollB.zw、scrollC 分别为五个频段的 UV 偏移。相邻频率倍率依次为 2.02、2.23、2.41、2.62。SSC 和 Mist 复用 `Mine.Rendering.VolumeScroll.Compute`，以双精度累计相位后取小数，默认速度倍率依次为 1、1.15、1.30、1.45、1.60。频段 i 的速度倍率为 1 + 0.15 × i × fluidity，i 从 0 起算。可选的 `detailSpreadDegrees` 默认为 0，非零时四个高频层在基础方向两侧交替偏转，先旋转速度再计算循环相位。
-3. 每层预先调用 `Volume_PrepareLight`。主光与观察方向均用局部单位向量，颜色为线性值。lightDistance 和 softness 以米计，分别决定光探针偏移与消光长度。双色权重来自探针遮光，方向项叠加归一化 HG 与各向同性散射。
-4. 每条射线以 `Volume_Empty()` 开始。将正整数步数和 [0,1) 抖动传给 `Volume_BeginMarch`。将步进状态、透射率早停阈值与累计结果按前后顺序传给各层 `Volume_March`。四段 LOD 的累计步数上界为 ceil(步数 × 段号 / 4)。自定义采样路径也可单独调用 `Volume_Radiance` 和 `Volume_IntegrateStep`。
-5. `VolumeResult` 保存预乘散射 RGB 与透射率 T。最终颜色为 RGB + T × 背景。使用覆盖率的消费者在输出时转换为 1 − T。
+3. `Volume_ShapeSample` 先计算纹理值 × 高度剖面 + 状态增量，低于 Threshold 时归零，再限制到 [0,1] 并乘边缘权重。SSC 使用双侧 `Volume_HeightProfile`，Mist 使用指数 `Volume_HeightDecay` 和独立的地表裁剪。观察点和光探针都返回无量纲密度。
+4. 每层预先调用 `Volume_PrepareLight`。主光与观察方向均用局部单位向量，颜色为线性值。lightDistance 和 softness 以米计，分别决定光探针偏移与消光长度。双色权重来自探针遮光，方向项叠加归一化 HG 与各向同性散射。
+5. 每条射线以 `Volume_Empty()` 开始。按前后顺序调用各层 `Volume_March`，或在自定义循环中调用 `Volume_IntegrateSample`。光照探针的密度直接作为遮光输入。观察方向的光学厚度为 `density × stepLength / max(softness, 0.001)`。可同时传入另一层的颜色和本步光学厚度，两层颜色按光学厚度加权。纯解析段直接用 `Volume_IntegrateStep`。
+6. `VolumeResult` 保存预乘散射 RGB 与透射率 T。最终颜色为 RGB + T × 背景。`_MistBufferTex.a` 保存 T，`_SSCCloudTexture.a` 保存覆盖率 1 − T。
+
+## 步进与距离细节
+
+- `Volume_BeginAdaptiveMarch` 接收正整数步数、屏幕 UV、层高和纹理频率。步长相对层高与纹理周期越短，采样越接近中点。步长大或步数少时增加 `Hash_Sine21` 抖动。显式指定偏移用 `Volume_BeginMarch`。
+- 循环索引从 0 到 stepCount − 1。`Volume_TakeStep` 根据索引返回裁剪后的 `segment` 和段内采样距离。返回 false 时退出。积分一律使用 `segment.y - segment.x`，抖动不改变长度。SSC 保留原始包围盒步长，Mist 按裁剪后的可见区间分配全部步数。
+- `Volume_DistanceLOD` 按相机到采样点的距离与纹理频率选取细节。0.4 个周期内保留四层细节，此后距离翻倍渐隐一层，至少保留首层细节。光探针沿用观察点的 LOD。
+- `Volume_TextureDensity` 只对最高活动频段按 LOD 小数部分加权，受 tapCount 限制。结果已归一化。累加细节与基频的差值能使常量纹理在任意步数和 LOD 下保持原值。
 
 ## 纹理参数传递
 
@@ -22,8 +30,6 @@
 
 ## Mist 接入
 
-Mist 用 `Volume_LocalRay` 转到雾场的吸附中心，观察点和光照探针分别调用 `Volume_GroundUVW`。两种模式先裁剪到相机可见区间，再用 `Volume_BeginMarch` 分配全部步数。`Volume_TakeStep` 返回当前距离与到网格末端裁剪过的步长，并推进一次。调用者将循环限制在 stepCount 内。SSC 采用裁剪步长，Mist 的随机采样点代表整个采样格，用完整 stride 积分。
+Mist 用 `Volume_LocalRay` 转到雾场的吸附中心。Mesh 在观察点和光照探针各自的位置采地表，再用 `Volume_GroundUVW` 计算离地高度。局部雾与全局雾重叠时，`Mist_GlobalDepth` 计算全局盒和当前步段交集的光学厚度。全局独占区间继续整段解析积分。
 
-`Volume_TextureDensity` 的额外输出 weightSum 为实际频段权重和。传入小数 LOD 时只对最高一层按小数部分加权，仍受 tapCount 限制。Mist 除以该值，避免均匀纹理随 LOD 改变亮度。SSC 沿用原权重。`_MistBufferTex.a` 保存透射率，`_SSCCloudTexture.a` 保存覆盖率。
-
-运行 `unityctl script execute -f Assets/Mine/Special/HLSL/Validation~/VolumeChecks.cs` 可验证映射、边缘、散射和均匀介质的 GPU 积分。
+运行 `unityctl script execute -f Assets/Mine/Special/HLSL/Validation~/VolumeChecks.cs` 可验证映射、纹理权重、阈值、遮光、Softness、双层叠加、Hash、连续 LOD、步段裁剪和均匀介质的 GPU 积分。
