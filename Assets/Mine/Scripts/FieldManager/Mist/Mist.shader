@@ -23,6 +23,7 @@ Shader "Mist/Mist"
     #include "Assets/Mine/Scripts/FieldManager/Mist/MistField.hlsl"
 
     TEXTURE2D(_MistDisplacement);
+    TEXTURE2D(_MistBodyDebug);
     TEXTURE2D(_MistDensityTexture);
     SAMPLER(sampler_MistDensityTexture);
 
@@ -41,6 +42,7 @@ Shader "Mist/Mist"
         int _Count;
         int _TextureTaps;
         float _MistObstacle;
+        float _MistBodyActive;
         float4 _MistMeshBudget; // target, long-ray bonus, thin-layer limit
         float4 _MistNoiseParams; // cycles per metre, threshold, edge fade, billow amplitude
         float4 _MistScrollA, _MistScrollB, _MistScrollC;
@@ -191,6 +193,15 @@ Shader "Mist/Mist"
 
         if (isSky || inDomain < 0.5)
             return float4(scene.rgb * 0.25, scene.a);
+
+        if (mode == 9)
+        {
+            if (_MistBodyActive == 0) return float4(scene.rgb * 0.18, 1);
+            float4 body = SAMPLE_TEXTURE2D_LOD(_MistBodyDebug, sampler_PointClamp, domainUV, 0);
+            float3 covered = lerp(scene.rgb * 0.18, float3(0.12, 0.9, 0.6), saturate(body.b));
+            float3 signedRate = body.a > 0 ? float3(1, 0.22, 0.03) : float3(0.08, 0.35, 1);
+            return float4(lerp(covered, signedRate, saturate(abs(body.a) * 0.25)), 1);
+        }
 
         if (mode == 8)
         {

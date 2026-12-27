@@ -135,6 +135,7 @@ public class Script
             r.speed = 0;
             r.flowMap = null;
             r.flowStrength = 0;
+            r.interaction = 0;
             r.scale = 6.4f;
             var divergence = typeof(MistFieldProvider).GetField("_divergence",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);

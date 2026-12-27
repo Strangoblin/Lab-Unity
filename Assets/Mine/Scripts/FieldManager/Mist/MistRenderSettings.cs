@@ -25,7 +25,8 @@ namespace Mine.Fields
         DomainMask = 5,
         StepCount = 6,
         Vorticity = 7,
-        Obstacle = 8
+        Obstacle = 8,
+        Interaction = 9
     }
 
     public readonly struct MistQualityTier
@@ -113,6 +114,8 @@ namespace Mine.Fields
         [Range(0f, 5f)] public float slopeWeight;
         [Tooltip("Obstacle influence on local fog and flow. Zero skips obstacle capture and blocking.")]
         [Range(0f, 1f)] public float obstacle = 1f;
+        [Tooltip("Motion drag and displacement from Mist interactors. Without a manager, use the Anchor mesh. Zero releases the interaction maps.")]
+        [Range(0f, 5f)] public float interaction;
 
         public MistDebugMode debugMode = MistDebugMode.Off;
 

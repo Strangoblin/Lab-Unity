@@ -99,6 +99,7 @@ namespace Mine.Fields.Editor
                             if (mode.hasMultipleDifferentValues || mode.intValue == (int)MistVolumeMode.Mesh)
                                 Field("slopeWeight", "Weight");
                             Field("obstacle");
+                            Field("interaction");
                         }
                         EditorGUILayout.Space(4);
                         Title("Shape");

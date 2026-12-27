@@ -20,7 +20,7 @@
 | Mesh | Mesh Segments 控制水平长边格数，上限为 Resolution，短边按比例取整。密度剖面与纹理共同决定可见雾顶，Volume 的上下界负责裁剪 |
 | Local Fog · Marching | Quality 选择渲染分辨率和步数预算。Step Count 为 0 时自动，正整数指定步数，保留低透射率早停 |
 | Local Fog · Texture | Texture Taps 限制单次密度采样为 1–5 层。Density Texture 读取循环纹理的 R 通道，留空时使用白色。Scale 为每 256 米的重复次数，Speed 为米/秒，Rotation 为水平角度，Threshold 在高度衰减和状态增量之后截去低密度，也参与 Mesh 雾顶起伏。三个细节参数见下表 |
-| Local Fog · Planar Flow | 默认关闭。Flow Map 留空时由 Density Texture 驱动。Strength 控制纹理驱动的目标速度（米/秒），默认 1。Mesh 的 Weight 叠加下坡速度，默认 0。Obstacle 控制局部雾遮挡和流场阻挡，范围 0–1，默认 1 |
+| Local Fog · Planar Flow | 默认关闭。Flow Map 留空时由 Density Texture 驱动。Strength 控制纹理驱动的目标速度（米/秒），默认 1。Mesh 的 Weight 叠加下坡速度，默认 0。Obstacle 控制局部雾遮挡和流场阻挡，范围 0–1，默认 1。Interaction 控制运动拖拽与排挤强度，范围 0–5，默认 0 |
 | Local Fog · Shape | Edge Fade 以水平半尺寸为单位。Height Fade 控制垂直衰减 |
 | Local Fog · Scattering | Base Color A/B 对应受光与遮光色。Phase G 控制 HG 方向性，Secondary Scattering 控制各向同性二次散射，Ambient Intensity 控制环境光。Light Distance 是朝主光方向的探针距离，单位为米 |
 | Global Fog | Center 和 Size 定义固定世界空间盒，独立于局部 Anchor。只有 Color、Softness 和 Height Fade 三个外观参数，无纹理 |
@@ -55,12 +55,21 @@
 
 `MistFieldProvider.Flow.cs` 在 30 Hz 快照中执行速度平流、施力、散度计算、15 次加权 Jacobi 压力迭代、投影和位移平流。`FluidProcessor.hlsl` 提供公共计算。基础速度参与通量和回溯，位移只累积局部扰动并补偿被挡住的基础运动。上下层共用一个 XZ 速度场，上层局部速度乘 1.3。观察射线和光照探针分别在雾顶起伏计算前按几何高度混合位移，采样偏移软限制在 3 米以内。Mesh 使用离地高度，AABB 使用盒内高度。Global Fog 保持独立。
 
+## 物体互动
+
+1. 打开 **Local Fog → Planar Flow**，将 **Interaction** 调到 1。观察纯互动时可将 Speed、Strength、Weight 暂设为 0。Interaction 归零会停止互动捕获并释放相关 RT，保留流场历史及其他驱动。
+2. 现有 InteractionManager 场景在管理器上添加 [MistInteractionProcessor](../../InteractionManager/Mist/MistInteractionProcessor.cs)，将闭合网格的 MeshRenderer 放进 Interactors 数组。交互局限在管理器的 Area Size 和 Mist 域重叠部分。管理器存在但未启用该处理器时不产生输入。无需改物体材质或水面、草地的参照深度。
+3. 无管理器的 MistDemo 可直接拖动 Anchor 上的 MeshRenderer。当前地形可在世界坐标约 `(-18, 4.1, -2)` 附近沿 X 移动球体。Mesh 只对与地表至 Base Thickness 之间有重叠的部分做出响应，AABB 取实际盒底和盒高。**Debug → View → Interaction** 中绿色为占用，橙色为排出，蓝色为吸入。切换 Vorticity 可查看尾流涡对。
+4. 本阶段处理闭合、绕序一致的静态网格及 ToonMotion 形变。未覆盖 SkinnedMeshRenderer 骨骼蒙皮、透明裁剪或任意自定义顶点动画。多物体在同一列的覆盖量相加后饱和，重叠体积按近似值处理。物体首次注册、列表变更时重设姿态历史，避免凭空出现速度。互动对象从静态高度捕获中排除，当前仍可透过物体产生局部流动，尚未把动态占用写入硬障碍图。
+
+`MistFieldProvider` 在 MotionController 之后按 30 Hz 采样当步及上步的物体矩阵和 Toon 形变参数。两次姿态投影到同一世界 XZ 网格，以相同雾底和有效厚度裁切正反面高度，相减得到浸没比例。补步时在剩余步数内插值。以 4 × 4 子格采样（512² 档为 2 × 2）解析到 `InteractionRT`，RG 为世界 XZ 速度（m/s，限制到 20 m/s），B 为占用率，A 为占用率变化率（s⁻¹）。在交错面上按占用率加权拖拽，A 与外部目标散度相加后参与压力投影。共享的交互穿透图与屏幕运动矢量保持各自原有语义。
+
 ## 目标散度与净流量
 
 - 通过 `provider.SetTargetDivergence(rates, centerXZ, sizeXZ)` 绑定调用方持有的线性、有符号二维纹理（建议 RFloat）。按固定步持续读取 R，单位 s⁻¹，正值向外排，负值向内吸。世界 XZ 中心和完整宽深用米表示，在 Mist 单元中心双线性采样，域外和压力边界为零。纹理不会跟随雾的滚动。按 30 Hz 每步至多排入或排出一列，输入限于 ±30 s⁻¹。
 - 调用 `SetTargetDivergence(null)` 解除绑定。关闭流场、重建模拟资源后需要重新绑定。输入方负责释放纹理。一次性事件应先按有效持续时间换算为速率，并在后续步解除或清零，避免重复注入。
 - 压力方程右端为 `div(面通量) − 通行率 × 目标散度`。对于与外圈相连的区域，持续输入可通过外圈交换净流量。每个单元的二维流量为速率乘以实际网格面积（m²/s）。每步固定迭代 15 次，局部响应快于远处边界，瞬时流量可能与目标不同。该输入只作用于水平流动，尚未进行雾量守恒输运。
-- 只有绑定输入且 Obstacle 为 1 时，才分配每格 16 字节的临时缓冲并增加四次 GPU 调度。通过开放的相邻面合并连通区域，标记通往外圈的格子，对每个封闭区域单独减去压力方程右端的均值。实心格不参与。解除绑定或关闭障碍即释放缓冲。
+- 只有存在互动图或外部散度图且 Obstacle 为 1 时，才分配每格 16 字节的临时缓冲并增加四次 GPU 调度。通过开放的相邻面合并连通区域，标记通往外圈的格子，对每个封闭区域单独减去压力方程右端的均值。实心格不参与。两种输入均停用或关闭障碍即释放缓冲。
 
 ## 单层障碍
 
@@ -100,9 +109,12 @@
 
 在已打开且开启 Local Fog 的 `MistDemo.unity` 中运行。visual 检查两种局部模式、四种开关组合、非正方形范围、回退路径和实际参数响应，输出三个机位的 PNG 并恢复临时设置。benchmark 记录完整渲染请求与单像素同步回读的耗时。PlanarFlowCheck 需要在编辑模式下关闭 Planar Flow，保留密度图。它先在实际地形与主相机机位上检查两种模式的 Obstacle 归零释放、半强度与重新捕获、封闭面、侧向流动及 Strength 0、1、5 的半秒响应、持续变化和归零衰减，再临时用等高平面覆盖地表 RT，检验低障碍与完整遮挡、双层位移、平移、压力投影、旋度、衰减与关闭后的画面，结束时恢复地表和设置。
 
+`InteractionCheck.cs` 在无现有 InteractionManager 的 MistDemo 编辑模式下，临时注册管理器与测试物体，验证移动、垂直出入、补步、旋转、Toon 形变、域平移、双物体、外部源叠加、障碍排除和关闭恢复。使用 128²、64 × 64 米、Base Thickness 为 1 米的参考设置。脚本输出相同路径的开关对照和调试图。
+
 `DivergenceCheck.cs` 在 MistDemo 的 128²、64 × 64 米局部域内检查源、汇、成对输入、矩形映射、两个封闭区域、单格压力和半强度障碍。测试重置临时流场历史，恢复原设置，输出数值与 XZ 面速度快照。
 
 ```powershell
+unityctl script execute -t 120 -f "Assets/Mine/Scripts/FieldManager/Mist/Validation~/InteractionCheck.cs"
 unityctl script execute -t 120 -f "Assets/Mine/Scripts/FieldManager/Mist/Validation~/DivergenceCheck.cs"
 unityctl script execute -t 120 -f "Assets/Mine/Scripts/FieldManager/Mist/Validation~/PlanarFlowCheck.cs"
 unityctl script execute -t 180 -f "Assets/Mine/Scripts/FieldManager/Mist/Validation~/MeshShellCheck.cs" -- visual
@@ -115,4 +127,4 @@ unityctl script execute -t 180 -f "Assets/Mine/Scripts/FieldManager/Mist/Validat
 
 [OnlyJasonCanDo 视频的 Mesh 章节](https://www.youtube.com/watch?v=iYIrg6ML2a8&t=1216s) 在 21:14 将单元雾量转为表面高度，21:49 从表面开始步进，22:18–22:32 对比两步的块状伪影和八步效果。
 
-目前采用单层高度与水平速度，尚未实现竖直速度、桥下净空、角色扫掠和连续交互输入。
+目前采用单层高度与水平速度，尚未实现竖直速度、桥下净空、动态硬障碍和密度守恒输运。

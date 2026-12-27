@@ -15,7 +15,7 @@ namespace Mine.Fields
     /// Owns SnappedCenter texel alignment, on-demand orthographic GroundHeightRT capture,
     /// ping-pong MistStateRT / MistVelRT / PressureRT lifecycle, and LateUpdate snapshot alignment.
     /// </summary>
-    [ExecuteAlways]
+    [ExecuteAlways, DefaultExecutionOrder(100)] // after MotionController (50)
     public sealed partial class MistFieldProvider : FieldProvider, IGizmoSource
     {
         public enum Quality
@@ -308,6 +308,7 @@ namespace Mine.Fields
             if (runFixedSteps)
             {
                 _simAccumulator += System.Math.Min(System.Math.Max(0d, (double)deltaTime), MaxCatchUpSeconds);
+                _remainingSteps = (int)(_simAccumulator / FixedStepSeconds);
                 bool consumedShift = false;
                 while (_simAccumulator >= FixedStepSeconds)
                 {
@@ -316,6 +317,7 @@ namespace Mine.Fields
                     DispatchReprojectAndFade((float)FixedStepSeconds, stepPixels, stepWorldDelta);
                     consumedShift = true;
                     _simAccumulator -= FixedStepSeconds;
+                    _remainingSteps--;
                     _simStepCount++;
                 }
 
@@ -397,14 +399,17 @@ namespace Mine.Fields
                 return;
             }
 
+            var bodies = _bodies;
             _captureInFlight = true;
             try
             {
+                bodies?.HideFromCapture(true);
                 RenderPipeline.SubmitRenderRequest(_groundCaptureCamera, request);
                 _groundCaptureCount++;
             }
             finally
             {
+                bodies?.HideFromCapture(false);
                 _captureInFlight = false;
             }
         }

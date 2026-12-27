@@ -91,6 +91,7 @@ public class Script
         }
         try
         {
+            r.interaction = 0;
             r.flowMap = null;
             r.speed = r.slopeWeight = r.flowStrength = 0;
             r.volumeMode = MistVolumeMode.Mesh;

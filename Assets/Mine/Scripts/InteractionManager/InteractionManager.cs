@@ -356,7 +356,7 @@ namespace Mine.Interaction
         /// 整数个纹素，重投影可以整数搬移（见 _DeltaPixels），不会因为每帧丢掉
         /// 亚纹素残差而让压痕相对地面慢慢滑、或在慢速摆动时 0/±1 来回跳。
         /// </summary>
-        private Vector3 SnappedCenter
+        internal Vector3 SnappedCenter
         {
             get
             {

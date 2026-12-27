@@ -39,6 +39,13 @@ float3 ToonMotion_PositionOS(float3 positionOS, float4 shape)
     return _ToonMotionPivotOS.xyz + offsetOS;
 }
 
+// Capture passes can reuse the surface deformation without the Toon lighting interface.
+float3 ToonMotion_SurfaceOS(float3 restOS, float4 shape, float weight)
+{
+    return lerp(restOS, ToonMotion_PositionOS(restOS, shape), weight);
+}
+
+#ifndef TOON_MOTION_SHAPE_ONLY
 // ════════════════════════════════════════════════════════════
 //  ToonMotion_NormalOS — 使用当前高度处的逆转置雅可比更新法线
 // ════════════════════════════════════════════════════════════
@@ -143,8 +150,8 @@ WorldMotionVaryings Vert_WorldMotion(Attributes input)
     float4 softness = ToonMotion_VertexSoftness(input.softness);
     float3 restOS = input.positionOS.xyz;
     float weight = saturate(softness.x);
-    float3 currentOS = lerp(restOS, ToonMotion_PositionOS(restOS, _ToonMotionShape), weight);
-    float3 previousOS = lerp(restOS, ToonMotion_PositionOS(restOS, _ToonMotionPrevShape), weight);
+    float3 currentOS = ToonMotion_SurfaceOS(restOS, _ToonMotionShape, weight);
+    float3 previousOS = ToonMotion_SurfaceOS(restOS, _ToonMotionPrevShape, weight);
     float3 currentWS = TransformObjectToWorld(currentOS);
     float4x4 previousObjectToWorld = float4x4(_ToonMotionPrevRow0, _ToonMotionPrevRow1,
         _ToonMotionPrevRow2, _ToonMotionPrevRow3);
@@ -226,4 +233,5 @@ float4 Frag_Motion(MotionVaryings input) : SV_Target
     return float4(CalcNdcMotionVectorFromCsPositions(input.positionCSNoJitter, input.previousPositionCSNoJitter), 0, 0);
 }
 
+#endif // TOON_MOTION_SHAPE_ONLY
 #endif // TOONMOTION_HLSL_INCLUDED

@@ -46,7 +46,7 @@ namespace Mine.Fields
                 throw new System.ArgumentException("Expected a 2D rate map and positive world XZ size.");
             _targetDivergence = rates;
             _targetDomain = rates ? new Vector4(centerXZ.x, centerXZ.y, 1f / sizeXZ.x, 1f / sizeXZ.y) : default;
-            if (!rates) ReleaseFlowRegions();
+            if (!rates && !_interaction) ReleaseFlowRegions();
         }
 
         private void ReleaseFlowRegions()
@@ -92,6 +92,7 @@ namespace Mine.Fields
         private void ReleaseFlow()
         {
             _targetDivergence = null;
+            ReleaseInteraction();
             ReleaseObstacleHeight();
             ReleaseRT(ref _displacementA);
             ReleaseRT(ref _displacementB);
@@ -114,6 +115,7 @@ namespace Mine.Fields
                 return;
             }
             EnsureObstacleHeight();
+            EnsureInteraction();
             if (_displacementA) return;
 
             _kShift = _computeShader.FindKernel("ShiftDisplacement");
@@ -131,7 +133,7 @@ namespace Mine.Fields
         // Partial obstacles always leave a path to the outer pressure ring.
         private void BalanceClosedRegions(int groups)
         {
-            if (!_targetDivergence || ObstacleStrength < 1f)
+            if ((!_targetDivergence && !_interaction) || ObstacleStrength < 1f)
             {
                 ReleaseFlowRegions();
                 return;
@@ -174,6 +176,7 @@ namespace Mine.Fields
             if (shift != Vector2Int.zero) DispatchDisplacement(_kShift, groups);
             if (dt <= 0f) return;
 
+            StepInteraction(dt, groups);
             var settings = _renderSettings;
             var spacing = TexelSize;
             float frequency = Mathf.Max(0f, settings.scale) / 256f;

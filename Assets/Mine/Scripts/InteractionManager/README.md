@@ -17,7 +17,8 @@ UniversalInteractionManager              ← 总控：只管理共享输入与�
         ├── WaterInteractionProcessor    ← 水面：帧间差值 → Verlet 波方程
         ├── GrassInteractionProcessor    ← 草地：压弯量 + 回弹
         ├── SnowInteractionProcessor     ← 雪地：向下压实 + 蠕变摊圆 + 沉降消失
-        └── SandInteractionProcessor     ← 沙地：带符号高度 + 坑沿堆脊 + 休止角塌落
+        ├── SandInteractionProcessor     ← 沙地：带符号高度 + 坑沿堆脊 + 休止角塌落
+        └── MistInteractionProcessor     ← 贴地雾：管理互动对象与固定步姿态历史
 ```
 
 **关键设计**
@@ -61,6 +62,10 @@ UniversalInteractionManager              ← 总控：只管理共享输入与�
 6. 交互物体使用 `InteractionManager/InteractorObject` Shader，放在 layer 7；**主渲染器的 Opaque / Transparent Layer Mask 要包含 layer 7**
 
 ---
+
+## Mist 互动
+
+挂载 `MistInteractionProcessor`（键 `mist`），把闭合网格的 MeshRenderer 加入 Interactors，开启 Mist 的 Planar Flow 并将 Interaction 调到 1。该子集复用管理器注册、生命周期及吸附后的交互域。捕获时需要雾底高度、当前与上步几何，因此由 Mist 在 MotionController 之后的固定步请求姿态，单独绘制到 Mist 网格，无需以上第 5、6 步的表面和专用材质。其他子集继续消费原先的 originRT。详见 [Mist 物体互动](../FieldManager/Mist/README.md#物体互动)。
 
 ## 多子集协议
 

@@ -2,6 +2,7 @@
 #pragma kernel ClearMistBuffers
 #pragma kernel ReprojectAndFade
 #pragma kernel ShiftDisplacement
+#pragma kernel ResolveInteraction
 #pragma kernel AdvectVelocity
 #pragma kernel ComputeDivergence
 #pragma kernel InitFlowRegions
@@ -100,6 +101,55 @@ float _PulseRadius;
 Texture2D<float> _TargetDivergence;
 float4 _TargetDomain; // local XZ centre, inverse world size. Zero inverse size disables input.
 
+// Raster accumulation stores integrated momentum and current/previous overlap.
+// Resolve sub-cell coverage before differencing to keep thin geometry continuous.
+Texture2D<float4> _BodyCapture;
+int _BodySamples;
+float4 _BodyArea, _BodyGrid;
+RWTexture2D<float4> _InteractionOut;
+Texture2D<float4> _MistInteraction;
+float _InteractionGain;
+
+[numthreads(8, 8, 1)]
+void ResolveInteraction(uint3 id : SV_DispatchThreadID)
+{
+    int2 c = int2(id.xy);
+    if (any(c >= _Resolution)) return;
+    float2 world = _BodyGrid.xy + (c + 0.5 - 0.5 * _Resolution) * _BodyGrid.zw;
+    if (_BodyArea.w > 0 && any(abs(world - _BodyArea.xy) >= _BodyArea.z))
+    {
+        _InteractionOut[c] = 0;
+        return;
+    }
+    float4 total = 0;
+    for (int y=0; y<_BodySamples; y++)
+    for (int x=0; x<_BodySamples; x++)
+    {
+        float4 body = _BodyCapture[c * _BodySamples + int2(x,y)];
+        float2 occupancy = saturate(body.ba);
+        float2 momentum = body.b > 1e-4 ? body.rg / max(1.0, body.b) : 0;
+        total += float4(momentum, occupancy);
+    }
+    total /= _BodySamples * _BodySamples;
+    float2 velocity = total.rg / max(total.b, 1e-4);
+    // Cap the response to teleports and degenerate triangle contributions.
+    velocity *= min(1.0, 20.0 / max(length(velocity), 1e-4));
+    _InteractionOut[c] = float4(velocity, total.b, (total.b - total.a) / _DeltaTime);
+}
+
+// Occupancy-weighted motion at the staggered east and north faces.
+float2 Mist_BodyDrag(int2 c, float2 relativeFlow)
+{
+    float4 cell = _MistInteraction[c];
+    float4 east = _MistInteraction[min(c+int2(1,0), _Resolution-1)];
+    float4 north = _MistInteraction[min(c+int2(0,1), _Resolution-1)];
+    float2 weights = float2(east.b, north.b);
+    float2 mass = cell.b + weights;
+    float2 speed = (cell.rg * cell.b + float2(east.r,north.g) * weights) / max(mass, 1e-5);
+    float2 coupling = 1.0 - exp(-6.0 * mass * _InteractionGain * _DeltaTime);
+    return (speed - (_FlowMotion.xy + relativeFlow)) * coupling;
+}
+
 [numthreads(8, 8, 1)]
 void ShiftDisplacement(uint3 id : SV_DispatchThreadID)
 {
@@ -181,6 +231,8 @@ void AdvectVelocity(uint3 id : SV_DispatchThreadID)
         float2 north = (pos + float2(0, halfFace.y) - _FlowPulse.xy) / _PulseRadius;
         impulse += _FlowPulse.zw * exp(-float2(dot(east, east), dot(north, north)));
     }
+    [branch]
+    if (_InteractionGain > 0.0) impulse += Mist_BodyDrag(cell, flow + impulse);
     _VelocityNext[cell] = flow + impulse * InteractionDomainWindow(uv);
 }
 
@@ -203,6 +255,9 @@ float Mist_Target(int2 c)
         if (all(uv >= 0) && all(uv < 1))
             target = _TargetDivergence.SampleLevel(sampler_LinearClamp, uv, 0);
     }
+    [branch]
+    if (_InteractionGain > 0 && all(c > 0) && all(c < _Resolution - 1))
+        target += _InteractionGain * _MistInteraction[c].a;
     // At most one complete column displaced per 30 Hz tick.
     return clamp(target, -30.0, 30.0);
 }

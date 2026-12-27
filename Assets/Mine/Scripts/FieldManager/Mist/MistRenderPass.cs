@@ -369,6 +369,9 @@ namespace Mine.Fields
             int steps = _settings.stepCount > 0 ? _settings.stepCount : (mesh ? 0 : tier.steps);
             var flow = _provider.DisplacementRT;
             _material.SetTexture("_MistDisplacement", flow ? (Texture)flow : Texture2D.blackTexture);
+            var body = _provider.InteractionRT;
+            _material.SetTexture("_MistBodyDebug", body ? (Texture)body : Texture2D.blackTexture);
+            _material.SetFloat("_MistBodyActive", body ? 1f : 0f);
             _material.SetInteger(MistRenderSettings.StepCountId, steps);
             _material.SetInteger(MistRenderSettings.TextureTapsId, Mathf.Clamp(_settings.textureTaps, 1, 5));
             _material.SetVector(MistRenderSettings.MeshBudgetId,
