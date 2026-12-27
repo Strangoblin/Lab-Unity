@@ -566,23 +566,59 @@ PrefabInstance:
       objectReference: {fileID: 1046010594}
     - target: {fileID: 1236992982232528064, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
       propertyPath: _baseThickness
-      value: 1
+      value: 0.5
       objectReference: {fileID: 0}
     - target: {fileID: 1236992982232528064, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
       propertyPath: _groundLayerMask.m_Bits
       value: 8
       objectReference: {fileID: 0}
     - target: {fileID: 1236992982232528064, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
+      propertyPath: _renderSettings.flowMap
+      value: 
+      objectReference: {fileID: 0}
+    - target: {fileID: 1236992982232528064, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
       propertyPath: _renderSettings.quality
       value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 1236992982232528064, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
+      propertyPath: _renderSettings.fluidity
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1236992982232528064, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
+      propertyPath: _renderSettings.obstacle
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 1236992982232528064, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
       propertyPath: _renderSettings.softness
       value: 5
       objectReference: {fileID: 0}
     - target: {fileID: 1236992982232528064, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
+      propertyPath: _renderSettings.sparsity
+      value: 0.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 1236992982232528064, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
       propertyPath: _renderSettings.stepCount
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1236992982232528064, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
+      propertyPath: _renderSettings.threshold
+      value: 0.1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1236992982232528064, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
+      propertyPath: _renderSettings.volumeMode
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1236992982232528064, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
+      propertyPath: _renderSettings.flowEnabled
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1236992982232528064, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
+      propertyPath: _renderSettings.interaction
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1236992982232528064, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
+      propertyPath: _renderSettings.slopeWeight
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 1236992982232528064, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
       propertyPath: _renderSettings.baseColorA.b
@@ -607,6 +643,10 @@ PrefabInstance:
     - target: {fileID: 1236992982232528064, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
       propertyPath: _renderSettings.baseColorB.r
       value: 0.35955858
+      objectReference: {fileID: 0}
+    - target: {fileID: 1236992982232528064, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
+      propertyPath: _renderSettings.flowStrength
+      value: 5
       objectReference: {fileID: 0}
     - target: {fileID: 1236992982232528064, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
       propertyPath: _renderSettings.lightDistance
@@ -649,8 +689,12 @@ PrefabInstance:
       value: 32
       objectReference: {fileID: 0}
     - target: {fileID: 1977763941262541779, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
+      propertyPath: m_OcclusionCulling
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1977763941262541779, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
       propertyPath: m_BackGroundColor.r
-      value: -19
+      value: -17.24
       objectReference: {fileID: 0}
     - target: {fileID: 1977763941262541779, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
       propertyPath: m_CullingMask.m_Bits
@@ -658,15 +702,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2979877564625616836, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -11
+      value: -26
       objectReference: {fileID: 0}
     - target: {fileID: 2979877564625616836, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 25.5
+      value: 27.26
       objectReference: {fileID: 0}
     - target: {fileID: 2979877564625616836, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 0
+      value: 7
       objectReference: {fileID: 0}
     - target: {fileID: 2979877564625616836, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
       propertyPath: m_LocalRotation.w
@@ -908,7 +952,7 @@ Transform:
   m_GameObject: {fileID: 1046010593}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -10.99, y: 3, z: 0}
+  m_LocalPosition: {x: -25.78, y: 4.76, z: 6.82}
   m_LocalScale: {x: 1.4, y: 1.4, z: 1.4}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1072,7 +1116,7 @@ GameObject:
   - component: {fileID: 1472996305}
   - component: {fileID: 1472996304}
   - component: {fileID: 1472996303}
-  m_Layer: 6
+  m_Layer: 0
   m_Name: ValleyLayer6Reference
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1145,7 +1189,7 @@ Transform:
   m_GameObject: {fileID: 1472996302}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -8, y: 2.8, z: -6}
+  m_LocalPosition: {x: -7.78, y: 2.92, z: -4.06}
   m_LocalScale: {x: 12, y: 0.4, z: 12}
   m_ConstrainProportionsScale: 0
   m_Children: []
