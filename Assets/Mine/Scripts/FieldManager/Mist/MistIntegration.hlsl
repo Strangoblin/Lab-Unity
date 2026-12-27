@@ -29,7 +29,7 @@ float Mist_GlobalDepth(RayStepRay ray, float2 bounds, float2 segment)
     float k = _MistGlobalSize.w;
     float dy = abs(ray.direction.y) * (b - a) * k;
     float mean = dy < 0.001 ? 1.0 - 0.5 * dy : (1.0 - exp(-dy)) / dy;
-    return _MistGlobalCenter.w * (b - a) * exp(-k * max(lower, 0.0)) * mean;
+    return _MistGlobalCenter.w * (b - a) * Volume_HeightDecay(lower, k) * mean;
 }
 
 // ════════════════════════════════════════════════════════════
@@ -44,7 +44,7 @@ float Mist_EdgeWeight(float2 uv)
 //  Mist_SampleLocalDensity — query terrain independently at the eye and light samples.
 //  Local coordinates are in metres, with Y relative to the field anchor.
 // ════════════════════════════════════════════════════════════
-VolumeSample Mist_SampleLocalDensity(float3 p, VolumeSpace space, VolumeSamplingParams shape, float lod, float softness)
+VolumeSample Mist_SampleLocalDensity(float3 p, VolumeSpace space, VolumeSamplingParams shape, float lod)
 {
     VolumeSample value = (VolumeSample)0;
     float2 uv = Volume_UVW(p, space.size).xz;
@@ -64,26 +64,22 @@ VolumeSample Mist_SampleLocalDensity(float3 p, VolumeSpace space, VolumeSampling
     #else
         float3 uvw = Volume_UVW(p, space.size);
     #endif
-    float weightSum;
     float noise = Volume_TextureDensity(TEXTURE2D_ARGS(_MistDensityTexture, sampler_MistDensityTexture),
-        p.xz + _MistGridOffset.xy, shape, lod, weightSum);
-    // Keep constant textures independent of the number of active taps.
-    noise = saturate(noise / weightSum + state.a * 0.18);
-    float mask = smoothstep(shape.threshold, max(shape.threshold + 1e-5, min(1.0, shape.threshold + 0.3)), noise);
+        p.xz + _MistGridOffset.xy, shape, lod);
+    noise = saturate(noise + state.a * 0.18);
     #if defined(MIST_MESH)
-        float relativeHeight = uvw.y - (mask - 0.5) * _MistNoiseParams.w;
+        // The billow only displaces the ground-relative profile, never the sample density.
+        float billow = smoothstep(shape.threshold, max(shape.threshold + 1e-5, min(1.0, shape.threshold + 0.3)), noise);
+        float relativeHeight = uvw.y - (billow - 0.5) * _MistNoiseParams.w;
         float cutoff = (1.0 - smoothstep(0.75, 1.9, relativeHeight)) * smoothstep(-0.25, 0.15, aboveY);
-        float decay = exp(-max(relativeHeight, 0.0) * space.size.y * _MistFieldHeightParams.w);
+        float decay = Volume_HeightDecay(relativeHeight * space.size.y, _MistFieldHeightParams.w);
     #else
         float relativeHeight = uvw.y;
         float cutoff = 1.0;
-        float decay = exp(-relativeHeight * _MistFieldHeightParams.w);
+        float decay = Volume_HeightDecay(relativeHeight, _MistFieldHeightParams.w);
     #endif
-    value.height01 = saturate(relativeHeight);
-    float delta = lerp(state.r, state.g, value.height01);
-    float density = max(0.0, mask * decay / softness + delta);
-    value.density = density * cutoff * value.edgeFade;
-    return value;
+    float delta = lerp(state.r, state.g, saturate(relativeHeight));
+    return Volume_ShapeSample(noise, decay, delta, relativeHeight, shape.threshold, cutoff * value.edgeFade);
 }
 
 // ════════════════════════════════════════════════════════════
@@ -195,23 +191,16 @@ float4 Mist_IntegrateRay(float3 rayOrigin, float3 rayDir, float sceneDist, float
             // Use the same footprint for the eye and its light probe, independent of the shell exit.
             float lod = max(1.0, 4.0 - log2(max(1.0, t * shape.frequency * 2.5)));
             float3 p = RayStep_Position(ray, t);
-            VolumeSample local = Mist_SampleLocalDensity(p, space, shape, lod, lighting.softness);
-            // Integrate the exact global overlap per stratum, even for a thin second layer.
-            float start = interval.x + i * march.stride;
-            float outer = Mist_GlobalDepth(world, globalHit, float2(start, start + march.stride)) / march.stride;
-            float extinction = local.density + outer;
-            if (extinction <= 1e-5) continue;
-
-            float3 scatter = outer * globalColor;
+            VolumeSample local = Mist_SampleLocalDensity(p, space, shape, lod);
+            float probeDensity = 0.0;
             [branch]
             if (local.density > 0.0)
-            {
-                VolumeSample probe = Mist_SampleLocalDensity(p + source.probeOffsetOS, space, shape, lod, lighting.softness);
-                float occlusion = 1.0 - exp(-probe.density * lighting.lightDistance);
-                scatter += local.density * Volume_Radiance(lighting, source, local.height01, occlusion);
-            }
-            // The jittered point represents its full stratum, including the last one.
-            Volume_IntegrateStep(result, scatter / extinction, extinction * march.stride);
+                probeDensity = Mist_SampleLocalDensity(p + source.probeOffsetOS, space, shape, lod).density;
+
+            // The global layer contributes its exact optical depth across this stratum.
+            float start = interval.x + i * march.stride;
+            float outer = Mist_GlobalDepth(world, globalHit, float2(start, start + march.stride));
+            Volume_IntegrateSample(result, lighting, source, local, probeDensity, march.stride, globalColor, outer);
         }
     }
 

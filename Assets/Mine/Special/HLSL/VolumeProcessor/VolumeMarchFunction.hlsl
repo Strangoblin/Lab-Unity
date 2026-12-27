@@ -80,9 +80,7 @@ void Volume_March(TEXTURE2D_PARAM(tex, samp), RayStepRay rayOS, float3 size, Vol
             {
                 float3 probe = p + source.probeOffsetOS;
                 VolumeSample shadow = Volume_Sample(TEXTURE2D_ARGS(tex, samp), probe.xz, Volume_UVW(probe, size), shape, lod);
-                float3 radiance = Volume_Radiance(lighting, source, value.height01, shadow.density);
-                float opticalDepth = value.density * stepLength / max(lighting.softness, 0.001);
-                Volume_IntegrateStep(result, radiance, opticalDepth);
+                Volume_IntegrateSample(result, lighting, source, value, shadow.density, stepLength, 0.0, 0.0);
             }
         }
     }

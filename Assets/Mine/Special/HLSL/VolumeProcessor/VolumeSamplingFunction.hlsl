@@ -86,12 +86,13 @@ float Volume_TextureDensity(TEXTURE2D_PARAM(tex, samp), float2 positionOS, Volum
 }
 
 // ════════════════════════════════════════════════════════════
-//  Volume_TextureDensity — preserve the original cloud weights without normalization
+//  Volume_TextureDensity — 归一化频段权重，避免 LOD 或 tap 数改变均匀介质的密度
 // ════════════════════════════════════════════════════════════
-float Volume_TextureDensity(TEXTURE2D_PARAM(tex, samp), float2 positionOS, VolumeSamplingParams shape, int lod)
+float Volume_TextureDensity(TEXTURE2D_PARAM(tex, samp), float2 positionOS, VolumeSamplingParams shape, float lod)
 {
     float weightSum;
-    return Volume_TextureDensity(TEXTURE2D_ARGS(tex, samp), positionOS, shape, lod, weightSum);
+    float density = Volume_TextureDensity(TEXTURE2D_ARGS(tex, samp), positionOS, shape, lod, weightSum);
+    return density / weightSum;
 }
 
 // ════════════════════════════════════════════════════════════
@@ -106,18 +107,37 @@ float Volume_HeightProfile(float height01, float middle, float thickness)
 }
 
 // ════════════════════════════════════════════════════════════
+//  Volume_HeightDecay — 高度和衰减系数分别使用米与每米，或归一化高度与每层衰减
+// ════════════════════════════════════════════════════════════
+float Volume_HeightDecay(float height, float fade)
+{
+    return exp(-max(height, 0.0) * max(fade, 0.0));
+}
+
+// ════════════════════════════════════════════════════════════
+//  Volume_ShapeSample — 先形成无量纲密度，再裁剪和淡出。观察点与光探针使用同一规则。
+// ════════════════════════════════════════════════════════════
+VolumeSample Volume_ShapeSample(float noise, float profile, float delta, float height01,
+    float threshold, float edgeFade)
+{
+    VolumeSample value;
+    value.height01 = saturate(height01);
+    value.edgeFade = edgeFade;
+    float density = noise * profile + delta;
+    value.density = density < threshold ? 0.0 : saturate(density) * edgeFade;
+    return value;
+}
+
+// ════════════════════════════════════════════════════════════
 //  Volume_Sample — uvw 管理剖面和边界，局部 XZ 米制坐标独立管理纹理频率
 // ════════════════════════════════════════════════════════════
 VolumeSample Volume_Sample(TEXTURE2D_PARAM(tex, samp), float2 positionOS, float3 uvw,
-    VolumeSamplingParams shape, int lod)
+    VolumeSamplingParams shape, float lod)
 {
-    VolumeSample value;
-    value.height01 = saturate(uvw.y);
-    value.edgeFade = Volume_EdgeWeight(uvw, shape.edgeMode, shape.edgeFade);
     float noise = Volume_TextureDensity(TEXTURE2D_ARGS(tex, samp), positionOS, shape, lod);
-    float density = noise * Volume_HeightProfile(value.height01, shape.middle, shape.thickness);
-    value.density = density < shape.threshold ? 0.0 : saturate(density) * value.edgeFade;
-    return value;
+    float profile = Volume_HeightProfile(saturate(uvw.y), shape.middle, shape.thickness);
+    float edge = Volume_EdgeWeight(uvw, shape.edgeMode, shape.edgeFade);
+    return Volume_ShapeSample(noise, profile, 0.0, uvw.y, shape.threshold, edge);
 }
 
 #endif // VOLUMESAMPLINGFUNCTION_HLSL_INCLUDED

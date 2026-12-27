@@ -89,4 +89,25 @@ void Volume_IntegrateStep(inout VolumeResult result, float3 radiance, float opti
     result.transmittance *= transmission;
 }
 
+// ════════════════════════════════════════════════════════════
+//  Volume_IntegrateSample — 探针直接提供遮光密度。Softness 只换算观察方向的光学厚度。
+//  可选的第二介质传入该步内已积分的光学厚度，单层路径无需做加权除法。
+// ════════════════════════════════════════════════════════════
+void Volume_IntegrateSample(inout VolumeResult result, VolumeLightingParams lighting, VolumeLight source,
+    VolumeSample value, float probeDensity, float stepLength, float3 otherColor, float otherDepth)
+{
+    if (value.density <= 0.0)
+    {
+        if (otherDepth > 0.0)
+            Volume_IntegrateStep(result, otherColor, otherDepth);
+        return;
+    }
+
+    float depth = value.density * stepLength / max(lighting.softness, 0.001);
+    float3 radiance = Volume_Radiance(lighting, source, value.height01, probeDensity);
+    if (otherDepth > 0.0)
+        radiance = lerp(radiance, otherColor, otherDepth / (depth + otherDepth));
+    Volume_IntegrateStep(result, radiance, depth + otherDepth);
+}
+
 #endif // VOLUMELIGHTINGFUNCTION_HLSL_INCLUDED

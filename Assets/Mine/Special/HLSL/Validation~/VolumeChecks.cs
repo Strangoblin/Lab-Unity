@@ -28,7 +28,8 @@ public class Script
             throw new Exception("Incorrect fluidity or sparsity packing.");
         // Box / ground mapping, shape, scattering, then a white homogeneous slab at different budgets.
         int[] steps = {1,2,3,4,7,8,13,32,37,48,64,96,128,256};
-        int width = 9 + steps.Length;
+        const int cases = 13;
+        int width = cases + steps.Length;
         string source = @"Shader ""Hidden/SSC/VolumeContract"" {
 SubShader { Pass {
 ZTest Always Cull Off ZWrite Off
@@ -117,10 +118,32 @@ float4 Frag(float4 px : SV_POSITION) : SV_Target
         }
         return result;
     }
-    if (px.x >= 9)
+    if (px.x >= 9 && px.x < 10)
+    {
+        float profile = Volume_HeightDecay(2, log(2.0));
+        return float4(Volume_ShapeSample(.5, profile, 0, .5, .1, .5).density,
+            Volume_ShapeSample(.5, profile, 0, .5, .2, 1).density,
+            Volume_ShapeSample(0, 1, .25, .5, .25, 1).density,
+            Volume_ShapeSample(.25, 1, -.5, .5, 0, 1).density);
+    }
+    if (px.x >= 10 && px.x < 13)
+    {
+        VolumeLightingParams lighting = (VolumeLightingParams)0;
+        lighting.baseColorA = float3(1,0,0);
+        lighting.ambientIntensity = 1;
+        lighting.softness = px.x < 11 ? 1 : 2;
+        VolumeLight source = Volume_PrepareLight(lighting,ray.direction,ray.direction,0.0,1.0,1.0);
+        VolumeSample value = Volume_ShapeSample(.5, 1, 0, .5, 0, 1);
+        VolumeResult output = Volume_Empty();
+        // Probe density 0.5 always leaves 1/8 red. The blue medium adds equal depth in the third case.
+        Volume_IntegrateSample(output, lighting, source, value, .5, 4*log(2.0),
+            float3(0,0,1), px.x >= 12 ? log(2.0) : 0);
+        return float4(output.radiance, output.transmittance);
+    }
+    if (px.x >= " + cases + @")
     {
         static const int counts[" + steps.Length + @"] = {" + string.Join(",", steps) + @"};
-        int count = counts[(int)px.x-9];
+        int count = counts[(int)px.x-" + cases + @"];
         VolumeMarch march;
         if (!Volume_BeginMarch(float2(0,1), float2(0,1), count, 0, march)) return -1;
         ray.origin = 0.0;
@@ -164,9 +187,11 @@ ENDHLSL
             var expected = new List<Color>
             {
                 new Color(.75f,.75f,.75f,2), new Color(.75f,.5f,.75f,18),
-                new Color(.5f,1,0,1), new Color(.96875f,.75f,1,.5f),
+                new Color(.5f,1,0,1), new Color(1,1,1,.5f),
                 new Color(.0625f,.0625f,.0625f,1.5f), new Color(.5f,0,.25f,.25f), Color.white,
-                new Color(.90625f,.90625f,1f,.75f), new Color(1f,16f/29f,0f,1f)
+                new Color(.90625f,.90625f,1f,.75f), new Color(1f,16f/29f,0f,1f),
+                new Color(.0625f,0,.25f,0), new Color(.09375f,0,0,.25f),
+                new Color(.0625f,0,0,.5f), new Color(.046875f,0,.375f,.25f)
             };
             float transmission = Mathf.Exp(-1f);
             foreach (int n in steps)
