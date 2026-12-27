@@ -20,7 +20,7 @@
 | Mesh | Mesh Segments 控制水平长边格数，上限为 Resolution，短边按比例取整。Base Thickness 为离地基础厚度，单位为米。密度剖面与纹理共同决定可见雾顶，Volume 的上下界负责裁剪 |
 | Local Fog · Marching | Quality 选择渲染分辨率和步数预算。Step Count 为 0 时自动，正整数指定步数，保留低透射率早停 |
 | Local Fog · Texture | Texture Taps 限制单次密度采样为 1–5 层。Density Texture 读取循环纹理的 R 通道，留空时使用白色。Scale 为每 256 米的重复次数，Speed 为米/秒，Rotation 为水平角度，Threshold 在高度衰减和状态增量之后截去低密度，也参与 Mesh 雾顶起伏。三个细节参数见下表 |
-| Local Fog · Planar Flow | 默认关闭。Flow Map 留空时由 Density Texture 驱动。Strength 控制持续施力，默认 1 |
+| Local Fog · Planar Flow | 默认关闭。Flow Map 留空时由 Density Texture 驱动。Strength 控制压力投影前的局部目标速度（米/秒），默认 1 |
 | Local Fog · Shape | Edge Fade 以水平半尺寸为单位。Height Fade 控制垂直衰减 |
 | Local Fog · Scattering | Base Color A/B 对应受光与遮光色。Phase G 控制 HG 方向性，Secondary Scattering 控制各向同性二次散射，Ambient Intensity 控制环境光。Light Distance 是朝主光方向的探针距离，单位为米 |
 | Global Fog | Center 和 Size 定义固定世界空间盒，独立于局部 Anchor。只有 Color、Softness 和 Height Fade 三个外观参数，无纹理 |
@@ -49,7 +49,7 @@
 ## 平面流场实验
 
 1. 开启 **Local Fog → Planar Flow**，保留有明暗变化的 Density Texture。先将 Speed 设为 0、Strength 设为 1，观察原地卷动，再恢复 Speed 看整体漂移。Strength 归零后扰动逐渐衰减，关闭开关则立即清除形变。
-2. Flow Map 留空时对密度图 R 通道错相采样、滤波，再将梯度旋转 90° 生成水平驱动力。也可以指定关闭 sRGB 的线性 RG 纹理，R 和 G 分别对应 X 和 Z，0.5 为零，0 和 1 分别表示负向和正向。两种输入都沿用基础层的 Scale 和滚动相位。
+2. Flow Map 留空时对密度图 R 通道错相采样、滤波，再将梯度旋转 90° 生成水平驱动力。也可以指定关闭 sRGB 的线性 RG 纹理，R 和 G 分别对应 X 和 Z，0.5 为零，0 和 1 分别表示负向和正向。两种输入都沿用基础层的 Scale 和滚动相位。仅灰度驱动额外沿垂直于 Rotation 的方向以 0.35 × Strength 米/秒移动采样位置，让静止底纹也能持续卷动。
 3. **Debug → View → Vorticity** 在有场景深度的表面显示旋度。点击 **Pulse at Anchor** 沿 +X 给中心一次脉冲，橙蓝分别标出正负旋度。切回 Off 看实际雾层。代码可用 `PushFlow(positionXZ, impulse, radius)`，位置与半径用米，速度增量用米/秒。每个固定步只消费最近一次脉冲。
 
 `MistFieldProvider.Flow.cs` 在 30 Hz 快照中执行速度平流、施力、散度计算、15 次加权 Jacobi 压力迭代、投影和位移平流。`FluidProcessor.hlsl` 提供公共计算。基础速度只参与回溯，位移只累积局部扰动，避免重复叠加纹理滚动。上下层共用一个 XZ 速度场，上层局部速度乘 1.3。观察射线和光照探针分别在雾顶起伏计算前按几何高度混合位移，采样偏移软限制在 3 米以内。Mesh 使用离地高度，AABB 使用盒内高度。Global Fog 保持独立。
@@ -81,7 +81,7 @@
 
 ## 验证
 
-在已打开且开启 Local Fog 的 `MistDemo.unity` 中运行。visual 检查两种局部模式、四种开关组合、非正方形范围、回退路径和实际参数响应，输出三个机位的 PNG 并恢复临时设置。benchmark 记录完整渲染请求与单像素同步回读的耗时。PlanarFlowCheck 需要在编辑模式下关闭 Planar Flow，保留密度图。它临时用等高平面覆盖地表 RT，检验双层位移、平移、压力投影、旋度、衰减与关闭后的画面，结束时恢复地表和设置。
+在已打开且开启 Local Fog 的 `MistDemo.unity` 中运行。visual 检查两种局部模式、四种开关组合、非正方形范围、回退路径和实际参数响应，输出三个机位的 PNG 并恢复临时设置。benchmark 记录完整渲染请求与单像素同步回读的耗时。PlanarFlowCheck 需要在编辑模式下关闭 Planar Flow，保留密度图。它先在实际地形与主相机机位上检查 Strength 0、1、5 的半秒响应、持续变化和归零衰减，再临时用等高平面覆盖地表 RT，检验双层位移、平移、压力投影、旋度、衰减与关闭后的画面，结束时恢复地表和设置。
 
 ```powershell
 unityctl script execute -t 120 -f "Assets/Mine/Scripts/FieldManager/Mist/Validation~/PlanarFlowCheck.cs"

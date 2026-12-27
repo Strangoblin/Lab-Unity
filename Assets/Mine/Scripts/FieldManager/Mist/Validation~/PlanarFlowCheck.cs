@@ -9,8 +9,8 @@ using UnityEditor;
 using Mine.Fields;
 using Object = UnityEngine.Object;
 
-// Edit-mode test for MistDemo. Test only the planar field, using a constant Y capture
-// and a temporary camera looking down. No scene object, material or asset is saved.
+// Edit-mode test for MistDemo. Check the normal terrain composite before switching to
+// an isolated top-down flat field. No scene object, material or asset is saved.
 public class Script
 {
     static float[] Read(RenderTexture rt)
@@ -88,12 +88,8 @@ public class Script
             camera.CopyFrom(Camera.main);
             camera.enabled = false;
             camera.allowMSAA = false;
-            camera.cullingMask = 0;
             camera.aspect = 1;
-            camera.fieldOfView = 55;
-            camera.transform.SetPositionAndRotation(center + Vector3.up * 25, Quaternion.Euler(90,0,0));
-            camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = Color.black;
+            camera.transform.SetPositionAndRotation(Camera.main.transform.position, Camera.main.transform.rotation);
             var data = camera.GetUniversalAdditionalCameraData();
             data.SetRenderer(0);
             data.requiresDepthTexture = true;
@@ -122,6 +118,56 @@ public class Script
                 p.ForceStepSnapshot(0,false);
             }
 
+            // Catch a weak, slow drive that can still pass a changed-pixel test on bright fog.
+            // Use the demo's density texture, unmodified lighting and real ground.
+            double Rms(float[] values)
+            {
+                double sum = 0;
+                for (int i=0; i<values.Length; i+=4)
+                    sum += values[i]*values[i] + values[i+1]*values[i+1];
+                return Math.Sqrt(sum/(n*n));
+            }
+            double Difference(Color32[] a, Color32[] b) =>
+                a.Select((c,i)=>(double)Math.Abs(c.g-b[i].g)).Average();
+
+            r.volumeMode = MistVolumeMode.Mesh;
+            r.debugMode = MistDebugMode.Off;
+            r.speed = 0;
+            r.flowMap = null;
+            r.flowStrength = 0;
+            r.scale = 6.4f;
+            Reset();
+            Step(15);
+            var still = Render("terrain-0");
+            double control = Difference(still, Render("terrain-repeat"));
+            r.flowStrength = 1;
+            Step(15);
+            double normal = Rms(Read(p.DisplacementRT));
+            Reset();
+            r.flowStrength = 5;
+            Step(15);
+            double strong = Rms(Read(p.DisplacementRT));
+            double change = Difference(still, Render("terrain-5"));
+            Check(normal > .05 && strong > 3*normal && change > control + .25,
+                $"Weak Mesh flow after 0.5 s: {normal:F3} / {strong:F3} m, image {control:F3} -> {change:F3}");
+            Step(105);
+            var settled = Read(p.DisplacementRT);
+            Step(30);
+            var later = Read(p.DisplacementRT);
+            double evolution = Rms(later.Zip(settled,(x,y)=>x-y).ToArray());
+            Check(evolution > .1, "Flow froze on stationary density texture");
+            r.flowStrength = 0;
+            Step(60);
+            Check(Rms(Read(p.DisplacementRT)) < Rms(later)*.2, "Flow did not settle after Strength returned to zero");
+            report.Add($"Terrain 0.5 s RMS {normal:F3} / {strong:F3} m, green difference {control:F3} -> {change:F3}, evolution {evolution:F3} m");
+            r.flowEnabled = false;
+            p.ForceStepSnapshot(0,false);
+
+            camera.cullingMask = 0;
+            camera.fieldOfView = 55;
+            camera.transform.SetPositionAndRotation(center + Vector3.up * 25, Quaternion.Euler(90,0,0));
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Color.black;
             RenderTexture.active = p.GroundHeightRT;
             GL.Clear(false,true,new Color(center.y,0,0,0));
             RenderTexture.active = savedRT;

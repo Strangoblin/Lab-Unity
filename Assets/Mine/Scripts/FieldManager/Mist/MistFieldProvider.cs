@@ -431,7 +431,7 @@ namespace Mine.Fields
             _computeShader.SetVector(s_EdgeAbsorbId, EdgeAbsorbPerStep(worldDelta, Size));
             _computeShader.SetFloat(s_DeltaTimeId, dt);
             _computeShader.SetFloat(s_StateRecoverRateId, 0.15f);
-            _computeShader.SetFloat(s_VelocityDampingId, 0.6f);
+            _computeShader.SetFloat(s_VelocityDampingId, 3f);
 
             _computeShader.SetTexture(_kReprojectAndFade, s_StatePrevId, _stateA);
             _computeShader.SetTexture(_kReprojectAndFade, s_StateNextId, _stateB);
@@ -629,6 +629,7 @@ namespace Mine.Fields
                 return;
             PublishField();
             SceneView.RepaintAll();
+            if (_displacementA) EditorApplication.QueuePlayerLoopUpdate();
         }
 #endif
 

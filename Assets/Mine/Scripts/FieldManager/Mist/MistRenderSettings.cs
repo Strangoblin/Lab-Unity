@@ -106,7 +106,7 @@ namespace Mine.Fields
         public bool flowEnabled;
         [Tooltip("Optional linear RG flow map. Empty uses the rotated gradient of Density Texture.")]
         public Texture2D flowMap;
-        [Tooltip("Local flow forcing. Zero lets existing eddies decay while texture scrolling continues.")]
+        [Tooltip("Target local speed in m/s before projection. Zero lets existing eddies decay while texture scrolling continues.")]
         [Range(0f, 5f)] public float flowStrength = 1f;
 
         public MistDebugMode debugMode = MistDebugMode.Off;

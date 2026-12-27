@@ -10,6 +10,7 @@ namespace Mine.Fields
         private const int PressureIterations = 15;
         private RenderTexture _displacementA, _displacementB, _divergence;
         private int _kShift, _kVelocity, _kDivergence, _kPressure, _kProject, _kDisplacement;
+        private Vector2 _streamPhase;
         private Vector4 _flowPulse;
         private float _pulseRadius;
 
@@ -39,6 +40,7 @@ namespace Mine.Fields
             ReleaseRT(ref _displacementA);
             ReleaseRT(ref _displacementB);
             ReleaseRT(ref _divergence);
+            _streamPhase = Vector2.zero;
             _pulseRadius = 0f;
         }
 
@@ -87,12 +89,24 @@ namespace Mine.Fields
             var spacing = TexelSize;
             float frequency = Mathf.Max(0f, settings.scale) / 256f;
             float angle = settings.rotation * Mathf.Deg2Rad;
-            var baseVelocity = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * settings.speed;
+            var direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            var baseVelocity = direction * settings.speed;
             double time = Application.isPlaying ? Time.timeAsDouble : Time.realtimeSinceStartupAsDouble;
             VolumeScroll.Compute(time, -settings.speed, settings.rotation, frequency,
                 out var phase, out _, out _);
             Texture2D source = settings.flowMap ? settings.flowMap : settings.densityTexture;
             float strength = source ? Mathf.Max(0f, settings.flowStrength) : 0f;
+            if (!settings.flowMap)
+            {
+                // Moving the force pattern across the base scroll keeps the warp evolving
+                // even when Speed is zero. Integrate changes without jumping on slider edits.
+                var cross = new Vector2(-direction.y, direction.x);
+                _streamPhase -= cross * (0.35f * strength * frequency * dt);
+                _streamPhase.x = Mathf.Repeat(_streamPhase.x, 1f);
+                _streamPhase.y = Mathf.Repeat(_streamPhase.y, 1f);
+                phase.x += _streamPhase.x;
+                phase.y += _streamPhase.y;
+            }
             _computeShader.SetVector("_FlowGrid", new Vector4(Size.x, Size.z, spacing.x, spacing.y));
             _computeShader.SetVector("_FlowMotion", new Vector4(baseVelocity.x, baseVelocity.y, strength, frequency));
             _computeShader.SetVector("_FlowPhase", new Vector4(GridOffset.x * frequency + phase.x,

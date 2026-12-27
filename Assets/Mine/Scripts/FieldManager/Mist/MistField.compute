@@ -83,7 +83,7 @@ RWTexture2D<float4> _DisplacementNext;
 RWTexture2D<float> _DivergenceOut;
 Texture2D<float> _Divergence;
 float4 _FlowGrid;     // XZ size, XZ metres per cell
-float4 _FlowMotion;   // base velocity XZ, forcing strength, UV frequency per metre
+float4 _FlowMotion;   // base velocity XZ, target speed (m/s), UV frequency per metre
 float2 _FlowPhase;    // grid shift and wrapped base texture phase
 int _FlowVectorMap;
 float4 _FlowPulse;    // grid-local position XZ and velocity impulse XZ
@@ -122,8 +122,13 @@ float2 Mist_FlowDirection(float2 position)
 
     // Sample a different phase than the visible pattern so vortices do not trace its contours.
     float2 corner = uv + 0.5 * stepUV + float2(0.31, 0.47);
-    return Fluid_StreamVelocity(Mist_Stream(corner), Mist_Stream(corner - float2(stepUV.x, 0)),
+    float2 gradient = Fluid_StreamVelocity(Mist_Stream(corner), Mist_Stream(corner - float2(stepUV.x, 0)),
         Mist_Stream(corner - float2(0, stepUV.y)), _FlowGrid.zw);
+
+    // Express slope in texture units so a long repeat period does not attenuate the drive.
+    // Soft normalization preserves still areas and bounds steep gradients before projection.
+    float2 slope = gradient / max(_FlowMotion.w, 1e-5);
+    return slope * rsqrt(1.0 + dot(slope, slope));
 }
 
 [numthreads(8, 8, 1)]
@@ -138,7 +143,12 @@ void AdvectVelocity(uint3 id : SV_DispatchThreadID)
     float2 impulse = 0;
     [branch]
     if (_FlowMotion.z > 0)
-        impulse = Mist_FlowDirection(pos) * (_DeltaTime * _FlowMotion.z);
+    {
+        // ReprojectAndFade retained exp(-rate * dt) of the velocity.
+        // Apply the complementary weight so Strength is a target speed at any tick rate.
+        float response = 1.0 - exp(-_VelocityDamping * _DeltaTime);
+        impulse = Mist_FlowDirection(pos) * (_FlowMotion.z * response);
+    }
     if (_PulseRadius > 0.0)
     {
         float2 halfFace = 0.5 * _FlowGrid.zw;
@@ -194,5 +204,5 @@ void AdvectDisplacement(uint3 id : SV_DispatchThreadID)
     float2 local = Fluid_CenterVelocity(_VelocityPrev[c], west, south);
     float2 uv = (c + 0.5) / _Resolution;
     _DisplacementNext[c] = Fluid_AdvectDisplacement(_DisplacementPrev, sampler_LinearClamp,
-        uv, _FlowGrid.xy, _FlowMotion.xy, local, 1.3, _DeltaTime, 0.5);
+        uv, _FlowGrid.xy, _FlowMotion.xy, local, 1.3, _DeltaTime, 1.5);
 }
