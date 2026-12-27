@@ -14,6 +14,7 @@
 
 ## 关键架构决策
 
+- **Mist 定向推雾 A（2026-12-27）** [迎风面、堆积输运、停止惯性和薄雾验证](2026-12-27-mist-push.md)。保留 Interaction 单参数，未接入旋度约束和高阶平流。
 - **Mist 排雾（2026-12-27）** [上下层密度尾迹、实心墙回归与 Pass 迁移判断](2026-12-27-mist-clearing.md)。静态地形与障碍共用 URP/Lit，暂保留地表层。动态互动按登记网格选择。
 - **Mist 互动（2026-12-27）** [阶段 B 运动捕获、拖拽、占用率和源汇](2026-12-27-mist-interaction.md)。Interaction 默认关闭，支持无管理器时的 Anchor 和 MistInteractionProcessor。
 - **Mist 目标散度（2026-12-27）** [源汇、封闭区域、RFloat 压力与 Motion 复用](2026-12-27-mist-divergence.md)。阶段 A 完成，后续互动实现见阶段 B。
