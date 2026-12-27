@@ -40,6 +40,7 @@ Shader "Mist/Mist"
         float4 _MistGlobalSize;
         int _Count;
         int _TextureTaps;
+        float _MistObstacle;
         float4 _MistMeshBudget; // target, long-ray bonus, thin-layer limit
         float4 _MistNoiseParams; // cycles per metre, threshold, edge fade, billow amplitude
         float4 _MistScrollA, _MistScrollB, _MistScrollC;
@@ -193,6 +194,8 @@ Shader "Mist/Mist"
 
         if (mode == 8)
         {
+            [branch]
+            if (_MistObstacle <= 0.0) return float4(scene.rgb * 0.18, 1);
             float thickness = _MistFieldHeightParams.z;
             bool mesh = _MistDebugParams.w > 0.5;
             if (!mesh) thickness = min(thickness, _MistFieldVerticalBounds.y - _MistFieldVerticalBounds.x);
@@ -204,7 +207,7 @@ Shader "Mist/Mist"
                                 _MistObstacleHeightTex.SampleLevel(sampler_MistObstacleHeightTex, domainUV + e, 0)),
                             max(_MistObstacleHeightTex.SampleLevel(sampler_MistObstacleHeightTex, domainUV - float2(e.x,-e.y), 0),
                                 _MistObstacleHeightTex.SampleLevel(sampler_MistObstacleHeightTex, domainUV + float2(e.x,-e.y), 0)));
-            float blocked = Mist_Blockage(top, bottom, thickness);
+            float blocked = _MistObstacle * Mist_Blockage(top, bottom, thickness);
             return float4(lerp(scene.rgb * 0.18, float3(1.0, 0.22, 0.04), blocked), 1);
         }
 

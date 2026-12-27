@@ -1,5 +1,6 @@
 using Mine.Rendering;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Mine.Fields
 {
@@ -15,6 +16,11 @@ namespace Mine.Fields
         internal float SlopeTime { get; private set; }
         private Vector4 _flowPulse;
         private float _pulseRadius;
+
+        private RTHandle _obstacleHeight;
+        public RenderTexture ObstacleHeightRT => _obstacleHeight?.rt;
+        internal float ObstacleStrength => _renderSettings.flowEnabled && ObstacleHeightRT ? Mathf.Clamp01(_renderSettings.obstacle) : 0f;
+        private Texture ObstacleTexture => ObstacleHeightRT ? (Texture)ObstacleHeightRT : Texture2D.blackTexture;
 
         public RenderTexture DisplacementRT => _displacementA;
 
@@ -37,8 +43,31 @@ namespace Mine.Fields
             finally { RenderTexture.active = old; }
         }
 
+        private void ReleaseObstacleHeight()
+        {
+            if (_obstacleHeight == null) return;
+            Shader.SetGlobalTexture(MistFieldBindings.ObstacleHeightTexId, Texture2D.blackTexture);
+            _obstacleHeight.Release();
+            _obstacleHeight = null;
+        }
+
+        // Crossing zero changes only the obstacle map. Preserve ground and flow history.
+        private void EnsureObstacleHeight()
+        {
+            if (_renderSettings.obstacle <= 0f)
+            {
+                ReleaseObstacleHeight();
+                return;
+            }
+            if (ObstacleHeightRT) return;
+            _obstacleHeight = RTHandles.Alloc(Resolution, Resolution, UnityEngine.Experimental.Rendering.GraphicsFormat.R32_SFloat,
+                filterMode: FilterMode.Point, wrapMode: TextureWrapMode.Clamp, name: "Mist_ObstacleHeight");
+            _groundDirty = true;
+        }
+
         private void ReleaseFlow()
         {
+            ReleaseObstacleHeight();
             ReleaseRT(ref _displacementA);
             ReleaseRT(ref _displacementB);
             ReleaseRT(ref _divergence);
@@ -59,6 +88,7 @@ namespace Mine.Fields
                 }
                 return;
             }
+            EnsureObstacleHeight();
             if (_displacementA) return;
 
             _kShift = _computeShader.FindKernel("ShiftDisplacement");
@@ -132,9 +162,9 @@ namespace Mine.Fields
 
             bool mesh = settings.volumeMode == MistVolumeMode.Mesh;
             _computeShader.SetVector("_ObstacleParams", new Vector4(mesh ? 1f : 0f,
-                _snappedCenter.y - 0.5f * BoxThickness, mesh ? BaseThickness : BoxThickness, 0f));
+                _snappedCenter.y - 0.5f * BoxThickness, mesh ? BaseThickness : BoxThickness, ObstacleStrength));
             _computeShader.SetTexture(_kDivergence, MistFieldBindings.GroundHeightTexId, _groundHeightRT);
-            _computeShader.SetTexture(_kDivergence, MistFieldBindings.ObstacleHeightTexId, ObstacleHeightRT);
+            _computeShader.SetTexture(_kDivergence, MistFieldBindings.ObstacleHeightTexId, ObstacleTexture);
             _computeShader.SetTexture(_kDivergence, s_VelocityPrevId, _velB);
             _computeShader.SetTexture(_kDivergence, "_DivergenceOut", _divergence);
             _computeShader.Dispatch(_kDivergence, groups, groups, 1);

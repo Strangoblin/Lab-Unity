@@ -20,7 +20,7 @@
 | Mesh | Mesh Segments 控制水平长边格数，上限为 Resolution，短边按比例取整。密度剖面与纹理共同决定可见雾顶，Volume 的上下界负责裁剪 |
 | Local Fog · Marching | Quality 选择渲染分辨率和步数预算。Step Count 为 0 时自动，正整数指定步数，保留低透射率早停 |
 | Local Fog · Texture | Texture Taps 限制单次密度采样为 1–5 层。Density Texture 读取循环纹理的 R 通道，留空时使用白色。Scale 为每 256 米的重复次数，Speed 为米/秒，Rotation 为水平角度，Threshold 在高度衰减和状态增量之后截去低密度，也参与 Mesh 雾顶起伏。三个细节参数见下表 |
-| Local Fog · Planar Flow | 默认关闭。Flow Map 留空时由 Density Texture 驱动。Strength 控制纹理驱动的目标速度（米/秒），默认 1。Mesh 的 Weight 叠加下坡速度，默认 0 |
+| Local Fog · Planar Flow | 默认关闭。Flow Map 留空时由 Density Texture 驱动。Strength 控制纹理驱动的目标速度（米/秒），默认 1。Mesh 的 Weight 叠加下坡速度，默认 0。Obstacle 控制局部雾遮挡和流场阻挡，范围 0–1，默认 1 |
 | Local Fog · Shape | Edge Fade 以水平半尺寸为单位。Height Fade 控制垂直衰减 |
 | Local Fog · Scattering | Base Color A/B 对应受光与遮光色。Phase G 控制 HG 方向性，Secondary Scattering 控制各向同性二次散射，Ambient Intensity 控制环境光。Light Distance 是朝主光方向的探针距离，单位为米 |
 | Global Fog | Center 和 Size 定义固定世界空间盒，独立于局部 Anchor。只有 Color、Softness 和 Height Fade 三个外观参数，无纹理 |
@@ -57,8 +57,9 @@
 
 ## 单层障碍
 
+- 仅在 **Local Fog → Planar Flow** 开启且 **Obstacle** 大于 0 时计算障碍。关闭 Planar Flow 或将 Obstacle 归零都会释放障碍图，跳过非地面捕获、流场阻挡和局部雾裁剪。单独归零会保留流场历史，坡度和纹理驱动照常运行。重新启用时补采一次，调整非零强度无需重拍。
 - 同一次正交捕获分别绘制 Ground Layer Mask 和它的补集，存储地面及非地面物体顶面的世界 Y。障碍优先使用 DepthOnly，常见 URP 前向和 GBuffer Pass 可回退。没有可用深度写入的材质无法提供顶高。
-- 阻挡率为 `saturate((障碍顶高 − 雾底高度) / 有效厚度)`。Mesh 的雾底取捕获地面，有效厚度为 Base Thickness。AABB 的有效厚度为 `min(Base Thickness, Size.y)`，雾底为 Anchor.y 减去有效厚度的一半。低障碍只裁去顶面以下的局部雾，达到有效厚度则阻挡整列。桥下也按实心处理。Global Fog 不参与。
+- 流场阻挡率为 `Obstacle × saturate((障碍顶高 − 雾底高度) / 有效厚度)`。Mesh 的雾底取捕获地面，有效厚度为 Base Thickness。AABB 的有效厚度为 `min(Base Thickness, Size.y)`，雾底为 Anchor.y 减去有效厚度的一半。障碍顶面以下的局部雾密度乘以 `1 − Obstacle`，障碍达到有效厚度时作用于整列。桥下也按实心处理。Global Fog 不参与。
 - 开启 Planar Flow 时，以相邻两列较小的可通行比例确定共享面的通量。封闭面使用零法向压力梯度，投影后法向速度为零，实心列清除位移。两层仍共用一个水平速度场。
 - **Debug → View → Obstacle** 用橙色显示阻挡率。改变厚度直接复用原始高度图。静止域内移动或增删物体后调用 `MarkGroundDirty()` 刷新两张图。
 
@@ -74,7 +75,7 @@
 | 资源 / 全局量 | 格式 / 维度 | 通道与语义 | 更新时机 |
 |---|---|---|---|
 | `_MistGroundHeightTex` | `64² / 128² / 256² / 512²` `RFloat`（带 24-bit Depth） | `R` = 世界空间地表高度（m） | 按需捕获，条件见上文 |
-| `_MistObstacleHeightTex` | 同域 `RFloat` | `R` = 非地面顶面世界 Y（m），空白取捕获底面 | 与地表共用一次剔除 |
+| `_MistObstacleHeightTex` | 同域 `RFloat` | `R` = 非地面顶面世界 Y（m），空白取捕获底面 | 仅在 Planar Flow 开启且 Obstacle 大于 0 时与地表共用一次剔除 |
 | `_MistStateTex` (Ping-Pong) | `64² / 128² / 256² / 512²` `ARGBHalf` | `R` = `DensityLow` 增量、`G` = `DensityHigh` 增量、`B` = `HeightOffset`、`A` = `Turbulence` | 30 Hz 固定步进；`_DeltaPixels` 整数平移 + 按位移边缘吸收 |
 | `_MistVelocityTex` (Ping-Pong) | `64² / 128² / 256² / 512²` `RGHalf` | `RG` = 单元东面和北面的局部扰动速度 `(vx, vz)`（m/s，不含全局风） | 30 Hz 固定步进；`_DeltaPixels` 整数平移 + 按位移边缘吸收 |
 | `_MistPressureTex` (Ping-Pong) | `64² / 128² / 256² / 512²` `RHalf` | `R` = 投影压力冲量，沿用上一步作为迭代初值 | 30 Hz 固定步进；同步整数平移，外圈强制 `p = 0` |
@@ -90,7 +91,7 @@
 
 ## 验证
 
-在已打开且开启 Local Fog 的 `MistDemo.unity` 中运行。visual 检查两种局部模式、四种开关组合、非正方形范围、回退路径和实际参数响应，输出三个机位的 PNG 并恢复临时设置。benchmark 记录完整渲染请求与单像素同步回读的耗时。PlanarFlowCheck 需要在编辑模式下关闭 Planar Flow，保留密度图。它先在实际地形与主相机机位上检查两种模式的障碍封闭面、侧向流动及 Strength 0、1、5 的半秒响应、持续变化和归零衰减，再临时用等高平面覆盖地表 RT，检验低障碍与完整遮挡、双层位移、平移、压力投影、旋度、衰减与关闭后的画面，结束时恢复地表和设置。
+在已打开且开启 Local Fog 的 `MistDemo.unity` 中运行。visual 检查两种局部模式、四种开关组合、非正方形范围、回退路径和实际参数响应，输出三个机位的 PNG 并恢复临时设置。benchmark 记录完整渲染请求与单像素同步回读的耗时。PlanarFlowCheck 需要在编辑模式下关闭 Planar Flow，保留密度图。它先在实际地形与主相机机位上检查两种模式的 Obstacle 归零释放、半强度与重新捕获、封闭面、侧向流动及 Strength 0、1、5 的半秒响应、持续变化和归零衰减，再临时用等高平面覆盖地表 RT，检验低障碍与完整遮挡、双层位移、平移、压力投影、旋度、衰减与关闭后的画面，结束时恢复地表和设置。
 
 ```powershell
 unityctl script execute -t 120 -f "Assets/Mine/Scripts/FieldManager/Mist/Validation~/PlanarFlowCheck.cs"

@@ -377,6 +377,7 @@ namespace Mine.Fields
             double time = Application.isPlaying ? Time.timeAsDouble : Time.realtimeSinceStartupAsDouble;
 
             _material.SetVector(MistRenderSettings.MistBufferSizeId, bufferSize);
+            _material.SetFloat(MistRenderSettings.ObstacleId, _provider.ObstacleStrength);
             _material.SetVector(MistRenderSettings.MistDensityParamsId, new Vector4(
                 Mathf.Max(0.001f, _settings.softness), flow && _settings.flowEnabled ? 1f : 0f,
                 _settings.quality == MistQuality.Low ? 20f : 28f,

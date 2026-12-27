@@ -81,9 +81,17 @@ VolumeSample Mist_SampleLocalDensity(float3 p, VolumeSpace space, VolumeSampling
     #endif
 
     // Each obstacle is a solid column. Low obstacles leave the upper layer open.
-    float obstacleTop = _MistObstacleHeightTex.SampleLevel(sampler_MistObstacleHeightTex, uv, 0);
-    float blocked = Mist_Blockage(obstacleTop, groundY, space.size.y);
-    if (blocked >= 1.0 || (blocked > 0.0 && worldY <= obstacleTop)) return value;
+    [branch]
+    if (_MistObstacle > 0.0)
+    {
+        float obstacleTop = _MistObstacleHeightTex.SampleLevel(sampler_MistObstacleHeightTex, uv, 0);
+        float blocked = Mist_Blockage(obstacleTop, groundY, space.size.y);
+        if (blocked >= 1.0 || (blocked > 0.0 && worldY <= obstacleTop))
+        {
+            if (_MistObstacle >= 1.0) return value;
+            value.edgeFade *= 1.0 - _MistObstacle;
+        }
+    }
     float2 texturePosition = p.xz + _MistGridOffset.xy;
     [branch]
     if (_MistDensityParams.y > 0.5)

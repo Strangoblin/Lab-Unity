@@ -98,6 +98,7 @@ namespace Mine.Fields.Editor
                             var mode = _render.FindPropertyRelative("volumeMode");
                             if (mode.hasMultipleDifferentValues || mode.intValue == (int)MistVolumeMode.Mesh)
                                 Field("slopeWeight", "Weight");
+                            Field("obstacle");
                         }
                         EditorGUILayout.Space(4);
                         Title("Shape");

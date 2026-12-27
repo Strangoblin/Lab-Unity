@@ -70,7 +70,7 @@ public class Script
         var center = p.PublishedCenter;
         var xz = new Vector2(center.x, center.z);
         int n = p.Resolution;
-        int captures = p.GroundCaptureCount;
+        int captures;
         var root = "tmp/sessions/" + DateTime.Now.ToString("yyyy-MM-dd") + "-mist-flow-" + Guid.NewGuid().ToString("N").Substring(0,8) + "/output/";
         Directory.CreateDirectory(root);
         var report = new List<string> {root};
@@ -78,8 +78,6 @@ public class Script
         var temp = new GameObject("Planar flow test"){hideFlags = HideFlags.HideAndDontSave};
         var savedRT = RenderTexture.active;
         var flat = RenderTexture.GetTemporary(p.GroundHeightRT.descriptor);
-        var obstacles = RenderTexture.GetTemporary(p.ObstacleHeightRT.descriptor);
-        Graphics.CopyTexture(p.ObstacleHeightRT, obstacles);
         var target = RenderTexture.GetTemporary(width, width, 24, RenderTextureFormat.ARGB32);
         var pixels = new Texture2D(width, width, TextureFormat.RGBA32, false);
         var map = new Texture2D(2,2,TextureFormat.RGBAFloat,false,true);
@@ -115,7 +113,7 @@ public class Script
             {
                 r.flowEnabled = false;
                 p.ForceStepSnapshot(0,false);
-                Check(!p.DisplacementRT, "Flow texture not released");
+                Check(!p.DisplacementRT && !p.ObstacleHeightRT && p.LocalReady, "Flow disable leaked resources or disabled fog");
                 r.flowEnabled = true;
                 p.ForceStepSnapshot(0,false);
             }
@@ -140,6 +138,8 @@ public class Script
             r.scale = 6.4f;
             var divergence = typeof(MistFieldProvider).GetField("_divergence",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            r.obstacle = 1;
+            Reset();
             var terrain = Read(p.GroundHeightRT);
             var tops = Read(p.ObstacleHeightRT);
             r.slopeWeight = 0;
@@ -149,7 +149,32 @@ public class Script
             {
                 r.volumeMode = mode;
                 Reset();
+                captures = p.GroundCaptureCount;
+                var ground = p.GroundHeightRT;
+                var displacement = p.DisplacementRT;
+                r.obstacle = 0;
+                p.ForceStepSnapshot(0,false);
+                Check(p.LocalReady && !p.ObstacleHeightRT && p.GroundHeightRT == ground &&
+                    p.DisplacementRT == displacement && p.GroundCaptureCount == captures, "Unexpected reset on disable");
+                Step(15);
+                var free = Read((RenderTexture)divergence.GetValue(p));
+                Check(!free.Where((x,i)=>x!=(i%4==0 ? 0 : 1)).Any() &&
+                    Rms(Read(p.VelocityRT))==0 && Read(p.DisplacementRT).All(x=>x==0), "Residual obstacle forcing");
+                p.MarkGroundDirty();
+                p.ForceStepSnapshot(0,false);
+                Check(!p.ObstacleHeightRT && p.GroundCaptureCount==captures+1 &&
+                    terrain.SequenceEqual(Read(ground)), "Ground-only capture failed");
+
+                r.obstacle = .5f;
+                p.ForceStepSnapshot(0,false);
+                Check(p.ObstacleHeightRT && p.GroundCaptureCount==captures+2 &&
+                    tops.SequenceEqual(Read(p.ObstacleHeightRT)), "Obstacle recapture failed");
+                captures = p.GroundCaptureCount;
+                Step(1);
+                var half = Read((RenderTexture)divergence.GetValue(p));
+                r.obstacle = 1;
                 Step(30);
+                Check(p.GroundCaptureCount == captures, "Positive obstacle change recaptured terrain");
                 var mask = Read((RenderTexture)divergence.GetValue(p));
                 var v = Read(p.VelocityRT);
                 var shifts = Read(p.DisplacementRT);
@@ -161,6 +186,7 @@ public class Script
                     int k = (z*n+x)*4;
                     float bottom = mode == MistVolumeMode.Mesh ? terrain[k] : center.y-thickness*.5f;
                     float open = 1f - Mathf.Clamp01((tops[k]-bottom)/thickness);
+                    Check(Mathf.Abs(half[k+3]-(.5f+.5f*open))<.001f,"Wrong half-strength opening");
                     Check(Mathf.Abs(mask[k+3]-open)<.001f,"Wrong obstacle height reference");
                     if (open == 0)
                     {
@@ -185,6 +211,8 @@ public class Script
             }
             r.speed = 0;
             r.volumeMode = MistVolumeMode.Mesh;
+            r.obstacle = 0;
+            captures = p.GroundCaptureCount;
             r.slopeWeight = 3;
             Reset();
             Step(15);
@@ -236,8 +264,10 @@ public class Script
             Step(60);
             Check(Rms(Read(p.DisplacementRT)) < Rms(later)*.2, "Flow did not settle after Strength returned to zero");
             report.Add($"Terrain 0.5 s RMS {normal:F3} / {strong:F3} m, green difference {control:F3} -> {change:F3}, evolution {evolution:F3} m");
-            r.flowEnabled = false;
-            p.ForceStepSnapshot(0,false);
+            Check(p.GroundCaptureCount==captures, "Flow without obstacles recaptured terrain");
+            r.obstacle = 1;
+            Reset();
+            captures = p.GroundCaptureCount;
 
             camera.cullingMask = 0;
             camera.fieldOfView = 55;
@@ -281,12 +311,18 @@ public class Script
                     return MeanGreen(Render(mode+"-column-"+fraction));
                 }
                 double fullFog = MeanGreen(empty), overLow = FogAbove(.5f), overHigh = FogAbove(1.1f);
+                // Leave the full-height texture bound to test sampling independently of release.
+                r.obstacle = .5f;
+                double reduced = MeanGreen(Render(mode+"-half-strength"));
+                r.obstacle = 0;
+                Check(empty.SequenceEqual(Render(mode+"-no-obstacle")), "Zero strength still clipped "+mode);
+                r.obstacle = 1;
+                Check(reduced>0 && reduced<fullFog, "Missing partial obstacle influence "+mode);
+                report.Add($"{mode} green at strength 0 / 0.5 / 1 {fullFog:F2} / {reduced:F2} / {overHigh:F2}");
                 Check(overHigh==0 && overLow>0 && overLow<fullFog,"Bad clipping: "+mode);
                 report.Add($"{mode} green at empty / half / full blockage {fullFog:F2} / {overLow:F2} / {overHigh:F2}");
             }
-            RenderTexture.active = p.ObstacleHeightRT;
-            GL.Clear(false,true,new Color(center.y - p.Size.y * .5f,0,0,0));
-            RenderTexture.active = savedRT;
+            r.obstacle = 0;
             r.volumeMode = MistVolumeMode.Mesh;
             Reset();
             r.speed = .65f;
@@ -369,9 +405,10 @@ public class Script
             var remaining = Read(p.VelocityRT).Where((_,i)=>i%4<2).Max(x=>Math.Abs(x));
             Check(remaining<1,$"Impulse did not decay: {remaining}");
             report.Add($"Peak velocity after 6 s {remaining:F4} m/s");
+            r.obstacle = 1;
             r.flowEnabled=false;
             p.ForceStepSnapshot(0,false);
-            Check(!p.DisplacementRT && baseline.SequenceEqual(Render("off")), "Flow disable mismatch");
+            Check(!p.ObstacleHeightRT && !p.DisplacementRT && baseline.SequenceEqual(Render("off")), "Flow disable mismatch");
             Check(p.GroundCaptureCount==captures,"Static stepping recaptured the ground");
         }
         finally
@@ -380,8 +417,6 @@ public class Script
             r.passEvent=originalEvent;
             p.ForceStepSnapshot(0,false);
             Graphics.CopyTexture(flat,p.GroundHeightRT);
-            Graphics.CopyTexture(obstacles,p.ObstacleHeightRT);
-            RenderTexture.ReleaseTemporary(obstacles);
             RenderTexture.active=savedRT;
             RenderTexture.ReleaseTemporary(target);
             RenderTexture.ReleaseTemporary(flat);

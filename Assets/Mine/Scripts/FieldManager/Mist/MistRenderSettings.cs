@@ -111,6 +111,8 @@ namespace Mine.Fields
         [Range(0f, 5f)] public float flowStrength = 1f;
         [Tooltip("Downhill speed added per unit slope before pressure projection (m/s). Independent of Strength.")]
         [Range(0f, 5f)] public float slopeWeight;
+        [Tooltip("Obstacle influence on local fog and flow. Zero skips obstacle capture and blocking.")]
+        [Range(0f, 1f)] public float obstacle = 1f;
 
         public MistDebugMode debugMode = MistDebugMode.Off;
 
@@ -128,6 +130,7 @@ namespace Mine.Fields
         // ── Precomputed Shader Property IDs ─────────────────────────
         internal static readonly int MistBufferTexId        = Shader.PropertyToID("_MistBufferTex");
         internal static readonly int MistBufferSizeId       = Shader.PropertyToID("_MistBufferSize");
+        internal static readonly int ObstacleId = Shader.PropertyToID("_MistObstacle");
         internal static readonly int MistDensityParamsId    = Shader.PropertyToID("_MistDensityParams");
         internal static readonly int GlobalCenterId = Shader.PropertyToID("_MistGlobalCenter");
         internal static readonly int GlobalSizeId = Shader.PropertyToID("_MistGlobalSize");

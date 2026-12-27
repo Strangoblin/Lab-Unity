@@ -75,10 +75,11 @@ namespace Mine.Fields
 
             UniversalResourceData resources = frameData.Get<UniversalResourceData>();
             TextureHandle ground = resources.activeColorTexture;
-            if (!ground.IsValid() || _obstacleTarget == null) return;
+            if (!ground.IsValid()) return;
             RecordHeight(graph, frameData, ground, _layerMask.value, DepthOnlyTags, "Mist Ground");
-            RecordHeight(graph, frameData, graph.ImportTexture(_obstacleTarget), ~_layerMask.value,
-                ObstacleTags, "Mist Obstacle");
+            if (_obstacleTarget != null)
+                RecordHeight(graph, frameData, graph.ImportTexture(_obstacleTarget), ~_layerMask.value,
+                    ObstacleTags, "Mist Obstacle");
         }
 
         private void RecordHeight(RenderGraph graph, ContextContainer frameData, TextureHandle colorTarget,
