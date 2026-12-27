@@ -22,6 +22,7 @@ struct VolumeSamplingParams
     float4 scrollA;
     float4 scrollB;
     float2 scrollC;
+    float detailBias; // -1 base only, 0 original mix, +1 detail only when available
 };
 
 struct VolumeSample
@@ -73,10 +74,15 @@ float Volume_TextureDensity(TEXTURE2D_PARAM(tex, samp), float2 positionOS, Volum
             weight *= 0.5;
         }
     }
+    // Transfer weight between base and detail without changing the total at this LOD.
+    // The first detail tap weighs 0.5. Below that, fade back to the base as it disappears.
+    float detailWeight = weightSum - 1.0;
+    float gain = 1.0 + min(shape.detailBias, 0.0) + max(shape.detailBias, 0.0) / max(detailWeight, 0.5);
+    float mixed = low * max(0.0, weightSum - gain * detailWeight) + detail * gain;
     // Retain SSC's original scale at every integer LOD, including a single base tap.
     float scale = 1.0 - 0.5 * saturate(octaves);
     weightSum *= scale;
-    return (low + detail) * scale;
+    return mixed * scale;
 }
 
 // ════════════════════════════════════════════════════════════

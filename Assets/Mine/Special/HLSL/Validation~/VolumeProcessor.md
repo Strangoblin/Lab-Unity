@@ -11,10 +11,14 @@
 ## 密度、光照与积分
 
 1. `Volume_Sample` 使用局部 XZ 米制坐标和独立的 UVW，前者控制纹理频率，后者控制剖面与边缘。传入可循环的 2D 纹理，读取 R 通道。frequency 单位为周期/米。edgeFade 按半尺寸归一化，支持圆形、矩形、盒形和关闭。
-2. scrollA.xy、scrollA.zw、scrollB.xy、scrollB.zw、scrollC 分别为五个频段的 UV 偏移。相邻频率倍率依次为 2.02、2.23、2.41、2.62。SSC 和 Mist 复用 `Mine.Rendering.VolumeScroll.Compute`，以双精度累计相位后取小数，速度倍率依次为 1、1.15、1.30、1.45、1.60。可选的 `detailSpreadDegrees` 默认为 0，非零时四个高频层在基础方向两侧交替偏转，先旋转速度再计算循环相位。
+2. scrollA.xy、scrollA.zw、scrollB.xy、scrollB.zw、scrollC 分别为五个频段的 UV 偏移。相邻频率倍率依次为 2.02、2.23、2.41、2.62。SSC 和 Mist 复用 `Mine.Rendering.VolumeScroll.Compute`，以双精度累计相位后取小数，默认速度倍率依次为 1、1.15、1.30、1.45、1.60。频段 i 的速度倍率为 1 + 0.15 × i × fluidity，i 从 0 起算。可选的 `detailSpreadDegrees` 默认为 0，非零时四个高频层在基础方向两侧交替偏转，先旋转速度再计算循环相位。
 3. 每层预先调用 `Volume_PrepareLight`。主光与观察方向均用局部单位向量，颜色为线性值。lightDistance 和 softness 以米计，分别决定光探针偏移与消光长度。双色权重来自探针遮光，方向项叠加归一化 HG 与各向同性散射。
 4. 每条射线以 `Volume_Empty()` 开始。将正整数步数和 [0,1) 抖动传给 `Volume_BeginMarch`。将步进状态、透射率早停阈值与累计结果按前后顺序传给各层 `Volume_March`。四段 LOD 的累计步数上界为 ceil(步数 × 段号 / 4)。自定义采样路径也可单独调用 `Volume_Radiance` 和 `Volume_IntegrateStep`。
 5. `VolumeResult` 保存预乘散射 RGB 与透射率 T。最终颜色为 RGB + T × 背景。使用覆盖率的消费者在输出时转换为 1 − T。
+
+## 纹理参数传递
+
+`VolumeScroll.Compute` 将最后一层相位写入 scrollC.xy，将 1 − 2 × sparsity 写入 scrollC.z。调用方分别赋给 `VolumeSamplingParams.scrollC` 和 `detailBias`。偏置为 0 时保留原频段权重。正值把基频权重转给高频，负值反向转移。首层细节未完整出现时按其有效权重渐变，只剩基频时仍能得到完整样本。相同 LOD 下，稀疏度不改变常量纹理的密度。
 
 ## Mist 接入
 

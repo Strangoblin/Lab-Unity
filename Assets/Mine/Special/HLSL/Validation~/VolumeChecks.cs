@@ -18,9 +18,17 @@ public class Script
         if (a != new Vector4(aligned.x,aligned.y,plusA.z,plusA.w) ||
             b != new Vector4(minusB.x,minusB.y,plusB.z,plusB.w) || c != minusC)
             throw new Exception("Incorrect wrapped detail directions.");
+        // With equal world speeds, only the UV frequency ratios remain.
+        VolumeScroll.Compute(1,1,0,.01f,out var stillA,out var stillB,out var stillC,fluidity:0,sparsity:1);
+        VolumeScroll.Compute(1,1,0,.01f,out var fastA,out _,out var fastC,fluidity:2,sparsity:0);
+        float finest = .01f * 2.02f * 2.23f * 2.41f * 2.62f;
+        if (stillA != new Vector4(.01f,0,.0202f,0) || Mathf.Abs(stillB.x-.0202f*2.23f)>1e-6f ||
+            Mathf.Abs(stillC.x-finest)>1e-6f || Mathf.Abs(fastC.x-finest*2.2f)>1e-6f ||
+            fastA.x != stillA.x || stillC.z != -1 || fastC.z != 1 || c.z != 0)
+            throw new Exception("Incorrect fluidity or sparsity packing.");
         // Box / ground mapping, shape, scattering, then a white homogeneous slab at different budgets.
         int[] steps = {1,2,3,4,7,8,13,32,37,48,64,96,128,256};
-        int width = 8 + steps.Length;
+        int width = 9 + steps.Length;
         string source = @"Shader ""Hidden/SSC/VolumeContract"" {
 SubShader { Pass {
 ZTest Always Cull Off ZWrite Off
@@ -92,10 +100,27 @@ float4 Frag(float4 px : SV_POSITION) : SV_Target
         float capped = Volume_TextureDensity(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),local.xz,shape,2.5,cappedWeight);
         return float4(n,w,n/w,capped);
     }
-    if (px.x >= 8)
+    if (px.x >= 8 && px.x < 9)
+    {
+        // White base, black details. Verify both extremes, the neutral mix and one-tap fallback.
+        shape.scrollA = float4(.25,0,.75,0);
+        shape.scrollB = float4(.75,0,.75,0);
+        shape.scrollC = float2(.75,0);
+        float4 result;
+        float w;
+        for (int k = 0; k < 4; k++)
+        {
+            shape.detailBias = min(1, k - 1);
+            if (k == 3) shape.tapCount = 1;
+            float n = Volume_TextureDensity(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),local.xz,shape,2.5,w);
+            result[k] = n / w;
+        }
+        return result;
+    }
+    if (px.x >= 9)
     {
         static const int counts[" + steps.Length + @"] = {" + string.Join(",", steps) + @"};
-        int count = counts[(int)px.x-8];
+        int count = counts[(int)px.x-9];
         VolumeMarch march;
         if (!Volume_BeginMarch(float2(0,1), float2(0,1), count, 0, march)) return -1;
         ray.origin = 0.0;
@@ -120,7 +145,11 @@ ENDHLSL
         var old = RenderTexture.active;
         var tex = new Texture2D(width,1,TextureFormat.RGBAFloat,false,true);
         var mat = new Material(shader);
-        mat.SetTexture("_ProbeTex",Texture2D.whiteTexture);
+        var pattern = new Texture2D(2,1,TextureFormat.RGBA32,false,true)
+            { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        pattern.SetPixels(new[] {Color.white,Color.black});
+        pattern.Apply();
+        mat.SetTexture("_ProbeTex",pattern);
 
         try
         {
@@ -137,7 +166,7 @@ ENDHLSL
                 new Color(.75f,.75f,.75f,2), new Color(.75f,.5f,.75f,18),
                 new Color(.5f,1,0,1), new Color(.96875f,.75f,1,.5f),
                 new Color(.0625f,.0625f,.0625f,1.5f), new Color(.5f,0,.25f,.25f), Color.white,
-                new Color(.90625f,.90625f,1f,.75f)
+                new Color(.90625f,.90625f,1f,.75f), new Color(1f,16f/29f,0f,1f)
             };
             float transmission = Mathf.Exp(-1f);
             foreach (int n in steps)
@@ -153,6 +182,7 @@ ENDHLSL
             RenderTexture.active=old;
             RenderTexture.ReleaseTemporary(rt);
             UnityEngine.Object.DestroyImmediate(mat);
+            UnityEngine.Object.DestroyImmediate(pattern);
             UnityEngine.Object.DestroyImmediate(shader);
             UnityEngine.Object.DestroyImmediate(tex);
         }
