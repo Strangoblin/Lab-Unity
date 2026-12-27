@@ -174,6 +174,8 @@ namespace Mine.Fields
         {
             if (!_displacementA) return;
             if (shift != Vector2Int.zero) DispatchDisplacement(_kShift, groups);
+            // Fast camera frames can shift the grid without a simulation step.
+            if (_interaction) _driftShift += shift;
             if (dt <= 0f) return;
 
             StepInteraction(dt, groups);
@@ -253,13 +255,7 @@ namespace Mine.Fields
             _computeShader.SetTexture(_kDisplacement, "_Divergence", _divergence);
             _computeShader.SetTexture(_kDisplacement, s_VelocityPrevId, _velA);
             DispatchDisplacement(_kDisplacement, groups);
-            if (_interaction)
-            {
-                _computeShader.SetTexture(_kWake, "_MistInteraction", _interaction);
-                _computeShader.SetTexture(_kWake, "_Divergence", _divergence);
-                _computeShader.SetTexture(_kWake, s_VelocityPrevId, _velA);
-                DispatchWake(_kWake, groups);
-            }
+            if (_interaction) StepWake(groups);
         }
     }
 }

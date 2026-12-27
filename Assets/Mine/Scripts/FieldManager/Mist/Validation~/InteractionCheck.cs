@@ -224,6 +224,19 @@ public class Script
                 var blocked=Read(p.StateRT);
                 Check(blocked[mid]==0 && blocked[mid+4]==0 && blocked[mid+8]<-.9f && blocked[mid+28]<-.3f,
                     "Wide AABB wake crossed a solid wall or failed to expand on the open side");
+                r.interaction=1;
+                cube.transform.position=center+Vector3.right*4;
+                Reset();
+                Graphics.CopyTexture(wall,p.ObstacleHeightRT);
+                for(int j=0;j<16;j++)
+                {
+                    cube.transform.position-=Vector3.right*.125f;
+                    Step();
+                }
+                Step(12);
+                blocked=Read(p.StateRT);
+                Check(blocked.Where((_,i)=>i%4==0 && (i/4)%n<=n/2+1).All(x=>x==0),
+                    "Moving pile leaked through a solid column");
             }
             finally { Object.DestroyImmediate(wall); }
             var oldRT=p.DisplacementRT;
@@ -285,6 +298,49 @@ public class Script
             report.Add($"Uniform Mesh wake low/high={wake[trail]:F3}/{wake[trail+1]:F3}, rim={rim:F3}, changed green >5={pixelsChanged}");
             Check(Input()[trail+2]==0 && wake[trail]<-.4f && wake[trail+1]<-.2f && rim>.05f && pixelsChanged>1000,
                 "Expected visible clearing outside the body and a denser edge");
+            // Follow excess in world space after the body stops. A bright
+            // border tied to the footprint cannot pass this check.
+            (float amount,float distance) Front(int sign)
+            {
+                float mass=0, moment=0;
+                var field=Read(p.StateRT);
+                for(int z=-6;z<6;z++)
+                for(int x=-14;x<14;x++)
+                {
+                    float d=sign*(contact.x+(x+.5f)*.5f-cube.transform.position.x);
+                    if(d<.75f) continue;
+                    float excess=Mathf.Max(0,field[mid+((z-4)*n-14+x)*4]);
+                    mass+=excess;
+                    moment+=excess*d;
+                }
+                return (mass,moment/Mathf.Max(mass,1e-5f));
+            }
+            foreach(int sign in new[]{1,-1})
+            {
+                if(sign<0)
+                {
+                    cube.transform.position=contact+Vector3.right*3;
+                    Reset();
+                    for(int j=0;j<30;j++)
+                    {
+                        cube.transform.position-=Vector3.right*.125f;
+                        Step();
+                    }
+                }
+                var start=Front(sign);
+                var rear=Front(-sign);
+                Step(15);
+                Still(Input());
+                var end=Front(sign);
+                report.Add($"X{sign:+0;-0} front/rear={start.amount:F3}/{rear.amount:F3}, after stop={end.amount:F3}, distance {start.distance:F3} -> {end.distance:F3} m");
+                Check(start.amount>1 && start.amount>rear.amount && end.amount>.25f &&
+                    end.distance>start.distance+.4f,"No directional pile continuing past stop");
+                Step(90);
+                float remaining=Front(sign).amount;
+                report.Add($"Front after 3 further seconds at rest={remaining:F4}");
+                Check(remaining<end.amount*.05f,"Stationary body accumulated a pile");
+            }
+            Sweep(1,"beforeLift");
             cube.transform.position+=Vector3.up*5;
             Step(90);
             float residual=Peak(Read(p.StateRT),0);

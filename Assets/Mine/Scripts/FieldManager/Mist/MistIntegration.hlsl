@@ -116,7 +116,11 @@ VolumeSample Mist_SampleLocalDensity(float3 p, VolumeSpace space, VolumeSampling
     #endif
     // Relative wake density follows the local texture and height profile, including light rays.
     float delta = noise * decay * lerp(state.r, state.g, saturate(relativeHeight));
-    return Volume_ShapeSample(noise, decay, delta, relativeHeight, shape.threshold, cutoff * value.edgeFade);
+    value = Volume_ShapeSample(noise, decay, delta, relativeHeight, shape.threshold, cutoff * value.edgeFade);
+    // A moving pile also increases optical thickness where the shape has
+    // saturated. Apply the same bounded response to eye and light samples.
+    value.density *= 1.0 + 4.0 * saturate(2.0 * state.r);
+    return value;
 }
 
 // ════════════════════════════════════════════════════════════

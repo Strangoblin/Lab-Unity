@@ -12,6 +12,7 @@
 #pragma kernel SolvePressure
 #pragma kernel ProjectVelocity
 #pragma kernel AdvectDisplacement
+#pragma kernel ComputeWakeFlux
 #pragma kernel AdvectWake
 #pragma kernel ClearWake
 
@@ -148,7 +149,10 @@ float2 Mist_BodyDrag(int2 c, float2 relativeFlow)
     float2 weights = float2(east.b, north.b);
     float2 mass = cell.b + weights;
     float2 speed = (cell.rg * cell.b + float2(east.r,north.g) * weights) / max(mass, 1e-5);
-    float2 coupling = 1.0 - exp(-6.0 * mass * _InteractionGain * _DeltaTime);
+    // Couple the advancing surface more strongly than the trailing face.
+    float2 leading = max(0.0, sign(speed) * (cell.b - weights));
+    float2 coupling = 1.0 - exp(-(6.0 * mass + 36.0 * leading) * _InteractionGain * _DeltaTime);
+    speed *= 1.0 + 1.8 * leading;
     return (speed - (_FlowMotion.xy + relativeFlow)) * coupling;
 }
 
@@ -466,6 +470,71 @@ void ClearWake(uint3 id : SV_DispatchThreadID)
     _StateNext[id.xy] = float4(0, 0, _StatePrev[id.xy].ba);
 }
 
+// Temporary outward transfers (west, south, east, north) in fractions of
+// one resting column per tick. The receiver reads exactly what the donor sent.
+RWTexture2D<float4> _WakeFluxOut;
+Texture2D<float4> _WakeFlux;
+Texture2D<float2> _DriftPrev;
+RWTexture2D<float2> _DriftNext;
+int2 _DriftShift;
+
+float4 Mist_WakeOpen(int2 c)
+{
+    float4 open = float4(Mist_IncomingOpen(c), _Divergence[c].gb);
+    if (c.x == 0) open.x = 0;
+    if (c.y == 0) open.y = 0;
+    if (c.x == _Resolution-1) open.z = 0;
+    if (c.y == _Resolution-1) open.w = 0;
+    return open;
+}
+
+float4 Mist_WakeCourant(int2 c, float4 open)
+{
+    float4 speed = float4(_VelocityPrev[max(c - int2(1,0), 0)].x,
+                          _VelocityPrev[max(c - int2(0,1), 0)].y, _VelocityPrev[c]);
+    speed += _FlowMotion.xyxy * open;
+    return float4(-speed.xy, speed.zw) * sign(open) * _DeltaTime / _FlowGrid.zwzw;
+}
+
+[numthreads(8, 8, 1)]
+void ComputeWakeFlux(uint3 id : SV_DispatchThreadID)
+{
+    int2 c = int2(id.xy);
+    if (any(c >= _Resolution)) return;
+    float4 body = _MistInteraction[c];
+    float density = _StatePrev[c].r;
+    float pile = max(density, 0.0);
+    // Only newly occupied volume can expel fresh fog. A body at rest must
+    // not keep converting the recovery term into new mass.
+    float swept = saturate(body.a * _DeltaTime * _InteractionGain);
+    float removed = min(1.65 * swept, saturate(1.0 + density));
+    if (removed + pile <= 0.0)
+    {
+        _DriftNext[c] = 0;
+        _WakeFluxOut[c] = 0;
+        return;
+    }
+
+    float4 open = Mist_WakeOpen(c);
+    int2 src = c + _DriftShift;
+    float2 drift = all(src >= 0) && all(src < _Resolution) ? _DriftPrev[src] : 0.0;
+    // Detached fog loses its extra velocity to the projected flow over time.
+    drift *= exp(-1.65 * _DeltaTime);
+    if (swept > 0.0) drift = body.rg * min(1.0, _InteractionGain);
+    _DriftNext[c] = drift;
+    float4 travel = Mist_WakeCourant(c, open) + float4(-drift, drift) * open * _DeltaTime / _FlowGrid.zwzw;
+    float4 flow = max(0.0, travel);
+    flow /= max(1.0, dot(flow, 1.0));
+
+    // The advancing face shovels any pile it overtakes along with the
+    // swept column. Side outlets let a frontal push split around a wall.
+    float4 advance = float4(-body.rg, body.rg);
+    float4 outlets = (max(0.0, advance) + 0.3 * abs(advance.yxwz) + 0.15) * open / _FlowGrid.zwzw;
+    outlets /= max(1e-5, dot(outlets, 1.0));
+    float carried = swept > 0.0 ? pile : 0.0;
+    _WakeFluxOut[c] = (pile - carried) * flow + (removed + carried) * outlets;
+}
+
 [numthreads(8, 8, 1)]
 void AdvectWake(uint3 id : SV_DispatchThreadID)
 {
@@ -475,6 +544,7 @@ void AdvectWake(uint3 id : SV_DispatchThreadID)
     float4 cell = _Divergence[c];
     if (cell.a <= 0)
     {
+        _DriftNext[c] = 0;
         _StateNext[c] = float4(0, 0, state.ba);
         return;
     }
@@ -483,38 +553,41 @@ void AdvectWake(uint3 id : SV_DispatchThreadID)
     int2 s = max(c - int2(0, 1), 0);
     int2 e = min(c + int2(1, 0), _Resolution - 1);
     int2 n = min(c + int2(0, 1), _Resolution - 1);
-    float2 west = _StatePrev[w].rg, south = _StatePrev[s].rg;
-    float2 east = _StatePrev[e].rg, north = _StatePrev[n].rg;
-    float4 open = float4(Mist_IncomingOpen(c), cell.gb);
+    float4 open = Mist_WakeOpen(c);
+    float4 incoming = float4(_WakeFlux[w].z, _WakeFlux[s].w, _WakeFlux[e].x, _WakeFlux[n].y) * sign(open);
+    float outgoing = dot(_WakeFlux[c], 1.0);
+    float transfer = dot(incoming, 1.0) - outgoing;
 
-    // Upwind gather through open faces only. Limit the total to one cell per
-    // step so a fast sweep cannot overshoot or pull history through a wall.
-    float4 speed = float4(_VelocityPrev[w].x, _VelocityPrev[s].y, _VelocityPrev[c])
-                 + _FlowMotion.xyxy * open;
-    float4 weights = max(0.0, float4(speed.xy, -speed.zw)) * _DeltaTime / _FlowGrid.zwzw;
+    // The deficit is a passive tracer. The positive pile already travelled
+    // with the flux above and must not be advected a second time.
+    float2 west = min(_StatePrev[w].rg, 0.0), south = min(_StatePrev[s].rg, 0.0);
+    float2 east = min(_StatePrev[e].rg, 0.0), north = min(_StatePrev[n].rg, 0.0);
+    // Moving solid volume is not a source of clear air for the bow.
+    float4 occupied = float4(_MistInteraction[w].b, _MistInteraction[s].b,
+                             _MistInteraction[e].b, _MistInteraction[n].b);
+    float4 weights = max(0.0, -Mist_WakeCourant(c, open)) * saturate(1.0 - 2.0 * occupied);
+    weights *= 0.35;
     weights /= max(1.0, dot(weights, 1.0));
-    float2 history = state.rg + (west - state.rg) * weights.x + (south - state.rg) * weights.y
-                              + (east - state.rg) * weights.z + (north - state.rg) * weights.w;
-    // Keep part of the deficit in the swept volume. Otherwise the pressure
-    // inflow behind a moving body refills the gap in just a few cells.
-    history = lerp(history, min(history, state.rg), 0.78);
-    history *= exp(-_DeltaTime * float2(0.70, 1.10));
+    float2 hole = min(state.rg, 0.0);
+    float2 history = state.rg + (west - hole) * weights.x + (south - hole) * weights.y
+                              + (east - hole) * weights.z + (north - hole) * weights.w;
+    history += transfer;
 
-    // Occupancy sets a bound, never a per-frame source. Spread the opening
-    // beyond the silhouette by a finite world distance, strongest down low.
-    float4 body = _MistInteraction[c];
-    float4 neighbor = saturate(-float4(west.r, south.r, east.r, north.r)) * open;
-    float2 adjacent = max(neighbor.xy, neighbor.zw);
-    float2 reach = adjacent - _FlowGrid.zw * (0.78 * rsqrt(_InteractionGain));
-    float footprint = saturate(1.65 * body.b * _InteractionGain);
+    float4 neighbor = -float4(west.r, south.r, east.r, north.r) * open;
+    float2 reach = max(neighbor.xy, neighbor.zw) - _FlowGrid.zw * (1.3 * rsqrt(_InteractionGain));
+    float footprint = saturate(1.65 * _MistInteraction[c].b * _InteractionGain);
     float gap = max(footprint, max(reach.x, reach.y));
-
-    // Moving flow piles up the outer edge, but cannot erase a deep trail.
-    float motion = saturate(length(speed) * _InteractionGain);
-    float crest = 0.55 * motion * smoothstep(0.04, 0.4, max(adjacent.x, adjacent.y));
-    crest *= 1.0 - smoothstep(0.0, 0.25, max(gap, -history.r));
-    if (gap > 0.0)
-        history = min(history, -gap * float2(1.0, 0.88));
-    history = min(history, 0.0) + max(history, crest * float2(0.75, 1.0));
-    _StateNext[c] = float4(history, state.ba);
+    float2 recovered = min(history, 0.0) * exp(-_DeltaTime * float2(0.65, 1.0));
+    // A single column of excess is shared by both layers. Only deficits
+    // recover at different heights; keep no stationary high-layer surplus.
+    float settled = min(history.r, 2.5) * exp(-_DeltaTime * 0.95);
+    float2 result = settled > 0.0 ? settled.xx : recovered;
+    if (footprint > 0 || (gap > 0 && result.r <= 0))
+        result = min(result, -gap * float2(1.0, 0.88));
+    // Merge incoming momentum with the part that stayed. Opposite pushes cancel.
+    float stay = max(0.0, state.r - outgoing);
+    float2 momentum = stay * _DriftPrev[c] + incoming.x * _DriftPrev[w] + incoming.y * _DriftPrev[s]
+                    + incoming.z * _DriftPrev[e] + incoming.w * _DriftPrev[n];
+    _DriftNext[c] = result.r > 0 ? momentum / max(stay + dot(incoming, 1.0), 1e-5) : 0;
+    _StateNext[c] = float4(result, state.ba);
 }
