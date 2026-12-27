@@ -116,18 +116,6 @@ int Mist_StepCount(float span)
 }
 
 // ════════════════════════════════════════════════════════════
-//  Mist_RayJitter — midpoint for fine strata, decorrelate undersampled silhouettes.
-// ════════════════════════════════════════════════════════════
-float Mist_RayJitter(float2 screenUV, float stride, int steps, float height, float frequency)
-{
-    // Compare the stride with both the vertical profile and 1/40 of a texture cycle.
-    float footprint = stride * max(rcp(height), 40.0 * frequency);
-    float coarse = smoothstep(0.5, 1.8, footprint);
-    float sparse = (1.0 - smoothstep(6.0, 12.0, (float)steps)) * smoothstep(0.1, 0.6, footprint);
-    return lerp(0.5, Hash_Sine21(screenUV), max(coarse, sparse));
-}
-
-// ════════════════════════════════════════════════════════════
 //  Mist_IntegrateRay — analytic outer segments and a ground-aware local march
 // ════════════════════════════════════════════════════════════
 float4 Mist_IntegrateRay(float3 rayOrigin, float3 rayDir, float sceneDist, float2 screenUV)
@@ -179,17 +167,15 @@ float4 Mist_IntegrateRay(float3 rayOrigin, float3 rayDir, float sceneDist, float
 
     // The shell allocates its full step budget to the visible segment.
     VolumeMarch march;
-    float jitter = Mist_RayJitter(screenUV, (interval.y - interval.x) / steps, steps, size.y, shape.frequency);
-    if (Volume_BeginMarch(interval, ray.distanceRange, steps, jitter, march))
+    if (Volume_BeginAdaptiveMarch(interval, ray.distanceRange, steps, screenUV, space.size.y, shape.frequency, march))
     {
         [loop]
         for (int i = 0; i < march.stepCount; ++i)
         {
-            float t, remaining;
-            if (!Volume_TakeStep(march, result.transmittance, 0.01, t, remaining)) break;
-            // Full detail through 0.4 texture cycles, then fade one octave per distance doubling.
-            // Use the same footprint for the eye and its light probe, independent of the shell exit.
-            float lod = max(1.0, 4.0 - log2(max(1.0, t * shape.frequency * 2.5)));
+            float2 segment;
+            float t;
+            if (!Volume_TakeStep(march, i, result.transmittance, 0.01, segment, t)) break;
+            float lod = Volume_DistanceLOD(t, shape.frequency);
             float3 p = RayStep_Position(ray, t);
             VolumeSample local = Mist_SampleLocalDensity(p, space, shape, lod);
             float probeDensity = 0.0;
@@ -198,9 +184,8 @@ float4 Mist_IntegrateRay(float3 rayOrigin, float3 rayDir, float sceneDist, float
                 probeDensity = Mist_SampleLocalDensity(p + source.probeOffsetOS, space, shape, lod).density;
 
             // The global layer contributes its exact optical depth across this stratum.
-            float start = interval.x + i * march.stride;
-            float outer = Mist_GlobalDepth(world, globalHit, float2(start, start + march.stride));
-            Volume_IntegrateSample(result, lighting, source, local, probeDensity, march.stride, globalColor, outer);
+            float outer = Mist_GlobalDepth(world, globalHit, segment);
+            Volume_IntegrateSample(result, lighting, source, local, probeDensity, segment.y - segment.x, globalColor, outer);
         }
     }
 

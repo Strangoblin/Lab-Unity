@@ -47,17 +47,26 @@ float Volume_EdgeWeight(float3 uvw, int mode, float fade)
 }
 
 // ════════════════════════════════════════════════════════════
+//  Volume_DistanceLOD — 0.4 个纹理周期内保留全细节，距离翻倍渐隐一层，远处保留首层细节
+// ════════════════════════════════════════════════════════════
+float Volume_DistanceLOD(float distance, float frequency)
+{
+    return max(1.0, 4.0 - log2(max(1.0, distance * abs(frequency) * 2.5)));
+}
+
+// ════════════════════════════════════════════════════════════
 //  Volume_TextureDensity — 一次基频采样，按 LOD 最多追加四次倍频采样
 // ════════════════════════════════════════════════════════════
-float Volume_TextureDensity(TEXTURE2D_PARAM(tex, samp), float2 positionOS, VolumeSamplingParams shape, float lod,
-    out float weightSum)
+float Volume_TextureDensity(TEXTURE2D_PARAM(tex, samp), float2 positionOS, VolumeSamplingParams shape, float lod)
 {
     float2 uv = positionOS * shape.frequency;
     float low = SAMPLE_TEXTURE2D_LOD(tex, samp, uv + shape.scrollA.xy, 0).r;
+    if (shape.tapCount <= 1 || shape.detailBias <= -1.0)
+        return low;
     float octaves = clamp(min(lod, (float)(shape.tapCount - 1)), 0.0, 4.0);
-    float detail = 0.0;
+    float difference = 0.0;
     float weight = 0.5;
-    weightSum = 1.0;
+    float detailWeight = 0.0;
     static const float ratios[4] = {2.02, 2.23, 2.41, 2.62};
     [unroll]
     for (int i = 0; i < 4; ++i)
@@ -69,30 +78,17 @@ float Volume_TextureDensity(TEXTURE2D_PARAM(tex, samp), float2 positionOS, Volum
             float2 phase = i == 0 ? shape.scrollA.zw : (i == 1 ? shape.scrollB.xy : (i == 2 ? shape.scrollB.zw : shape.scrollC));
             // Only the finest active octave can be fractional. No second LOD lookup.
             float activeWeight = weight * saturate(octaves - i);
-            detail += activeWeight * SAMPLE_TEXTURE2D_LOD(tex, samp, uv + phase, 0).r;
-            weightSum += activeWeight;
+            float high = SAMPLE_TEXTURE2D_LOD(tex, samp, uv + phase, 0).r;
+            difference += activeWeight * (high - low);
+            detailWeight += activeWeight;
             weight *= 0.5;
         }
     }
     // Transfer weight between base and detail without changing the total at this LOD.
     // The first detail tap weighs 0.5. Below that, fade back to the base as it disappears.
-    float detailWeight = weightSum - 1.0;
     float gain = 1.0 + min(shape.detailBias, 0.0) + max(shape.detailBias, 0.0) / max(detailWeight, 0.5);
-    float mixed = low * max(0.0, weightSum - gain * detailWeight) + detail * gain;
-    // Retain SSC's original scale at every integer LOD, including a single base tap.
-    float scale = 1.0 - 0.5 * saturate(octaves);
-    weightSum *= scale;
-    return mixed * scale;
-}
-
-// ════════════════════════════════════════════════════════════
-//  Volume_TextureDensity — 归一化频段权重，避免 LOD 或 tap 数改变均匀介质的密度
-// ════════════════════════════════════════════════════════════
-float Volume_TextureDensity(TEXTURE2D_PARAM(tex, samp), float2 positionOS, VolumeSamplingParams shape, float lod)
-{
-    float weightSum;
-    float density = Volume_TextureDensity(TEXTURE2D_ARGS(tex, samp), positionOS, shape, lod, weightSum);
-    return density / weightSum;
+    // Accumulate differences so a uniform texture remains exact even at fractional LOD.
+    return low + difference * (gain / (1.0 + detailWeight));
 }
 
 // ════════════════════════════════════════════════════════════

@@ -226,16 +226,17 @@ Shader "PostProcess/SSC"
     // ════════════════════════════════════════════════════════════
     //  SSC_MarchLayer — 绑定当前层的循环纹理，传递前层的散射和透射率
     // ════════════════════════════════════════════════════════════
-    void SSC_MarchLayer(SSCLayer layer, bool second, Light sun, float jitter, inout VolumeResult result)
+    void SSC_MarchLayer(SSCLayer layer, bool second, Light sun, float2 screenUV, inout VolumeResult result)
     {
         if (layer.entry == 1e30 || result.transmittance <= 0.0)
             return;
 
+        VolumeSamplingParams shape = SSC_Shape(second);
         VolumeMarch march;
-        if (!Volume_BeginMarch(layer.interval, layer.rayOS.distanceRange, _Count, jitter, march))
+        if (!Volume_BeginAdaptiveMarch(layer.interval, layer.rayOS.distanceRange, _Count, screenUV,
+            layer.size.y, shape.frequency, march))
             return;
 
-        VolumeSamplingParams shape = SSC_Shape(second);
         VolumeLightingParams lighting = SSC_Lighting(second);
         VolumeLight source = Volume_PrepareLight(lighting, layer.rayOS.direction, sun.direction,
             sun.color, unity_AmbientGround.rgb, unity_AmbientSky.rgb);
@@ -251,7 +252,7 @@ Shader "PostProcess/SSC"
     // ════════════════════════════════════════════════════════════
     //  IntegrateCloud — 按最近入口排序，SSC 对外输出预乘颜色与覆盖率
     // ════════════════════════════════════════════════════════════
-    float4 IntegrateCloud(RayStepRay ray, float jitter)
+    float4 IntegrateCloud(RayStepRay ray, float2 screenUV)
     {
         Light sun = GetMainLight();
         VolumeResult result = Volume_Empty();
@@ -262,9 +263,9 @@ Shader "PostProcess/SSC"
             second = SSC_Layer(ray, _CloudAnchors.zw, _Cloud2ParamA.w, _Cloud2ParamB.xyz);
 
         bool secondNearer = hasSecond && second.entry < first.entry;
-        if (secondNearer) SSC_MarchLayer(second, true, sun, jitter, result);
-        SSC_MarchLayer(first, false, sun, jitter, result);
-        if (hasSecond && !secondNearer) SSC_MarchLayer(second, true, sun, jitter, result);
+        if (secondNearer) SSC_MarchLayer(second, true, sun, screenUV, result);
+        SSC_MarchLayer(first, false, sun, screenUV, result);
+        if (hasSecond && !secondNearer) SSC_MarchLayer(second, true, sun, screenUV, result);
         return float4(result.radiance, saturate(1.0 - result.transmittance));
     }
 
@@ -278,7 +279,7 @@ Shader "PostProcess/SSC"
         {
             return 0.0;
         }
-        return IntegrateCloud(ray.world, Hash_Sine21(uv));
+        return IntegrateCloud(ray.world, uv);
     }
 
     half4 Frag_SSC(Varyings input) : SV_Target

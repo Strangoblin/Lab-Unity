@@ -28,7 +28,7 @@ public class Script
             throw new Exception("Incorrect fluidity or sparsity packing.");
         // Box / ground mapping, shape, scattering, then a white homogeneous slab at different budgets.
         int[] steps = {1,2,3,4,7,8,13,32,37,48,64,96,128,256};
-        const int cases = 13;
+        const int cases = 18;
         int width = cases + steps.Length;
         string source = @"Shader ""Hidden/SSC/VolumeContract"" {
 SubShader { Pass {
@@ -86,20 +86,20 @@ float4 Frag(float4 px : SV_POSITION) : SV_Target
         float4 sums;
         for (int j = 0; j < 4; j++)
         {
-            float w;
-            float n = Volume_TextureDensity(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),local.xz,shape,j+1,w);
-            sums[j] = n / w;
+            sums[j] = Volume_TextureDensity(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),local.xz,shape,j+.37);
         }
         return sums;
     }
     if (px.x >= 7 && px.x < 8)
     {
-        float w;
-        float n = Volume_TextureDensity(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),local.xz,shape,2.5,w);
+        // Black base, white detail. Fractional LOD must survive the path to the texture sampler.
+        shape.scrollA = float4(.75,0,.25,0);
+        float n = Volume_TextureDensity(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),local.xz,shape,2.5);
+        float first = Volume_TextureDensity(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),local.xz,shape,.5);
         shape.tapCount = 2;
-        float cappedWeight;
-        float capped = Volume_TextureDensity(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),local.xz,shape,2.5,cappedWeight);
-        return float4(n,w,n/w,capped);
+        float capped = Volume_TextureDensity(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),local.xz,shape,2.5);
+        shape.tapCount = 1;
+        return float4(n,first,capped,Volume_TextureDensity(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),local.xz,shape,4));
     }
     if (px.x >= 8 && px.x < 9)
     {
@@ -108,13 +108,11 @@ float4 Frag(float4 px : SV_POSITION) : SV_Target
         shape.scrollB = float4(.75,0,.75,0);
         shape.scrollC = float2(.75,0);
         float4 result;
-        float w;
         for (int k = 0; k < 4; k++)
         {
             shape.detailBias = min(1, k - 1);
             if (k == 3) shape.tapCount = 1;
-            float n = Volume_TextureDensity(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),local.xz,shape,2.5,w);
-            result[k] = n / w;
+            result[k] = Volume_TextureDensity(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),local.xz,shape,2.5);
         }
         return result;
     }
@@ -140,12 +138,50 @@ float4 Frag(float4 px : SV_POSITION) : SV_Target
             float3(0,0,1), px.x >= 12 ? log(2.0) : 0);
         return float4(output.radiance, output.transmittance);
     }
+    if (px.x >= 13 && px.x < 14)
+        return float4(Volume_DistanceLOD(16,.025), Volume_DistanceLOD(16*sqrt(2.0),.025),
+            Volume_DistanceLOD(32,.025), Volume_DistanceLOD(256,.025));
+    if (px.x >= 14 && px.x < 15)
+    {
+        // Hash at zero is zero. A short stride converges to the midpoint.
+        return float4(Volume_AdaptiveJitter(0,.1,21,1,.025), Volume_AdaptiveJitter(0,2,21,1,.025),
+            Volume_AdaptiveJitter(0,.35,4,1,.025), Volume_AdaptiveJitter(0,.35,21,1,.025));
+    }
+    if (px.x >= 15 && px.x < 16)
+    {
+        VolumeMarch clipped;
+        if (!Volume_BeginMarch(float2(0,8), float2(1,3.5), 4, .75, clipped)) return -1;
+        float2 seg;
+        float t;
+        if (!Volume_TakeStep(clipped,1,1,0,seg,t)) return -1;
+        float4 result = float4(seg, t, seg.y - seg.x);
+        if (Volume_TakeStep(clipped,2,1,0,seg,t) || Volume_TakeStep(clipped,0,.01,.01,seg,t)) return -1;
+        return result;
+    }
+    if (px.x >= 16 && px.x < 17)
+    {
+        VolumeMarch thin;
+        if (Volume_BeginMarch(float2(0,8), float2(0,.125), 0, .9, thin)) return -1;
+        if (!Volume_BeginAdaptiveMarch(float2(0,8), float2(0,.125), 1, 0, 10, 0, thin)) return -1;
+        float2 seg;
+        float t;
+        if (!Volume_TakeStep(thin,0,1,0,seg,t)) return -1;
+        return float4(seg, t, thin.jitter);
+    }
+    if (px.x >= 17 && px.x < 18)
+    {
+        shape.scrollA = float4(.25,0,.75,0);
+        shape.scrollB = float4(.75,0,.75,0);
+        shape.scrollC = float2(.75,0);
+        VolumeSample value = Volume_Sample(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),0,.5,shape,2.5);
+        return float4(value.density, value.height01, value.edgeFade, Volume_HeightDecay(10,0));
+    }
     if (px.x >= " + cases + @")
     {
         static const int counts[" + steps.Length + @"] = {" + string.Join(",", steps) + @"};
         int count = counts[(int)px.x-" + cases + @"];
         VolumeMarch march;
-        if (!Volume_BeginMarch(float2(0,1), float2(0,1), count, 0, march)) return -1;
+        if (!Volume_BeginMarch(float2(0,1), float2(0,1), count, .875, march)) return -1;
         ray.origin = 0.0;
         ray.direction = float3(1,0,0);
         shape.tapCount = 1;
@@ -156,7 +192,10 @@ float4 Frag(float4 px : SV_POSITION) : SV_Target
         VolumeLight source = Volume_PrepareLight(lighting,ray.direction,ray.direction,0.0,1.0,1.0);
         VolumeResult output = Volume_Empty();
         Volume_March(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),ray,space.size,march,shape,lighting,source,0.0,output);
-        return float4(output.radiance.r,output.transmittance,Volume_BandEnd(count,4),Volume_BandEnd(count,1));
+        float2 last;
+        float t;
+        if (!Volume_TakeStep(march,count-1,1,0,last,t)) return -1;
+        return float4(output.radiance.r, output.transmittance, last.y, t);
     }
     if (px.x < 1) return float4(Volume_UVW(local,space.size), hit.x);
     return float4(Volume_GroundUVW(local,space.size,-1), hit.y);
@@ -189,13 +228,15 @@ ENDHLSL
                 new Color(.75f,.75f,.75f,2), new Color(.75f,.5f,.75f,18),
                 new Color(.5f,1,0,1), new Color(1,1,1,.5f),
                 new Color(.0625f,.0625f,.0625f,1.5f), new Color(.5f,0,.25f,.25f), Color.white,
-                new Color(.90625f,.90625f,1f,.75f), new Color(1f,16f/29f,0f,1f),
+                new Color(13f/29f,.2f,1f/3f,0), new Color(1f,16f/29f,0f,1f),
                 new Color(.0625f,0,.25f,0), new Color(.09375f,0,0,.25f),
-                new Color(.0625f,0,0,.5f), new Color(.046875f,0,.375f,.25f)
+                new Color(.0625f,0,0,.5f), new Color(.046875f,0,.375f,.25f),
+                new Color(4,3.5f,3,1), new Color(.5f,0,.25f,.5f), new Color(3,3.5f,3.375f,.5f),
+                new Color(0,.125f,.0625f,.5f), new Color(16f/29f,.5f,1,1)
             };
             float transmission = Mathf.Exp(-1f);
             foreach (int n in steps)
-                expected.Add(new Color(1f - transmission, transmission, n, Mathf.Ceil(n / 4f)));
+                expected.Add(new Color(1f - transmission, transmission, 1, 1f - .125f / n));
             for (int i=0;i<expected.Count;i++)
             {
                 for (int j=0;j<4;j++)

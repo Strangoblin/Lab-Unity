@@ -8,10 +8,10 @@
 struct VolumeMarch
 {
     int stepCount;
-    float distance;
+    float start;
     float stride;
     float stop;
-    float gridEnd;
+    float jitter;
 };
 
 // ════════════════════════════════════════════════════════════
@@ -20,37 +20,51 @@ struct VolumeMarch
 bool Volume_BeginMarch(float2 interval, float2 visibleRange, int steps, float jitter, out VolumeMarch march)
 {
     march = (VolumeMarch)0;
-    float start = max(interval.x, visibleRange.x);
+    march.start = max(interval.x, visibleRange.x);
     march.stop = min(interval.y, visibleRange.y);
-    if (steps <= 0 || march.stop <= start)
+    if (steps <= 0 || march.stop <= march.start)
         return false;
     march.stepCount = steps;
     march.stride = (interval.y - interval.x) / steps;
-    march.gridEnd = interval.y;
-    march.distance = start + saturate(jitter) * march.stride;
-    return march.distance < march.stop;
-}
-
-// ════════════════════════════════════════════════════════════
-//  Volume_BandEnd — 四段累计上界 ceil(count * band / 4)，最后一段正好结束在 count
-// ════════════════════════════════════════════════════════════
-int Volume_BandEnd(int count, int band)
-{
-    return (count / 4) * band + ((count % 4) * band + 3) / 4;
-}
-
-// ════════════════════════════════════════════════════════════
-//  Volume_TakeStep — 共享采样网格，调用方决定密度映射和积分权重
-// ════════════════════════════════════════════════════════════
-bool Volume_TakeStep(inout VolumeMarch march, float transmittance, float earlyExit,
-    out float distance, out float stepLength)
-{
-    distance = march.distance;
-    stepLength = min(march.stride, march.gridEnd - distance);
-    if (distance >= march.stop || transmittance <= earlyExit)
-        return false;
-    march.distance += stepLength;
+    march.jitter = saturate(jitter);
     return true;
+}
+
+// ════════════════════════════════════════════════════════════
+//  Volume_AdaptiveJitter — 短步采中心，长步或低预算逐渐引入屏幕 Hash 抑制条带
+// ════════════════════════════════════════════════════════════
+float Volume_AdaptiveJitter(float2 screenUV, float stride, int steps, float height, float frequency)
+{
+    // Compare the stride with the vertical profile and 1/40 of a texture cycle.
+    float footprint = stride * max(rcp(max(height, 1e-5)), 40.0 * abs(frequency));
+    float coarse = smoothstep(0.5, 1.8, footprint);
+    float sparse = (1.0 - smoothstep(6.0, 12.0, (float)steps)) * smoothstep(0.1, 0.6, footprint);
+    return lerp(0.5, Hash_Sine21(screenUV), max(coarse, sparse));
+}
+
+// ════════════════════════════════════════════════════════════
+//  Volume_BeginAdaptiveMarch — 由每层实际步长、层高和频率确定采样偏移
+// ════════════════════════════════════════════════════════════
+bool Volume_BeginAdaptiveMarch(float2 interval, float2 visibleRange, int steps, float2 screenUV,
+    float height, float frequency, out VolumeMarch march)
+{
+    if (!Volume_BeginMarch(interval, visibleRange, steps, 0.5, march))
+        return false;
+    float stride = min(march.stride, march.stop - march.start);
+    march.jitter = Volume_AdaptiveJitter(screenUV, stride, steps, height, frequency);
+    return true;
+}
+
+// ════════════════════════════════════════════════════════════
+//  Volume_TakeStep — 先裁剪本步积分区间，再在区间内抖动。索引定位避免累计漂移。
+// ════════════════════════════════════════════════════════════
+bool Volume_TakeStep(VolumeMarch march, int index, float transmittance, float earlyExit,
+    out float2 segment, out float distance)
+{
+    segment.x = march.start + index * march.stride;
+    segment.y = index + 1 == march.stepCount ? march.stop : min(march.stop, march.start + (index + 1) * march.stride);
+    distance = lerp(segment.x, segment.y, march.jitter);
+    return segment.y > segment.x && transmittance > earlyExit;
 }
 
 // ════════════════════════════════════════════════════════════
@@ -60,28 +74,23 @@ void Volume_March(TEXTURE2D_PARAM(tex, samp), RayStepRay rayOS, float3 size, Vol
     VolumeSamplingParams shape, VolumeLightingParams lighting, VolumeLight source,
     float earlyExit, inout VolumeResult result)
 {
-    int index = 0;
-    [unroll]
-    for (int band = 1; band <= 4; ++band)
+    [loop]
+    for (int i = 0; i < march.stepCount; ++i)
     {
-        int end = Volume_BandEnd(march.stepCount, band);
-        int lod = 5 - band;
-        [loop]
-        for (; index < end; ++index)
-        {
-            float distance, stepLength;
-            if (!Volume_TakeStep(march, result.transmittance, earlyExit, distance, stepLength))
-                return;
+        float2 segment;
+        float distance;
+        if (!Volume_TakeStep(march, i, result.transmittance, earlyExit, segment, distance))
+            break;
 
-            float3 p = RayStep_Position(rayOS, distance);
-            VolumeSample value = Volume_Sample(TEXTURE2D_ARGS(tex, samp), p.xz, Volume_UVW(p, size), shape, lod);
-            [branch]
-            if (value.density > 0.0)
-            {
-                float3 probe = p + source.probeOffsetOS;
-                VolumeSample shadow = Volume_Sample(TEXTURE2D_ARGS(tex, samp), probe.xz, Volume_UVW(probe, size), shape, lod);
-                Volume_IntegrateSample(result, lighting, source, value, shadow.density, stepLength, 0.0, 0.0);
-            }
+        float lod = Volume_DistanceLOD(distance, shape.frequency);
+        float3 p = RayStep_Position(rayOS, distance);
+        VolumeSample value = Volume_Sample(TEXTURE2D_ARGS(tex, samp), p.xz, Volume_UVW(p, size), shape, lod);
+        [branch]
+        if (value.density > 0.0)
+        {
+            float3 probe = p + source.probeOffsetOS;
+            VolumeSample shadow = Volume_Sample(TEXTURE2D_ARGS(tex, samp), probe.xz, Volume_UVW(probe, size), shape, lod);
+            Volume_IntegrateSample(result, lighting, source, value, shadow.density, segment.y - segment.x, 0.0, 0.0);
         }
     }
 }

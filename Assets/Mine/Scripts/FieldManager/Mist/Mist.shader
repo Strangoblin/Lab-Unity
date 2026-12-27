@@ -18,7 +18,6 @@ Shader "Mist/Mist"
     #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-    #include "Assets/Mine/Special/HLSL/MathProcessor/HashFunction.hlsl"
     #include "Assets/Mine/Special/HLSL/VolumeProcessor.hlsl"
     #include "Assets/Mine/Scripts/FieldManager/Mist/MistField.hlsl"
 

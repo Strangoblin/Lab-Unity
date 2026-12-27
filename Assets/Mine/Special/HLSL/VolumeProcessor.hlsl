@@ -6,6 +6,7 @@
 #define VOLUMEPROCESSOR_HLSL_INCLUDED
 
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/VolumeRendering.hlsl"
+#include "Assets/Mine/Special/HLSL/MathProcessor/HashFunction.hlsl"
 #include "Assets/Mine/Special/HLSL/MathProcessor/TransformFunction.hlsl"
 #include "Assets/Mine/Special/HLSL/MathProcessor/SDFFunction.hlsl"
 #include "Assets/Mine/Special/HLSL/RayProcessor/RayStepFunction.hlsl"
