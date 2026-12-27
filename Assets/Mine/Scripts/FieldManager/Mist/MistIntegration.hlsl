@@ -5,31 +5,11 @@
 #define MISTINTEGRATION_HLSL_INCLUDED
 
 // ════════════════════════════════════════════════════════════
-//  Mist_GlobalInterval — finite world-space layer, independent of the local anchor
+//  Mist_GlobalLayer — bind the world-space box and its two inverse-metre coefficients
 // ════════════════════════════════════════════════════════════
-float2 Mist_GlobalInterval(RayStepRay ray)
+VolumeHeightLayer Mist_GlobalLayer(RayStepRay ray)
 {
-    if (_MistGlobalCenter.w <= 0.0) return 0.0;
-    ray.origin -= _MistGlobalCenter.xyz;
-    float2 hit;
-    if (!Volume_BoxInterval(ray, _MistGlobalSize.xyz, hit)) return 0.0;
-    return float2(max(hit.x, ray.distanceRange.x), min(hit.y, ray.distanceRange.y));
-}
-
-// ════════════════════════════════════════════════════════════
-//  Mist_GlobalDepth — exact optical depth of the overlap, including horizontal rays
-// ════════════════════════════════════════════════════════════
-float Mist_GlobalDepth(RayStepRay ray, float2 bounds, float2 segment)
-{
-    float a = max(segment.x, bounds.x);
-    float b = min(segment.y, bounds.y);
-    if (b <= a) return 0.0;
-    float floorY = _MistGlobalCenter.y - 0.5 * _MistGlobalSize.y;
-    float lower = ray.origin.y - floorY + ray.direction.y * (ray.direction.y < 0 ? b : a);
-    float k = _MistGlobalSize.w;
-    float dy = abs(ray.direction.y) * (b - a) * k;
-    float mean = dy < 0.001 ? 1.0 - 0.5 * dy : (1.0 - exp(-dy)) / dy;
-    return _MistGlobalCenter.w * (b - a) * Volume_HeightDecay(lower, k) * mean;
+    return Volume_HeightLayer(ray, _MistGlobalCenter.xyz, _MistGlobalSize.xyz, _MistGlobalCenter.w, _MistGlobalSize.w);
 }
 
 // ════════════════════════════════════════════════════════════
@@ -90,16 +70,13 @@ bool Mist_Interval(RayStepRay ray, VolumeSpace space, float2 screenUV, out float
     #if defined(MIST_MESH)
         uint2 pixelCoord = (uint2)floor(screenUV * _MistBufferSize.xy);
         float3 shell = LOAD_TEXTURE2D_X(_MistShellBounds, pixelCoord).rgb;
-        // A back face before the first front face means the camera starts inside.
-        interval.x = shell.r > shell.b ? rcp(max(shell.r, 1e-6)) - 1.0 : 0.0;
-        interval.y = shell.g;
+        interval = Volume_ShellInterval(shell);
         float2 limits = _MistFieldVerticalBounds.xy - space.anchorWS.y;
         if (!RayStep_ClipInterval(ray.origin.y, ray.direction.y, limits, interval)) return false;
     #else
         if (!Volume_BoxInterval(ray, space.size, interval)) return false;
     #endif
-    interval.x = max(interval.x, ray.distanceRange.x);
-    interval.y = min(interval.y, ray.distanceRange.y);
+    interval = Volume_Overlap(interval, ray.distanceRange);
     return interval.y > interval.x;
 }
 
@@ -118,7 +95,7 @@ int Mist_StepCount(float span)
 // ════════════════════════════════════════════════════════════
 //  Mist_IntegrateRay — analytic outer segments and a ground-aware local march
 // ════════════════════════════════════════════════════════════
-float4 Mist_IntegrateRay(float3 rayOrigin, float3 rayDir, float sceneDist, float2 screenUV)
+float4 Mist_IntegrateRay(RayStepRay world, float2 screenUV)
 {
     Light sun = GetMainLight();
     float3 globalColor = _MistGlobalColor.rgb;
@@ -129,11 +106,7 @@ float4 Mist_IntegrateRay(float3 rayOrigin, float3 rayDir, float sceneDist, float
         size.y = _MistFieldHeightParams.z;
     #endif
     VolumeSpace space = Volume_CreateSpace(_MistFieldDomainParams.xyz, size, float4(0,0,0,1));
-    RayStepRay world;
-    world.origin = rayOrigin;
-    world.direction = rayDir;
-    world.distanceRange = float2(0.0, sceneDist);
-    float2 globalHit = Mist_GlobalInterval(world);
+    VolumeHeightLayer globalLayer = Mist_GlobalLayer(world);
     RayStepRay ray = Volume_LocalRay(space, world);
     float2 interval;
     bool hit = Mist_Interval(ray, space, screenUV, interval);
@@ -141,7 +114,7 @@ float4 Mist_IntegrateRay(float3 rayOrigin, float3 rayDir, float sceneDist, float
     if (!hit || _MistFieldValid <= 0.5)
     {
         if (heatmap) return float4(0, 0, 0, 1);
-        Volume_IntegrateStep(result, globalColor, Mist_GlobalDepth(world, globalHit, world.distanceRange));
+        Volume_IntegrateStep(result, globalColor, Volume_HeightOpticalDepth(world, globalLayer, world.distanceRange));
         return float4(result.radiance, result.transmittance);
     }
 
@@ -152,7 +125,7 @@ float4 Mist_IntegrateRay(float3 rayOrigin, float3 rayDir, float sceneDist, float
         return float4(ratio, 1.0 - ratio, saturate((steps - 12) / 52.0), 1.0);
     }
 
-    Volume_IntegrateStep(result, globalColor, Mist_GlobalDepth(world, globalHit, float2(0, interval.x)));
+    Volume_IntegrateStep(result, globalColor, Volume_HeightOpticalDepth(world, globalLayer, float2(world.distanceRange.x, interval.x)));
     VolumeSamplingParams shape = (VolumeSamplingParams)0;
     shape.frequency = _MistNoiseParams.x;
     shape.threshold = _MistNoiseParams.y;
@@ -184,13 +157,13 @@ float4 Mist_IntegrateRay(float3 rayOrigin, float3 rayDir, float sceneDist, float
                 probeDensity = Mist_SampleLocalDensity(p + source.probeOffsetOS, space, shape, lod).density;
 
             // The global layer contributes its exact optical depth across this stratum.
-            float outer = Mist_GlobalDepth(world, globalHit, segment);
+            float outer = Volume_HeightOpticalDepth(world, globalLayer, segment);
             Volume_IntegrateSample(result, lighting, source, local, probeDensity, segment.y - segment.x, globalColor, outer);
         }
     }
 
-    if (result.transmittance > 0.01 && sceneDist > interval.y)
-        Volume_IntegrateStep(result, globalColor, Mist_GlobalDepth(world, globalHit, float2(interval.y, sceneDist)));
+    if (result.transmittance > 0.01 && world.distanceRange.y > interval.y)
+        Volume_IntegrateStep(result, globalColor, Volume_HeightOpticalDepth(world, globalLayer, float2(interval.y, world.distanceRange.y)));
     return float4(result.radiance, result.transmittance);
 }
 

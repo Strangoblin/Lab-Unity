@@ -4,8 +4,12 @@
 
 ## 空间与射线
 
+- `Volume_IsSkyDepth` 用调用方提供的容差判断远平面。`Volume_WorldPosition` 由屏幕 UV、设备深度、远平面内缩量和逆 VP 矩阵重建位置。深度由调用方采样，内缩量以设备深度计，传 0 保持原值。
+- `Volume_PerspectiveRay` 从透视相机位置指向重建点。输出单位方向和以米计的 [0, 场景距离]。无效长度返回 false。正交相机需要另行构造逐像素起点。
 - `Volume_CreateSpace` 接收世界空间中心、XYZ 完整尺寸（米）和局部到世界的单位四元数。中心对应 UVW 的 (0.5, 0.5, 0.5)。`Volume_LocalRay` 只对射线做刚性变换，方向应归一化。
 - `Volume_BoxInterval` 返回原始近远距离。相机在盒内时保留负的近点。将原始区间与可见区间分别传给 `Volume_BeginMarch`，使场景深度只截断采样，不改变前方采样格。
+- `Volume_BoxInterval` 的世界空间重载接收中心和完整尺寸。需要裁剪后的区间时用 `Volume_Overlap` 与射线的 distanceRange 求交。终点小于或等于起点时跳过积分。
+- 封闭网格绘制双面，以 `Volume_ShellFace` 将米制距离写入零清屏的 RGB 浮点缓冲，逐通道 Max 混合。用 `Volume_ShellInterval` 解码。相机在壳内时入口为 0，非凸壳返回覆盖全部交点的单一区间，仍需在采样时判断内部密度。
 - `Volume_UVW` 用于规则盒体。`Volume_GroundUVW` 将 Y 替换为离地高度除以层高。地面与采样点必须使用同一局部高度基准。贴地网格需要在观察点和光探针各自所在的地表位置查询地面，并使用雾场局部坐标采纹理。现有 `Volume_March` 专用于盒体，未绑定地表数据。
 
 ## 密度、光照与积分
@@ -28,8 +32,14 @@
 
 `VolumeScroll.Compute` 将最后一层相位写入 scrollC.xy，将 1 − 2 × sparsity 写入 scrollC.z。调用方分别赋给 `VolumeSamplingParams.scrollC` 和 `detailBias`。偏置为 0 时保留原频段权重。正值把基频权重转给高频，负值反向转移。首层细节未完整出现时按其有效权重渐变，只剩基频时仍能得到完整样本。相同 LOD 下，稀疏度不改变常量纹理的密度。
 
+## 有限指数高度雾
+
+`Volume_HeightLayer` 每条射线调用一次，输入世界空间射线、盒中心、正的完整尺寸、底部消光系数与垂直衰减系数。后两项单位均为每米。盒底以上 h 米处的消光系数为底部值乘以 exp(−h × 衰减系数)。消光系数为 0 时跳过求交。
+
+`Volume_HeightOpticalDepth` 对同一射线的指定距离段与可见盒的交集做解析积分，返回无量纲光学厚度。可传入整条射线的 distanceRange 或单个步段。水平射线与零衰减使用均匀介质极限。
+
 ## Mist 接入
 
-Mist 用 `Volume_LocalRay` 转到雾场的吸附中心。Mesh 在观察点和光照探针各自的位置采地表，再用 `Volume_GroundUVW` 计算离地高度。局部雾与全局雾重叠时，`Mist_GlobalDepth` 计算全局盒和当前步段交集的光学厚度。全局独占区间继续整段解析积分。
+Mist 用 `Volume_LocalRay` 转到雾场的吸附中心。Mesh 在观察点和光照探针各自的位置采地表，再用 `Volume_GroundUVW` 计算离地高度。局部雾与全局雾重叠时，`Volume_HeightOpticalDepth` 计算全局盒和当前步段交集的光学厚度。全局独占区间继续整段解析积分。
 
-运行 `unityctl script execute -f Assets/Mine/Special/HLSL/Validation~/VolumeChecks.cs` 可验证映射、纹理权重、阈值、遮光、Softness、双层叠加、Hash、连续 LOD、步段裁剪和均匀介质的 GPU 积分。
+运行 `unityctl script execute -f Assets/Mine/Special/HLSL/Validation~/VolumeChecks.cs` 可验证射线和壳体区间、指数高度雾、空间映射、纹理权重、阈值、遮光、Softness、双层叠加、Hash、连续 LOD、步段裁剪和均匀介质的 GPU 积分。

@@ -15,13 +15,53 @@ struct VolumeMarch
 };
 
 // ════════════════════════════════════════════════════════════
+//  Volume_HeightLayer — 求一次世界空间盒与可见射线的交集，供整段或分步积分
+// ════════════════════════════════════════════════════════════
+struct VolumeHeightLayer
+{
+    float2 interval;
+    float floorY;
+    float extinction;
+    float heightFade;
+};
+
+VolumeHeightLayer Volume_HeightLayer(RayStepRay rayWS, float3 centerWS, float3 size,
+    float extinction, float heightFade)
+{
+    VolumeHeightLayer layer = (VolumeHeightLayer)0;
+    if (extinction <= 0.0) return layer;
+    float2 hit;
+    if (!Volume_BoxInterval(rayWS, centerWS, size, hit)) return layer;
+    layer.interval = Volume_Overlap(hit, rayWS.distanceRange);
+    layer.floorY = centerWS.y - 0.5 * size.y;
+    layer.extinction = extinction;
+    layer.heightFade = max(0.0, heightFade);
+    return layer;
+}
+
+// ════════════════════════════════════════════════════════════
+//  Volume_HeightOpticalDepth — 从较低端积分指数高度雾，近水平或零衰减时使用极限展开
+// ════════════════════════════════════════════════════════════
+float Volume_HeightOpticalDepth(RayStepRay rayWS, VolumeHeightLayer layer, float2 segment)
+{
+    float2 span = Volume_Overlap(layer.interval, segment);
+    float lengthWS = span.y - span.x;
+    if (lengthWS <= 0.0) return 0.0;
+    float lower = rayWS.origin.y - layer.floorY + rayWS.direction.y * (rayWS.direction.y < 0 ? span.y : span.x);
+    float dy = abs(rayWS.direction.y) * lengthWS * layer.heightFade;
+    float mean = dy < 0.001 ? 1.0 - 0.5 * dy : (1.0 - exp(-dy)) / dy;
+    return layer.extinction * lengthWS * Volume_HeightDecay(lower, layer.heightFade) * mean;
+}
+
+// ════════════════════════════════════════════════════════════
 //  Volume_BeginMarch — 分离采样格与可见区间，遮挡物只截断循环，不挪动前方样本
 // ════════════════════════════════════════════════════════════
 bool Volume_BeginMarch(float2 interval, float2 visibleRange, int steps, float jitter, out VolumeMarch march)
 {
     march = (VolumeMarch)0;
-    march.start = max(interval.x, visibleRange.x);
-    march.stop = min(interval.y, visibleRange.y);
+    float2 visible = Volume_Overlap(interval, visibleRange);
+    march.start = visible.x;
+    march.stop = visible.y;
     if (steps <= 0 || march.stop <= march.start)
         return false;
     march.stepCount = steps;

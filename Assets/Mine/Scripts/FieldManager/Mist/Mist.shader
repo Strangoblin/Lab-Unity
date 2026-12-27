@@ -55,26 +55,14 @@ Shader "Mist/Mist"
     #include "Assets/Mine/Scripts/FieldManager/Mist/MistIntegration.hlsl"
 
     // ════════════════════════════════════════════════════════════
-    //  Mist_ReconstructRay — world-space camera ray and scene distance from depth
+    //  Mist_ReconstructRay — keep sky samples just inside the far plane
     // ════════════════════════════════════════════════════════════
-    void Mist_ReconstructRay(float2 uv, out float3 rayOrigin, out float3 rayDir, out float sceneDist, out float3 worldPos, out bool isSky)
-    {
-        float rawDepth = SampleSceneDepth(uv);
-        #if UNITY_REVERSED_Z
-            isSky = rawDepth <= 1e-6;
-            float sampleDepth = isSky ? 1e-6 : rawDepth;
-        #else
-            isSky = rawDepth >= (1.0 - 1e-6);
-            float sampleDepth = isSky ? (1.0 - 1e-6) : rawDepth;
-            sampleDepth = lerp(UNITY_NEAR_CLIP_VALUE, 1.0, sampleDepth);
-        #endif
+    static const float MIST_SKY_TOLERANCE = 1e-6;
 
-        worldPos = ComputeWorldSpacePosition(uv, sampleDepth, UNITY_MATRIX_I_VP);
-        rayOrigin = _WorldSpaceCameraPos;
-        float3 toPos = worldPos - rayOrigin;
-        float dist = length(toPos);
-        rayDir = toPos / max(dist, 1e-5);
-        sceneDist = dist;
+    bool Mist_ReconstructRay(float2 uv, out RayStepRay ray)
+    {
+        float3 positionWS = Volume_WorldPosition(uv, SampleSceneDepth(uv), MIST_SKY_TOLERANCE, UNITY_MATRIX_I_VP);
+        return Volume_PerspectiveRay(GetCameraPositionWS(), positionWS, ray);
     }
 
     // ════════════════════════════════════════════════════════════
@@ -103,12 +91,8 @@ Shader "Mist/Mist"
         float2 uv = input.texcoord;
         float4 scene = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv);
         RayStepRay ray;
-        float3 worldPos;
-        bool sky;
-        float distance;
-        Mist_ReconstructRay(uv, ray.origin, ray.direction, distance, worldPos, sky);
-        ray.distanceRange = float2(0, distance);
-        float tau = Mist_GlobalDepth(ray, Mist_GlobalInterval(ray), ray.distanceRange);
+        if (!Mist_ReconstructRay(uv, ray)) return scene;
+        float tau = Volume_HeightOpticalDepth(ray, Mist_GlobalLayer(ray), ray.distanceRange);
         return float4(lerp(_MistGlobalColor.rgb, scene.rgb, exp(-tau)), scene.a);
     }
 
@@ -120,12 +104,9 @@ Shader "Mist/Mist"
         UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
         float2 uv = input.texcoord;
 
-        float3 rayOrigin, rayDir, worldPos;
-        float sceneDist;
-        bool isSky;
-        Mist_ReconstructRay(uv, rayOrigin, rayDir, sceneDist, worldPos, isSky);
-
-        return Mist_IntegrateRay(rayOrigin, rayDir, sceneDist, uv);
+        RayStepRay ray;
+        if (!Mist_ReconstructRay(uv, ray)) return float4(0, 0, 0, 1);
+        return Mist_IntegrateRay(ray, uv);
     }
 
     // ════════════════════════════════════════════════════════════
@@ -198,11 +179,9 @@ Shader "Mist/Mist"
             return float4(mist.rgb, 1.0);
         }
 
-        float3 rayOrigin, rayDir, worldPos;
-        float sceneDist;
-        bool isSky;
-        Mist_ReconstructRay(uv, rayOrigin, rayDir, sceneDist, worldPos, isSky);
-
+        float rawDepth = SampleSceneDepth(uv);
+        bool isSky = Volume_IsSkyDepth(rawDepth, MIST_SKY_TOLERANCE);
+        float3 worldPos = Volume_WorldPosition(uv, rawDepth, MIST_SKY_TOLERANCE, UNITY_MATRIX_I_VP);
         float2 domainUV = MistWorldToUV(worldPos);
         float inDomain = MistDomainMask(domainUV);
         float edgeFade = Mist_EdgeWeight(domainUV);
@@ -287,8 +266,7 @@ Shader "Mist/Mist"
     {
         UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
         float d = distance(input.positionWS, GetCameraPositionWS());
-        float nearest = rcp(1.0 + d);
-        return IS_FRONT_VFACE(face, float4(nearest, 0, 0, 0), float4(0, d, nearest, 0));
+        return float4(Volume_ShellFace(d, IS_FRONT_VFACE(face, true, false)), 0);
     }
     ENDHLSL
 

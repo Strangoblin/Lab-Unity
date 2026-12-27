@@ -105,14 +105,6 @@ Shader "PostProcess/SSC"
         float4 _CloudBoundsSize;
     CBUFFER_END
 
-    float3 ReconstructWorldPos(float2 uv, float rawDepth)
-    {
-        #if !UNITY_REVERSED_Z
-            rawDepth = lerp(UNITY_NEAR_CLIP_VALUE, 1.0, rawDepth);
-        #endif
-        return ComputeWorldSpacePosition(uv, rawDepth, UNITY_MATRIX_I_VP);
-    }
-
     struct SSCRay
     {
         RayStepRay world;
@@ -125,30 +117,18 @@ Shader "PostProcess/SSC"
     bool CloudRayBounds(float2 uv, float rawDepth, out SSCRay ray)
     {
         ray = (SSCRay)0;
-        float3 origin = GetCameraPositionWS();
-        float3 delta = ReconstructWorldPos(uv, rawDepth) - origin;
-        float sceneDistance = length(delta);
-        if (!(sceneDistance > 1e-5) || !isfinite(sceneDistance)) return false;
-        // Normalize by the same scene depth used for clipping, preserving SSC's sampling grid.
-        ray.world.origin = origin;
-        ray.world.direction = delta / sceneDistance;
-        ray.world.distanceRange = float2(0.0, sceneDistance);
+        float3 positionWS = Volume_WorldPosition(uv, rawDepth, 0.0, UNITY_MATRIX_I_VP);
+        if (!Volume_PerspectiveRay(GetCameraPositionWS(), positionWS, ray.world)) return false;
 
-        RayStepRay local = ray.world;
-        local.origin -= _CloudBoundsCenter.xyz;
         float2 interval;
-        bool hit = Volume_BoxInterval(local, _CloudBoundsSize.xyz, interval);
+        bool hit = Volume_BoxInterval(ray.world, _CloudBoundsCenter.xyz, _CloudBoundsSize.xyz, interval);
         ray.farDistance = interval.y;
         return hit;
     }
 
     bool IsSkyDepth(float rawDepth)
     {
-        #if UNITY_REVERSED_Z
-            return rawDepth <= 0.00001;
-        #else
-            return rawDepth >= 0.99999;
-        #endif
+        return Volume_IsSkyDepth(rawDepth, 1e-5);
     }
 
     float CloudDepthWeight(float centerRawDepth, float sampleRawDepth, float centerEyeDepth)

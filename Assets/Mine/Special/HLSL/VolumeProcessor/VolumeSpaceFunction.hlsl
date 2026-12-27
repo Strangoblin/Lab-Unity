@@ -1,6 +1,6 @@
 // ════════════════════════════════════════════════════════════
 //  VolumeSpaceFunction — 体积锚点、局部米制坐标、归一化映射与射线区间
-//  依赖 TransformFunction 和 RayStepFunction。size 为各轴完整长度，rotation 为局部到世界的四元数。
+//  依赖 URP Core、TransformFunction 和 RayStepFunction。size 为各轴完整长度，rotation 为局部到世界的四元数。
 // ════════════════════════════════════════════════════════════
 #ifndef VOLUMESPACEFUNCTION_HLSL_INCLUDED
 #define VOLUMESPACEFUNCTION_HLSL_INCLUDED
@@ -11,6 +11,46 @@ struct VolumeSpace
     float3 size;
     float4 rotation;
 };
+
+// ════════════════════════════════════════════════════════════
+//  Volume_IsSkyDepth — 深度纹理的远平面判定，容差由调用方指定
+// ════════════════════════════════════════════════════════════
+bool Volume_IsSkyDepth(float rawDepth, float tolerance)
+{
+    #if UNITY_REVERSED_Z
+        return rawDepth <= tolerance;
+    #else
+        return rawDepth >= 1.0 - tolerance;
+    #endif
+}
+
+// ════════════════════════════════════════════════════════════
+//  Volume_WorldPosition — 输入设备深度。farInset 可将天空样本移离远平面，0 保留原深度。
+// ════════════════════════════════════════════════════════════
+float3 Volume_WorldPosition(float2 uv, float rawDepth, float farInset, float4x4 inverseVP)
+{
+    #if UNITY_REVERSED_Z
+        rawDepth = max(rawDepth, farInset);
+    #else
+        rawDepth = lerp(UNITY_NEAR_CLIP_VALUE, 1.0, min(rawDepth, 1.0 - farInset));
+    #endif
+    return ComputeWorldSpacePosition(uv, rawDepth, inverseVP);
+}
+
+// ════════════════════════════════════════════════════════════
+//  Volume_PerspectiveRay — 用同一米制长度归一化方向并限制场景可见距离
+// ════════════════════════════════════════════════════════════
+bool Volume_PerspectiveRay(float3 originWS, float3 positionWS, out RayStepRay ray)
+{
+    ray = (RayStepRay)0;
+    float3 delta = positionWS - originWS;
+    float sceneDistance = length(delta);
+    if (!(sceneDistance > 1e-5) || !isfinite(sceneDistance)) return false;
+    ray.origin = originWS;
+    ray.direction = delta / sceneDistance;
+    ray.distanceRange = float2(0.0, sceneDistance);
+    return true;
+}
 
 // ════════════════════════════════════════════════════════════
 //  Volume_CreateSpace — 以中心为锚点，忽略负尺寸的符号
@@ -62,6 +102,14 @@ float3 Volume_GroundUVW(float3 positionOS, float3 size, float groundY)
 }
 
 // ════════════════════════════════════════════════════════════
+//  Volume_Overlap — 射线区间求交，终点不大于起点表示无可积长度
+// ════════════════════════════════════════════════════════════
+float2 Volume_Overlap(float2 a, float2 b)
+{
+    return float2(max(a.x, b.x), min(a.y, b.y));
+}
+
+// ════════════════════════════════════════════════════════════
 //  Volume_BoxInterval — 保留未裁剪的近远点，允许相机在盒内时 near < 0
 // ════════════════════════════════════════════════════════════
 bool Volume_BoxInterval(RayStepRay rayOS, float3 size, out float2 interval)
@@ -74,7 +122,35 @@ bool Volume_BoxInterval(RayStepRay rayOS, float3 size, out float2 interval)
         return false;
     if (!RayStep_ClipInterval(rayOS.origin.z, rayOS.direction.z, float2(-halfSize.z, halfSize.z), interval))
         return false;
-    return min(interval.y, rayOS.distanceRange.y) > max(interval.x, rayOS.distanceRange.x);
+    float2 visible = Volume_Overlap(interval, rayOS.distanceRange);
+    return visible.y > visible.x;
+}
+
+// ════════════════════════════════════════════════════════════
+//  Volume_BoxInterval — 世界空间轴对齐盒，仍返回未裁剪区间
+// ════════════════════════════════════════════════════════════
+bool Volume_BoxInterval(RayStepRay rayWS, float3 centerWS, float3 size, out float2 interval)
+{
+    rayWS.origin -= centerWS;
+    return Volume_BoxInterval(rayWS, size, interval);
+}
+
+// ════════════════════════════════════════════════════════════
+//  Volume_ShellFace — RGB 以零清屏并逐通道 Max 混合，记录最近正面、最远背面和最近背面
+// ════════════════════════════════════════════════════════════
+float3 Volume_ShellFace(float distance, bool frontFace)
+{
+    float nearest = rcp(1.0 + distance);
+    return frontFace ? float3(nearest, 0, 0) : float3(0, distance, nearest);
+}
+
+// ════════════════════════════════════════════════════════════
+//  Volume_ShellInterval — 先遇到背面时相机在壳内。非凸壳只返回包住全部交点的区间。
+// ════════════════════════════════════════════════════════════
+float2 Volume_ShellInterval(float3 bounds)
+{
+    float entry = bounds.r > bounds.b ? rcp(max(bounds.r, 1e-6)) - 1.0 : 0.0;
+    return float2(entry, bounds.g);
 }
 
 #endif // VOLUMESPACEFUNCTION_HLSL_INCLUDED

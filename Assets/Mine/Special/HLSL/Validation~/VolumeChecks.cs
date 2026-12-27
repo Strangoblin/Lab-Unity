@@ -28,7 +28,7 @@ public class Script
             throw new Exception("Incorrect fluidity or sparsity packing.");
         // Box / ground mapping, shape, scattering, then a white homogeneous slab at different budgets.
         int[] steps = {1,2,3,4,7,8,13,32,37,48,64,96,128,256};
-        const int cases = 18;
+        const int cases = 25;
         int width = cases + steps.Length;
         string source = @"Shader ""Hidden/SSC/VolumeContract"" {
 SubShader { Pass {
@@ -176,6 +176,67 @@ float4 Frag(float4 px : SV_POSITION) : SV_Target
         VolumeSample value = Volume_Sample(TEXTURE2D_ARGS(_ProbeTex,sampler_ProbeTex),0,.5,shape,2.5);
         return float4(value.density, value.height01, value.edgeFade, Volume_HeightDecay(10,0));
     }
+    if (px.x >= 18 && px.x < 19)
+    {
+        if (Volume_PerspectiveRay(1, 1, ray)) return -1;
+        if (!Volume_PerspectiveRay(float3(1,2,3),float3(4,6,3),ray)) return -1;
+        return float4(ray.direction, ray.distanceRange.y);
+    }
+    if (px.x >= 19 && px.x < 20)
+    {
+        if (!Volume_PerspectiveRay(float3(10,2,3),float3(12,2,3),ray)) return -1;
+        if (!Volume_BoxInterval(ray,float3(11,2,3),4,hit)) return -1;
+        return float4(hit, Volume_Overlap(hit, ray.distanceRange));
+    }
+    if (px.x >= 20 && px.x < 21)
+    {
+        float3 faces = max(Volume_ShellFace(3,true),Volume_ShellFace(7,false));
+        faces = max(faces,Volume_ShellFace(11,false));
+        float2 outside = Volume_ShellInterval(faces);
+        float2 inside = Volume_ShellInterval(max(faces,Volume_ShellFace(1,false)));
+        return float4(outside,inside);
+    }
+    if (px.x >= 21 && px.x < 22)
+    {
+        // The ray spends four metres at one half the base density.
+        if (!Volume_PerspectiveRay(float3(-4,1,0),float3(4,1,0),ray)) return -1;
+        VolumeHeightLayer layer = Volume_HeightLayer(ray, float3(0,1,0),float3(4,2,4),.5,log(2.0));
+        return float4(Volume_HeightOpticalDepth(ray,layer,ray.distanceRange),
+            Volume_HeightOpticalDepth(ray,layer,float2(1,3)),
+            Volume_HeightOpticalDepth(ray,layer,float2(3,8)),
+            Volume_HeightOpticalDepth(ray,layer,float2(6,7)));
+    }
+    if (px.x >= 22 && px.x < 23)
+    {
+        float3 bottom = float3(0,-1,0), top = float3(0,3,0);
+        if (!Volume_PerspectiveRay(bottom,top,ray)) return -1;
+        VolumeHeightLayer up = Volume_HeightLayer(ray,float3(0,1,0),2,1,1);
+        float full = Volume_HeightOpticalDepth(ray,up,ray.distanceRange);
+        float split = Volume_HeightOpticalDepth(ray,up,float2(0,2)) + Volume_HeightOpticalDepth(ray,up,float2(2,4));
+        if (!Volume_PerspectiveRay(top,bottom,ray)) return -1;
+        VolumeHeightLayer down = Volume_HeightLayer(ray,float3(0,1,0),2,1,1);
+        return float4(full, split, Volume_HeightOpticalDepth(ray,down,ray.distanceRange),
+            Volume_HeightOpticalDepth(ray,down,float2(0,2)));
+    }
+    if (px.x >= 23 && px.x < 24)
+    {
+        if (!Volume_PerspectiveRay(0,float3(0,1,0),ray)) return -1;
+        VolumeHeightLayer uniformLayer = Volume_HeightLayer(ray,0,4,.25,0);
+        VolumeHeightLayer off = Volume_HeightLayer(ray,0,4,0,1);
+        VolumeHeightLayer miss = Volume_HeightLayer(ray,10,4,1,1);
+        return float4(Volume_HeightOpticalDepth(ray,uniformLayer,float2(0,10)),
+            Volume_HeightOpticalDepth(ray,off,float2(0,10)),
+            Volume_HeightOpticalDepth(ray,miss,float2(0,10)), Volume_ShellInterval(0).y);
+    }
+    if (px.x >= 24 && px.x < 25)
+    {
+        float4x4 identity = float4x4(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1);
+        float farDepth = UNITY_RAW_FAR_CLIP_VALUE;
+        float3 pointWS = Volume_WorldPosition(.5,farDepth,.25,identity);
+        float expectedZ = lerp(farDepth, UNITY_NEAR_CLIP_VALUE, .25);
+        return float4(pointWS.xy, pointWS.z - expectedZ,
+            Volume_IsSkyDepth(farDepth,1e-6) && !Volume_IsSkyDepth(.5,1e-6) ? 1 : 0);
+    }
     if (px.x >= " + cases + @")
     {
         static const int counts[" + steps.Length + @"] = {" + string.Join(",", steps) + @"};
@@ -232,7 +293,11 @@ ENDHLSL
                 new Color(.0625f,0,.25f,0), new Color(.09375f,0,0,.25f),
                 new Color(.0625f,0,0,.5f), new Color(.046875f,0,.375f,.25f),
                 new Color(4,3.5f,3,1), new Color(.5f,0,.25f,.5f), new Color(3,3.5f,3.375f,.5f),
-                new Color(0,.125f,.0625f,.5f), new Color(16f/29f,.5f,1,1)
+                new Color(0,.125f,.0625f,.5f), new Color(16f/29f,.5f,1,1),
+                new Color(.6f,.8f,0,5), new Color(-1,3,0,2), new Color(3,11,0,11),
+                new Color(1,.25f,.75f,0), new Color(1-Mathf.Exp(-2),1-Mathf.Exp(-2),
+                    1-Mathf.Exp(-2),Mathf.Exp(-1)-Mathf.Exp(-2)),
+                new Color(.25f,0,0,0), new Color(0,0,0,1)
             };
             float transmission = Mathf.Exp(-1f);
             foreach (int n in steps)
