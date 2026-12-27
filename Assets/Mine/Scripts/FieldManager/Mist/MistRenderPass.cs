@@ -388,7 +388,9 @@ namespace Mine.Fields
                 frequency, Mathf.Clamp01(_settings.threshold), Mathf.Clamp01(_settings.edgeFade),
                 BillowStrength));
             var offset = _provider.GridOffset;
-            _material.SetVector(GridOffsetId, new Vector4(offset.x, offset.y, 0f, 0f));
+            float weight = mesh && flow && _settings.flowEnabled ? _settings.slopeWeight : 0f;
+            _material.SetVector(GridOffsetId, new Vector4(offset.x, offset.y,
+                _provider.SlopeTime / MistFieldProvider.SlopePeriod, weight * MistFieldProvider.SlopePeriod));
             VolumeScroll.Compute(time, -_settings.speed, _settings.rotation, frequency,
                 out var a, out var b, out var c, _settings.directionOffset, _settings.speedOffset, _settings.densityOffset);
             _material.SetVector(MistRenderSettings.ScrollAId, a);

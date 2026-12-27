@@ -43,7 +43,7 @@ Shader "Mist/Mist"
         float4 _MistMeshBudget; // target, long-ray bonus, thin-layer limit
         float4 _MistNoiseParams; // cycles per metre, threshold, edge fade, billow amplitude
         float4 _MistScrollA, _MistScrollB, _MistScrollC;
-        float4 _MistGridOffset; // snapped field displacement in metres
+        float4 _MistGridOffset; // xy = grid offset (m), z = slope cycle, w = unit-slope travel per cycle (m)
         float4 _MistBaseColorA;
         float4 _MistBaseColorB;
         float4 _MistGlobalColor;

@@ -9,6 +9,7 @@
 #pragma kernel AdvectDisplacement
 
 #include "Assets/Mine/Special/HLSL/FluidProcessor.hlsl"
+#include "MistField.hlsl"
 #include "Assets/Mine/Scripts/InteractionManager/Shaders/InteractionDomainEdge.hlsl"
 
 int    _Resolution;
@@ -76,7 +77,6 @@ void ReprojectAndFade(uint3 id : SV_DispatchThreadID)
 
 // ── Planar flow. Only dispatched for the local field with Flow enabled. ──
 Texture2D<float4> _FlowSource;
-Texture2D<float> _MistGroundHeightTex;
 float _SlopeWeight;
 float _GroundFloor;
 SamplerState sampler_LinearRepeat;
@@ -140,9 +140,7 @@ float2 Mist_Downhill(int2 cell)
     float center = _MistGroundHeightTex[cell];
     float east = _MistGroundHeightTex[min(cell + int2(1, 0), _Resolution - 1)];
     float north = _MistGroundHeightTex[min(cell + int2(0, 1), _Resolution - 1)];
-    float2 drop = float2(center > _GroundFloor && east > _GroundFloor ? center - east : 0.0,
-                         center > _GroundFloor && north > _GroundFloor ? center - north : 0.0);
-    return drop / _FlowGrid.zw;
+    return Mist_DownhillGradient(center, float2(east, north), _FlowGrid.zw, _GroundFloor);
 }
 
 [numthreads(8, 8, 1)]

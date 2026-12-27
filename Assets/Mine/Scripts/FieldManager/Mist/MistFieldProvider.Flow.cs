@@ -11,6 +11,8 @@ namespace Mine.Fields
         private RenderTexture _displacementA, _displacementB, _divergence;
         private int _kShift, _kVelocity, _kDivergence, _kPressure, _kProject, _kDisplacement;
         private Vector2 _streamPhase;
+        internal const float SlopePeriod = 4f;
+        internal float SlopeTime { get; private set; }
         private Vector4 _flowPulse;
         private float _pulseRadius;
 
@@ -41,6 +43,7 @@ namespace Mine.Fields
             ReleaseRT(ref _displacementB);
             ReleaseRT(ref _divergence);
             _streamPhase = Vector2.zero;
+            SlopeTime = 0f;
             _pulseRadius = 0f;
         }
 
@@ -114,7 +117,9 @@ namespace Mine.Fields
             _computeShader.SetInt("_FlowVectorMap", settings.flowMap ? 1 : 0);
             _computeShader.SetTexture(_kVelocity, "_FlowSource", source ? source : Texture2D.blackTexture);
             _computeShader.SetTexture(_kVelocity, MistFieldBindings.GroundHeightTexId, _groundHeightRT);
-            _computeShader.SetFloat("_SlopeWeight", settings.volumeMode == MistVolumeMode.Mesh ? settings.slopeWeight : 0f);
+            float weight = settings.volumeMode == MistVolumeMode.Mesh ? settings.slopeWeight : 0f;
+            SlopeTime = weight > 0f ? Mathf.Repeat(SlopeTime + dt, SlopePeriod) : 0f;
+            _computeShader.SetFloat("_SlopeWeight", weight);
             _computeShader.SetFloat("_GroundFloor", DefaultGroundY);
             _computeShader.SetFloat("_PulseRadius", _pulseRadius);
             _computeShader.SetVector("_FlowPulse", new Vector4(_flowPulse.x - _snappedCenter.x,

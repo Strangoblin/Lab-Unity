@@ -71,6 +71,14 @@ float SampleMistGroundHeightWS(float3 positionWS)
     return lerp(_MistFieldVerticalBounds.z, sampledY, mask);
 }
 
+// Negative height gradient at the two outgoing faces. Ignore missing ground.
+float2 Mist_DownhillGradient(float center, float2 neighbor, float2 spacing, float floorY)
+{
+    float2 drop = float2(min(center, neighbor.x) > floorY ? center - neighbor.x : 0.0,
+                         min(center, neighbor.y) > floorY ? center - neighbor.y : 0.0);
+    return drop / spacing;
+}
+
 // ════════════════════════════════════════════════════════════
 //  SampleMistStateWS — delta state (DensityLow, DensityHigh, HeightOffset, Turbulence)
 // ════════════════════════════════════════════════════════════

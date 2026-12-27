@@ -149,7 +149,15 @@ public class Script
                           + (terrain[k]-terrain[k+4*n])*n/p.Size.z*velocity[k+1];
             }
             Check(downhill > 0, "Weight did not drive the Mesh flow downhill");
-            report.Add($"Slope-only velocity RMS {Rms(velocity):F3} m/s");
+            // A nonzero velocity can settle into a static UV warp. Test actual motion
+            // once the solver is warm, with neither scroll nor texture forcing.
+            Step(225);
+            var slopeFrame = Render("slope-8s");
+            double repeat = Difference(slopeFrame, Render("slope-repeat"));
+            Step(15);
+            double movement = Difference(slopeFrame, Render("slope-8.5s"));
+            Check(movement > repeat + .35, $"Slope transport stalled: {repeat:F3} -> {movement:F3}");
+            report.Add($"Slope-only velocity RMS {Rms(velocity):F3} m/s, settled image change {repeat:F3} -> {movement:F3}");
             r.volumeMode = MistVolumeMode.AABB;
             Reset();
             Step(15);
@@ -212,8 +220,9 @@ public class Script
             r.slopeWeight = 5;
             Step(30);
             Check(Read(p.DisplacementRT).All(x=>x==0), "Base motion or flat ground caused displacement");
-            r.slopeWeight = 0;
             r.speed = 0;
+            Check(baseline.SequenceEqual(Render("flat-weight")), "Weight moved a horizontal surface");
+            r.slopeWeight = 0;
             Check(baseline.SequenceEqual(Render("zero")), "Neutral flow changed the image");
 
             r.flowStrength = 1;

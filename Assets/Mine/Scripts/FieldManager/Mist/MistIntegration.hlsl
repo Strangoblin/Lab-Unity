@@ -20,6 +20,37 @@ float Mist_EdgeWeight(float2 uv)
     return Volume_EdgeWeight(float3(uv.x, 0.5, uv.y), VOLUME_EDGE_RECTANGLE, _MistNoiseParams.z);
 }
 
+// A steady flow converges to a stationary warp. Use the same downhill vector for
+// continuous texture transport, fading each UV out before it wraps.
+float Mist_TransportDensity(float2 position, float2 uv, float groundY, VolumeSamplingParams shape, float lod)
+{
+    #if defined(MIST_MESH)
+        [branch]
+        if (_MistGridOffset.w > 0.0)
+        {
+            float2 dx = float2(_MistFieldTexelParams.y, 0);
+            float2 neighbor = float2(
+                _MistGroundHeightTex.SampleLevel(sampler_MistGroundHeightTex, uv + dx, 0),
+                _MistGroundHeightTex.SampleLevel(sampler_MistGroundHeightTex, uv + dx.yx, 0));
+            float2 slope = Mist_DownhillGradient(groundY, neighbor,
+                float2(_MistFieldTexelParams.z, _MistFieldHeightParams.y), _MistFieldVerticalBounds.z);
+            [branch]
+            if (any(slope != 0.0))
+            {
+                // Stagger the crossfade by world height. Both phases travel downhill.
+                float2 travel = Fluid_LimitDisplacement(slope * _MistGridOffset.w, 12.0);
+                float2 phase = frac(_MistGridOffset.z + groundY * 0.04 + float2(0, 0.5)) - 0.5;
+                float a = Volume_TextureDensity(TEXTURE2D_ARGS(_MistDensityTexture, sampler_MistDensityTexture),
+                    position - travel * phase.x, shape, lod);
+                float b = Volume_TextureDensity(TEXTURE2D_ARGS(_MistDensityTexture, sampler_MistDensityTexture),
+                    position - travel * phase.y, shape, lod);
+                return lerp(a, b, smoothstep(0.0, 0.5, abs(phase.x)));
+            }
+        }
+    #endif
+    return Volume_TextureDensity(TEXTURE2D_ARGS(_MistDensityTexture, sampler_MistDensityTexture), position, shape, lod);
+}
+
 // ════════════════════════════════════════════════════════════
 //  Mist_SampleLocalDensity — query terrain independently at the eye and light samples.
 //  Local coordinates are in metres, with Y relative to the field anchor.
@@ -35,8 +66,10 @@ VolumeSample Mist_SampleLocalDensity(float3 p, VolumeSpace space, VolumeSampling
     float worldY = p.y + space.anchorWS.y;
     if (worldY < _MistFieldVerticalBounds.x || worldY > _MistFieldVerticalBounds.y) return value;
     float4 state = _MistStateTex.SampleLevel(sampler_MistStateTex, uv, 0);
+    float groundY = 0;
     #if defined(MIST_MESH)
-        float ground = _MistGroundHeightTex.SampleLevel(sampler_MistGroundHeightTex, uv, 0) - space.anchorWS.y;
+        groundY = _MistGroundHeightTex.SampleLevel(sampler_MistGroundHeightTex, uv, 0);
+        float ground = groundY - space.anchorWS.y;
         float aboveY = p.y - ground;
         if (aboveY <= -0.25) return value;
         float3 uvw = Volume_GroundUVW(p, space.size, ground + state.b);
@@ -53,8 +86,7 @@ VolumeSample Mist_SampleLocalDensity(float3 p, VolumeSpace space, VolumeSampling
         float2 deltaXZ = lerp(offsets.xy, offsets.zw, smoothstep(0.0, 1.0, uvw.y));
         texturePosition -= Fluid_LimitDisplacement(deltaXZ, 3.0);
     }
-    float noise = Volume_TextureDensity(TEXTURE2D_ARGS(_MistDensityTexture, sampler_MistDensityTexture),
-        texturePosition, shape, lod);
+    float noise = Mist_TransportDensity(texturePosition, uv, groundY, shape, lod);
     noise = saturate(noise + state.a * 0.18);
     #if defined(MIST_MESH)
         // The billow only displaces the ground-relative profile, never the sample density.
