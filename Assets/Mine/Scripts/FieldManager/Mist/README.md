@@ -55,6 +55,13 @@
 
 `MistFieldProvider.Flow.cs` 在 30 Hz 快照中执行速度平流、施力、散度计算、15 次加权 Jacobi 压力迭代、投影和位移平流。`FluidProcessor.hlsl` 提供公共计算。基础速度参与通量和回溯，位移只累积局部扰动并补偿被挡住的基础运动。上下层共用一个 XZ 速度场，上层局部速度乘 1.3。观察射线和光照探针分别在雾顶起伏计算前按几何高度混合位移，采样偏移软限制在 3 米以内。Mesh 使用离地高度，AABB 使用盒内高度。Global Fog 保持独立。
 
+## 目标散度与净流量
+
+- 通过 `provider.SetTargetDivergence(rates, centerXZ, sizeXZ)` 绑定调用方持有的线性、有符号二维纹理（建议 RFloat）。按固定步持续读取 R，单位 s⁻¹，正值向外排，负值向内吸。世界 XZ 中心和完整宽深用米表示，在 Mist 单元中心双线性采样，域外和压力边界为零。纹理不会跟随雾的滚动。按 30 Hz 每步至多排入或排出一列，输入限于 ±30 s⁻¹。
+- 调用 `SetTargetDivergence(null)` 解除绑定。关闭流场、重建模拟资源后需要重新绑定。输入方负责释放纹理。一次性事件应先按有效持续时间换算为速率，并在后续步解除或清零，避免重复注入。
+- 压力方程右端为 `div(面通量) − 通行率 × 目标散度`。对于与外圈相连的区域，持续输入可通过外圈交换净流量。每个单元的二维流量为速率乘以实际网格面积（m²/s）。每步固定迭代 15 次，局部响应快于远处边界，瞬时流量可能与目标不同。该输入只作用于水平流动，尚未进行雾量守恒输运。
+- 只有绑定输入且 Obstacle 为 1 时，才分配每格 16 字节的临时缓冲并增加四次 GPU 调度。通过开放的相邻面合并连通区域，标记通往外圈的格子，对每个封闭区域单独减去压力方程右端的均值。实心格不参与。解除绑定或关闭障碍即释放缓冲。
+
 ## 单层障碍
 
 - 仅在 **Local Fog → Planar Flow** 开启且 **Obstacle** 大于 0 时计算障碍。关闭 Planar Flow 或将 Obstacle 归零都会释放障碍图，跳过非地面捕获、流场阻挡和局部雾裁剪。单独归零会保留流场历史，坡度和纹理驱动照常运行。重新启用时补采一次，调整非零强度无需重拍。
@@ -78,8 +85,8 @@
 | `_MistObstacleHeightTex` | 同域 `RFloat` | `R` = 非地面顶面世界 Y（m），空白取捕获底面 | 仅在 Planar Flow 开启且 Obstacle 大于 0 时与地表共用一次剔除 |
 | `_MistStateTex` (Ping-Pong) | `64² / 128² / 256² / 512²` `ARGBHalf` | `R` = `DensityLow` 增量、`G` = `DensityHigh` 增量、`B` = `HeightOffset`、`A` = `Turbulence` | 30 Hz 固定步进；`_DeltaPixels` 整数平移 + 按位移边缘吸收 |
 | `_MistVelocityTex` (Ping-Pong) | `64² / 128² / 256² / 512²` `RGHalf` | `RG` = 单元东面和北面的局部扰动速度 `(vx, vz)`（m/s，不含全局风） | 30 Hz 固定步进；`_DeltaPixels` 整数平移 + 按位移边缘吸收 |
-| `_MistPressureTex` (Ping-Pong) | `64² / 128² / 256² / 512²` `RHalf` | `R` = 投影压力冲量，沿用上一步作为迭代初值 | 30 Hz 固定步进；同步整数平移，外圈强制 `p = 0` |
-| `_MistDisplacement`（材质绑定，双缓冲） | 同域 `ARGBHalf` | RG 和 BA 分别存下层与上层 XZ 位移（米） | 仅开启流场时分配，另用一张 `ARGBHalf` 存投影前散度、东面和北面通行率、当前列通行率 |
+| `_MistPressureTex` (Ping-Pong) | `64² / 128² / 256² / 512²` `RFloat` | `R` = 投影压力冲量，沿用上一步作为迭代初值 | 30 Hz 固定步进；同步整数平移，外圈强制 `p = 0` |
+| `_MistDisplacement`（材质绑定，双缓冲） | 同域 `ARGBHalf` | RG 和 BA 分别存下层与上层 XZ 位移（米） | 仅开启流场时分配，另用一张 `ARGBHalf` 存压力方程右端、东面和北面通行率、当前列通行率 |
 | `_MistFieldWorldToUV` | `float4` | `(minX, minZ, 1/sizeX, 1/sizeZ)` | 随 `SnappedCenter` 发布 |
 | `_MistFieldDomainParams` | `float4` | `(snappedCenter.xyz, sizeX)` | 随 `SnappedCenter` 发布 |
 | `_MistFieldTexelParams` | `float4` | `(resolution, 1/resolution, sizeX/resolution, 0.08)` | 随 `SnappedCenter` 发布 |
@@ -93,7 +100,10 @@
 
 在已打开且开启 Local Fog 的 `MistDemo.unity` 中运行。visual 检查两种局部模式、四种开关组合、非正方形范围、回退路径和实际参数响应，输出三个机位的 PNG 并恢复临时设置。benchmark 记录完整渲染请求与单像素同步回读的耗时。PlanarFlowCheck 需要在编辑模式下关闭 Planar Flow，保留密度图。它先在实际地形与主相机机位上检查两种模式的 Obstacle 归零释放、半强度与重新捕获、封闭面、侧向流动及 Strength 0、1、5 的半秒响应、持续变化和归零衰减，再临时用等高平面覆盖地表 RT，检验低障碍与完整遮挡、双层位移、平移、压力投影、旋度、衰减与关闭后的画面，结束时恢复地表和设置。
 
+`DivergenceCheck.cs` 在 MistDemo 的 128²、64 × 64 米局部域内检查源、汇、成对输入、矩形映射、两个封闭区域、单格压力和半强度障碍。测试重置临时流场历史，恢复原设置，输出数值与 XZ 面速度快照。
+
 ```powershell
+unityctl script execute -t 120 -f "Assets/Mine/Scripts/FieldManager/Mist/Validation~/DivergenceCheck.cs"
 unityctl script execute -t 120 -f "Assets/Mine/Scripts/FieldManager/Mist/Validation~/PlanarFlowCheck.cs"
 unityctl script execute -t 180 -f "Assets/Mine/Scripts/FieldManager/Mist/Validation~/MeshShellCheck.cs" -- visual
 unityctl script execute -t 180 -f "Assets/Mine/Scripts/FieldManager/Mist/Validation~/MeshShellCheck.cs" -- benchmark

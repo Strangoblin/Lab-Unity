@@ -4,6 +4,10 @@
 #pragma kernel ShiftDisplacement
 #pragma kernel AdvectVelocity
 #pragma kernel ComputeDivergence
+#pragma kernel InitFlowRegions
+#pragma kernel LinkFlowRegions
+#pragma kernel SumFlowTargets
+#pragma kernel BalanceFlowTargets
 #pragma kernel SolvePressure
 #pragma kernel ProjectVelocity
 #pragma kernel AdvectDisplacement
@@ -83,7 +87,7 @@ SamplerState sampler_LinearRepeat;
 SamplerState sampler_LinearClamp;
 Texture2D<float4> _DisplacementPrev;
 RWTexture2D<float4> _DisplacementNext;
-// R = flux divergence, GB = east/north open fractions, A = open column.
+// R = flux divergence minus target divergence (1/s), GB = east/north open fractions, A = open column.
 RWTexture2D<float4> _DivergenceOut;
 Texture2D<float4> _Divergence;
 float4 _ObstacleParams; // Mesh flag, AABB bottom, effective thickness, obstacle strength
@@ -93,6 +97,8 @@ float2 _FlowPhase;    // grid shift and wrapped base texture phase
 int _FlowVectorMap;
 float4 _FlowPulse;    // grid-local position XZ and velocity impulse XZ
 float _PulseRadius;
+Texture2D<float> _TargetDivergence;
+float4 _TargetDomain; // local XZ centre, inverse world size. Zero inverse size disables input.
 
 [numthreads(8, 8, 1)]
 void ShiftDisplacement(uint3 id : SV_DispatchThreadID)
@@ -118,22 +124,26 @@ float2 Mist_FlowDirection(float2 position)
 {
     float2 stepUV = _FlowGrid.zw * _FlowMotion.w;
     float2 uv = position * _FlowMotion.w + _FlowPhase;
+    float2 direction = 0;
     if (_FlowVectorMap != 0)
     {
         float2 encoded = float2(_FlowSource.SampleLevel(sampler_LinearRepeat, uv + float2(0.5 * stepUV.x, 0), 0).r,
                                 _FlowSource.SampleLevel(sampler_LinearRepeat, uv + float2(0, 0.5 * stepUV.y), 0).g);
-        return 2.0 * encoded - 1.0;
+        direction = 2.0 * encoded - 1.0;
     }
+    else
+    {
+        // Sample a different phase than the visible pattern so vortices do not trace its contours.
+        float2 corner = uv + 0.5 * stepUV + float2(0.31, 0.47);
+        float2 gradient = Fluid_StreamVelocity(Mist_Stream(corner), Mist_Stream(corner - float2(stepUV.x, 0)),
+            Mist_Stream(corner - float2(0, stepUV.y)), _FlowGrid.zw);
 
-    // Sample a different phase than the visible pattern so vortices do not trace its contours.
-    float2 corner = uv + 0.5 * stepUV + float2(0.31, 0.47);
-    float2 gradient = Fluid_StreamVelocity(Mist_Stream(corner), Mist_Stream(corner - float2(stepUV.x, 0)),
-        Mist_Stream(corner - float2(0, stepUV.y)), _FlowGrid.zw);
-
-    // Express slope in texture units so a long repeat period does not attenuate the drive.
-    // Soft normalization preserves still areas and bounds steep gradients before projection.
-    float2 slope = gradient / max(_FlowMotion.w, 1e-5);
-    return slope * rsqrt(1.0 + dot(slope, slope));
+        // Express slope in texture units so a long repeat period does not attenuate the drive.
+        // Soft normalization preserves still areas and bounds steep gradients before projection.
+        float2 slope = gradient / max(_FlowMotion.w, 1e-5);
+        direction = slope * rsqrt(1.0 + dot(slope, slope));
+    }
+    return direction;
 }
 
 // Face velocities live between cell centres. Ignore missing ground on either side.
@@ -180,6 +190,23 @@ float Mist_OpenColumn(int2 c)
     return 1.0 - _ObstacleParams.w * Mist_Blockage(_MistObstacleHeightTex[c], bottom, _ObstacleParams.z);
 }
 
+// Cell-centred signed rates, independent of the fixed step and of texture scrolling.
+// The outer pressure ring is a reservoir, never a source cell.
+float Mist_Target(int2 c)
+{
+    float target = 0.0;
+    [branch]
+    if (_TargetDomain.z > 0 && all(c > 0) && all(c < _Resolution - 1))
+    {
+        float2 local = (c + 0.5 - 0.5 * _Resolution) * _FlowGrid.zw;
+        float2 uv = (local - _TargetDomain.xy) * _TargetDomain.zw + 0.5;
+        if (all(uv >= 0) && all(uv < 1))
+            target = _TargetDivergence.SampleLevel(sampler_LinearClamp, uv, 0);
+    }
+    // At most one complete column displaced per 30 Hz tick.
+    return clamp(target, -30.0, 30.0);
+}
+
 // The two cells sharing a face must agree on its open fraction. Include the
 // procedural base wind here so a wall induces a pressure response even at Strength 0.
 [numthreads(8, 8, 1)]
@@ -193,7 +220,7 @@ void ComputeDivergence(uint3 id : SV_DispatchThreadID)
     if (_ObstacleParams.w <= 0.0)
     {
         float freeDiv = Fluid_Divergence(_VelocityPrev[c], _VelocityPrev[w].x, _VelocityPrev[s].y, _FlowGrid.zw);
-        _DivergenceOut[c] = float4(freeDiv, 1, 1, 1);
+        _DivergenceOut[c] = float4(freeDiv - Mist_Target(c), 1, 1, 1);
         return;
     }
     int2 e = min(c + int2(1, 0), _Resolution - 1);
@@ -204,7 +231,102 @@ void ComputeDivergence(uint3 id : SV_DispatchThreadID)
     float2 faces = _VelocityPrev[c] * outgoing + _FlowMotion.xy * (outgoing - incoming);
     float div = Fluid_Divergence(faces, _VelocityPrev[w].x * incoming.x,
         _VelocityPrev[s].y * incoming.y, _FlowGrid.zw);
-    _DivergenceOut[c] = float4(div, outgoing, column);
+    _DivergenceOut[c] = float4(div - column * Mist_Target(c), outgoing, column);
+}
+
+// Only needed with a target AND fully blocking obstacles. Each disconnected
+// Neumann region needs zero integrated target. Root 0 joins the open border.
+// Each int4 holds a parent index, cell count, float RHS sum (as bits) and resolved root.
+RWStructuredBuffer<int4> _FlowRegions;
+
+[numthreads(8, 8, 1)]
+void InitFlowRegions(uint3 id : SV_DispatchThreadID)
+{
+    int2 c = int2(id.xy);
+    if (any(c >= _Resolution)) return;
+    int i = c.y * _Resolution + c.x;
+    bool border = any(c == 0) || any(c == _Resolution - 1);
+    _FlowRegions[i] = int4(border ? 0 : i, 0, 0, 0);
+}
+
+int Mist_Root(int i)
+{
+    [loop]
+    while (i > 0)
+    {
+        int parent = _FlowRegions[i].x;
+        if (parent == i) break;
+        i = parent;
+    }
+    return i;
+}
+
+// Only link a root to a smaller root, so concurrent unions cannot form cycles.
+void Mist_Join(int a, int b)
+{
+    [allow_uav_condition]
+    while (true)
+    {
+        a = Mist_Root(a);
+        b = Mist_Root(b);
+        if (a == b) return;
+        int hi = max(a,b), lo = min(a,b), old;
+        InterlockedCompareExchange(_FlowRegions[hi].x, hi, lo, old);
+        if (old == hi) return;
+        a = old;
+        b = lo;
+    }
+}
+
+[numthreads(8, 8, 1)]
+void LinkFlowRegions(uint3 id : SV_DispatchThreadID)
+{
+    int2 c = int2(id.xy);
+    if (any(c >= _Resolution)) return;
+    int i = c.y * _Resolution + c.x;
+    float2 faces = _Divergence[c].gb;
+    if (c.x + 1 < _Resolution && faces.x > 0) Mist_Join(i, i+1);
+    if (c.y + 1 < _Resolution && faces.y > 0) Mist_Join(i, i+_Resolution);
+}
+
+[numthreads(8, 8, 1)]
+void SumFlowTargets(uint3 id : SV_DispatchThreadID)
+{
+    int2 c = int2(id.xy);
+    if (any(c >= _Resolution)) return;
+    float4 cell = _Divergence[c];
+    if (cell.a == 0) return;
+    int i = c.y * _Resolution + c.x;
+    int root = Mist_Root(i);
+    _FlowRegions[i].w = root;
+    if (root == 0) return;
+    InterlockedAdd(_FlowRegions[root].y, 1);
+    // Closed face fluxes cancel in the sum. Use the actual half-precision RHS
+    // so rounding cannot keep adding pressure in an isolated single cell.
+    if (cell.r == 0) return;
+    int prior = 0;
+    [allow_uav_condition]
+    while (true)
+    {
+        int old;
+        InterlockedCompareExchange(_FlowRegions[root].z, prior, asint(asfloat(prior) + cell.r), old);
+        if (old == prior) break;
+        prior = old;
+    }
+}
+
+[numthreads(8, 8, 1)]
+void BalanceFlowTargets(uint3 id : SV_DispatchThreadID)
+{
+    int2 c = int2(id.xy);
+    if (any(c >= _Resolution)) return;
+    int root = _FlowRegions[c.y * _Resolution + c.x].w;
+    if (root == 0) return;
+    int4 region = _FlowRegions[root];
+    if (region.y == 0 || region.z == 0) return;
+    float4 rhs = _DivergenceOut[c];
+    rhs.r -= asfloat(region.z) / region.y;
+    _DivergenceOut[c] = rhs;
 }
 
 float2 Mist_IncomingOpen(int2 c)

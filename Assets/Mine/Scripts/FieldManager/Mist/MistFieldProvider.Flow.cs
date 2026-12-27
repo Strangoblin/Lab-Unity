@@ -16,6 +16,10 @@ namespace Mine.Fields
         internal float SlopeTime { get; private set; }
         private Vector4 _flowPulse;
         private float _pulseRadius;
+        private Texture _targetDivergence;
+        private Vector4 _targetDomain;
+        private ComputeBuffer _flowRegions;
+        private int _kInitRegions, _kLinkRegions, _kSumTargets, _kBalanceTargets;
 
         private RTHandle _obstacleHeight;
         public RenderTexture ObstacleHeightRT => _obstacleHeight?.rt;
@@ -32,6 +36,25 @@ namespace Mine.Fields
             _pulseRadius = Mathf.Max(0f, radius);
         }
 
+        /// <summary>
+        /// Bind a caller-owned linear signed R texture (1/s) over a world XZ rectangle.
+        /// Positive values expel flow. Pass null to stop. Sampled at every fixed step.
+        /// </summary>
+        public void SetTargetDivergence(Texture rates, Vector2 centerXZ = default, Vector2 sizeXZ = default)
+        {
+            if (rates && (rates.dimension != TextureDimension.Tex2D || !(sizeXZ.x > 0 && sizeXZ.y > 0)))
+                throw new System.ArgumentException("Expected a 2D rate map and positive world XZ size.");
+            _targetDivergence = rates;
+            _targetDomain = rates ? new Vector4(centerXZ.x, centerXZ.y, 1f / sizeXZ.x, 1f / sizeXZ.y) : default;
+            if (!rates) ReleaseFlowRegions();
+        }
+
+        private void ReleaseFlowRegions()
+        {
+            _flowRegions?.Release();
+            _flowRegions = null;
+        }
+
         private static void ClearFlowTexture(RenderTexture texture)
         {
             var old = RenderTexture.active;
@@ -45,6 +68,7 @@ namespace Mine.Fields
 
         private void ReleaseObstacleHeight()
         {
+            ReleaseFlowRegions();
             if (_obstacleHeight == null) return;
             Shader.SetGlobalTexture(MistFieldBindings.ObstacleHeightTexId, Texture2D.blackTexture);
             _obstacleHeight.Release();
@@ -67,6 +91,7 @@ namespace Mine.Fields
 
         private void ReleaseFlow()
         {
+            _targetDivergence = null;
             ReleaseObstacleHeight();
             ReleaseRT(ref _displacementA);
             ReleaseRT(ref _displacementB);
@@ -101,6 +126,37 @@ namespace Mine.Fields
             _displacementB = CreateRT("Mist_DisplacementB", Resolution, RenderTextureFormat.ARGBHalf, 0, true);
             _divergence = CreateRT("Mist_DivergenceAndOpenness", Resolution, RenderTextureFormat.ARGBHalf, 0, true);
             ClearFlowTexture(_displacementA);
+        }
+
+        // Partial obstacles always leave a path to the outer pressure ring.
+        private void BalanceClosedRegions(int groups)
+        {
+            if (!_targetDivergence || ObstacleStrength < 1f)
+            {
+                ReleaseFlowRegions();
+                return;
+            }
+
+            if (_flowRegions == null)
+            {
+                _kInitRegions = _computeShader.FindKernel("InitFlowRegions");
+                _kLinkRegions = _computeShader.FindKernel("LinkFlowRegions");
+                _kSumTargets = _computeShader.FindKernel("SumFlowTargets");
+                _kBalanceTargets = _computeShader.FindKernel("BalanceFlowTargets");
+                _flowRegions = new ComputeBuffer(Resolution * Resolution, 4 * sizeof(int));
+            }
+            void Dispatch(int kernel)
+            {
+                _computeShader.SetBuffer(kernel, "_FlowRegions", _flowRegions);
+                _computeShader.Dispatch(kernel, groups, groups, 1);
+            }
+            Dispatch(_kInitRegions);
+            _computeShader.SetTexture(_kLinkRegions, "_Divergence", _divergence);
+            Dispatch(_kLinkRegions);
+            _computeShader.SetTexture(_kSumTargets, "_Divergence", _divergence);
+            Dispatch(_kSumTargets);
+            _computeShader.SetTexture(_kBalanceTargets, "_DivergenceOut", _divergence);
+            Dispatch(_kBalanceTargets);
         }
 
         private void DispatchDisplacement(int kernel, int groups)
@@ -163,11 +219,18 @@ namespace Mine.Fields
             bool mesh = settings.volumeMode == MistVolumeMode.Mesh;
             _computeShader.SetVector("_ObstacleParams", new Vector4(mesh ? 1f : 0f,
                 _snappedCenter.y - 0.5f * BoxThickness, mesh ? BaseThickness : BoxThickness, ObstacleStrength));
+            var domain = _targetDivergence ? _targetDomain : Vector4.zero;
+            domain.x -= _snappedCenter.x;
+            domain.y -= _snappedCenter.z;
+            _computeShader.SetVector("_TargetDomain", domain);
+            _computeShader.SetTexture(_kDivergence, "_TargetDivergence",
+                _targetDivergence ? _targetDivergence : Texture2D.blackTexture);
             _computeShader.SetTexture(_kDivergence, MistFieldBindings.GroundHeightTexId, _groundHeightRT);
             _computeShader.SetTexture(_kDivergence, MistFieldBindings.ObstacleHeightTexId, ObstacleTexture);
             _computeShader.SetTexture(_kDivergence, s_VelocityPrevId, _velB);
             _computeShader.SetTexture(_kDivergence, "_DivergenceOut", _divergence);
             _computeShader.Dispatch(_kDivergence, groups, groups, 1);
+            BalanceClosedRegions(groups);
 
             _computeShader.SetTexture(_kPressure, "_Divergence", _divergence);
             for (int i = 0; i < PressureIterations; ++i)

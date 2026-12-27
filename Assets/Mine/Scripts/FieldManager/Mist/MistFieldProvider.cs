@@ -536,8 +536,9 @@ namespace Mine.Fields
             _stateB         = CreateRT("Mist_StateB", res, RenderTextureFormat.ARGBHalf, depthBits: 0, randomWrite: true);
             _velA           = CreateRT("Mist_VelA", res, RenderTextureFormat.RGHalf, depthBits: 0, randomWrite: true);
             _velB           = CreateRT("Mist_VelB", res, RenderTextureFormat.RGHalf, depthBits: 0, randomWrite: true);
-            _pressureA      = CreateRT("Mist_PressureA", res, RenderTextureFormat.RHalf, depthBits: 0, randomWrite: true);
-            _pressureB      = CreateRT("Mist_PressureB", res, RenderTextureFormat.RHalf, depthBits: 0, randomWrite: true);
+            // RHalf stalls small pressure corrections before a sustained source reaches the boundary.
+            _pressureA      = CreateRT("Mist_PressureA", res, RenderTextureFormat.RFloat, depthBits: 0, randomWrite: true);
+            _pressureB      = CreateRT("Mist_PressureB", res, RenderTextureFormat.RFloat, depthBits: 0, randomWrite: true);
 
             _allocatedResolution = res;
             _groundDirty = true;
