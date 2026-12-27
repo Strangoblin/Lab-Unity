@@ -83,8 +83,10 @@ SamplerState sampler_LinearRepeat;
 SamplerState sampler_LinearClamp;
 Texture2D<float4> _DisplacementPrev;
 RWTexture2D<float4> _DisplacementNext;
-RWTexture2D<float> _DivergenceOut;
-Texture2D<float> _Divergence;
+// R = flux divergence, GB = east/north open fractions, A = open column.
+RWTexture2D<float4> _DivergenceOut;
+Texture2D<float4> _Divergence;
+float4 _ObstacleParams; // Mesh flag, AABB bottom, effective thickness, unused
 float4 _FlowGrid;     // XZ size, XZ metres per cell
 float4 _FlowMotion;   // base velocity XZ, target speed (m/s), UV frequency per metre
 float2 _FlowPhase;    // grid shift and wrapped base texture phase
@@ -172,14 +174,36 @@ void AdvectVelocity(uint3 id : SV_DispatchThreadID)
     _VelocityNext[cell] = flow + impulse * InteractionDomainWindow(uv);
 }
 
+float Mist_OpenColumn(int2 c)
+{
+    float bottom = _ObstacleParams.x > 0.5 ? _MistGroundHeightTex[c] : _ObstacleParams.y;
+    return 1.0 - Mist_Blockage(_MistObstacleHeightTex[c], bottom, _ObstacleParams.z);
+}
+
+// The two cells sharing a face must agree on its open fraction. Include the
+// procedural base wind here so a wall induces a pressure response even at Strength 0.
 [numthreads(8, 8, 1)]
 void ComputeDivergence(uint3 id : SV_DispatchThreadID)
 {
     int2 c = int2(id.xy);
     if (any(c >= _Resolution)) return;
-    float west = _VelocityPrev[max(c - int2(1, 0), 0)].x;
-    float south = _VelocityPrev[max(c - int2(0, 1), 0)].y;
-    _DivergenceOut[c] = Fluid_Divergence(_VelocityPrev[c], west, south, _FlowGrid.zw);
+    int2 w = max(c - int2(1, 0), 0);
+    int2 s = max(c - int2(0, 1), 0);
+    int2 e = min(c + int2(1, 0), _Resolution - 1);
+    int2 n = min(c + int2(0, 1), _Resolution - 1);
+    float column = Mist_OpenColumn(c);
+    float2 outgoing = min(column, float2(Mist_OpenColumn(e), Mist_OpenColumn(n)));
+    float2 incoming = min(column, float2(Mist_OpenColumn(w), Mist_OpenColumn(s)));
+    float2 faces = _VelocityPrev[c] * outgoing + _FlowMotion.xy * (outgoing - incoming);
+    float div = Fluid_Divergence(faces, _VelocityPrev[w].x * incoming.x,
+        _VelocityPrev[s].y * incoming.y, _FlowGrid.zw);
+    _DivergenceOut[c] = float4(div, outgoing, column);
+}
+
+float2 Mist_IncomingOpen(int2 c)
+{
+    return float2(_Divergence[max(c - int2(1, 0), 0)].g,
+                  _Divergence[max(c - int2(0, 1), 0)].b);
 }
 
 [numthreads(8, 8, 1)]
@@ -187,14 +211,18 @@ void SolvePressure(uint3 id : SV_DispatchThreadID)
 {
     int2 c = int2(id.xy);
     if (any(c >= _Resolution)) return;
-    if (any(c == 0) || any(c == _Resolution - 1))
+    float4 cell = _Divergence[c];
+    if (cell.a == 0 || any(c == 0) || any(c == _Resolution - 1))
     {
         _PressureNext[c] = 0.0;
         return;
     }
-    float2 sums = float2(_PressurePrev[c - int2(1, 0)] + _PressurePrev[c + int2(1, 0)],
-                         _PressurePrev[c - int2(0, 1)] + _PressurePrev[c + int2(0, 1)]);
-    _PressureNext[c] = Fluid_Pressure(_PressurePrev[c], sums, _Divergence[c], _FlowGrid.zw);
+    // A closed face extends the cell's own pressure (zero normal derivative).
+    float p = _PressurePrev[c];
+    float2 prev = float2(_PressurePrev[c - int2(1, 0)], _PressurePrev[c - int2(0, 1)]);
+    float2 next = float2(_PressurePrev[c + int2(1, 0)], _PressurePrev[c + int2(0, 1)]);
+    float2 sums = lerp(p.xx, prev, Mist_IncomingOpen(c)) + lerp(p.xx, next, cell.gb);
+    _PressureNext[c] = Fluid_Pressure(p, sums, cell.r, _FlowGrid.zw);
 }
 
 [numthreads(8, 8, 1)]
@@ -204,7 +232,8 @@ void ProjectVelocity(uint3 id : SV_DispatchThreadID)
     if (any(c >= _Resolution)) return;
     float east = _PressurePrev[min(c + int2(1, 0), _Resolution - 1)];
     float north = _PressurePrev[min(c + int2(0, 1), _Resolution - 1)];
-    _VelocityNext[c] = Fluid_Project(_VelocityPrev[c], _PressurePrev[c], east, north, _FlowGrid.zw);
+    float2 velocity = Fluid_Project(_VelocityPrev[c], _PressurePrev[c], east, north, _FlowGrid.zw);
+    _VelocityNext[c] = velocity * _Divergence[c].gb;
 }
 
 [numthreads(8, 8, 1)]
@@ -212,10 +241,20 @@ void AdvectDisplacement(uint3 id : SV_DispatchThreadID)
 {
     int2 c = int2(id.xy);
     if (any(c >= _Resolution)) return;
+    float4 cell = _Divergence[c];
+    if (cell.a == 0)
+    {
+        _DisplacementNext[c] = 0;
+        return;
+    }
     float west = _VelocityPrev[max(c - int2(1, 0), 0)].x;
     float south = _VelocityPrev[max(c - int2(0, 1), 0)].y;
     float2 local = Fluid_CenterVelocity(_VelocityPrev[c], west, south);
+    float2 openFaces = 0.5 * (cell.gb + Mist_IncomingOpen(c));
     float2 uv = (c + 0.5) / _Resolution;
-    _DisplacementNext[c] = Fluid_AdvectDisplacement(_DisplacementPrev, sampler_LinearClamp,
-        uv, _FlowGrid.xy, _FlowMotion.xy, local, 1.3, _DeltaTime, 1.5);
+    float4 warp = Fluid_AdvectDisplacement(_DisplacementPrev, sampler_LinearClamp,
+        uv, _FlowGrid.xy, _FlowMotion.xy * openFaces, local, 1.3, _DeltaTime, 1.5);
+    // The material still scrolls the base UV. Counter just the blocked part.
+    float2 blocked = (1.0 - openFaces) * _FlowMotion.xy;
+    _DisplacementNext[c] = warp - blocked.xyxy * _DeltaTime;
 }

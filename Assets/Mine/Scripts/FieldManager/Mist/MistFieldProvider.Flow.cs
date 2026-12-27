@@ -69,7 +69,7 @@ namespace Mine.Fields
             _kDisplacement = _computeShader.FindKernel("AdvectDisplacement");
             _displacementA = CreateRT("Mist_DisplacementA", Resolution, RenderTextureFormat.ARGBHalf, 0, true);
             _displacementB = CreateRT("Mist_DisplacementB", Resolution, RenderTextureFormat.ARGBHalf, 0, true);
-            _divergence = CreateRT("Mist_Divergence", Resolution, RenderTextureFormat.RHalf, 0, true);
+            _divergence = CreateRT("Mist_DivergenceAndOpenness", Resolution, RenderTextureFormat.ARGBHalf, 0, true);
             ClearFlowTexture(_displacementA);
         }
 
@@ -130,6 +130,11 @@ namespace Mine.Fields
             _computeShader.SetTexture(_kVelocity, s_VelocityNextId, _velB);
             _computeShader.Dispatch(_kVelocity, groups, groups, 1);
 
+            bool mesh = settings.volumeMode == MistVolumeMode.Mesh;
+            _computeShader.SetVector("_ObstacleParams", new Vector4(mesh ? 1f : 0f,
+                _snappedCenter.y - 0.5f * BoxThickness, mesh ? BaseThickness : BoxThickness, 0f));
+            _computeShader.SetTexture(_kDivergence, MistFieldBindings.GroundHeightTexId, _groundHeightRT);
+            _computeShader.SetTexture(_kDivergence, MistFieldBindings.ObstacleHeightTexId, ObstacleHeightRT);
             _computeShader.SetTexture(_kDivergence, s_VelocityPrevId, _velB);
             _computeShader.SetTexture(_kDivergence, "_DivergenceOut", _divergence);
             _computeShader.Dispatch(_kDivergence, groups, groups, 1);
@@ -143,11 +148,13 @@ namespace Mine.Fields
                 Swap(ref _pressureA, ref _pressureB);
             }
 
+            _computeShader.SetTexture(_kProject, "_Divergence", _divergence);
             _computeShader.SetTexture(_kProject, s_PressurePrevId, _pressureA);
             _computeShader.SetTexture(_kProject, s_VelocityPrevId, _velB);
             _computeShader.SetTexture(_kProject, s_VelocityNextId, _velA);
             _computeShader.Dispatch(_kProject, groups, groups, 1);
 
+            _computeShader.SetTexture(_kDisplacement, "_Divergence", _divergence);
             _computeShader.SetTexture(_kDisplacement, s_VelocityPrevId, _velA);
             DispatchDisplacement(_kDisplacement, groups);
         }

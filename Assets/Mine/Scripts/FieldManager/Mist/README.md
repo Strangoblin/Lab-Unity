@@ -15,16 +15,16 @@
 
 | 分组 | 调整方法 |
 |---|---|
-| Camera | Ground Layer Mask 选择地表层。Resolution 为每轴 64、128、256 或 512 个纹素。范围直接沿用 Volume |
-| Volume | Mode 选择 Mesh 或 AABB。Anchor 指向体积中心，留空时取自身位置。Size 是沿世界 X、Y、Z 的完整尺寸，单位为米。预制体为 64 × 44 × 64 |
-| Mesh | Mesh Segments 控制水平长边格数，上限为 Resolution，短边按比例取整。Base Thickness 为离地基础厚度，单位为米。密度剖面与纹理共同决定可见雾顶，Volume 的上下界负责裁剪 |
+| Camera | Ground Layer Mask 选择地表层，其他层用于障碍捕获。Resolution 为每轴 64、128、256 或 512 个纹素。范围直接沿用 Volume |
+| Volume | Mode 选择 Mesh 或 AABB。Anchor 指向体积中心，留空时取自身位置。Size 是沿世界 X、Y、Z 的完整尺寸，单位为米。Base Thickness 设置 Mesh 离地基础厚度或 AABB 完整高度，单位为米。Size.y 保留为捕获与裁剪跨度 |
+| Mesh | Mesh Segments 控制水平长边格数，上限为 Resolution，短边按比例取整。密度剖面与纹理共同决定可见雾顶，Volume 的上下界负责裁剪 |
 | Local Fog · Marching | Quality 选择渲染分辨率和步数预算。Step Count 为 0 时自动，正整数指定步数，保留低透射率早停 |
 | Local Fog · Texture | Texture Taps 限制单次密度采样为 1–5 层。Density Texture 读取循环纹理的 R 通道，留空时使用白色。Scale 为每 256 米的重复次数，Speed 为米/秒，Rotation 为水平角度，Threshold 在高度衰减和状态增量之后截去低密度，也参与 Mesh 雾顶起伏。三个细节参数见下表 |
 | Local Fog · Planar Flow | 默认关闭。Flow Map 留空时由 Density Texture 驱动。Strength 控制纹理驱动的目标速度（米/秒），默认 1。Mesh 的 Weight 叠加下坡速度，默认 0 |
 | Local Fog · Shape | Edge Fade 以水平半尺寸为单位。Height Fade 控制垂直衰减 |
 | Local Fog · Scattering | Base Color A/B 对应受光与遮光色。Phase G 控制 HG 方向性，Secondary Scattering 控制各向同性二次散射，Ambient Intensity 控制环境光。Light Distance 是朝主光方向的探针距离，单位为米 |
 | Global Fog | Center 和 Size 定义固定世界空间盒，独立于局部 Anchor。只有 Color、Softness 和 Height Fade 三个外观参数，无纹理 |
-| Debug | View 可查看地表高度、状态、速度、旋度、雾缓冲、范围和步数。Step Count 展示分配的预算，不计提前退出 |
+| Debug | View 可查看地表高度、障碍阻挡率、状态、速度、旋度、雾缓冲、范围和步数。Step Count 展示分配的预算，不计提前退出 |
 
 **Softness** 是消光长度，单位为米。数值越大，雾越淡。局部雾与 SSC 只在观察方向积分时除以 Softness。调小后薄雾会更显眼，采样范围、密度阈值与单点探针遮光保持不变。**Height Fade** 越大，雾向上衰减越快。Mesh 按离地米数计算，AABB 和全局雾按各自盒底到盒顶的归一化高度计算，0 表示无额外高度衰减。
 
@@ -53,13 +53,20 @@
 3. Mesh 模式下，压力投影前的目标速度为 `纹理向量 × Strength − 地表高度梯度 × Weight`。Weight 为 0–5，单位为每单位坡度的米/秒。直接使用地表捕获的世界高度，按 X、Z 单元宽度分别求差分。平地与缺失地表的边界不产生下坡驱动。将 Speed 和 Strength 设为 0，再从 0 调到 3–5 可单看坡度。压力投影会削弱下坡分量，稳态速度也会让带阻尼的位移趋于固定。为保留持续运动，Mesh 在有坡度且 Weight 大于 0 时还沿相同梯度平移纹理。两组采样相差半个周期并交叉淡化，视线和光照一起更新。每组周期 4 秒，静止底纹下合成结果约每 2 秒重复。此路径多读两个高度并增加一组密度采样，不累计谷底雾量。
 4. **Debug → View → Vorticity** 在有场景深度的表面显示旋度。点击 **Pulse at Anchor** 沿 +X 给中心一次脉冲，橙蓝分别标出正负旋度。切回 Off 看实际雾层。代码可用 `PushFlow(positionXZ, impulse, radius)`，位置与半径用米，速度增量用米/秒。每个固定步只消费最近一次脉冲。
 
-`MistFieldProvider.Flow.cs` 在 30 Hz 快照中执行速度平流、施力、散度计算、15 次加权 Jacobi 压力迭代、投影和位移平流。`FluidProcessor.hlsl` 提供公共计算。基础速度只参与回溯，位移只累积局部扰动，避免重复叠加纹理滚动。上下层共用一个 XZ 速度场，上层局部速度乘 1.3。观察射线和光照探针分别在雾顶起伏计算前按几何高度混合位移，采样偏移软限制在 3 米以内。Mesh 使用离地高度，AABB 使用盒内高度。Global Fog 保持独立。
+`MistFieldProvider.Flow.cs` 在 30 Hz 快照中执行速度平流、施力、散度计算、15 次加权 Jacobi 压力迭代、投影和位移平流。`FluidProcessor.hlsl` 提供公共计算。基础速度参与通量和回溯，位移只累积局部扰动并补偿被挡住的基础运动。上下层共用一个 XZ 速度场，上层局部速度乘 1.3。观察射线和光照探针分别在雾顶起伏计算前按几何高度混合位移，采样偏移软限制在 3 米以内。Mesh 使用离地高度，AABB 使用盒内高度。Global Fog 保持独立。
+
+## 单层障碍
+
+- 同一次正交捕获分别绘制 Ground Layer Mask 和它的补集，存储地面及非地面物体顶面的世界 Y。障碍优先使用 DepthOnly，常见 URP 前向和 GBuffer Pass 可回退。没有可用深度写入的材质无法提供顶高。
+- 阻挡率为 `saturate((障碍顶高 − 雾底高度) / 有效厚度)`。Mesh 的雾底取捕获地面，有效厚度为 Base Thickness。AABB 的有效厚度为 `min(Base Thickness, Size.y)`，雾底为 Anchor.y 减去有效厚度的一半。低障碍只裁去顶面以下的局部雾，达到有效厚度则阻挡整列。桥下也按实心处理。Global Fog 不参与。
+- 开启 Planar Flow 时，以相邻两列较小的可通行比例确定共享面的通量。封闭面使用零法向压力梯度，投影后法向速度为零，实心列清除位移。两层仍共用一个水平速度场。
+- **Debug → View → Obstacle** 用橙色显示阻挡率。改变厚度直接复用原始高度图。静止域内移动或增删物体后调用 `MarkGroundDirty()` 刷新两张图。
 
 ## 空间与合成
 
 1. `MistFieldProvider` 分别按 X、Z 方向的纹素大小吸附中心。正交相机宽高比为 Size.x / Size.z，垂直裁剪跨度为 Size.y。地表随范围、图层、吸附中心或显式 `MarkGroundDirty()` 更新。空白区域使用体积底面。
 2. Mesh 使用 `MeshVolumeShell.Create(nx, 1, nz)`。由 `MistShellHeight.compute` 从地表和状态求保守上下界，自动留出边距。双面绘制得到射线入口和出口。观察点与光照探针分别查询地表，以雾场局部水平坐标和离地高度采样。桥梁等重叠面只保留最高一层。无法生成壳体时回退 AABB。
-3. AABB 从体积底面起算高度，射线与轴对齐盒求交。两条路径复用 SSC 的 [VolumeProcessor](../../../Special/HLSL/Validation~/VolumeProcessor.md)、Hash 抖动、双色光照和步进。雾缓冲 RGB 存散射光，A 存透射率。
+3. AABB 从以锚点为中心的雾盒底面起算高度，射线与轴对齐盒求交。两条路径复用 SSC 的 [VolumeProcessor](../../../Special/HLSL/Validation~/VolumeProcessor.md)、Hash 抖动、双色光照和步进。雾缓冲 RGB 存散射光，A 存透射率。
 4. `MistIntegration.hlsl` 将世界空间全局盒裁剪到场景深度。在局部区间外解析积分，在局部每步内仅积分与全局盒相交的部分。`Mist.shader` 的五个 Pass 为 MistShellBounds、MistRayMarch、MistComposite、MistDebug 和 MistGlobal。
 
 ## 全局纹理与数据契约
@@ -67,10 +74,11 @@
 | 资源 / 全局量 | 格式 / 维度 | 通道与语义 | 更新时机 |
 |---|---|---|---|
 | `_MistGroundHeightTex` | `64² / 128² / 256² / 512²` `RFloat`（带 24-bit Depth） | `R` = 世界空间地表高度（m） | 按需捕获，条件见上文 |
+| `_MistObstacleHeightTex` | 同域 `RFloat` | `R` = 非地面顶面世界 Y（m），空白取捕获底面 | 与地表共用一次剔除 |
 | `_MistStateTex` (Ping-Pong) | `64² / 128² / 256² / 512²` `ARGBHalf` | `R` = `DensityLow` 增量、`G` = `DensityHigh` 增量、`B` = `HeightOffset`、`A` = `Turbulence` | 30 Hz 固定步进；`_DeltaPixels` 整数平移 + 按位移边缘吸收 |
 | `_MistVelocityTex` (Ping-Pong) | `64² / 128² / 256² / 512²` `RGHalf` | `RG` = 单元东面和北面的局部扰动速度 `(vx, vz)`（m/s，不含全局风） | 30 Hz 固定步进；`_DeltaPixels` 整数平移 + 按位移边缘吸收 |
 | `_MistPressureTex` (Ping-Pong) | `64² / 128² / 256² / 512²` `RHalf` | `R` = 投影压力冲量，沿用上一步作为迭代初值 | 30 Hz 固定步进；同步整数平移，外圈强制 `p = 0` |
-| `_MistDisplacement`（材质绑定，双缓冲） | 同域 `ARGBHalf` | RG 和 BA 分别存下层与上层 XZ 位移（米） | 仅开启流场时分配，另用一张 `RHalf` 存投影前散度 |
+| `_MistDisplacement`（材质绑定，双缓冲） | 同域 `ARGBHalf` | RG 和 BA 分别存下层与上层 XZ 位移（米） | 仅开启流场时分配，另用一张 `ARGBHalf` 存投影前散度、东面和北面通行率、当前列通行率 |
 | `_MistFieldWorldToUV` | `float4` | `(minX, minZ, 1/sizeX, 1/sizeZ)` | 随 `SnappedCenter` 发布 |
 | `_MistFieldDomainParams` | `float4` | `(snappedCenter.xyz, sizeX)` | 随 `SnappedCenter` 发布 |
 | `_MistFieldTexelParams` | `float4` | `(resolution, 1/resolution, sizeX/resolution, 0.08)` | 随 `SnappedCenter` 发布 |
@@ -82,7 +90,7 @@
 
 ## 验证
 
-在已打开且开启 Local Fog 的 `MistDemo.unity` 中运行。visual 检查两种局部模式、四种开关组合、非正方形范围、回退路径和实际参数响应，输出三个机位的 PNG 并恢复临时设置。benchmark 记录完整渲染请求与单像素同步回读的耗时。PlanarFlowCheck 需要在编辑模式下关闭 Planar Flow，保留密度图。它先在实际地形与主相机机位上检查 Strength 0、1、5 的半秒响应、持续变化和归零衰减，再临时用等高平面覆盖地表 RT，检验双层位移、平移、压力投影、旋度、衰减与关闭后的画面，结束时恢复地表和设置。
+在已打开且开启 Local Fog 的 `MistDemo.unity` 中运行。visual 检查两种局部模式、四种开关组合、非正方形范围、回退路径和实际参数响应，输出三个机位的 PNG 并恢复临时设置。benchmark 记录完整渲染请求与单像素同步回读的耗时。PlanarFlowCheck 需要在编辑模式下关闭 Planar Flow，保留密度图。它先在实际地形与主相机机位上检查两种模式的障碍封闭面、侧向流动及 Strength 0、1、5 的半秒响应、持续变化和归零衰减，再临时用等高平面覆盖地表 RT，检验低障碍与完整遮挡、双层位移、平移、压力投影、旋度、衰减与关闭后的画面，结束时恢复地表和设置。
 
 ```powershell
 unityctl script execute -t 120 -f "Assets/Mine/Scripts/FieldManager/Mist/Validation~/PlanarFlowCheck.cs"
@@ -96,4 +104,4 @@ unityctl script execute -t 180 -f "Assets/Mine/Scripts/FieldManager/Mist/Validat
 
 [OnlyJasonCanDo 视频的 Mesh 章节](https://www.youtube.com/watch?v=iYIrg6ML2a8&t=1216s) 在 21:14 将单元雾量转为表面高度，21:49 从表面开始步进，22:18–22:32 对比两步的块状伪影和八步效果。
 
-目前地表高度决定 Mesh 的采样高度与壳体边界。平面流场尚未读取坡度和障碍，也没有竖直速度解算。后续可在速度投影前接入地表坡度与交互图，配合压力边界处理陡崖。角色扫掠和连续交互输入暂未接入。
+目前采用单层高度与水平速度，尚未实现竖直速度、桥下净空、角色扫掠和连续交互输入。

@@ -197,7 +197,13 @@ Shader "Mist/Mist"
             bool mesh = _MistDebugParams.w > 0.5;
             if (!mesh) thickness = min(thickness, _MistFieldVerticalBounds.y - _MistFieldVerticalBounds.x);
             float bottom = mesh ? SampleMistGroundHeightWS(worldPos) : _MistFieldDomainParams.y - 0.5 * thickness;
-            float top = _MistObstacleHeightTex.SampleLevel(sampler_MistObstacleHeightTex, domainUV, 0);
+            // A wall parallel to a cell edge reconstructs on either side of it.
+            // In debug only, resolve that tie in favour of the occupied column.
+            float2 e = float2(0.01, 0.01) * _MistFieldTexelParams.y;
+            float top = max(max(_MistObstacleHeightTex.SampleLevel(sampler_MistObstacleHeightTex, domainUV - e, 0),
+                                _MistObstacleHeightTex.SampleLevel(sampler_MistObstacleHeightTex, domainUV + e, 0)),
+                            max(_MistObstacleHeightTex.SampleLevel(sampler_MistObstacleHeightTex, domainUV - float2(e.x,-e.y), 0),
+                                _MistObstacleHeightTex.SampleLevel(sampler_MistObstacleHeightTex, domainUV + float2(e.x,-e.y), 0)));
             float blocked = Mist_Blockage(top, bottom, thickness);
             return float4(lerp(scene.rgb * 0.18, float3(1.0, 0.22, 0.04), blocked), 1);
         }

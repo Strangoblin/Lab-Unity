@@ -78,6 +78,8 @@ public class Script
         var temp = new GameObject("Planar flow test"){hideFlags = HideFlags.HideAndDontSave};
         var savedRT = RenderTexture.active;
         var flat = RenderTexture.GetTemporary(p.GroundHeightRT.descriptor);
+        var obstacles = RenderTexture.GetTemporary(p.ObstacleHeightRT.descriptor);
+        Graphics.CopyTexture(p.ObstacleHeightRT, obstacles);
         var target = RenderTexture.GetTemporary(width, width, 24, RenderTextureFormat.ARGB32);
         var pixels = new Texture2D(width, width, TextureFormat.RGBA32, false);
         var map = new Texture2D(2,2,TextureFormat.RGBAFloat,false,true);
@@ -136,10 +138,56 @@ public class Script
             r.flowMap = null;
             r.flowStrength = 0;
             r.scale = 6.4f;
+            var divergence = typeof(MistFieldProvider).GetField("_divergence",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var terrain = Read(p.GroundHeightRT);
+            var tops = Read(p.ObstacleHeightRT);
+            r.slopeWeight = 0;
+            r.speed = 1;
+            r.rotation = 0;
+            foreach (var mode in new[]{MistVolumeMode.Mesh, MistVolumeMode.AABB})
+            {
+                r.volumeMode = mode;
+                Reset();
+                Step(30);
+                var mask = Read((RenderTexture)divergence.GetValue(p));
+                var v = Read(p.VelocityRT);
+                var shifts = Read(p.DisplacementRT);
+                float thickness = mode == MistVolumeMode.Mesh ? p.BaseThickness : Mathf.Min(p.BaseThickness,p.Size.y);
+                int solid=0, partial=0, closedFaces=0;
+                float lateral=0;
+                for (int z=1; z<n-1; ++z) for (int x=1; x<n-1; ++x)
+                {
+                    int k = (z*n+x)*4;
+                    float bottom = mode == MistVolumeMode.Mesh ? terrain[k] : center.y-thickness*.5f;
+                    float open = 1f - Mathf.Clamp01((tops[k]-bottom)/thickness);
+                    Check(Mathf.Abs(mask[k+3]-open)<.001f,"Wrong obstacle height reference");
+                    if (open == 0)
+                    {
+                        ++solid;
+                        for (int i=0; i<4; ++i) Check(shifts[k+i]==0,"Solid column retained displacement");
+                    }
+                    else if (open < 1) ++partial;
+                    for (int axis=0; axis<2; ++axis)
+                    {
+                        if (mask[k+1+axis] != 0) continue;
+                        ++closedFaces;
+                        Check(v[k+axis]==0,"Flux through closed obstacle face");
+                    }
+                    lateral = Mathf.Max(lateral,Mathf.Abs(v[k+1]));
+                }
+                Check(solid>0 && closedFaces>0 && lateral>.01f,"No deflection from demo obstacles");
+                report.Add($"{mode} solid={solid}, partial={partial}, sealed faces={closedFaces}, lateral peak={lateral:F3} m/s");
+                r.debugMode = MistDebugMode.Obstacle;
+                Render(mode+"-obstacles");
+                r.debugMode = MistDebugMode.Off;
+                Render(mode+"-terrain");
+            }
+            r.speed = 0;
+            r.volumeMode = MistVolumeMode.Mesh;
             r.slopeWeight = 3;
             Reset();
             Step(15);
-            var terrain = Read(p.GroundHeightRT);
             var velocity = Read(p.VelocityRT);
             double downhill = 0;
             for (int z=1; z<n-1; ++z) for (int x=1; x<n-1; ++x)
@@ -196,6 +244,8 @@ public class Script
             camera.transform.SetPositionAndRotation(center + Vector3.up * 25, Quaternion.Euler(90,0,0));
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = Color.black;
+            RenderTexture.active = p.ObstacleHeightRT;
+            GL.Clear(false,true,new Color(center.y - p.Size.y * .5f,0,0,0));
             RenderTexture.active = p.GroundHeightRT;
             GL.Clear(false,true,new Color(center.y,0,0,0));
             RenderTexture.active = savedRT;
@@ -214,6 +264,29 @@ public class Script
             Check(baseline.Any(c=>c.g>10), "Empty baseline");
             r.volumeMode = MistVolumeMode.AABB;
             var aabb = Render("box");
+
+            // Synthetic columns isolate fog clipping from scene depth, including bridge undersides.
+            foreach (var mode in new[]{MistVolumeMode.Mesh, MistVolumeMode.AABB})
+            {
+                r.volumeMode = mode;
+                float thickness = mode == MistVolumeMode.Mesh ? p.BaseThickness : Mathf.Min(p.BaseThickness,p.Size.y);
+                float bottom = mode == MistVolumeMode.Mesh ? center.y : center.y-.5f*thickness;
+                var empty = mode == MistVolumeMode.Mesh ? baseline : aabb;
+                double MeanGreen(Color32[] colors) => colors.Average(c=>(double)c.g);
+                double FogAbove(float fraction)
+                {
+                    RenderTexture.active = p.ObstacleHeightRT;
+                    GL.Clear(false,true,new Color(bottom+fraction*thickness,0,0,0));
+                    RenderTexture.active = savedRT;
+                    return MeanGreen(Render(mode+"-column-"+fraction));
+                }
+                double fullFog = MeanGreen(empty), overLow = FogAbove(.5f), overHigh = FogAbove(1.1f);
+                Check(overHigh==0 && overLow>0 && overLow<fullFog,"Bad clipping: "+mode);
+                report.Add($"{mode} green at empty / half / full blockage {fullFog:F2} / {overLow:F2} / {overHigh:F2}");
+            }
+            RenderTexture.active = p.ObstacleHeightRT;
+            GL.Clear(false,true,new Color(center.y - p.Size.y * .5f,0,0,0));
+            RenderTexture.active = savedRT;
             r.volumeMode = MistVolumeMode.Mesh;
             Reset();
             r.speed = .65f;
@@ -268,8 +341,6 @@ public class Script
             var impulse = Read(p.PressureRT);
             Check(impulse.Where((_,i)=>i%4==0).Max(x=>Math.Abs(x))>0, "No pressure");
             float minCurl=0,maxCurl=0;
-            var divergence = typeof(MistFieldProvider).GetField("_divergence",
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             var rhs = Read((RenderTexture)divergence.GetValue(p));
             double sum=0, before=0;
             for (int j=1;j<n-1;j++) for (int i=1;i<n-1;i++)
@@ -309,6 +380,8 @@ public class Script
             r.passEvent=originalEvent;
             p.ForceStepSnapshot(0,false);
             Graphics.CopyTexture(flat,p.GroundHeightRT);
+            Graphics.CopyTexture(obstacles,p.ObstacleHeightRT);
+            RenderTexture.ReleaseTemporary(obstacles);
             RenderTexture.active=savedRT;
             RenderTexture.ReleaseTemporary(target);
             RenderTexture.ReleaseTemporary(flat);
