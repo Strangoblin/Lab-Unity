@@ -122,9 +122,9 @@ public sealed class SSCFeature : ScriptableRendererFeature
         [FormerlySerializedAs("scale")] [Range(0f, 100.0f)] public float layer1Scale = 1.0f;
         [FormerlySerializedAs("speed")] [Range(0f, 100.0f)] public float layer1Speed = 1.0f;
         [FormerlySerializedAs("rotation")] [Range(0f, 360.0f)] public float layer1Rotation = 0.0f;
-        [Tooltip(VolumeScroll.SparsityTip), Range(0f, 1f)] public float layer1Sparsity = VolumeScroll.DefaultSparsity;
-        [Tooltip(VolumeScroll.FluidityTip), Range(0f, 2f)] public float layer1Fluidity = VolumeScroll.DefaultFluidity;
-        [Tooltip(VolumeScroll.DirectionAngleTip), Range(0f, 180f)] public float layer1DirectionAngle;
+        [FormerlySerializedAs("layer1Sparsity"), Tooltip(VolumeScroll.DensityOffsetTip), Range(0f, 1f)] public float layer1DensityOffset = VolumeScroll.DefaultDensityOffset;
+        [FormerlySerializedAs("layer1Fluidity"), Tooltip(VolumeScroll.SpeedOffsetTip), Range(0f, 2f)] public float layer1SpeedOffset = VolumeScroll.DefaultSpeedOffset;
+        [FormerlySerializedAs("layer1DirectionAngle"), Tooltip(VolumeScroll.DirectionOffsetTip), Range(0f, 180f)] public float layer1DirectionOffset;
         [FormerlySerializedAs("threshold")] [Range(0f, 1f)] public float layer1Threshold = 0.2f;
 
         [Space(6)]
@@ -132,9 +132,9 @@ public sealed class SSCFeature : ScriptableRendererFeature
         [Range(0f, 100.0f)] public float layer2Scale = 2.7f;
         [Range(0f, 100.0f)] public float layer2Speed = 1.25f;
         [Range(0f, 360.0f)] public float layer2Rotation = 118.0f;
-        [Tooltip(VolumeScroll.SparsityTip), Range(0f, 1f)] public float layer2Sparsity = VolumeScroll.DefaultSparsity;
-        [Tooltip(VolumeScroll.FluidityTip), Range(0f, 2f)] public float layer2Fluidity = VolumeScroll.DefaultFluidity;
-        [Tooltip(VolumeScroll.DirectionAngleTip), Range(0f, 180f)] public float layer2DirectionAngle;
+        [FormerlySerializedAs("layer2Sparsity"), Tooltip(VolumeScroll.DensityOffsetTip), Range(0f, 1f)] public float layer2DensityOffset = VolumeScroll.DefaultDensityOffset;
+        [FormerlySerializedAs("layer2Fluidity"), Tooltip(VolumeScroll.SpeedOffsetTip), Range(0f, 2f)] public float layer2SpeedOffset = VolumeScroll.DefaultSpeedOffset;
+        [FormerlySerializedAs("layer2DirectionAngle"), Tooltip(VolumeScroll.DirectionOffsetTip), Range(0f, 180f)] public float layer2DirectionOffset;
         [Range(0f, 1f)] public float layer2Threshold = 0.26f;
 
         [SerializeField, HideInInspector, FormerlySerializedAs("downsample")]
@@ -426,9 +426,9 @@ public sealed class SSCFeature : ScriptableRendererFeature
         {
             double time = Time.realtimeSinceStartupAsDouble;
             VolumeScroll.Compute(time, _settings.layer1Speed, _settings.layer1Rotation, _settings.layer1Scale / 256f,
-                out s1A, out s1B, out s1C, _settings.layer1DirectionAngle, _settings.layer1Fluidity, _settings.layer1Sparsity);
+                out s1A, out s1B, out s1C, _settings.layer1DirectionOffset, _settings.layer1SpeedOffset, _settings.layer1DensityOffset);
             VolumeScroll.Compute(time, _settings.layer2Speed, _settings.layer2Rotation, _settings.layer2Scale / 256f,
-                out s2A, out s2B, out s2C, _settings.layer2DirectionAngle, _settings.layer2Fluidity, _settings.layer2Sparsity);
+                out s2A, out s2B, out s2C, _settings.layer2DirectionOffset, _settings.layer2SpeedOffset, _settings.layer2DensityOffset);
         }
 
         // ════════════════════════════════════════════════════════════

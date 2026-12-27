@@ -15,7 +15,7 @@
 ## 密度、光照与积分
 
 1. `Volume_Sample` 使用局部 XZ 米制坐标和独立的 UVW，前者控制纹理频率，后者控制剖面与边缘。传入可循环的 2D 纹理，读取 R 通道。frequency 单位为周期/米。edgeFade 按半尺寸归一化，支持圆形、矩形、盒形和关闭。
-2. scrollA.xy、scrollA.zw、scrollB.xy、scrollB.zw、scrollC 分别为五个频段的 UV 偏移。相邻频率倍率依次为 2.02、2.23、2.41、2.62。SSC 和 Mist 复用 `Mine.Rendering.VolumeScroll.Compute`，以双精度累计相位后取小数，默认速度倍率依次为 1、1.15、1.30、1.45、1.60。频段 i 的速度倍率为 1 + 0.15 × i × fluidity，i 从 0 起算。可选的 `detailSpreadDegrees` 默认为 0，非零时四个高频层在基础方向两侧交替偏转，先旋转速度再计算循环相位。
+2. scrollA.xy、scrollA.zw、scrollB.xy、scrollB.zw、scrollC 分别为五个频段的 UV 偏移。相邻频率倍率依次为 2.02、2.23、2.41、2.62。SSC 和 Mist 复用 `Mine.Rendering.VolumeScroll.Compute`，以双精度累计相位后取小数，默认速度倍率依次为 1、1.15、1.30、1.45、1.60。频段 i 的速度倍率为 1 + 0.15 × i × speedOffset，i 从 0 起算。可选的 `directionOffset` 默认为 0，非零时四个高频层在基础方向两侧交替偏转，先旋转速度再计算循环相位。
 3. `Volume_ShapeSample` 先计算纹理值 × 高度剖面 + 状态增量，低于 Threshold 时归零，再限制到 [0,1] 并乘边缘权重。SSC 使用双侧 `Volume_HeightProfile`，Mist 使用指数 `Volume_HeightDecay` 和独立的地表裁剪。观察点和光探针都返回无量纲密度。
 4. 每层预先调用 `Volume_PrepareLight`。主光与观察方向均用局部单位向量，颜色为线性值。lightDistance 和 softness 以米计，分别决定光探针偏移与消光长度。双色权重来自探针遮光，方向项叠加归一化 HG 与各向同性散射。
 5. 每条射线以 `Volume_Empty()` 开始。按前后顺序调用各层 `Volume_March`，或在自定义循环中调用 `Volume_IntegrateSample`。光照探针的密度直接作为遮光输入。观察方向的光学厚度为 `density × stepLength / max(softness, 0.001)`。可同时传入另一层的颜色和本步光学厚度，两层颜色按光学厚度加权。纯解析段直接用 `Volume_IntegrateStep`。
@@ -30,7 +30,7 @@
 
 ## 纹理参数传递
 
-`VolumeScroll.Compute` 将最后一层相位写入 scrollC.xy，将 1 − 2 × sparsity 写入 scrollC.z。调用方分别赋给 `VolumeSamplingParams.scrollC` 和 `detailBias`。偏置为 0 时保留原频段权重。正值把基频权重转给高频，负值反向转移。首层细节未完整出现时按其有效权重渐变，只剩基频时仍能得到完整样本。相同 LOD 下，稀疏度不改变常量纹理的密度。
+`VolumeScroll.Compute` 将最后一层相位写入 scrollC.xy，将 1 − 2 × densityOffset 写入 scrollC.z。调用方分别赋给 `VolumeSamplingParams.scrollC` 和 `detailBias`。偏置为 0 时保留原频段权重。正值把基频权重转给高频，负值反向转移。首层细节未完整出现时按其有效权重渐变，只剩基频时仍能得到完整样本。相同 LOD 下，Density Offset不改变常量纹理的密度。
 
 ## 有限指数高度雾
 

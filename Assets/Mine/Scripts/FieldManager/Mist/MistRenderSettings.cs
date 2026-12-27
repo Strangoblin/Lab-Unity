@@ -83,9 +83,9 @@ namespace Mine.Fields
         [Min(0f)] public float scale = 6.4f;
         [FormerlySerializedAs("driftSpeedLow"), Min(0f)] public float speed = 0.65f;
         [FormerlySerializedAs("fallbackDriftAngle"), Range(0f, 360f)] public float rotation = 25f;
-        [Tooltip(VolumeScroll.SparsityTip), Range(0f, 1f)] public float sparsity = VolumeScroll.DefaultSparsity;
-        [Tooltip(VolumeScroll.FluidityTip), Range(0f, 2f)] public float fluidity = VolumeScroll.DefaultFluidity;
-        [Tooltip(VolumeScroll.DirectionAngleTip), Range(0f, 180f)] public float directionAngle = 15f;
+        [FormerlySerializedAs("sparsity"), Tooltip(VolumeScroll.DensityOffsetTip), Range(0f, 1f)] public float densityOffset = VolumeScroll.DefaultDensityOffset;
+        [FormerlySerializedAs("fluidity"), Tooltip(VolumeScroll.SpeedOffsetTip), Range(0f, 2f)] public float speedOffset = VolumeScroll.DefaultSpeedOffset;
+        [FormerlySerializedAs("directionAngle"), Tooltip(VolumeScroll.DirectionOffsetTip), Range(0f, 180f)] public float directionOffset = 15f;
         [Tooltip("Lower cutoff of the sampled density.")]
         [Range(0f, 1f)] public float threshold = 0.08f;
         [Tooltip("Fade width as a fraction of the field half-size.")]

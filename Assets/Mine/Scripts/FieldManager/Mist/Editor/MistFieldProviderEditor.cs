@@ -86,9 +86,9 @@ namespace Mine.Fields.Editor
                         Field("scale");
                         Field("speed");
                         Field("rotation");
-                        Field("sparsity");
-                        Field("fluidity");
-                        Field("directionAngle", "Direction Angle");
+                        Field("densityOffset");
+                        Field("speedOffset");
+                        Field("directionOffset");
                         Field("threshold");
                         EditorGUILayout.Space(4);
                         Title("Shape");

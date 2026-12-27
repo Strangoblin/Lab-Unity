@@ -4,7 +4,7 @@
 
 - `stepCount = 0` 跟随质量档位或保留的旧预算。Low / Medium / High 每层分别为 32 / 64 / 128 步，分辨率分别为 1/8、1/4、1/2。正整数直接覆盖每层步数，不影响降采样。
 - Texture 分组中的 Texture Taps 是两层共用的采样上限，范围 1–5，默认 5，从 0.4 个纹理周期起随距离连续减少细节。光探针沿用观察点的 LOD。设为 1 时只取基频。
-- Texture 内的两组纹理参数独立。Sparsity 为 0 时偏向细节，0.5 保留各频段的相对权重，1 只用基频。Fluidity 为 0 时所有频段同速，1 时最高频快 60%，2 时快 120%。Direction Angle 控制四个细节层在 Rotation 两侧交替偏转的角度。两层云的默认值均为 0.5、1、0°。
+- Texture 内的两组纹理参数独立。Density Offset 为 0 时偏向细节，0.5 保留各频段的相对权重，1 只用基频。Speed Offset 为 0 时所有频段同速，1 时最高频快 60%，2 时快 120%。Direction Offset 控制四个细节层在 Rotation 两侧交替偏转的角度。两层云的默认值均为 0.5、1、0°。
 - 每层按步长、层高和频率决定 Hash 抖动强度。采样点在可见步段内移动，积分长度只由步段边界决定。纹理权重与 Mist 一样归一化，旧场景在相同 Threshold 下可能出现更多云。Softness 只控制消光长度，光照探针使用未除以 Softness 的密度。
 - `layer1EdgeFade` 和 `layer2EdgeFade` 按各自水平半径设定，默认 0.5。0 接近硬边。形状和步进细节见 [公共库约定](../../../../Special/HLSL/Validation~/VolumeProcessor.md)。
 

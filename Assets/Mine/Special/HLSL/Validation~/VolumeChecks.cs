@@ -19,13 +19,13 @@ public class Script
             b != new Vector4(minusB.x,minusB.y,plusB.z,plusB.w) || c != minusC)
             throw new Exception("Incorrect wrapped detail directions.");
         // With equal world speeds, only the UV frequency ratios remain.
-        VolumeScroll.Compute(1,1,0,.01f,out var stillA,out var stillB,out var stillC,fluidity:0,sparsity:1);
-        VolumeScroll.Compute(1,1,0,.01f,out var fastA,out _,out var fastC,fluidity:2,sparsity:0);
+        VolumeScroll.Compute(1,1,0,.01f,out var stillA,out var stillB,out var stillC,speedOffset:0,densityOffset:1);
+        VolumeScroll.Compute(1,1,0,.01f,out var fastA,out _,out var fastC,speedOffset:2,densityOffset:0);
         float finest = .01f * 2.02f * 2.23f * 2.41f * 2.62f;
         if (stillA != new Vector4(.01f,0,.0202f,0) || Mathf.Abs(stillB.x-.0202f*2.23f)>1e-6f ||
             Mathf.Abs(stillC.x-finest)>1e-6f || Mathf.Abs(fastC.x-finest*2.2f)>1e-6f ||
             fastA.x != stillA.x || stillC.z != -1 || fastC.z != 1 || c.z != 0)
-            throw new Exception("Incorrect fluidity or sparsity packing.");
+            throw new Exception("Incorrect speed or density offset packing.");
         // Box / ground mapping, shape, scattering, then a white homogeneous slab at different budgets.
         int[] steps = {1,2,3,4,7,8,13,32,37,48,64,96,128,256};
         const int cases = 25;
