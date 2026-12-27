@@ -367,6 +367,8 @@ namespace Mine.Fields
         private void ConfigureMaterial(Vector4 bufferSize, MistQualityTier tier, bool mesh)
         {
             int steps = _settings.stepCount > 0 ? _settings.stepCount : (mesh ? 0 : tier.steps);
+            var flow = _provider.DisplacementRT;
+            _material.SetTexture("_MistDisplacement", flow ? (Texture)flow : Texture2D.blackTexture);
             _material.SetInteger(MistRenderSettings.StepCountId, steps);
             _material.SetInteger(MistRenderSettings.TextureTapsId, Mathf.Clamp(_settings.textureTaps, 1, 5));
             _material.SetVector(MistRenderSettings.MeshBudgetId,
@@ -376,7 +378,7 @@ namespace Mine.Fields
 
             _material.SetVector(MistRenderSettings.MistBufferSizeId, bufferSize);
             _material.SetVector(MistRenderSettings.MistDensityParamsId, new Vector4(
-                Mathf.Max(0.001f, _settings.softness), 0f,
+                Mathf.Max(0.001f, _settings.softness), flow && _settings.flowEnabled ? 1f : 0f,
                 _settings.quality == MistQuality.Low ? 20f : 28f,
                 Mathf.Max(0f, _settings.secondaryScattering)));
             var texture = _settings.densityTexture;

@@ -44,8 +44,17 @@ VolumeSample Mist_SampleLocalDensity(float3 p, VolumeSpace space, VolumeSampling
     #else
         float3 uvw = Volume_UVW(p, space.size);
     #endif
+    float2 texturePosition = p.xz + _MistGridOffset.xy;
+    [branch]
+    if (_MistDensityParams.y > 0.5)
+    {
+        // Use geometric height before billow to avoid feeding the warped noise back into its UV.
+        float4 offsets = SAMPLE_TEXTURE2D_LOD(_MistDisplacement, sampler_LinearClamp, uv, 0);
+        float2 deltaXZ = lerp(offsets.xy, offsets.zw, smoothstep(0.0, 1.0, uvw.y));
+        texturePosition -= Fluid_LimitDisplacement(deltaXZ, 3.0);
+    }
     float noise = Volume_TextureDensity(TEXTURE2D_ARGS(_MistDensityTexture, sampler_MistDensityTexture),
-        p.xz + _MistGridOffset.xy, shape, lod);
+        texturePosition, shape, lod);
     noise = saturate(noise + state.a * 0.18);
     #if defined(MIST_MESH)
         // The billow only displaces the ground-relative profile, never the sample density.

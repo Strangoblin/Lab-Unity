@@ -89,7 +89,11 @@ float2 SampleMistVelocityWS(float3 positionWS)
 {
     float2 uv = MistWorldToUV(positionWS);
     float mask = MistDomainMask(uv);
-    float2 vel = _MistVelocityTex.SampleLevel(sampler_MistVelocityTex, saturate(uv), 0);
+    // The X and Z channels are stored on the east and north faces respectively.
+    float2 halfCell = float2(0.5 * _MistFieldTexelParams.y, 0.0);
+    float2 vel = float2(
+        _MistVelocityTex.SampleLevel(sampler_MistVelocityTex, saturate(uv - halfCell), 0).x,
+        _MistVelocityTex.SampleLevel(sampler_MistVelocityTex, saturate(uv - halfCell.yx), 0).y);
     return vel * mask;
 }
 

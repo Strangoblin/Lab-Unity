@@ -16,7 +16,7 @@ namespace Mine.Fields
     /// ping-pong MistStateRT / MistVelRT / PressureRT lifecycle, and LateUpdate snapshot alignment.
     /// </summary>
     [ExecuteAlways]
-    public sealed class MistFieldProvider : FieldProvider, IGizmoSource
+    public sealed partial class MistFieldProvider : FieldProvider, IGizmoSource
     {
         public enum Quality
         {
@@ -202,6 +202,7 @@ namespace Mine.Fields
             if (_capturedLayers != _groundLayerMask.value) _groundDirty = true;
             EnsureCaptureResources();
             EnsureRenderTextures();
+            EnsureFlow();
             return true;
         }
 
@@ -243,6 +244,7 @@ namespace Mine.Fields
             if (_groundCaptureCamera && _groundCaptureCamera.targetTexture == _groundHeightRT)
                 _groundCaptureCamera.targetTexture = null;
 
+            ReleaseFlow();
             ReleaseRT(ref _groundHeightRT);
             ReleaseRT(ref _stateA);
             ReleaseRT(ref _stateB);
@@ -442,6 +444,7 @@ namespace Mine.Fields
             Swap(ref _stateA, ref _stateB);
             Swap(ref _velA, ref _velB);
             Swap(ref _pressureA, ref _pressureB);
+            StepFlow(dt, deltaPixels, groups);
         }
 
         private void ClearSimulationBuffers()
@@ -491,6 +494,7 @@ namespace Mine.Fields
                     GridOffset = Vector2.zero;
                     _hasLastCenter = false;
                     _groundDirty = true;
+                    ReleaseFlow();
                     ClearSimulationBuffers();
                 }
                 return;
@@ -502,6 +506,7 @@ namespace Mine.Fields
             _hasLastCenter = false;
             GridOffset = Vector2.zero;
 
+            ReleaseFlow();
             ReleaseRT(ref _groundHeightRT);
             ReleaseRT(ref _stateA);
             ReleaseRT(ref _stateB);
@@ -615,10 +620,13 @@ namespace Mine.Fields
 
             Vector3 currentCenter = ComputeSnappedCenter();
             bool shifted = currentCenter != _lastSnappedCenter;
-            if (!_groundDirty && !shifted)
-                return;
+            bool updateGround = _groundDirty || shifted;
+            if (!updateGround && !_displacementA) return;
 
+            int previousStep = _simStepCount;
             StepSnapshot((float)elapsed, runFixedSteps: true);
+            if (!updateGround && previousStep == _simStepCount)
+                return;
             PublishField();
             SceneView.RepaintAll();
         }

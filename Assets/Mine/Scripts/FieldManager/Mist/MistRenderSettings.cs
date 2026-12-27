@@ -23,7 +23,8 @@ namespace Mine.Fields
         MistVelocity = 3,
         MistBuffer = 4,
         DomainMask = 5,
-        StepCount = 6
+        StepCount = 6,
+        Vorticity = 7
     }
 
     public readonly struct MistQualityTier
@@ -101,6 +102,12 @@ namespace Mine.Fields
         [Range(0f, 2f)] public float ambientIntensity = 0.52f;
         [Tooltip("Self-shadowing optical depth probe distance along main light direction (m).")]
         [FormerlySerializedAs("lightShadowDistance"), Range(0f, 12f)] public float lightDistance = 3.5f;
+
+        public bool flowEnabled;
+        [Tooltip("Optional linear RG flow map. Empty uses the rotated gradient of Density Texture.")]
+        public Texture2D flowMap;
+        [Tooltip("Local flow forcing. Zero lets existing eddies decay while texture scrolling continues.")]
+        [Range(0f, 5f)] public float flowStrength = 1f;
 
         public MistDebugMode debugMode = MistDebugMode.Off;
 

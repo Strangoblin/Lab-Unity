@@ -1,0 +1,247 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEditor;
+using Mine.Fields;
+using Object = UnityEngine.Object;
+
+// Edit-mode test for MistDemo. Test only the planar field, using a constant Y capture
+// and a temporary camera looking down. No scene object, material or asset is saved.
+public class Script
+{
+    static float[] Read(RenderTexture rt)
+    {
+        var req = AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBAFloat);
+        req.WaitForCompletion();
+        if (req.hasError) throw new Exception("Readback failed: " + rt.name);
+        var values = req.GetData<float>().ToArray();
+        if (values.Any(x => !float.IsFinite(x))) throw new Exception("Nonfinite: " + rt.name);
+        return values;
+    }
+
+    static void Check(bool condition, string message)
+    {
+        if (!condition) throw new Exception(message);
+    }
+
+    static void CheckShift(RenderTexture src, float[] warp, int n)
+    {
+        var shader = Object.Instantiate(AssetDatabase.LoadAssetAtPath<ComputeShader>(
+            "Assets/Mine/Scripts/FieldManager/Mist/MistField.compute"));
+        var dst = new RenderTexture(src.descriptor);
+        try
+        {
+            dst.Create();
+            int k = shader.FindKernel("ShiftDisplacement");
+            shader.SetInt("_Resolution", n);
+            shader.SetInts("_DeltaPixels", 3, -2);
+            shader.SetVector("_EdgeAbsorb", Vector4.zero);
+            shader.SetTexture(k, "_DisplacementPrev", src);
+            shader.SetTexture(k, "_DisplacementNext", dst);
+            shader.Dispatch(k, (n+7)/8, (n+7)/8, 1);
+            var shifted = Read(dst);
+            for (int y=0; y<n; ++y) for (int x=0; x<n; ++x) for (int i=0; i<4; ++i)
+            {
+                float expected = x+3<n && y>=2 ? warp[((y-2)*n+x+3)*4+i] : 0;
+                if (shifted[(y*n+x)*4+i] != expected) throw new Exception($"Bad shift at ({x},{y}) channel {i}");
+            }
+        }
+        finally
+        {
+            dst.Release();
+            Object.DestroyImmediate(dst);
+            Object.DestroyImmediate(shader);
+        }
+    }
+
+    public static object Main()
+    {
+        var p = (MistFieldProvider)FieldManager.GetProvider("Mist");
+        Check(!Application.isPlaying && p && p.LocalReady && Camera.main, "Open MistDemo in Edit Mode with Local Fog.");
+        var r = p.RenderSettings;
+        Check(!r.flowEnabled && r.densityTexture && r.shellHeightCompute, "Use the reference configuration with Planar Flow off.");
+        var saved = JsonUtility.ToJson(r);
+        var originalEvent = r.passEvent;
+        var dirty = p.gameObject.scene.isDirty;
+        var center = p.PublishedCenter;
+        var xz = new Vector2(center.x, center.z);
+        int n = p.Resolution;
+        int captures = p.GroundCaptureCount;
+        var root = "tmp/sessions/" + DateTime.Now.ToString("yyyy-MM-dd") + "-mist-flow-" + Guid.NewGuid().ToString("N").Substring(0,8) + "/output/";
+        Directory.CreateDirectory(root);
+        var report = new List<string> {root};
+        const int width = 512;
+        var temp = new GameObject("Planar flow test"){hideFlags = HideFlags.HideAndDontSave};
+        var savedRT = RenderTexture.active;
+        var flat = RenderTexture.GetTemporary(p.GroundHeightRT.descriptor);
+        var target = RenderTexture.GetTemporary(width, width, 24, RenderTextureFormat.ARGB32);
+        var pixels = new Texture2D(width, width, TextureFormat.RGBA32, false);
+        var map = new Texture2D(2,2,TextureFormat.RGBAFloat,false,true);
+        Graphics.CopyTexture(p.GroundHeightRT, flat);
+        try
+        {
+            var camera = temp.AddComponent<Camera>();
+            camera.CopyFrom(Camera.main);
+            camera.enabled = false;
+            camera.allowMSAA = false;
+            camera.cullingMask = 0;
+            camera.aspect = 1;
+            camera.fieldOfView = 55;
+            camera.transform.SetPositionAndRotation(center + Vector3.up * 25, Quaternion.Euler(90,0,0));
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Color.black;
+            var data = camera.GetUniversalAdditionalCameraData();
+            data.SetRenderer(0);
+            data.requiresDepthTexture = true;
+            data.renderPostProcessing = false;
+            var request = new UniversalRenderPipeline.SingleCameraRequest {destination=target};
+            Color32[] Render(string name)
+            {
+                RenderPipeline.SubmitRenderRequest(camera,request);
+                RenderTexture.active = target;
+                pixels.ReadPixels(new Rect(0,0,width,width),0,0,false);
+                RenderTexture.active = savedRT;
+                File.WriteAllBytes(root + name + ".png",pixels.EncodeToPNG());
+                return pixels.GetPixels32();
+            }
+
+            void Step(int count)
+            {
+                for (int i=0; i<count; i++) p.ForceStepSnapshot(1f/30f);
+            }
+            void Reset()
+            {
+                r.flowEnabled = false;
+                p.ForceStepSnapshot(0,false);
+                Check(!p.DisplacementRT, "Flow texture not released");
+                r.flowEnabled = true;
+                p.ForceStepSnapshot(0,false);
+            }
+
+            RenderTexture.active = p.GroundHeightRT;
+            GL.Clear(false,true,new Color(center.y,0,0,0));
+            RenderTexture.active = savedRT;
+            r.volumeMode = MistVolumeMode.Mesh;
+            r.passEvent = (RenderPassEvent)599;
+            r.globalEnabled = false;
+            r.speed = 0;
+            r.debugMode = MistDebugMode.MistBuffer;
+            r.stepCount = 21;
+            r.softness = .25f;
+            r.threshold = .04f;
+            r.ambientIntensity = 2f;
+            r.flowMap = null;
+            r.flowStrength = 0;
+            var baseline = Render("flat");
+            Check(baseline.Any(c=>c.g>10), "Empty baseline");
+            r.volumeMode = MistVolumeMode.AABB;
+            var aabb = Render("box");
+            r.volumeMode = MistVolumeMode.Mesh;
+            Reset();
+            r.speed = .65f;
+            Step(30);
+            Check(Read(p.DisplacementRT).All(x=>x==0), "Base motion leaked into displacement");
+            r.speed = 0;
+            Check(baseline.SequenceEqual(Render("zero")), "Neutral flow changed the image");
+
+            r.flowStrength = 1;
+            Step(120);
+            var warp = Read(p.DisplacementRT);
+            float amplitude = warp.Max(x=>Math.Abs(x));
+            float shear = Enumerable.Range(0,n*n).Max(i=>Math.Abs(warp[i*4]-warp[i*4+2]));
+            Check(amplitude > .001f && shear > .0001f, "No two-layer deformation");
+            CheckShift(p.DisplacementRT, warp, n);
+            report.Add($"Shift (+3,-2) matched all {n*n*4} components including exposed borders.");
+            var driven = Render("stream");
+            int different = driven.Where((c,i)=>!c.Equals(baseline[i])).Count();
+            Check(different > 100, "Flow did not change sampled texture");
+            report.Add($"R stream: displacement {amplitude:F4} m, shear {shear:F4} m, {different} changed pixels");
+
+            r.volumeMode = MistVolumeMode.AABB;
+            int changedBox = Render("box-stream").Where((c,i)=>!c.Equals(aabb[i])).Count();
+            Check(changedBox > 100, "Flow did not affect AABB");
+            report.Add($"AABB: {changedBox} changed pixels");
+            r.volumeMode = MistVolumeMode.Mesh;
+            r.speed = .65f;
+            Step(30);
+            Check(Read(p.DisplacementRT).Any(x=>Math.Abs(x)>.001f), "Missing flow with texture scroll");
+            Render("moving");
+            r.speed = 0;
+
+            Reset();
+            map.SetPixels(Enumerable.Repeat(new Color(1,.5f,0,1),4).ToArray());
+            map.Apply();
+            r.flowMap = map;
+            Step(10);
+            var field = Read(p.VelocityRT);
+            int mid = (n/2*n+n/2)*4;
+            Check(field[mid]>.01f && Math.Abs(field[mid+1]) < .01f, "Bad RG flow direction");
+            report.Add($"RG velocity at center {field[mid]:F4}, {field[mid+1]:F4} m/s");
+
+            Reset();
+            r.flowMap = null;
+            r.flowStrength = 0;
+            p.PushFlow(xz, new Vector2(8,0), 2);
+            Step(1);
+            field = Read(p.VelocityRT);
+            var impulse = Read(p.PressureRT);
+            Check(impulse.Where((_,i)=>i%4==0).Max(x=>Math.Abs(x))>0, "No pressure");
+            float minCurl=0,maxCurl=0;
+            var divergence = typeof(MistFieldProvider).GetField("_divergence",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var rhs = Read((RenderTexture)divergence.GetValue(p));
+            double sum=0, before=0;
+            for (int j=1;j<n-1;j++) for (int i=1;i<n-1;i++)
+            {
+                int k=(j*n+i)*4;
+                float curl=(field[k+5]-field[k+1])*n/p.Size.x-(field[k+n*4]-field[k])*n/p.Size.z;
+                minCurl=Math.Min(minCurl,curl);
+                maxCurl=Math.Max(maxCurl,curl);
+                float div=(field[k]-field[k-4])*n/p.Size.x+(field[k+1]-field[k-n*4+1])*n/p.Size.z;
+                sum+=div*div;
+                before+=rhs[k]*rhs[k];
+            }
+            Check(minCurl<-.1f && maxCurl>.1f,"Missing counter-rotating vortex pair");
+            Check(sum<before, "Projection did not lower divergence");
+            report.Add($"Pulse curl {minCurl:F3} .. {maxCurl:F3}, divergence RMS {Math.Sqrt(before)/(n-2):F4} -> {Math.Sqrt(sum)/(n-2):F4}");
+            r.debugMode = MistDebugMode.Vorticity;
+            camera.cullingMask = Camera.main.cullingMask;
+            var curlView = Render("curl");
+            Check(curlView.Any(c=>c.r>100 && c.r>c.b*2) && curlView.Any(c=>c.b>100 && c.b>c.r*2),
+                "Missing signed vorticity display");
+            camera.cullingMask = 0;
+            r.debugMode = MistDebugMode.MistBuffer;
+            Step(19);
+            Render("pulse");
+            Step(160);
+            var remaining = Read(p.VelocityRT).Where((_,i)=>i%4<2).Max(x=>Math.Abs(x));
+            Check(remaining<1,$"Impulse did not decay: {remaining}");
+            report.Add($"Peak velocity after 6 s {remaining:F4} m/s");
+            r.flowEnabled=false;
+            p.ForceStepSnapshot(0,false);
+            Check(!p.DisplacementRT && baseline.SequenceEqual(Render("off")), "Flow disable mismatch");
+            Check(p.GroundCaptureCount==captures,"Static stepping recaptured the ground");
+        }
+        finally
+        {
+            JsonUtility.FromJsonOverwrite(saved,r);
+            r.passEvent=originalEvent;
+            p.ForceStepSnapshot(0,false);
+            Graphics.CopyTexture(flat,p.GroundHeightRT);
+            RenderTexture.active=savedRT;
+            RenderTexture.ReleaseTemporary(target);
+            RenderTexture.ReleaseTemporary(flat);
+            Object.DestroyImmediate(map);
+            Object.DestroyImmediate(pixels);
+            Object.DestroyImmediate(temp);
+        }
+        Check(dirty==p.gameObject.scene.isDirty && JsonUtility.ToJson(r)==saved,"Settings not restored");
+        report.Add("Restored");
+        File.WriteAllLines(root+"result.txt",report);
+        return report;
+    }
+}

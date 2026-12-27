@@ -19,8 +19,10 @@ Shader "Mist/Mist"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "Assets/Mine/Special/HLSL/VolumeProcessor.hlsl"
+    #include "Assets/Mine/Special/HLSL/FluidProcessor.hlsl"
     #include "Assets/Mine/Scripts/FieldManager/Mist/MistField.hlsl"
 
+    TEXTURE2D(_MistDisplacement);
     TEXTURE2D(_MistDensityTexture);
     SAMPLER(sampler_MistDensityTexture);
 
@@ -31,7 +33,7 @@ Shader "Mist/Mist"
     CBUFFER_START(UnityPerMaterial)
         // x = width, y = height, z = 1/width, w = 1/height
         float4 _MistBufferSize;
-        // x = softness, y = unused, z = bilateralDepthWeight, w = secondaryScattering
+        // x = softness, y = planar flow enabled, z = bilateralDepthWeight, w = secondaryScattering
         float4 _MistDensityParams;
         // xyz = world center / full dimensions, w = extinction / vertical exponent per metre
         float4 _MistGlobalCenter;
@@ -214,6 +216,19 @@ Shader "Mist/Mist"
             float2 vel = SampleMistVelocityWS(worldPos);
             float3 vis = float3(saturate(vel.x * 0.25 + 0.5), saturate(vel.y * 0.25 + 0.5), saturate(length(vel) * 0.25));
             return float4(lerp(scene.rgb * 0.3, vis, 0.8), 1.0);
+        }
+
+        if (mode == 7)
+        {
+            float2 dx = float2(_MistFieldTexelParams.y, 0);
+            // Forward differences of face velocities produce curl at the north-east corner.
+            float2 cornerUV = domainUV - 0.5 * dx.xx;
+            float2 v = _MistVelocityTex.SampleLevel(sampler_MistVelocityTex, cornerUV, 0);
+            float north = _MistVelocityTex.SampleLevel(sampler_MistVelocityTex, cornerUV + dx.yx, 0).x;
+            float east = _MistVelocityTex.SampleLevel(sampler_MistVelocityTex, cornerUV + dx, 0).y;
+            float curl = Fluid_Curl(v, north, east, float2(_MistFieldTexelParams.z, _MistFieldHeightParams.y));
+            float3 signColor = curl > 0 ? float3(1, 0.4, 0.1) : float3(0.1, 0.7, 1);
+            return float4(signColor * saturate(abs(curl)), 1);
         }
 
         if (mode == 5)

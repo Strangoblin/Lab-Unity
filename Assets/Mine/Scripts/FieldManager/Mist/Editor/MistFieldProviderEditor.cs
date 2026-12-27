@@ -91,6 +91,12 @@ namespace Mine.Fields.Editor
                         Field("directionOffset");
                         Field("threshold");
                         EditorGUILayout.Space(4);
+                        if (Layer("flowEnabled", "Planar Flow"))
+                        {
+                            Field("flowMap", "Flow Map");
+                            Field("flowStrength", "Strength");
+                        }
+                        EditorGUILayout.Space(4);
                         Title("Shape");
                         Field("edgeFade");
                         Field("_heightFade", "Height Fade");
@@ -125,7 +131,18 @@ namespace Mine.Fields.Editor
             if (local.boolValue || local.hasMultipleDifferentValues)
             {
                 _debug = EditorGUILayout.Foldout(_debug, "Debug", true);
-                if (_debug) Field("debugMode", "View");
+                if (_debug)
+                {
+                    Field("debugMode", "View");
+                    if (_render.FindPropertyRelative("flowEnabled").boolValue && GUILayout.Button("Pulse at Anchor"))
+                    {
+                        foreach (MistFieldProvider provider in targets)
+                        {
+                            var center = provider.PublishedCenter;
+                            provider.PushFlow(new Vector2(center.x, center.z), new Vector2(8f, 0f), 2f);
+                        }
+                    }
+                }
             }
 
             if (serializedObject.ApplyModifiedProperties())

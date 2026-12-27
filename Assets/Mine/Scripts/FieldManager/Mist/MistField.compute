@@ -1,14 +1,14 @@
-// ════════════════════════════════════════════════════════════
-//  MistField.compute — Phase 2A 2.5D mist state infrastructure kernels
-//
-//  Provides integer-texel domain reprojection with displacement-driven
-//  edge absorption (InteractionDomainEdge.hlsl) and open-boundary pressure
-//  reset, ready for Phase 2B fluid kernels to plug directly into the same
-//  ping-pong state/velocity/pressure buffers.
-// ════════════════════════════════════════════════════════════
+// MistField — local state, staggered XZ flow, pressure projection and two displacement layers.
 #pragma kernel ClearMistBuffers
 #pragma kernel ReprojectAndFade
+#pragma kernel ShiftDisplacement
+#pragma kernel AdvectVelocity
+#pragma kernel ComputeDivergence
+#pragma kernel SolvePressure
+#pragma kernel ProjectVelocity
+#pragma kernel AdvectDisplacement
 
+#include "Assets/Mine/Special/HLSL/FluidProcessor.hlsl"
 #include "Assets/Mine/Scripts/InteractionManager/Shaders/InteractionDomainEdge.hlsl"
 
 int    _Resolution;
@@ -72,4 +72,127 @@ void ReprojectAndFade(uint3 id : SV_DispatchThreadID)
     _StateNext[id.xy]    = state;
     _VelocityNext[id.xy] = velocity;
     _PressureNext[id.xy] = pressure;
+}
+
+// ── Planar flow. Only dispatched for the local field with Flow enabled. ──
+Texture2D<float4> _FlowSource;
+SamplerState sampler_LinearRepeat;
+SamplerState sampler_LinearClamp;
+Texture2D<float4> _DisplacementPrev;
+RWTexture2D<float4> _DisplacementNext;
+RWTexture2D<float> _DivergenceOut;
+Texture2D<float> _Divergence;
+float4 _FlowGrid;     // XZ size, XZ metres per cell
+float4 _FlowMotion;   // base velocity XZ, forcing strength, UV frequency per metre
+float2 _FlowPhase;    // grid shift and wrapped base texture phase
+int _FlowVectorMap;
+float4 _FlowPulse;    // grid-local position XZ and velocity impulse XZ
+float _PulseRadius;
+
+[numthreads(8, 8, 1)]
+void ShiftDisplacement(uint3 id : SV_DispatchThreadID)
+{
+    int2 cell = int2(id.xy);
+    if (any(cell >= _Resolution)) return;
+    int2 src = cell + _DeltaPixels;
+    float4 history = all(src >= 0) && all(src < _Resolution) ? _DisplacementPrev[src] : 0.0;
+    _DisplacementNext[cell] = history * InteractionDomainAbsorb(cell, (float)_Resolution, _EdgeAbsorb);
+}
+
+// Average around a corner before taking the rotated derivative on the two adjacent faces.
+float Mist_Stream(float2 uv)
+{
+    float2 r = 0.5 * _FlowGrid.zw * _FlowMotion.w;
+    return 0.25 * (_FlowSource.SampleLevel(sampler_LinearRepeat, uv + r, 0).r
+                 + _FlowSource.SampleLevel(sampler_LinearRepeat, uv - r, 0).r
+                 + _FlowSource.SampleLevel(sampler_LinearRepeat, uv + float2(r.x, -r.y), 0).r
+                 + _FlowSource.SampleLevel(sampler_LinearRepeat, uv + float2(-r.x, r.y), 0).r);
+}
+
+float2 Mist_FlowDirection(float2 position)
+{
+    float2 stepUV = _FlowGrid.zw * _FlowMotion.w;
+    float2 uv = position * _FlowMotion.w + _FlowPhase;
+    if (_FlowVectorMap != 0)
+    {
+        float2 encoded = float2(_FlowSource.SampleLevel(sampler_LinearRepeat, uv + float2(0.5 * stepUV.x, 0), 0).r,
+                                _FlowSource.SampleLevel(sampler_LinearRepeat, uv + float2(0, 0.5 * stepUV.y), 0).g);
+        return 2.0 * encoded - 1.0;
+    }
+
+    // Sample a different phase than the visible pattern so vortices do not trace its contours.
+    float2 corner = uv + 0.5 * stepUV + float2(0.31, 0.47);
+    return Fluid_StreamVelocity(Mist_Stream(corner), Mist_Stream(corner - float2(stepUV.x, 0)),
+        Mist_Stream(corner - float2(0, stepUV.y)), _FlowGrid.zw);
+}
+
+[numthreads(8, 8, 1)]
+void AdvectVelocity(uint3 id : SV_DispatchThreadID)
+{
+    int2 cell = int2(id.xy);
+    if (any(cell >= _Resolution)) return;
+    float2 uv = (cell + 0.5) / _Resolution;
+    float2 pos = (uv - 0.5) * _FlowGrid.xy;
+    float2 flow = Fluid_AdvectVelocity(_VelocityPrev, sampler_LinearClamp,
+        uv, rcp((float)_Resolution), _VelocityPrev[cell], _FlowMotion.xy, _DeltaTime / _FlowGrid.xy);
+    float2 impulse = 0;
+    [branch]
+    if (_FlowMotion.z > 0)
+        impulse = Mist_FlowDirection(pos) * (_DeltaTime * _FlowMotion.z);
+    if (_PulseRadius > 0.0)
+    {
+        float2 halfFace = 0.5 * _FlowGrid.zw;
+        float2 east = (pos + float2(halfFace.x, 0) - _FlowPulse.xy) / _PulseRadius;
+        float2 north = (pos + float2(0, halfFace.y) - _FlowPulse.xy) / _PulseRadius;
+        impulse += _FlowPulse.zw * exp(-float2(dot(east, east), dot(north, north)));
+    }
+    _VelocityNext[cell] = flow + impulse * InteractionDomainWindow(uv);
+}
+
+[numthreads(8, 8, 1)]
+void ComputeDivergence(uint3 id : SV_DispatchThreadID)
+{
+    int2 c = int2(id.xy);
+    if (any(c >= _Resolution)) return;
+    float west = _VelocityPrev[max(c - int2(1, 0), 0)].x;
+    float south = _VelocityPrev[max(c - int2(0, 1), 0)].y;
+    _DivergenceOut[c] = Fluid_Divergence(_VelocityPrev[c], west, south, _FlowGrid.zw);
+}
+
+[numthreads(8, 8, 1)]
+void SolvePressure(uint3 id : SV_DispatchThreadID)
+{
+    int2 c = int2(id.xy);
+    if (any(c >= _Resolution)) return;
+    if (any(c == 0) || any(c == _Resolution - 1))
+    {
+        _PressureNext[c] = 0.0;
+        return;
+    }
+    float2 sums = float2(_PressurePrev[c - int2(1, 0)] + _PressurePrev[c + int2(1, 0)],
+                         _PressurePrev[c - int2(0, 1)] + _PressurePrev[c + int2(0, 1)]);
+    _PressureNext[c] = Fluid_Pressure(_PressurePrev[c], sums, _Divergence[c], _FlowGrid.zw);
+}
+
+[numthreads(8, 8, 1)]
+void ProjectVelocity(uint3 id : SV_DispatchThreadID)
+{
+    int2 c = int2(id.xy);
+    if (any(c >= _Resolution)) return;
+    float east = _PressurePrev[min(c + int2(1, 0), _Resolution - 1)];
+    float north = _PressurePrev[min(c + int2(0, 1), _Resolution - 1)];
+    _VelocityNext[c] = Fluid_Project(_VelocityPrev[c], _PressurePrev[c], east, north, _FlowGrid.zw);
+}
+
+[numthreads(8, 8, 1)]
+void AdvectDisplacement(uint3 id : SV_DispatchThreadID)
+{
+    int2 c = int2(id.xy);
+    if (any(c >= _Resolution)) return;
+    float west = _VelocityPrev[max(c - int2(1, 0), 0)].x;
+    float south = _VelocityPrev[max(c - int2(0, 1), 0)].y;
+    float2 local = Fluid_CenterVelocity(_VelocityPrev[c], west, south);
+    float2 uv = (c + 0.5) / _Resolution;
+    _DisplacementNext[c] = Fluid_AdvectDisplacement(_DisplacementPrev, sampler_LinearClamp,
+        uv, _FlowGrid.xy, _FlowMotion.xy, local, 1.3, _DeltaTime, 0.5);
 }

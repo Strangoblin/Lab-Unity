@@ -1,0 +1,133 @@
+using Mine.Rendering;
+using UnityEngine;
+
+namespace Mine.Fields
+{
+    // Reuse the provider's velocity and pressure pairs. The two displacement layers
+    // and the pressure right-hand side exist only during a local-flow preview or game.
+    public sealed partial class MistFieldProvider
+    {
+        private const int PressureIterations = 15;
+        private RenderTexture _displacementA, _displacementB, _divergence;
+        private int _kShift, _kVelocity, _kDivergence, _kPressure, _kProject, _kDisplacement;
+        private Vector4 _flowPulse;
+        private float _pulseRadius;
+
+        public RenderTexture DisplacementRT => _displacementA;
+
+        // One world-space test impulse consumed on the next fixed step, never on a grid shift.
+        public void PushFlow(Vector2 positionXZ, Vector2 impulse, float radius)
+        {
+            if (!_renderSettings.flowEnabled || !_renderSettings.localEnabled) return;
+            _flowPulse = new Vector4(positionXZ.x, positionXZ.y, impulse.x, impulse.y);
+            _pulseRadius = Mathf.Max(0f, radius);
+        }
+
+        private static void ClearFlowTexture(RenderTexture texture)
+        {
+            var old = RenderTexture.active;
+            try
+            {
+                RenderTexture.active = texture;
+                GL.Clear(false, true, Color.clear);
+            }
+            finally { RenderTexture.active = old; }
+        }
+
+        private void ReleaseFlow()
+        {
+            ReleaseRT(ref _displacementA);
+            ReleaseRT(ref _displacementB);
+            ReleaseRT(ref _divergence);
+            _pulseRadius = 0f;
+        }
+
+        private void EnsureFlow()
+        {
+            if (!_renderSettings.flowEnabled)
+            {
+                if (_displacementA)
+                {
+                    ReleaseFlow();
+                    ClearFlowTexture(_velA);
+                    ClearFlowTexture(_pressureA);
+                }
+                return;
+            }
+            if (_displacementA) return;
+
+            _kShift = _computeShader.FindKernel("ShiftDisplacement");
+            _kVelocity = _computeShader.FindKernel("AdvectVelocity");
+            _kDivergence = _computeShader.FindKernel("ComputeDivergence");
+            _kPressure = _computeShader.FindKernel("SolvePressure");
+            _kProject = _computeShader.FindKernel("ProjectVelocity");
+            _kDisplacement = _computeShader.FindKernel("AdvectDisplacement");
+            _displacementA = CreateRT("Mist_DisplacementA", Resolution, RenderTextureFormat.ARGBHalf, 0, true);
+            _displacementB = CreateRT("Mist_DisplacementB", Resolution, RenderTextureFormat.ARGBHalf, 0, true);
+            _divergence = CreateRT("Mist_Divergence", Resolution, RenderTextureFormat.RHalf, 0, true);
+            ClearFlowTexture(_displacementA);
+        }
+
+        private void DispatchDisplacement(int kernel, int groups)
+        {
+            _computeShader.SetTexture(kernel, "_DisplacementPrev", _displacementA);
+            _computeShader.SetTexture(kernel, "_DisplacementNext", _displacementB);
+            _computeShader.Dispatch(kernel, groups, groups, 1);
+            Swap(ref _displacementA, ref _displacementB);
+        }
+
+        // Immediately follows ReprojectAndFade, with the same dt, grid shift and edge window.
+        private void StepFlow(float dt, Vector2Int shift, int groups)
+        {
+            if (!_displacementA) return;
+            if (shift != Vector2Int.zero) DispatchDisplacement(_kShift, groups);
+            if (dt <= 0f) return;
+
+            var settings = _renderSettings;
+            var spacing = TexelSize;
+            float frequency = Mathf.Max(0f, settings.scale) / 256f;
+            float angle = settings.rotation * Mathf.Deg2Rad;
+            var baseVelocity = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * settings.speed;
+            double time = Application.isPlaying ? Time.timeAsDouble : Time.realtimeSinceStartupAsDouble;
+            VolumeScroll.Compute(time, -settings.speed, settings.rotation, frequency,
+                out var phase, out _, out _);
+            Texture2D source = settings.flowMap ? settings.flowMap : settings.densityTexture;
+            float strength = source ? Mathf.Max(0f, settings.flowStrength) : 0f;
+            _computeShader.SetVector("_FlowGrid", new Vector4(Size.x, Size.z, spacing.x, spacing.y));
+            _computeShader.SetVector("_FlowMotion", new Vector4(baseVelocity.x, baseVelocity.y, strength, frequency));
+            _computeShader.SetVector("_FlowPhase", new Vector4(GridOffset.x * frequency + phase.x,
+                GridOffset.y * frequency + phase.y, 0f, 0f));
+            _computeShader.SetInt("_FlowVectorMap", settings.flowMap ? 1 : 0);
+            _computeShader.SetTexture(_kVelocity, "_FlowSource", source ? source : Texture2D.blackTexture);
+            _computeShader.SetFloat("_PulseRadius", _pulseRadius);
+            _computeShader.SetVector("_FlowPulse", new Vector4(_flowPulse.x - _snappedCenter.x,
+                _flowPulse.y - _snappedCenter.z, _flowPulse.z, _flowPulse.w));
+            _pulseRadius = 0f;
+
+            _computeShader.SetTexture(_kVelocity, s_VelocityPrevId, _velA);
+            _computeShader.SetTexture(_kVelocity, s_VelocityNextId, _velB);
+            _computeShader.Dispatch(_kVelocity, groups, groups, 1);
+
+            _computeShader.SetTexture(_kDivergence, s_VelocityPrevId, _velB);
+            _computeShader.SetTexture(_kDivergence, "_DivergenceOut", _divergence);
+            _computeShader.Dispatch(_kDivergence, groups, groups, 1);
+
+            _computeShader.SetTexture(_kPressure, "_Divergence", _divergence);
+            for (int i = 0; i < PressureIterations; ++i)
+            {
+                _computeShader.SetTexture(_kPressure, s_PressurePrevId, _pressureA);
+                _computeShader.SetTexture(_kPressure, s_PressureNextId, _pressureB);
+                _computeShader.Dispatch(_kPressure, groups, groups, 1);
+                Swap(ref _pressureA, ref _pressureB);
+            }
+
+            _computeShader.SetTexture(_kProject, s_PressurePrevId, _pressureA);
+            _computeShader.SetTexture(_kProject, s_VelocityPrevId, _velB);
+            _computeShader.SetTexture(_kProject, s_VelocityNextId, _velA);
+            _computeShader.Dispatch(_kProject, groups, groups, 1);
+
+            _computeShader.SetTexture(_kDisplacement, s_VelocityPrevId, _velA);
+            DispatchDisplacement(_kDisplacement, groups);
+        }
+    }
+}
