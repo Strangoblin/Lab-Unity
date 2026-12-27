@@ -9,7 +9,7 @@ namespace Mine.Fields
         // A spatial snapshot is resolved directly onto the solver grid, independent
         // of the manager's surface resolution. No screen velocity or camera history.
         private MistInteractionBodies _bodies, _anchorBody;
-        private int _bodyRevision, _kInteraction;
+        private int _bodyRevision, _kInteraction, _kWake, _kClearWake;
         private RenderTexture _bodyCapture, _interaction;
         private int _remainingSteps;
         private Vector4 _interactionArea;
@@ -54,6 +54,8 @@ namespace Mine.Fields
             }
             if (_interaction) return;
             _kInteraction = _computeShader.FindKernel("ResolveInteraction");
+            _kWake = _computeShader.FindKernel("AdvectWake");
+            _kClearWake = _computeShader.FindKernel("ClearWake");
             int res = Resolution;
             int samples = res <= 256 ? 4 : 2;
             _bodyCapture = CreateRT("Mist_BodyCoverage", res*samples, RenderTextureFormat.ARGBHalf, 0, false);
@@ -61,8 +63,21 @@ namespace Mine.Fields
             ClearFlowTexture(_interaction);
         }
 
-        private void ReleaseInteraction()
+        private void DispatchWake(int kernel, int groups)
         {
+            _computeShader.SetTexture(kernel, s_StatePrevId, _stateA);
+            _computeShader.SetTexture(kernel, s_StateNextId, _stateB);
+            _computeShader.Dispatch(kernel, groups, groups, 1);
+            Swap(ref _stateA, ref _stateB);
+        }
+
+        private void ReleaseInteraction(bool clearWake = true)
+        {
+            if (clearWake && _interaction)
+            {
+                _computeShader.SetInt(s_ResolutionId, Resolution);
+                DispatchWake(_kClearWake, (Resolution + 7) / 8);
+            }
             if (_bodies != null && _obstacleHeight != null) _groundDirty = true;
             _bodies = _anchorBody = null;
             ReleaseRT(ref _interaction);

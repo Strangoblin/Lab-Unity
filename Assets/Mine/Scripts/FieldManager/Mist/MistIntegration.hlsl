@@ -114,7 +114,8 @@ VolumeSample Mist_SampleLocalDensity(float3 p, VolumeSpace space, VolumeSampling
         float cutoff = 1.0;
         float decay = Volume_HeightDecay(relativeHeight, _MistFieldHeightParams.w);
     #endif
-    float delta = lerp(state.r, state.g, saturate(relativeHeight));
+    // Relative wake density follows the local texture and height profile, including light rays.
+    float delta = noise * decay * lerp(state.r, state.g, saturate(relativeHeight));
     return Volume_ShapeSample(noise, decay, delta, relativeHeight, shape.threshold, cutoff * value.edgeFade);
 }
 

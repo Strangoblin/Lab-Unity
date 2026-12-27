@@ -12,6 +12,8 @@
 #pragma kernel SolvePressure
 #pragma kernel ProjectVelocity
 #pragma kernel AdvectDisplacement
+#pragma kernel AdvectWake
+#pragma kernel ClearWake
 
 #include "Assets/Mine/Special/HLSL/FluidProcessor.hlsl"
 #include "MistField.hlsl"
@@ -453,4 +455,66 @@ void AdvectDisplacement(uint3 id : SV_DispatchThreadID)
     // The material still scrolls the base UV. Counter just the blocked part.
     float2 blocked = (1.0 - openFaces) * _FlowMotion.xy;
     _DisplacementNext[c] = warp - blocked.xyxy * _DeltaTime;
+}
+
+// RG are fractional deviations from the procedural density. Preserve height and
+// turbulence when interaction is disabled, even on a frame without a fixed step.
+[numthreads(8, 8, 1)]
+void ClearWake(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= (uint)_Resolution)) return;
+    _StateNext[id.xy] = float4(0, 0, _StatePrev[id.xy].ba);
+}
+
+[numthreads(8, 8, 1)]
+void AdvectWake(uint3 id : SV_DispatchThreadID)
+{
+    int2 c = int2(id.xy);
+    if (any(c >= _Resolution)) return;
+    float4 state = _StatePrev[c];
+    float4 cell = _Divergence[c];
+    if (cell.a <= 0)
+    {
+        _StateNext[c] = float4(0, 0, state.ba);
+        return;
+    }
+
+    int2 w = max(c - int2(1, 0), 0);
+    int2 s = max(c - int2(0, 1), 0);
+    int2 e = min(c + int2(1, 0), _Resolution - 1);
+    int2 n = min(c + int2(0, 1), _Resolution - 1);
+    float2 west = _StatePrev[w].rg, south = _StatePrev[s].rg;
+    float2 east = _StatePrev[e].rg, north = _StatePrev[n].rg;
+    float4 open = float4(Mist_IncomingOpen(c), cell.gb);
+
+    // Upwind gather through open faces only. Limit the total to one cell per
+    // step so a fast sweep cannot overshoot or pull history through a wall.
+    float4 speed = float4(_VelocityPrev[w].x, _VelocityPrev[s].y, _VelocityPrev[c])
+                 + _FlowMotion.xyxy * open;
+    float4 weights = max(0.0, float4(speed.xy, -speed.zw)) * _DeltaTime / _FlowGrid.zwzw;
+    weights /= max(1.0, dot(weights, 1.0));
+    float2 history = state.rg + (west - state.rg) * weights.x + (south - state.rg) * weights.y
+                              + (east - state.rg) * weights.z + (north - state.rg) * weights.w;
+    // Keep part of the deficit in the swept volume. Otherwise the pressure
+    // inflow behind a moving body refills the gap in just a few cells.
+    history = lerp(history, min(history, state.rg), 0.78);
+    history *= exp(-_DeltaTime * float2(0.70, 1.10));
+
+    // Occupancy sets a bound, never a per-frame source. Spread the opening
+    // beyond the silhouette by a finite world distance, strongest down low.
+    float4 body = _MistInteraction[c];
+    float4 neighbor = saturate(-float4(west.r, south.r, east.r, north.r)) * open;
+    float2 adjacent = max(neighbor.xy, neighbor.zw);
+    float2 reach = adjacent - _FlowGrid.zw * (0.78 * rsqrt(_InteractionGain));
+    float footprint = saturate(1.65 * body.b * _InteractionGain);
+    float gap = max(footprint, max(reach.x, reach.y));
+
+    // Moving flow piles up the outer edge, but cannot erase a deep trail.
+    float motion = saturate(length(speed) * _InteractionGain);
+    float crest = 0.55 * motion * smoothstep(0.04, 0.4, max(adjacent.x, adjacent.y));
+    crest *= 1.0 - smoothstep(0.0, 0.25, max(gap, -history.r));
+    if (gap > 0.0)
+        history = min(history, -gap * float2(1.0, 0.88));
+    history = min(history, 0.0) + max(history, crest * float2(0.75, 1.0));
+    _StateNext[c] = float4(history, state.ba);
 }

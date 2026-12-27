@@ -89,10 +89,10 @@ namespace Mine.Fields
             _groundDirty = true;
         }
 
-        private void ReleaseFlow()
+        private void ReleaseFlow(bool clearWake = false)
         {
             _targetDivergence = null;
-            ReleaseInteraction();
+            ReleaseInteraction(clearWake);
             ReleaseObstacleHeight();
             ReleaseRT(ref _displacementA);
             ReleaseRT(ref _displacementB);
@@ -108,7 +108,7 @@ namespace Mine.Fields
             {
                 if (_displacementA)
                 {
-                    ReleaseFlow();
+                    ReleaseFlow(clearWake: true);
                     ClearFlowTexture(_velA);
                     ClearFlowTexture(_pressureA);
                 }
@@ -253,6 +253,13 @@ namespace Mine.Fields
             _computeShader.SetTexture(_kDisplacement, "_Divergence", _divergence);
             _computeShader.SetTexture(_kDisplacement, s_VelocityPrevId, _velA);
             DispatchDisplacement(_kDisplacement, groups);
+            if (_interaction)
+            {
+                _computeShader.SetTexture(_kWake, "_MistInteraction", _interaction);
+                _computeShader.SetTexture(_kWake, "_Divergence", _divergence);
+                _computeShader.SetTexture(_kWake, s_VelocityPrevId, _velA);
+                DispatchWake(_kWake, groups);
+            }
         }
     }
 }

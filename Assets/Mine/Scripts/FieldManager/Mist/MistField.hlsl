@@ -88,7 +88,7 @@ float2 Mist_DownhillGradient(float center, float2 neighbor, float2 spacing, floa
 }
 
 // ════════════════════════════════════════════════════════════
-//  SampleMistStateWS — delta state (DensityLow, DensityHigh, HeightOffset, Turbulence)
+//  SampleMistStateWS — delta state (fractional DensityLow/High, HeightOffset, Turbulence)
 // ════════════════════════════════════════════════════════════
 float4 SampleMistStateWS(float3 positionWS)
 {

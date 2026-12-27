@@ -57,12 +57,18 @@
 
 ## 物体互动
 
-1. 打开 **Local Fog → Planar Flow**，将 **Interaction** 调到 1。观察纯互动时可将 Speed、Strength、Weight 暂设为 0。Interaction 归零会停止互动捕获并释放相关 RT，保留流场历史及其他驱动。
+1. 打开 **Local Fog → Planar Flow**，将 **Interaction** 调到 1。观察纯互动时可将 Speed、Strength、Weight 暂设为 0。Interaction 归零会停止互动捕获、释放相关 RT 并立即清除密度尾迹，保留流场速度、位移和其他驱动。
 2. 现有 InteractionManager 场景在管理器上添加 [MistInteractionProcessor](../../InteractionManager/Mist/MistInteractionProcessor.cs)，将闭合网格的 MeshRenderer 放进 Interactors 数组。交互局限在管理器的 Area Size 和 Mist 域重叠部分。管理器存在但未启用该处理器时不产生输入。无需改物体材质或水面、草地的参照深度。
 3. 无管理器的 MistDemo 可直接拖动 Anchor 上的 MeshRenderer。当前地形可在世界坐标约 `(-18, 4.1, -2)` 附近沿 X 移动球体。Mesh 只对与地表至 Base Thickness 之间有重叠的部分做出响应，AABB 取实际盒底和盒高。**Debug → View → Interaction** 中绿色为占用，橙色为排出，蓝色为吸入。切换 Vorticity 可查看尾流涡对。
 4. 本阶段处理闭合、绕序一致的静态网格及 ToonMotion 形变。未覆盖 SkinnedMeshRenderer 骨骼蒙皮、透明裁剪或任意自定义顶点动画。多物体在同一列的覆盖量相加后饱和，重叠体积按近似值处理。物体首次注册、列表变更时重设姿态历史，避免凭空出现速度。互动对象从静态高度捕获中排除，当前仍可透过物体产生局部流动，尚未把动态占用写入硬障碍图。
 
 `MistFieldProvider` 在 MotionController 之后按 30 Hz 采样当步及上步的物体矩阵和 Toon 形变参数。两次姿态投影到同一世界 XZ 网格，以相同雾底和有效厚度裁切正反面高度，相减得到浸没比例。补步时在剩余步数内插值。以 4 × 4 子格采样（512² 档为 2 × 2）解析到 `InteractionRT`，RG 为世界 XZ 速度（m/s，限制到 20 m/s），B 为占用率，A 为占用率变化率（s⁻¹）。在交错面上按占用率加权拖拽，A 与外部目标散度相加后参与压力投影。共享的交互穿透图与屏幕运动矢量保持各自原有语义。
+
+### 排雾与回填
+
+- Interaction 同时控制拖拽、排雾强度和宽度。1 为常规响应，增大后即使中心已经排空，空隙也会继续变宽。静止物体维持占用，移开后下层比上层回填得慢。用 **Debug → View → Mist State** 观察，红、绿通道分别显示下、上层相对密度，低于中灰表示排开，高于中灰表示堆积。
+- 每个有效互动步在压力投影后执行一次 `AdvectWake`，复用状态双缓冲的 RG。按共享面的速度与通行率将邻格密度偏差带入当前格，单步最多跨一格。根据占用率限制局部密度，按世界距离将缺口向相邻开放格扩展，并在流动边缘产生有限堆积。实心列阻断传播。
+- 观察和光照都将相对偏差乘到纹理与高度衰减后的基础密度上，再应用阈值。纯色雾也能排开，基础密度为零处不会凭空加雾。此处采用局部近似，未做雾量守恒。Global Fog 不参与。
 
 ## 目标散度与净流量
 
@@ -75,6 +81,7 @@
 
 - 仅在 **Local Fog → Planar Flow** 开启且 **Obstacle** 大于 0 时计算障碍。关闭 Planar Flow 或将 Obstacle 归零都会释放障碍图，跳过非地面捕获、流场阻挡和局部雾裁剪。单独归零会保留流场历史，坡度和纹理驱动照常运行。重新启用时补采一次，调整非零强度无需重拍。
 - 同一次正交捕获分别绘制 Ground Layer Mask 和它的补集，存储地面及非地面物体顶面的世界 Y。障碍优先使用 DepthOnly，常见 URP 前向和 GBuffer Pass 可回退。没有可用深度写入的材质无法提供顶高。
+- MistDemo 的地形、桥、岩壁和跟踪球共用 URP/Lit 的 DepthOnly，无法仅靠这个 Pass 区分地表与障碍。因此静态高度捕获保留 Ground Layer Mask。动态物体由处理器列表或 Anchor 指定，直接绘制前后姿态，不依赖 GameObject Layer。
 - 流场阻挡率为 `Obstacle × saturate((障碍顶高 − 雾底高度) / 有效厚度)`。Mesh 的雾底取捕获地面，有效厚度为 Base Thickness。AABB 的有效厚度为 `min(Base Thickness, Size.y)`，雾底为 Anchor.y 减去有效厚度的一半。障碍顶面以下的局部雾密度乘以 `1 − Obstacle`，障碍达到有效厚度时作用于整列。桥下也按实心处理。Global Fog 不参与。
 - 开启 Planar Flow 时，以相邻两列较小的可通行比例确定共享面的通量。封闭面使用零法向压力梯度，投影后法向速度为零，实心列清除位移。两层仍共用一个水平速度场。
 - **Debug → View → Obstacle** 用橙色显示阻挡率。改变厚度直接复用原始高度图。静止域内移动或增删物体后调用 `MarkGroundDirty()` 刷新两张图。
@@ -92,7 +99,7 @@
 |---|---|---|---|
 | `_MistGroundHeightTex` | `64² / 128² / 256² / 512²` `RFloat`（带 24-bit Depth） | `R` = 世界空间地表高度（m） | 按需捕获，条件见上文 |
 | `_MistObstacleHeightTex` | 同域 `RFloat` | `R` = 非地面顶面世界 Y（m），空白取捕获底面 | 仅在 Planar Flow 开启且 Obstacle 大于 0 时与地表共用一次剔除 |
-| `_MistStateTex` (Ping-Pong) | `64² / 128² / 256² / 512²` `ARGBHalf` | `R` = `DensityLow` 增量、`G` = `DensityHigh` 增量、`B` = `HeightOffset`、`A` = `Turbulence` | 30 Hz 固定步进；`_DeltaPixels` 整数平移 + 按位移边缘吸收 |
+| `_MistStateTex` (Ping-Pong) | `64² / 128² / 256² / 512²` `ARGBHalf` | `R` = `DensityLow` 相对偏差、`G` = `DensityHigh` 相对偏差、`B` = `HeightOffset`、`A` = `Turbulence` | 30 Hz 固定步进；`_DeltaPixels` 整数平移 + 按位移边缘吸收 |
 | `_MistVelocityTex` (Ping-Pong) | `64² / 128² / 256² / 512²` `RGHalf` | `RG` = 单元东面和北面的局部扰动速度 `(vx, vz)`（m/s，不含全局风） | 30 Hz 固定步进；`_DeltaPixels` 整数平移 + 按位移边缘吸收 |
 | `_MistPressureTex` (Ping-Pong) | `64² / 128² / 256² / 512²` `RFloat` | `R` = 投影压力冲量，沿用上一步作为迭代初值 | 30 Hz 固定步进；同步整数平移，外圈强制 `p = 0` |
 | `_MistDisplacement`（材质绑定，双缓冲） | 同域 `ARGBHalf` | RG 和 BA 分别存下层与上层 XZ 位移（米） | 仅开启流场时分配，另用一张 `ARGBHalf` 存压力方程右端、东面和北面通行率、当前列通行率 |
@@ -109,7 +116,7 @@
 
 在已打开且开启 Local Fog 的 `MistDemo.unity` 中运行。visual 检查两种局部模式、四种开关组合、非正方形范围、回退路径和实际参数响应，输出三个机位的 PNG 并恢复临时设置。benchmark 记录完整渲染请求与单像素同步回读的耗时。PlanarFlowCheck 需要在编辑模式下关闭 Planar Flow，保留密度图。它先在实际地形与主相机机位上检查两种模式的 Obstacle 归零释放、半强度与重新捕获、封闭面、侧向流动及 Strength 0、1、5 的半秒响应、持续变化和归零衰减，再临时用等高平面覆盖地表 RT，检验低障碍与完整遮挡、双层位移、平移、压力投影、旋度、衰减与关闭后的画面，结束时恢复地表和设置。
 
-`InteractionCheck.cs` 在无现有 InteractionManager 的 MistDemo 编辑模式下，临时注册管理器与测试物体，验证移动、垂直出入、补步、旋转、Toon 形变、域平移、双物体、外部源叠加、障碍排除和关闭恢复。使用 128²、64 × 64 米、Base Thickness 为 1 米的参考设置。脚本输出相同路径的开关对照和调试图。
+`InteractionCheck.cs` 在无现有 InteractionManager 的 MistDemo 编辑模式下，临时注册管理器与测试物体，验证移动、垂直出入、补步、旋转、Toon 形变、域平移、双物体、外部源叠加、障碍排除、实心墙阻断、纯色雾尾迹、回填和关闭恢复。使用 128²、64 × 64 米、Base Thickness 为 1 米的参考设置。脚本输出相同路径的开关对照和调试图。
 
 `DivergenceCheck.cs` 在 MistDemo 的 128²、64 × 64 米局部域内检查源、汇、成对输入、矩形映射、两个封闭区域、单格压力和半强度障碍。测试重置临时流场历史，恢复原设置，输出数值与 XZ 面速度快照。
 

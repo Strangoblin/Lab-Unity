@@ -85,6 +85,7 @@ public class Script
             r.flowEnabled=false;
             p.ForceStepSnapshot(0,false);
             Check(!p.InteractionRT,"Map retained after disabling flow");
+            Check(Peak(Read(p.StateRT),0)==0,"Wake retained after disabling flow");
             r.flowEnabled=true;
             Step();
         }
@@ -108,6 +109,10 @@ public class Script
             var a=Input();
             Still(a);
             Check(Math.Abs(Sum(a,2)-4)<.01,"Anchor or submerged thickness mismatch");
+            float occupied=Read(p.StateRT)[mid];
+            Step(15);
+            Check(occupied<-.7f && Math.Abs(Read(p.StateRT)[mid]-occupied)<.001f,
+                "Stationary AABB footprint missing or accumulating");
             cube.transform.position+=Vector3.right*.5f;
             Step();
             Check(Peak(Input(),0)>14.9f && Peak(Input(),3)>14.9f,"Moving anchor lost world motion");
@@ -202,10 +207,31 @@ public class Script
             cube.transform.position+=Vector3.right*.125f;
             Step();
             Check(Peak(Input(),3)>1 && Peak(Read(p.VelocityRT),0)>.1,"Interaction missing with full obstacles");
+            // With gain 5 the footprint spans several cells. A solid column
+            // immediately west of the body must interrupt that expansion.
+            r.interaction=5;
+            cube.transform.position=center+Vector3.right*2;
+            Reset();
+            var wall=new Texture2D(n,n,TextureFormat.RFloat,false,true);
+            try
+            {
+                var heights=Enumerable.Repeat(center.y-p.Size.y,n*n).ToArray();
+                for(int z=0;z<n;z++) heights[z*n+n/2+1]=center.y+p.Size.y;
+                wall.SetPixelData(heights,0);
+                wall.Apply(false);
+                Graphics.CopyTexture(wall,p.ObstacleHeightRT);
+                Step(8);
+                var blocked=Read(p.StateRT);
+                Check(blocked[mid]==0 && blocked[mid+4]==0 && blocked[mid+8]<-.9f && blocked[mid+28]<-.3f,
+                    "Wide AABB wake crossed a solid wall or failed to expand on the open side");
+            }
+            finally { Object.DestroyImmediate(wall); }
             var oldRT=p.DisplacementRT;
             r.interaction=0;
             p.ForceStepSnapshot(0,false);
             Check(!p.InteractionRT && p.DisplacementRT==oldRT,"Zero gain reset unrelated state");
+            var cleared=Read(p.StateRT);
+            Check(Peak(cleared,0)==0 && Peak(cleared,1)==0,"Zero gain retained wake");
             report.Add("Static obstacle exclusion and zero-gain resource release passed.");
 
             // Compare identical trajectories with feedback off/on. Use cached terrain at the test site.
@@ -247,9 +273,30 @@ public class Script
             var curl=Capture("curl",MistDebugMode.Vorticity);
             Check(curl.Any(q=>q.r>150 && q.r>q.b*2) && curl.Any(q=>q.b>150 && q.b>q.r*2),
                 "Missing vortex pair after horizontal sweep");
+            // A constant texture cannot reveal a UV warp. Measure the actual wake
+            // behind the trailing face, its rim and its recovery in open air.
+            r.densityTexture=null;
+            var uniform=Sweep(0,"uniformOff");
+            var swept=Sweep(1,"uniformOn");
+            int trail=mid+(-4*n-17)*4;
+            var wake=Read(p.StateRT);
+            float rim=wake.Where((_,i)=>i%4==0).Max();
+            int pixelsChanged=uniform.Where((pixel,i)=>Math.Abs(pixel.g-swept[i].g)>5).Count();
+            report.Add($"Uniform Mesh wake low/high={wake[trail]:F3}/{wake[trail+1]:F3}, rim={rim:F3}, changed green >5={pixelsChanged}");
+            Check(Input()[trail+2]==0 && wake[trail]<-.4f && wake[trail+1]<-.2f && rim>.05f && pixelsChanged>1000,
+                "Expected visible clearing outside the body and a denser edge");
+            cube.transform.position+=Vector3.up*5;
+            Step(90);
+            float residual=Peak(Read(p.StateRT),0);
+            report.Add($"Peak low-layer deviation 3 s after exit={residual:F4}");
+            Check(residual<.1f,"Wake failed to recover");
+            cube.transform.position-=Vector3.up*5;
+            Step();
+            Check(Peak(Read(p.StateRT),0)>.5f,"Re-entry missing");
             processor.enabled=false;
             Step();
-            Check(!p.InteractionRT && !UniversalInteractionManager.GetProcessor("mist"),"Missing processor cleanup");
+            Check(!p.InteractionRT && !UniversalInteractionManager.GetProcessor("mist") &&
+                Peak(Read(p.StateRT),0)==0,"Missing processor cleanup");
         }
         finally
         {
