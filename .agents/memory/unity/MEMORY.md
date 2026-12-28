@@ -14,6 +14,18 @@
 
 ## 关键架构决策
 
+- **SSVGI 正式烘焙器（2026-12-28）** [生产面板、场景复用与测试入口清理](2026-12-28-ssvgi-production-baker.md)。Tools → Baker → SSVGI Point Baker... 共用自动绑定的路径与烘焙代码。旧 Demo 菜单、报告工具和两项独立验证 Editor 已移除。
+
+- **VGI 接入 SSGI（2026-12-28）** [统一入口和模式验证](2026-12-28-ssgi-vgi-integration.md)。Demo 只启用 SSGIFeature，Vertex / Hybrid 接入烘焙点、静态缓存和 LOD，独立入口已移除。相机历史槽精简为 24 字节，11 张基准图不变。Manager 面板参数保持英文。[README](../../../Assets/Mine/Scripts/SSVGIManager/README.md) 收录 LOD 和 Static GI 策略。
+
+- **SSVGI 场景只见灯光图标（2026-12-28）** [网格与 Renderer 包围盒失配](2026-12-28-ssvgi-visibility.md)。现场 10 个接收者重绑原网格后恢复，编辑器刷新新增定向修复。
+
+- **SSVGI 分层静态 GI（2026-12-28）** [运行期缓存、Hybrid 和多相机验证](2026-12-28-ssvgi-static-gi.md)。Demo 10 个物体已标 Static，开启 Hybrid。实例层共享静态颜色，指定层内的动态物体使用相机历史。此项取代前一轮的未启用状态。
+
+- **SSVGI 静态接收与美术面板（2026-12-28）** [Static 自动绑定、查询网格、单核与历史](2026-12-28-ssvgi-static-setup.md)。场景内按 Static 更新，普通模型生成独立查询网格。只保留 Balanced。静态光照持久化未启用，Claude 原型已于 12 月 24 日回退。
+
+- **SSVGI 表面点 LOD（2026-12-28）** [烘焙与逐网格数据、选档公式、双向缓冲和验证](2026-12-28-ssvgi-spatial-buffer.md)。Vertex Blend Frames 控制 Stage 和 Progressive 的渐入渐出。README 仅保留使用大纲，技术细节集中在此记忆。
+
 - **Mist 定向推雾 A（2026-12-27）** [迎风面、堆积输运、停止惯性和薄雾验证](2026-12-27-mist-push.md)。保留 Interaction 单参数，未接入旋度约束和高阶平流。
 - **Mist 排雾（2026-12-27）** [上下层密度尾迹、实心墙回归与 Pass 迁移判断](2026-12-27-mist-clearing.md)。静态地形与障碍共用 URP/Lit，暂保留地表层。动态互动按登记网格选择。
 - **Mist 互动（2026-12-27）** [阶段 B 运动捕获、拖拽、占用率和源汇](2026-12-27-mist-interaction.md)。Interaction 默认关闭，支持无管理器时的 Anchor 和 MistInteractionProcessor。
@@ -35,7 +47,10 @@
 
 - **纤维族整合与闪粉/薄膜干涉（2026-12-24）** [FiberFunction、GlitterFunction、ThinFilmFunction 接入 RenderProcessor](2026-12-24-fiber-glitter-thinfilm.md)。`FiberFunction.hlsl` 聚合 Fabric/Hair/Sheen 叶子库；新增离散微片闪粉（`Glitter_*`，cell 内圆盘微片 + `fwidth` 抗锯齿/足迹淡回 `Spec_CK`）与薄膜干涉（`ThinFilm_Airy` 三波长 / `ThinFilm_TwoBeam`）；`Render/Glitter`、`Render/ThinFilm` 两个 Shader 与材质落在 `Shaders/Render/{Glitter,ThinFilm}`，RenderScene 新增 `Glitter Sphere` / `ThinFilm Sphere`。全 Pass 编译 0 消息，离屏截图见记录。**块状亮斑成因**：旧版整 cell 共用一片法线、整块同亮；改为 `Glitter_CellMask` 圆盘后修复。
 
-- **SSVGI 离线评估器（2026-12-24）** [离线重建与缺测压力测试](2026-12-24-ssvgi-offline.md)。Tools → SSVGI → Evaluate Demo Surfaces。读固定布局与查询表，按表面积计算两种核、16 项指标，输出可旋转热图与 CSV。
+- **SSVGI 增点斑纹（2026-12-28）** [冻结历史与同点数对照](2026-12-28-ssvgi-lod-spots.md)。Progressive 已预热的点直接接入仍有局部跳变。另确认 Stage 目标 0 未登记 pending 及两套候选表差异。仅诊断，未修复。
+- **SSVGI 点 LOD 原型（2026-12-24）** [Stage/Progressive、共享 master 与运行时选档](2026-12-24-ssvgi-lod.md)。Stage 前缀 + pending/display 预热（默认 16）；Progressive 连续活跃数/半径。增点斑纹在两种模式下都存在，先记录待查。
+- **SSVGI 点烘焙流程（2026-12-24）** [基础生成恢复、场处理与网格写回](2026-12-24-ssvgi-bake-pipeline.md)。Chord 支持多片固定预算与拓扑候选，场处理接评估器并保持预算。窗口和保存方式已更新，见正式烘焙器。
+- **SSVGI 离线评估器（2026-12-24）** [离线重建与缺测压力测试](2026-12-24-ssvgi-offline.md)。历史实验记录。生产烘焙使用 Balanced 评估场，旧报告菜单已移除。
 - **SSVGI 采样（2026-12-24）** [Balanced 权重修正与同历史对照](2026-12-24-ssvgi-balanced.md)。固定布局，四面单点占比超过 75% 的像素由 32.1% 降到 3.1%，硬边更软。后续分布实验保持核与点数预算一致。
 - **SSVGI 固定布局基准（2026-12-23）** [单场景固定点位、有效贡献数与渐变误差](2026-12-23-ssvgi-single.md)。后续用 SSVGI.unity 和 SurfacePoints.cs，以下各 Lab 的入口、生成器和独立场景均已退役。
 
