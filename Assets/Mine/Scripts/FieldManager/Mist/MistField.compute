@@ -1,4 +1,4 @@
-// MistField — local state, staggered XZ flow, pressure projection and two displacement layers.
+// MistField — one fog column per cell, staggered XZ flow, pressure and detail UVs.
 #pragma kernel ClearMistBuffers
 #pragma kernel ReprojectAndFade
 #pragma kernel ShiftDisplacement
@@ -12,10 +12,13 @@
 #pragma kernel SolvePressure
 #pragma kernel ProjectVelocity
 #pragma kernel AdvectDisplacement
-#pragma kernel ComputeWakeFlux
-#pragma kernel AdvectWake
-#pragma kernel ClearWake
+#pragma kernel ComputeDensityFlux
+#pragma kernel AdvectDensity
+#pragma kernel ClearDensity
 
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+#include "Assets/Mine/Special/HLSL/MathProcessor/SDFFunction.hlsl"
+#include "Assets/Mine/Special/HLSL/VolumeProcessor/VolumeSamplingFunction.hlsl"
 #include "Assets/Mine/Special/HLSL/FluidProcessor.hlsl"
 #include "MistField.hlsl"
 #include "Assets/Mine/Scripts/InteractionManager/Shaders/InteractionDomainEdge.hlsl"
@@ -71,7 +74,9 @@ void ReprojectAndFade(uint3 id : SV_DispatchThreadID)
     float stateDecay = exp(-max(_StateRecoverRate, 0.0) * max(_DeltaTime, 0.0));
     float velDecay   = exp(-max(_VelocityDamping, 0.0) * max(_DeltaTime, 0.0));
 
-    state    *= absorb * stateDecay;
+    // Absorb a density difference into its reference, never fade intact fog to black.
+    state.r = lerp(max(0.0, state.g), state.r, absorb);
+    state.ba *= absorb * stateDecay;
     velocity *= absorb * velDecay;
 
     bool isOuterBorder = (coord.x == 0 || coord.y == 0 || coord.x == _Resolution - 1 || coord.y == _Resolution - 1);
@@ -149,10 +154,7 @@ float2 Mist_BodyDrag(int2 c, float2 relativeFlow)
     float2 weights = float2(east.b, north.b);
     float2 mass = cell.b + weights;
     float2 speed = (cell.rg * cell.b + float2(east.r,north.g) * weights) / max(mass, 1e-5);
-    // Couple the advancing surface more strongly than the trailing face.
-    float2 leading = max(0.0, sign(speed) * (cell.b - weights));
-    float2 coupling = 1.0 - exp(-(6.0 * mass + 36.0 * leading) * _InteractionGain * _DeltaTime);
-    speed *= 1.0 + 1.8 * leading;
+    float2 coupling = 1.0 - exp(-6.0 * mass * _InteractionGain * _DeltaTime);
     return (speed - (_FlowMotion.xy + relativeFlow)) * coupling;
 }
 
@@ -242,10 +244,28 @@ void AdvectVelocity(uint3 id : SV_DispatchThreadID)
     _VelocityNext[cell] = flow + impulse * InteractionDomainWindow(uv);
 }
 
-float Mist_OpenColumn(int2 c)
+// Estimated fractions of the static opening available before/after this step.
+// Differencing the same bounded coverage as transport avoids double-counting a sweep.
+float2 Mist_FreeAir(int2 c)
 {
+    if (_InteractionGain <= 0.0) return 1.0;
+    float2 body = _MistInteraction[c].ba;
+    return 1.0 - saturate(float2(body.x - body.y * _DeltaTime, body.x) * _InteractionGain);
+}
+
+float Mist_StaticOpen(int2 c)
+{
+    if (_ObstacleParams.w <= 0.0) return 1.0;
     float bottom = _ObstacleParams.x > 0.5 ? _MistGroundHeightTex[c] : _ObstacleParams.y;
     return 1.0 - _ObstacleParams.w * Mist_Blockage(_MistObstacleHeightTex[c], bottom, _ObstacleParams.z);
+}
+
+// Keep an outlet during closing and an inlet during reopening. At rest the
+// shared aperture follows actual coverage, including fully sealed body cells.
+float Mist_OpenColumn(int2 c)
+{
+    float2 free = Mist_FreeAir(c);
+    return Mist_StaticOpen(c) * max(free.x, free.y);
 }
 
 // Cell-centred signed rates, independent of the fixed step and of texture scrolling.
@@ -261,9 +281,6 @@ float Mist_Target(int2 c)
         if (all(uv >= 0) && all(uv < 1))
             target = _TargetDivergence.SampleLevel(sampler_LinearClamp, uv, 0);
     }
-    [branch]
-    if (_InteractionGain > 0 && all(c > 0) && all(c < _Resolution - 1))
-        target += _InteractionGain * _MistInteraction[c].a;
     // At most one complete column displaced per 30 Hz tick.
     return clamp(target, -30.0, 30.0);
 }
@@ -278,7 +295,7 @@ void ComputeDivergence(uint3 id : SV_DispatchThreadID)
     int2 w = max(c - int2(1, 0), 0);
     int2 s = max(c - int2(0, 1), 0);
     [branch]
-    if (_ObstacleParams.w <= 0.0)
+    if (_ObstacleParams.w <= 0.0 && _InteractionGain <= 0.0)
     {
         float freeDiv = Fluid_Divergence(_VelocityPrev[c], _VelocityPrev[w].x, _VelocityPrev[s].y, _FlowGrid.zw);
         _DivergenceOut[c] = float4(freeDiv - Mist_Target(c), 1, 1, 1);
@@ -286,16 +303,19 @@ void ComputeDivergence(uint3 id : SV_DispatchThreadID)
     }
     int2 e = min(c + int2(1, 0), _Resolution - 1);
     int2 n = min(c + int2(0, 1), _Resolution - 1);
-    float column = Mist_OpenColumn(c);
+    float2 free = Mist_FreeAir(c);
+    float fixedOpen = Mist_StaticOpen(c);
+    float column = fixedOpen * max(free.x, free.y);
     float2 outgoing = min(column, float2(Mist_OpenColumn(e), Mist_OpenColumn(n)));
     float2 incoming = min(column, float2(Mist_OpenColumn(w), Mist_OpenColumn(s)));
     float2 faces = _VelocityPrev[c] * outgoing + _FlowMotion.xy * (outgoing - incoming);
     float div = Fluid_Divergence(faces, _VelocityPrev[w].x * incoming.x,
         _VelocityPrev[s].y * incoming.y, _FlowGrid.zw);
-    _DivergenceOut[c] = float4(div - column * Mist_Target(c), outgoing, column);
+    float target = column * Mist_Target(c) + fixedOpen * (free.x - free.y) / _DeltaTime;
+    _DivergenceOut[c] = float4(div - target, outgoing, column);
 }
 
-// Only needed with a target AND fully blocking obstacles. Each disconnected
+// Active bodies and full static barriers can close pockets. Each disconnected
 // Neumann region needs zero integrated target. Root 0 joins the open border.
 // Each int4 holds a parent index, cell count, float RHS sum (as bits) and resolved root.
 RWStructuredBuffer<int4> _FlowRegions;
@@ -402,7 +422,7 @@ void SolvePressure(uint3 id : SV_DispatchThreadID)
     int2 c = int2(id.xy);
     if (any(c >= _Resolution)) return;
     float4 cell = _Divergence[c];
-    if (any(c == 0) || any(c == _Resolution - 1) || (_ObstacleParams.w > 0.0 && cell.a == 0))
+    if (any(c == 0) || any(c == _Resolution - 1) || cell.a == 0)
     {
         _PressureNext[c] = 0.0;
         return;
@@ -413,7 +433,7 @@ void SolvePressure(uint3 id : SV_DispatchThreadID)
     float2 next = float2(_PressurePrev[c + int2(1, 0)], _PressurePrev[c + int2(0, 1)]);
     float2 sums = prev + next;
     [branch]
-    if (_ObstacleParams.w > 0.0)
+    if (_ObstacleParams.w > 0.0 || _InteractionGain > 0.0)
         sums = lerp(p.xx, prev, Mist_IncomingOpen(c)) + lerp(p.xx, next, cell.gb);
     _PressureNext[c] = Fluid_Pressure(p, sums, cell.r, _FlowGrid.zw);
 }
@@ -427,7 +447,7 @@ void ProjectVelocity(uint3 id : SV_DispatchThreadID)
     float north = _PressurePrev[min(c + int2(0, 1), _Resolution - 1)];
     float2 velocity = Fluid_Project(_VelocityPrev[c], _PressurePrev[c], east, north, _FlowGrid.zw);
     [branch]
-    if (_ObstacleParams.w > 0.0) velocity *= _Divergence[c].gb;
+    if (_ObstacleParams.w > 0.0 || _InteractionGain > 0.0) velocity *= _Divergence[c].gb;
     _VelocityNext[c] = velocity;
 }
 
@@ -441,7 +461,7 @@ void AdvectDisplacement(uint3 id : SV_DispatchThreadID)
     float2 local = Fluid_CenterVelocity(_VelocityPrev[c], west, south);
     float2 uv = (c + 0.5) / _Resolution;
     [branch]
-    if (_ObstacleParams.w <= 0.0)
+    if (_ObstacleParams.w <= 0.0 && _InteractionGain <= 0.0)
     {
         _DisplacementNext[c] = Fluid_AdvectDisplacement(_DisplacementPrev, sampler_LinearClamp,
             uv, _FlowGrid.xy, _FlowMotion.xy, local, 1.3, _DeltaTime, 1.5);
@@ -461,133 +481,97 @@ void AdvectDisplacement(uint3 id : SV_DispatchThreadID)
     _DisplacementNext[c] = warp - blocked.xyxy * _DeltaTime;
 }
 
-// RG are fractional deviations from the procedural density. Preserve height and
-// turbulence when interaction is disabled, even on a frame without a fixed step.
+// R is fog per static opening (concentration times the body's free fraction).
+// G is the current texture reference, never a second transported quantity.
 [numthreads(8, 8, 1)]
-void ClearWake(uint3 id : SV_DispatchThreadID)
+void ClearDensity(uint3 id : SV_DispatchThreadID)
 {
     if (any(id.xy >= (uint)_Resolution)) return;
     _StateNext[id.xy] = float4(0, 0, _StatePrev[id.xy].ba);
 }
 
-// Temporary outward transfers (west, south, east, north) in fractions of
-// one resting column per tick. The receiver reads exactly what the donor sent.
-RWTexture2D<float4> _WakeFluxOut;
-Texture2D<float4> _WakeFlux;
-Texture2D<float2> _DriftPrev;
-RWTexture2D<float2> _DriftNext;
-int2 _DriftShift;
+Texture2D<float4> _DensitySource;
+float4 _DensityScroll, _DensityGrid; // first two phases, grid offset XZ, detail bias, taps
+float _DensityRecovery;
+RWTexture2D<float2> _DensityCellOut;
+Texture2D<float2> _DensityCell; // donor concentration, reference
+RWTexture2D<float4> _DensityFluxOut;
+Texture2D<float4> _DensityFlux; // outward air volumes W,S,E,N in full columns per tick
 
-float4 Mist_WakeOpen(int2 c)
+float Mist_Reference(int2 c)
 {
-    float4 open = float4(Mist_IncomingOpen(c), _Divergence[c].gb);
-    if (c.x == 0) open.x = 0;
-    if (c.y == 0) open.y = 0;
-    if (c.x == _Resolution-1) open.z = 0;
-    if (c.y == _Resolution-1) open.w = 0;
-    return open;
+    // Use the two coarse bands at the advected ground UV. Finer bands and
+    // height-dependent shear stay in the ray marcher, outside this grid.
+    VolumeSamplingParams shape = (VolumeSamplingParams)0;
+    shape.frequency = _FlowMotion.w;
+    shape.scrollA = _DensityScroll;
+    shape.detailBias = _DensityGrid.z;
+    shape.tapCount = min(2, (int)_DensityGrid.w);
+    float2 pos = (c + 0.5 - 0.5 * _Resolution) * _FlowGrid.zw + _DensityGrid.xy;
+    pos -= Fluid_LimitDisplacement(_DisplacementPrev[c].xy, 3.0);
+    return saturate(Volume_TextureDensity(TEXTURE2D_ARGS(_DensitySource, sampler_LinearRepeat), pos, shape, 1.0));
 }
 
-float4 Mist_WakeCourant(int2 c, float4 open)
+[numthreads(8, 8, 1)]
+void ComputeDensityFlux(uint3 id : SV_DispatchThreadID)
 {
+    int2 c = int2(id.xy);
+    if (any(c >= _Resolution)) return;
+    float4 cell = _Divergence[c];
+    float2 free = Mist_FreeAir(c);
+    float reference = Mist_Reference(c);
+    float2 state = _StatePrev[c].rg;
+    float concentration = state.g == 0 ? reference : saturate(state.r / max(free.x, 1e-6));
+    _DensityCellOut[c] = float2(concentration, reference);
+
+    // Projection already applied the aperture to relative motion. Add the
+    // background wind through that aperture once. The outer ring is a reservoir.
+    float4 open = float4(Mist_IncomingOpen(c), cell.gb);
     float4 speed = float4(_VelocityPrev[max(c - int2(1,0), 0)].x,
                           _VelocityPrev[max(c - int2(0,1), 0)].y, _VelocityPrev[c]);
     speed += _FlowMotion.xyxy * open;
-    return float4(-speed.xy, speed.zw) * sign(open) * _DeltaTime / _FlowGrid.zwzw;
+    float4 outflow = max(0.0, float4(-speed.xy, speed.zw)) * _DeltaTime / _FlowGrid.zwzw;
+    if (c.x == 0) outflow.x = 0;
+    if (c.y == 0) outflow.y = 0;
+    if (c.x == _Resolution-1) outflow.z = 0;
+    if (c.y == _Resolution-1) outflow.w = 0;
+    float available = cell.a * free.x / max(max(free.x, free.y), 1e-6);
+    _DensityFluxOut[c] = outflow * min(1.0, available / max(dot(outflow, 1.0), 1e-6));
 }
 
 [numthreads(8, 8, 1)]
-void ComputeWakeFlux(uint3 id : SV_DispatchThreadID)
+void AdvectDensity(uint3 id : SV_DispatchThreadID)
 {
     int2 c = int2(id.xy);
     if (any(c >= _Resolution)) return;
-    float4 body = _MistInteraction[c];
-    float density = _StatePrev[c].r;
-    float pile = max(density, 0.0);
-    // Only newly occupied volume can expel fresh fog. A body at rest must
-    // not keep converting the recovery term into new mass.
-    float swept = saturate(body.a * _DeltaTime * _InteractionGain);
-    float removed = min(1.65 * swept, saturate(1.0 + density));
-    if (removed + pile <= 0.0)
+    float2 donor = _DensityCell[c];
+    float2 free = Mist_FreeAir(c);
+    float aperture = _Divergence[c].a;
+    float2 capacity = aperture * free / max(max(free.x, free.y), 1e-6);
+    float concentration = donor.y;
+    if (capacity.y > 0 && all(c > 0) && all(c < _Resolution - 1))
     {
-        _DriftNext[c] = 0;
-        _WakeFluxOut[c] = 0;
-        return;
+        int2 w = c - int2(1,0), s = c - int2(0,1);
+        int2 e = c + int2(1,0), n = c + int2(0,1);
+        float4 incoming = float4(_DensityFlux[w].z, _DensityFlux[s].w, _DensityFlux[e].x, _DensityFlux[n].y);
+        float4 upstream = float4(_DensityCell[w].r, _DensityCell[s].r, _DensityCell[e].r, _DensityCell[n].r);
+        float stay = max(0.0, capacity.x - dot(_DensityFlux[c], 1.0));
+        float air = stay + dot(incoming, 1.0);
+        // Accumulate concentration differences so constant fields remain exact.
+        float change = dot(incoming, upstream - donor.x);
+        // A positive external source supplies clean air only for realised outflow.
+        // A sink removes mixed air. Normalising by actual volume prevents finite
+        // pressure residuals from forming visible bands in constant fog.
+        float supply = max(0.0, Mist_Target(c)) * _DeltaTime * aperture;
+        float clean = min(supply, max(0.0, capacity.y - air));
+        air += clean;
+        concentration = air > 1e-6 ? saturate(donor.x + (change - clean * donor.x) / air) : 0.0;
+        // Exchange newly exposed space with clean air once, never at rest.
+        concentration *= saturate(free.x / max(free.y, 1e-6));
+        concentration = lerp(concentration, donor.y, _DensityRecovery);
     }
-
-    float4 open = Mist_WakeOpen(c);
-    int2 src = c + _DriftShift;
-    float2 drift = all(src >= 0) && all(src < _Resolution) ? _DriftPrev[src] : 0.0;
-    // Detached fog loses its extra velocity to the projected flow over time.
-    drift *= exp(-1.65 * _DeltaTime);
-    if (swept > 0.0) drift = body.rg * min(1.0, _InteractionGain);
-    _DriftNext[c] = drift;
-    float4 travel = Mist_WakeCourant(c, open) + float4(-drift, drift) * open * _DeltaTime / _FlowGrid.zwzw;
-    float4 flow = max(0.0, travel);
-    flow /= max(1.0, dot(flow, 1.0));
-
-    // The advancing face shovels any pile it overtakes along with the
-    // swept column. Side outlets let a frontal push split around a wall.
-    float4 advance = float4(-body.rg, body.rg);
-    float4 outlets = (max(0.0, advance) + 0.3 * abs(advance.yxwz) + 0.15) * open / _FlowGrid.zwzw;
-    outlets /= max(1e-5, dot(outlets, 1.0));
-    float carried = swept > 0.0 ? pile : 0.0;
-    _WakeFluxOut[c] = (pile - carried) * flow + (removed + carried) * outlets;
-}
-
-[numthreads(8, 8, 1)]
-void AdvectWake(uint3 id : SV_DispatchThreadID)
-{
-    int2 c = int2(id.xy);
-    if (any(c >= _Resolution)) return;
-    float4 state = _StatePrev[c];
-    float4 cell = _Divergence[c];
-    if (cell.a <= 0)
-    {
-        _DriftNext[c] = 0;
-        _StateNext[c] = float4(0, 0, state.ba);
-        return;
-    }
-
-    int2 w = max(c - int2(1, 0), 0);
-    int2 s = max(c - int2(0, 1), 0);
-    int2 e = min(c + int2(1, 0), _Resolution - 1);
-    int2 n = min(c + int2(0, 1), _Resolution - 1);
-    float4 open = Mist_WakeOpen(c);
-    float4 incoming = float4(_WakeFlux[w].z, _WakeFlux[s].w, _WakeFlux[e].x, _WakeFlux[n].y) * sign(open);
-    float outgoing = dot(_WakeFlux[c], 1.0);
-    float transfer = dot(incoming, 1.0) - outgoing;
-
-    // The deficit is a passive tracer. The positive pile already travelled
-    // with the flux above and must not be advected a second time.
-    float2 west = min(_StatePrev[w].rg, 0.0), south = min(_StatePrev[s].rg, 0.0);
-    float2 east = min(_StatePrev[e].rg, 0.0), north = min(_StatePrev[n].rg, 0.0);
-    // Moving solid volume is not a source of clear air for the bow.
-    float4 occupied = float4(_MistInteraction[w].b, _MistInteraction[s].b,
-                             _MistInteraction[e].b, _MistInteraction[n].b);
-    float4 weights = max(0.0, -Mist_WakeCourant(c, open)) * saturate(1.0 - 2.0 * occupied);
-    weights *= 0.35;
-    weights /= max(1.0, dot(weights, 1.0));
-    float2 hole = min(state.rg, 0.0);
-    float2 history = state.rg + (west - hole) * weights.x + (south - hole) * weights.y
-                              + (east - hole) * weights.z + (north - hole) * weights.w;
-    history += transfer;
-
-    float4 neighbor = -float4(west.r, south.r, east.r, north.r) * open;
-    float2 reach = max(neighbor.xy, neighbor.zw) - _FlowGrid.zw * (1.3 * rsqrt(_InteractionGain));
-    float footprint = saturate(1.65 * _MistInteraction[c].b * _InteractionGain);
-    float gap = max(footprint, max(reach.x, reach.y));
-    float2 recovered = min(history, 0.0) * exp(-_DeltaTime * float2(0.65, 1.0));
-    // A single column of excess is shared by both layers. Only deficits
-    // recover at different heights; keep no stationary high-layer surplus.
-    float settled = min(history.r, 2.5) * exp(-_DeltaTime * 0.95);
-    float2 result = settled > 0.0 ? settled.xx : recovered;
-    if (footprint > 0 || (gap > 0 && result.r <= 0))
-        result = min(result, -gap * float2(1.0, 0.88));
-    // Merge incoming momentum with the part that stayed. Opposite pushes cancel.
-    float stay = max(0.0, state.r - outgoing);
-    float2 momentum = stay * _DriftPrev[c] + incoming.x * _DriftPrev[w] + incoming.y * _DriftPrev[s]
-                    + incoming.z * _DriftPrev[e] + incoming.w * _DriftPrev[n];
-    _DriftNext[c] = result.r > 0 ? momentum / max(stay + dot(incoming, 1.0), 1e-5) : 0;
-    _StateNext[c] = float4(result, state.ba);
+    // Reserve zero G for uninitialised cells, including new strips after a shift.
+    float amount = capacity.y > 0 ? free.y * concentration : 0;
+    float reference = donor.y > 0 ? donor.y : -1.0 / 16384.0;
+    _StateNext[c] = float4(amount, reference, _StatePrev[c].ba);
 }

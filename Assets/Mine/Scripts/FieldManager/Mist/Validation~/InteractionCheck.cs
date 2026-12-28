@@ -31,6 +31,35 @@ public class Script
 
     public static object Main()
     {
+        var p = FieldManager.GetProvider("Mist") as MistFieldProvider;
+        Check(!Application.isPlaying && p && p.LocalReady && !UniversalInteractionManager.HasActiveManager,
+            "Open MistDemo in Edit Mode without a live InteractionManager.");
+        var follow = typeof(MistFieldProvider).GetField("_followTarget",BindingFlags.NonPublic|BindingFlags.Instance);
+        var saved = follow.GetValue(p);
+        float thickness = p.BaseThickness;
+        bool enabled = p.RenderSettings.flowEnabled;
+        var probe = new GameObject("Fixed test grid"){hideFlags=HideFlags.HideAndDontSave};
+        try
+        {
+            probe.transform.position = new Vector3(-11,4.1f,0);
+            follow.SetValue(p,probe.transform);
+            p.BaseThickness = 1;
+            p.RenderSettings.flowEnabled = false;
+            p.ForceStepSnapshot(0,false);
+            return Test();
+        }
+        finally
+        {
+            p.BaseThickness = thickness;
+            follow.SetValue(p,saved);
+            p.RenderSettings.flowEnabled = enabled;
+            p.ForceStepSnapshot(0,false);
+            Object.DestroyImmediate(probe);
+        }
+    }
+
+    static object Test()
+    {
         var p=(MistFieldProvider)FieldManager.GetProvider("Mist");
         Check(!Application.isPlaying && p && p.LocalReady && Camera.main && !UniversalInteractionManager.HasActiveManager,
             "Open MistDemo in Edit Mode without a live InteractionManager.");
@@ -89,6 +118,22 @@ public class Script
             r.flowEnabled=true;
             Step();
         }
+        // Inject a tracer directly into the existing fog field, with a black background.
+        void Mark(int sign, int start)
+        {
+            var seed = new Texture2D(n,n,TextureFormat.RGBAHalf,false,true);
+            try
+            {
+                var data = Enumerable.Repeat(new Color(0,-1f/16384,0,0),n*n).ToArray();
+                for (int z=-2;z<2;z++)
+                for (int x=start;x<start+2;x++)
+                    data[mid/4+z*n+(sign==1 ? x : -x-1)].r=1;
+                seed.SetPixels(data);
+                seed.Apply(false);
+                Graphics.CopyTexture(seed,p.StateRT);
+            }
+            finally { Object.DestroyImmediate(seed); }
+        }
         float[] Input() => Read(p.InteractionRT);
         float Peak(float[] a,int channel) => a.Where((_,i)=>i%4==channel).Max(v=>Math.Abs(v));
         float Sum(float[] a,int channel) => a.Where((_,i)=>i%4==channel).Sum();
@@ -99,6 +144,8 @@ public class Script
         try
         {
             r.flowEnabled=true;
+            var texture=r.densityTexture;
+            r.densityTexture=null;
             r.interaction=1;
             r.obstacle=0;
             r.flowStrength=r.slopeWeight=r.speed=0;
@@ -111,7 +158,7 @@ public class Script
             Check(Math.Abs(Sum(a,2)-4)<.01,"Anchor or submerged thickness mismatch");
             float occupied=Read(p.StateRT)[mid];
             Step(15);
-            Check(occupied<-.7f && Math.Abs(Read(p.StateRT)[mid]-occupied)<.001f,
+            Check(Math.Abs(occupied-.5f)<.002f && Math.Abs(Read(p.StateRT)[mid]-occupied)<.001f,
                 "Stationary AABB footprint missing or accumulating");
             cube.transform.position+=Vector3.right*.5f;
             Step();
@@ -190,9 +237,9 @@ public class Script
             second.transform.position-=Vector3.right*.125f;
             Step();
             a=Input();
-            var rhs=(RenderTexture)typeof(MistFieldProvider).GetField("_divergence",
+            RenderTexture Rhs() => (RenderTexture)typeof(MistFieldProvider).GetField("_divergence",
                 BindingFlags.Instance|BindingFlags.NonPublic).GetValue(p);
-            Check(a[mid-16]<-3.7f && a[mid+16]>3.7f && Read(rhs)[mid]==-1,
+            Check(a[mid-16]<-3.7f && a[mid+16]>3.7f && Read(Rhs())[mid]==-1,
                 "Opposed bodies or external source missing");
             p.SetTargetDivergence(null);
             processor.interactors=new[]{body};
@@ -207,8 +254,7 @@ public class Script
             cube.transform.position+=Vector3.right*.125f;
             Step();
             Check(Peak(Input(),3)>1 && Peak(Read(p.VelocityRT),0)>.1,"Interaction missing with full obstacles");
-            // With gain 5 the footprint spans several cells. A solid column
-            // immediately west of the body must interrupt that expansion.
+            // A stationary full column seals its shared faces. No widening at rest.
             r.interaction=5;
             cube.transform.position=center+Vector3.right*2;
             Reset();
@@ -222,12 +268,15 @@ public class Script
                 Graphics.CopyTexture(wall,p.ObstacleHeightRT);
                 Step(8);
                 var blocked=Read(p.StateRT);
-                Check(blocked[mid]==0 && blocked[mid+4]==0 && blocked[mid+8]<-.9f && blocked[mid+28]<-.3f,
-                    "Wide AABB wake crossed a solid wall or failed to expand on the open side");
+                Check(blocked[mid]==1 && blocked[mid+4]==0 && blocked[mid+8]==0 && blocked[mid+28]==1,
+                    "Incorrect stationary coverage or wall");
+                Check(Read(Rhs())[mid+8+1]==0,"Fully occupied moving-body face open at rest");
                 r.interaction=1;
+                r.densityTexture=Texture2D.blackTexture;
                 cube.transform.position=center+Vector3.right*4;
                 Reset();
                 Graphics.CopyTexture(wall,p.ObstacleHeightRT);
+                Mark(1,3);
                 for(int j=0;j<16;j++)
                 {
                     cube.transform.position-=Vector3.right*.125f;
@@ -236,7 +285,7 @@ public class Script
                 Step(12);
                 blocked=Read(p.StateRT);
                 Check(blocked.Where((_,i)=>i%4==0 && (i/4)%n<=n/2+1).All(x=>x==0),
-                    "Moving pile leaked through a solid column");
+                    "Marked fog leaked through a solid column");
             }
             finally { Object.DestroyImmediate(wall); }
             var oldRT=p.DisplacementRT;
@@ -247,6 +296,7 @@ public class Script
             Check(Peak(cleared,0)==0 && Peak(cleared,1)==0,"Zero gain retained wake");
             report.Add("Static obstacle exclusion and zero-gain resource release passed.");
 
+            r.densityTexture=texture;
             // Compare identical trajectories with feedback off/on. Use cached terrain at the test site.
             r.volumeMode=MistVolumeMode.Mesh;
             r.obstacle=0;
@@ -286,73 +336,121 @@ public class Script
             var curl=Capture("curl",MistDebugMode.Vorticity);
             Check(curl.Any(q=>q.r>150 && q.r>q.b*2) && curl.Any(q=>q.b>150 && q.b>q.r*2),
                 "Missing vortex pair after horizontal sweep");
-            // A constant texture cannot reveal a UV warp. Measure the actual wake
-            // behind the trailing face, its rim and its recovery in open air.
             r.densityTexture=null;
             var uniform=Sweep(0,"uniformOff");
+            var flat=Read(p.StateRT);
+            Check(flat.Where((_,i)=>i%4==0).All(v=>v==1),"Constant fog changed in still air");
             var swept=Sweep(1,"uniformOn");
             int trail=mid+(-4*n-17)*4;
             var wake=Read(p.StateRT);
-            float rim=wake.Where((_,i)=>i%4==0).Max();
             int pixelsChanged=uniform.Where((pixel,i)=>Math.Abs(pixel.g-swept[i].g)>5).Count();
-            report.Add($"Uniform Mesh wake low/high={wake[trail]:F3}/{wake[trail+1]:F3}, rim={rim:F3}, changed green >5={pixelsChanged}");
-            Check(Input()[trail+2]==0 && wake[trail]<-.4f && wake[trail+1]<-.2f && rim>.05f && pixelsChanged>1000,
-                "Expected visible clearing outside the body and a denser edge");
-            // Follow excess in world space after the body stops. A bright
-            // border tied to the footprint cannot pass this check.
-            (float amount,float distance) Front(int sign)
-            {
-                float mass=0, moment=0;
-                var field=Read(p.StateRT);
-                for(int z=-6;z<6;z++)
-                for(int x=-14;x<14;x++)
-                {
-                    float d=sign*(contact.x+(x+.5f)*.5f-cube.transform.position.x);
-                    if(d<.75f) continue;
-                    float excess=Mathf.Max(0,field[mid+((z-4)*n-14+x)*4]);
-                    mass+=excess;
-                    moment+=excess*d;
-                }
-                return (mass,moment/Mathf.Max(mass,1e-5f));
-            }
-            foreach(int sign in new[]{1,-1})
-            {
-                if(sign<0)
-                {
-                    cube.transform.position=contact+Vector3.right*3;
-                    Reset();
-                    for(int j=0;j<30;j++)
-                    {
-                        cube.transform.position-=Vector3.right*.125f;
-                        Step();
-                    }
-                }
-                var start=Front(sign);
-                var rear=Front(-sign);
-                Step(15);
-                Still(Input());
-                var end=Front(sign);
-                report.Add($"X{sign:+0;-0} front/rear={start.amount:F3}/{rear.amount:F3}, after stop={end.amount:F3}, distance {start.distance:F3} -> {end.distance:F3} m");
-                Check(start.amount>1 && start.amount>rear.amount && end.amount>.25f &&
-                    end.distance>start.distance+.4f,"No directional pile continuing past stop");
-                Step(90);
-                float remaining=Front(sign).amount;
-                report.Add($"Front after 3 further seconds at rest={remaining:F4}");
-                Check(remaining<end.amount*.05f,"Stationary body accumulated a pile");
-            }
-            Sweep(1,"beforeLift");
+            report.Add($"Mesh trail density={wake[trail]:F3}, peak={Peak(wake,0):F3}, changed green >5={pixelsChanged}");
+            Check(Input()[trail+2]==0 && wake[trail]<.95f && Peak(wake,0)<=1 && pixelsChanged>1000,
+                "Expected visible clearing without an artificial peak");
             cube.transform.position+=Vector3.up*5;
             Step(90);
-            float residual=Peak(Read(p.StateRT),0);
-            report.Add($"Peak low-layer deviation 3 s after exit={residual:F4}");
-            Check(residual<.1f,"Wake failed to recover");
+            float minimum=Read(p.StateRT).Where((_,i)=>i%4==0).Min();
+            report.Add($"Minimum after 3 s recovery={minimum:F4}");
+            Check(minimum>.9f,"Fog failed to recover");
             cube.transform.position-=Vector3.up*5;
             Step();
-            Check(Peak(Read(p.StateRT),0)>.5f,"Re-entry missing");
+            Check(Read(p.StateRT).Where((_,i)=>i%4==0).Min()<.5f,"Re-entry missing");
             processor.enabled=false;
             Step();
             Check(!p.InteractionRT && !UniversalInteractionManager.GetProcessor("mist") &&
-                Peak(Read(p.StateRT),0)==0,"Missing processor cleanup");
+                Read(p.StateRT).Where((_,i)=>i%4==0).All(v=>v==1),"Missing processor cleanup");
+
+            // Wind transports the whole field even when there is no interactor.
+            r.volumeMode=MistVolumeMode.AABB;
+            r.densityTexture=Texture2D.blackTexture;
+            r.rotation=0;
+            foreach(float speed in new[]{.01f,.1f,1f,3.75f,30f})
+            {
+                r.speed=speed;
+                Reset();
+                Mark(1,3);
+                Step();
+                var field=Read(p.StateRT);
+                float flux=field[mid+5*4];
+                float expected=Mathf.Min(1,speed/15f)*Mathf.Exp(-1f/30);
+                Check(Math.Abs(flux-expected)<Mathf.Max(.000001f,.002f*expected) &&
+                    Math.Abs(Sum(field,0)-8*Mathf.Exp(-1f/30))<.01f,"Incorrect donor limit or moving fog budget");
+                report.Add($"Wind {speed} m/s, new neighbour {flux:F6}, expected {expected:F6}");
+            }
+            r.rotation=45;
+            r.speed=Mathf.Sqrt(2);
+            Reset();
+            Mark(1,3);
+            Step();
+            var diagonal=Read(p.StateRT);
+            Check(diagonal[mid+20]>.064f && Math.Abs(diagonal[mid+20]-diagonal[mid+8*n+12])<.001f,
+                "Diagonal flow lost one face");
+            r.speed=r.rotation=0;
+            Reset();
+            Mark(1,3);
+            var previous=Read(p.StateRT);
+            anchor.transform.position=center+Vector3.right*.5f;
+            follow.SetValue(p,anchor.transform);
+            p.ForceStepSnapshot(0,false);
+            var shifted=Read(p.StateRT);
+            Check(shifted[mid+8]==1 && shifted[mid+16]==0 && Sum(shifted,0)==Sum(previous,0),
+                "Zero-step shift lost the marker");
+            follow.SetValue(p,oldFollow);
+            p.ForceStepSnapshot(0,false);
+            Check(Read(p.StateRT)[mid+16]==1,"Marker failed to shift back");
+
+            // A symmetric marker ahead of the moving body should advance in
+            // both directions, then continue only with residual projected air.
+            manager.enabled=false;
+            group.transform.position=center;
+            manager.enabled=true;
+            processor.enabled=true;
+            (float amount,float distance,float width) Marker(int sign)
+            {
+                var field=Read(p.StateRT);
+                float amount=0, moment=0, width=0;
+                for(int i=0;i<n*n;i++)
+                {
+                    float v=field[i*4];
+                    Check(v>=0 && v<=1,"Unbounded fog");
+                    amount+=v;
+                    moment+=v*sign*(i%n+.5f-n/2)*.5f;
+                    width+=v*Mathf.Abs(i/n+.5f-n/2)*.5f;
+                }
+                return (amount,moment/Mathf.Max(amount,1e-6f),width/Mathf.Max(amount,1e-6f));
+            }
+            foreach(float speed in new[]{.01f,.1f,1f})
+            {
+                cube.transform.position=center;
+                Reset();
+                Mark(1,2);
+                cube.transform.position+=Vector3.right*(speed/30);
+                Step();
+                var slow=Marker(1);
+                report.Add($"Body {speed} m/s, one-step tracer shift {slow.distance-1.5f:F6} m");
+                Check(slow.amount>7.5f && Math.Abs(slow.distance-1.5f)<.05f,
+                    "Tiny contact moved a whole cell");
+            }
+            foreach(int sign in new[]{1,-1})
+            {
+                cube.transform.position=center;
+                Reset();
+                Check(Peak(Read(p.StateRT),0)==0,"Nonzero fog over black");
+                Mark(sign,3);
+                var start=Marker(sign);
+                for(int j=0;j<8;j++)
+                {
+                    cube.transform.position+=Vector3.right*(sign*.125f);
+                    Step();
+                }
+                var stop=Marker(sign);
+                Step(6);
+                Still(Input());
+                var end=Marker(sign);
+                report.Add($"X{sign:+0;-0} centre {start.distance:F4} -> {stop.distance:F4} -> {end.distance:F4} m, lateral {start.width:F4} -> {end.width:F4}, amount {end.amount:F3}");
+                Check(stop.distance>start.distance+.05f && end.distance>stop.distance && end.width>start.width && end.amount>1,
+                    "No directional transport, lateral deflection or residual flow");
+            }
         }
         finally
         {

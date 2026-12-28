@@ -92,6 +92,7 @@ public class Script
         try
         {
             r.interaction = 0;
+            r.densityTexture = null;
             r.flowMap = null;
             r.speed = r.slopeWeight = r.flowStrength = 0;
             r.volumeMode = MistVolumeMode.Mesh;
@@ -117,6 +118,9 @@ public class Script
                 Step(1);
                 float[] v = Read(p.VelocityRT);
                 float first = Div(v,a,mid);
+                float density = Read(p.StateRT)[(mid*n+a)*4];
+                Check(sign == -1 ? density == 1 : density > .95f && density < .99f,
+                    "Expected clean-air dilution at the source and no pile at the sink");
                 Check(first * rates[mid*n+a] > .5f, "Wrong initial divergence "+first);
                 Step(59);
                 v = Read(p.VelocityRT);

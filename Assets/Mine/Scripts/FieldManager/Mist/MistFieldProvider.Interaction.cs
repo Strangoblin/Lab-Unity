@@ -9,9 +9,8 @@ namespace Mine.Fields
         // A spatial snapshot is resolved directly onto the solver grid, independent
         // of the manager's surface resolution. No screen velocity or camera history.
         private MistInteractionBodies _bodies, _anchorBody;
-        private int _bodyRevision, _kInteraction, _kWakeFlux, _kWake, _kClearWake;
-        private RenderTexture _bodyCapture, _interaction, _wakeDrift;
-        private Vector2Int _driftShift;
+        private int _bodyRevision, _kInteraction;
+        private RenderTexture _bodyCapture, _interaction;
         private int _remainingSteps;
         private Vector4 _interactionArea;
         public RenderTexture InteractionRT => _interaction;
@@ -43,7 +42,11 @@ namespace Mine.Fields
 
             if (next == null || next.Count == 0)
             {
-                if (_bodies != null) ReleaseInteraction();
+                if (_bodies != null)
+                {
+                    ReleaseInteraction();
+                    ResetDensity();
+                }
                 return;
             }
             if (next != _bodies || _bodyRevision != next.Revision)
@@ -55,62 +58,17 @@ namespace Mine.Fields
             }
             if (_interaction) return;
             _kInteraction = _computeShader.FindKernel("ResolveInteraction");
-            _kWakeFlux = _computeShader.FindKernel("ComputeWakeFlux");
-            _kWake = _computeShader.FindKernel("AdvectWake");
-            _kClearWake = _computeShader.FindKernel("ClearWake");
             int res = Resolution;
             int samples = res <= 256 ? 4 : 2;
             _bodyCapture = CreateRT("Mist_BodyCoverage", res*samples, RenderTextureFormat.ARGBHalf, 0, false);
             _interaction = CreateRT("Mist_Interaction", res, RenderTextureFormat.ARGBHalf, 0, true);
-            _wakeDrift = CreateRT("Mist_WakeDrift", res, RenderTextureFormat.RGHalf, 0, true);
-            _driftShift = Vector2Int.zero;
-            ClearFlowTexture(_wakeDrift);
             ClearFlowTexture(_interaction);
         }
 
-        private void StepWake(int groups)
+        private void ReleaseInteraction()
         {
-            void BindTransport(int kernel, RenderTexture driftIn, RenderTexture driftOut)
-            {
-                _computeShader.SetTexture(kernel, "_DriftPrev", driftIn);
-                _computeShader.SetTexture(kernel, "_DriftNext", driftOut);
-                _computeShader.SetTexture(kernel, "_MistInteraction", _interaction);
-                _computeShader.SetTexture(kernel, "_Divergence", _divergence);
-                _computeShader.SetTexture(kernel, s_VelocityPrevId, _velA);
-            }
-
-            // After projection and displacement swap, both old buffers are
-            // scratch until the next step. Keep only the resulting drift.
-            BindTransport(_kWakeFlux, _wakeDrift, _velB);
-            _computeShader.SetInts("_DriftShift", _driftShift.x, _driftShift.y);
-            _driftShift = Vector2Int.zero;
-            _computeShader.SetTexture(_kWakeFlux, s_StatePrevId, _stateA);
-            _computeShader.SetTexture(_kWakeFlux, "_WakeFluxOut", _displacementB);
-            _computeShader.Dispatch(_kWakeFlux, groups, groups, 1);
-
-            BindTransport(_kWake, _velB, _wakeDrift);
-            _computeShader.SetTexture(_kWake, "_WakeFlux", _displacementB);
-            DispatchWake(_kWake, groups);
-        }
-
-        private void DispatchWake(int kernel, int groups)
-        {
-            _computeShader.SetTexture(kernel, s_StatePrevId, _stateA);
-            _computeShader.SetTexture(kernel, s_StateNextId, _stateB);
-            _computeShader.Dispatch(kernel, groups, groups, 1);
-            Swap(ref _stateA, ref _stateB);
-        }
-
-        private void ReleaseInteraction(bool clearWake = true)
-        {
-            if (clearWake && _interaction)
-            {
-                _computeShader.SetInt(s_ResolutionId, Resolution);
-                DispatchWake(_kClearWake, (Resolution + 7) / 8);
-            }
             if (_bodies != null && _obstacleHeight != null) _groundDirty = true;
             _bodies = _anchorBody = null;
-            ReleaseRT(ref _wakeDrift);
             ReleaseRT(ref _interaction);
             ReleaseRT(ref _bodyCapture);
         }
@@ -151,6 +109,8 @@ namespace Mine.Fields
             _computeShader.SetFloat("_InteractionGain", _interaction ? Mathf.Clamp(_renderSettings.interaction, 0, 5) : 0);
             _computeShader.SetTexture(_kVelocity, "_MistInteraction", input);
             _computeShader.SetTexture(_kDivergence, "_MistInteraction", input);
+            _computeShader.SetTexture(_kDensityFlux, "_MistInteraction", input);
+            _computeShader.SetTexture(_kDensity, "_MistInteraction", input);
         }
     }
 }

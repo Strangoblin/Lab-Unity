@@ -11,6 +11,7 @@ namespace Mine.Fields
         private const int PressureIterations = 15;
         private RenderTexture _displacementA, _displacementB, _divergence;
         private int _kShift, _kVelocity, _kDivergence, _kPressure, _kProject, _kDisplacement;
+        private int _kDensityFlux, _kDensity, _kClearDensity;
         private Vector2 _streamPhase;
         internal const float SlopePeriod = 4f;
         internal float SlopeTime { get; private set; }
@@ -68,7 +69,6 @@ namespace Mine.Fields
 
         private void ReleaseObstacleHeight()
         {
-            ReleaseFlowRegions();
             if (_obstacleHeight == null) return;
             Shader.SetGlobalTexture(MistFieldBindings.ObstacleHeightTexId, Texture2D.blackTexture);
             _obstacleHeight.Release();
@@ -89,10 +89,11 @@ namespace Mine.Fields
             _groundDirty = true;
         }
 
-        private void ReleaseFlow(bool clearWake = false)
+        private void ReleaseFlow()
         {
             _targetDivergence = null;
-            ReleaseInteraction(clearWake);
+            ReleaseInteraction();
+            ReleaseFlowRegions();
             ReleaseObstacleHeight();
             ReleaseRT(ref _displacementA);
             ReleaseRT(ref _displacementB);
@@ -108,7 +109,8 @@ namespace Mine.Fields
             {
                 if (_displacementA)
                 {
-                    ReleaseFlow(clearWake: true);
+                    ResetDensity();
+                    ReleaseFlow();
                     ClearFlowTexture(_velA);
                     ClearFlowTexture(_pressureA);
                 }
@@ -116,6 +118,7 @@ namespace Mine.Fields
             }
             EnsureObstacleHeight();
             EnsureInteraction();
+            if (!NeedsRegionBalance) ReleaseFlowRegions();
             if (_displacementA) return;
 
             _kShift = _computeShader.FindKernel("ShiftDisplacement");
@@ -124,20 +127,21 @@ namespace Mine.Fields
             _kPressure = _computeShader.FindKernel("SolvePressure");
             _kProject = _computeShader.FindKernel("ProjectVelocity");
             _kDisplacement = _computeShader.FindKernel("AdvectDisplacement");
+            _kDensityFlux = _computeShader.FindKernel("ComputeDensityFlux");
+            _kDensity = _computeShader.FindKernel("AdvectDensity");
+            _kClearDensity = _computeShader.FindKernel("ClearDensity");
             _displacementA = CreateRT("Mist_DisplacementA", Resolution, RenderTextureFormat.ARGBHalf, 0, true);
             _displacementB = CreateRT("Mist_DisplacementB", Resolution, RenderTextureFormat.ARGBHalf, 0, true);
             _divergence = CreateRT("Mist_DivergenceAndOpenness", Resolution, RenderTextureFormat.ARGBHalf, 0, true);
             ClearFlowTexture(_displacementA);
         }
 
-        // Partial obstacles always leave a path to the outer pressure ring.
+        // Full body coverage can also isolate a pocket without any static obstacles.
+        private bool NeedsRegionBalance => _interaction || (_targetDivergence && ObstacleStrength >= 1f);
+
         private void BalanceClosedRegions(int groups)
         {
-            if ((!_targetDivergence && !_interaction) || ObstacleStrength < 1f)
-            {
-                ReleaseFlowRegions();
-                return;
-            }
+            if (!NeedsRegionBalance) return;
 
             if (_flowRegions == null)
             {
@@ -174,8 +178,6 @@ namespace Mine.Fields
         {
             if (!_displacementA) return;
             if (shift != Vector2Int.zero) DispatchDisplacement(_kShift, groups);
-            // Fast camera frames can shift the grid without a simulation step.
-            if (_interaction) _driftShift += shift;
             if (dt <= 0f) return;
 
             StepInteraction(dt, groups);
@@ -187,7 +189,11 @@ namespace Mine.Fields
             var baseVelocity = direction * settings.speed;
             double time = Application.isPlaying ? Time.timeAsDouble : Time.realtimeSinceStartupAsDouble;
             VolumeScroll.Compute(time, -settings.speed, settings.rotation, frequency,
-                out var phase, out _, out _);
+                out var phase, out _, out var detail, settings.directionOffset, settings.speedOffset, settings.densityOffset);
+            _computeShader.SetVector("_DensityScroll", phase);
+            _computeShader.SetVector("_DensityGrid", new Vector4(GridOffset.x, GridOffset.y, detail.z, settings.textureTaps));
+            _computeShader.SetTexture(_kDensityFlux, "_DensitySource",
+                settings.densityTexture ? settings.densityTexture : Texture2D.whiteTexture);
             Texture2D source = settings.flowMap ? settings.flowMap : settings.densityTexture;
             float strength = source ? Mathf.Max(0f, settings.flowStrength) : 0f;
             if (!settings.flowMap)
@@ -255,7 +261,42 @@ namespace Mine.Fields
             _computeShader.SetTexture(_kDisplacement, "_Divergence", _divergence);
             _computeShader.SetTexture(_kDisplacement, s_VelocityPrevId, _velA);
             DispatchDisplacement(_kDisplacement, groups);
-            if (_interaction) StepWake(groups);
+            StepDensity(dt, groups);
+        }
+
+        private void ResetDensity()
+        {
+            _computeShader.SetInt(s_ResolutionId, Resolution);
+            DispatchDensity(_kClearDensity, (Resolution + 7) / 8);
+        }
+
+        private void DispatchDensity(int kernel, int groups)
+        {
+            _computeShader.SetTexture(kernel, s_StatePrevId, _stateA);
+            _computeShader.SetTexture(kernel, s_StateNextId, _stateB);
+            _computeShader.Dispatch(kernel, groups, groups, 1);
+            Swap(ref _stateA, ref _stateB);
+        }
+
+        private void StepDensity(float dt, int groups)
+        {
+            // After projection and UV advection the old buffers are scratch.
+            // Both receivers of a shared face use the same rounded flux and donor.
+            _computeShader.SetTexture(_kDensityFlux, "_Divergence", _divergence);
+            _computeShader.SetTexture(_kDensityFlux, s_VelocityPrevId, _velA);
+            _computeShader.SetTexture(_kDensityFlux, s_StatePrevId, _stateA);
+            _computeShader.SetTexture(_kDensityFlux, "_DisplacementPrev", _displacementA);
+            _computeShader.SetTexture(_kDensityFlux, "_DensityCellOut", _velB);
+            _computeShader.SetTexture(_kDensityFlux, "_DensityFluxOut", _displacementB);
+            _computeShader.Dispatch(_kDensityFlux, groups, groups, 1);
+
+            _computeShader.SetTexture(_kDensity, "_Divergence", _divergence);
+            _computeShader.SetTexture(_kDensity, "_DensityCell", _velB);
+            _computeShader.SetTexture(_kDensity, "_DensityFlux", _displacementB);
+            _computeShader.SetTexture(_kDensity, "_TargetDivergence",
+                _targetDivergence ? _targetDivergence : Texture2D.blackTexture);
+            _computeShader.SetFloat("_DensityRecovery", 1f - Mathf.Exp(-dt));
+            DispatchDensity(_kDensity, groups);
         }
     }
 }
