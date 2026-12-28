@@ -6,8 +6,8 @@
 ## 全屏后处理 Shader 结构参考
 
 适用于全屏后处理 Shader（屏幕空间效果、图像滤镜、Post-processing 等），在继承普通 Shader 结构的基础上，增加以下偏好。参考实现：
-- [SSSM.shader](Assets/Mine/Shaders/PostProcess/SSSM/SSSM.shader) + [SSSMFeature.cs](Assets/Mine/Shaders/PostProcess/SSSM/SSSMFeature.cs)
-- [SSO.shader](Assets/Mine/Shaders/PostProcess/SSO/SSO.shader) + [SSOFeature.cs](Assets/Mine/Shaders/PostProcess/SSO/SSOFeature.cs)
+- [SSSM.shader](../../../../../Assets/Mine/Shaders/PostProcess/SSSM/SSSM.shader) + [SSSMFeature.cs](../../../../../Assets/Mine/Shaders/PostProcess/SSSM/SSSMFeature.cs)
+- [SSO.shader](../../../../../Assets/Mine/Shaders/PostProcess/SSO/SSO.shader) + [SSOFeature.cs](../../../../../Assets/Mine/Shaders/PostProcess/SSO/SSOFeature.cs)
 
 ### 0. 后处理 vs 普通 Shader 差异速览
 

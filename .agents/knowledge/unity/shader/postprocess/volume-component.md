@@ -66,7 +66,7 @@ void OnCameraSetup(CommandBuffer cmd, ref RenderingData renderingData)
 
 ## Feature 接入 Volume 完整流程（Volume 驱动模式）
 
-> 提取自 SSL（2026-08-27 解耦记录，原 [SSL.md](Assets/Mine/Shaders/PostProcess/SSL/SSL.md) 的接入方法完整归档）。
+> 提取自 SSL（2026-08-27 解耦记录，原 [SSL.md](../../../../../Assets/Mine/Shaders/PostProcess/SSL/SSL.md) 的接入方法完整归档）。
 > 适用于需要 Volume 驱动（多 Volume 混合、运行时动画、Profile 资产化）的后处理 Feature。
 
 ### 1. Volume 组件定义
