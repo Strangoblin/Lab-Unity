@@ -14,6 +14,7 @@
 
 ## 关键架构决策
 
+- **项目渲染对象选择（2026-12-28）** [以 LightMode 选择 Pass，GameObject Layer 和 Tag 暂留给游戏逻辑](../../knowledge/unity/standard/rendering/README.md#渲染对象选择)。[Mist 地表和障碍迁移及回归](2026-12-28-mist-height-passes.md) 已取代 12 月 27 日的临时 Layer 方案。
 - **Mist 单层雾场（2026-12-28）** [共享开口、单层输运、清雾回填和标记雾团回归](2026-12-28-mist-single.md)。替代下列定向堆积方案，双层雾量暂缓。
 - **Mist 定向推雾 A（2026-12-27）** [迎风面、堆积输运、停止惯性和薄雾验证](2026-12-27-mist-push.md)。保留 Interaction 单参数，未接入旋度约束和高阶平流。
 - **Mist 排雾（2026-12-27）** [上下层密度尾迹、实心墙回归与 Pass 迁移判断](2026-12-27-mist-clearing.md)。静态地形与障碍共用 URP/Lit，暂保留地表层。动态互动按登记网格选择。

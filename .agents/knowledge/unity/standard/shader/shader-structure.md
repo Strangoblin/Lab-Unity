@@ -1,5 +1,7 @@
 # Standard Shader Structure
 
+项目按 Shader Pass 的 `LightMode` 选择渲染对象，见[渲染对象选择](../rendering/README.md#渲染对象选择)。
+
 > Function-independent Shader structure guidance for regular material shaders.
 > 记录日期: 2026-06-12（2026-09-03 同步目录布局：私有库随 shader 同目录，`Special/Shaders/` 已退役）
 > 参考实现:
