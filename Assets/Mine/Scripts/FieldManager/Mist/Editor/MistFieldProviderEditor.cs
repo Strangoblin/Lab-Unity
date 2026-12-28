@@ -43,7 +43,6 @@ namespace Mine.Fields.Editor
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                 {
                     Title("Camera");
-                    Field("_groundLayerMask", "Ground Layer Mask");
                     Field("_quality", "Resolution");
                 }
                 EditorGUILayout.Space(4);

@@ -230,9 +230,6 @@ MonoBehaviour:
   _followTarget: {fileID: 0}
   _groundCaptureCamera: {fileID: 1977763941262541779}
   _captureRendererIndex: 1
-  _groundLayerMask:
-    serializedVersion: 2
-    m_Bits: 65
   _size: {x: 64, y: 44, z: 64}
   _quality: 128
   _baseThickness: 4.2
@@ -340,7 +337,7 @@ Camera:
   m_Depth: -20
   m_CullingMask:
     serializedVersion: 2
-    m_Bits: 65
+    m_Bits: 4294967295
   m_RenderingPath: -1
   m_TargetTexture: {fileID: 0}
   m_TargetDisplay: 0

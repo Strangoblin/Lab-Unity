@@ -569,10 +569,6 @@ PrefabInstance:
       value: 0.5
       objectReference: {fileID: 0}
     - target: {fileID: 1236992982232528064, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
-      propertyPath: _groundLayerMask.m_Bits
-      value: 8
-      objectReference: {fileID: 0}
-    - target: {fileID: 1236992982232528064, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
       propertyPath: _renderSettings.flowMap
       value: 
       objectReference: {fileID: 0}
@@ -695,10 +691,6 @@ PrefabInstance:
     - target: {fileID: 1977763941262541779, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
       propertyPath: m_BackGroundColor.r
       value: -17.24
-      objectReference: {fileID: 0}
-    - target: {fileID: 1977763941262541779, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
-      propertyPath: m_CullingMask.m_Bits
-      value: 8
       objectReference: {fileID: 0}
     - target: {fileID: 2979877564625616836, guid: b73b1030ed3764cda9a7a18fc1704dc0, type: 3}
       propertyPath: m_LocalPosition.x
@@ -1117,7 +1109,7 @@ GameObject:
   - component: {fileID: 1472996304}
   - component: {fileID: 1472996303}
   m_Layer: 0
-  m_Name: ValleyLayer6Reference
+  m_Name: ValleyPlatform
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

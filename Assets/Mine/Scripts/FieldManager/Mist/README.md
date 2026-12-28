@@ -15,7 +15,7 @@
 
 | 分组 | 调整方法 |
 |---|---|
-| Camera | Ground Layer Mask 选择地表层，其他层用于障碍捕获。Resolution 为每轴 64、128、256 或 512 个纹素。范围直接沿用 Volume |
+| Camera | 地表和障碍由材质的高度 Pass 指定。Resolution 为每轴 64、128、256 或 512 个纹素。范围直接沿用 Volume |
 | Volume | Mode 选择 Mesh 或 AABB。Anchor 指向体积中心，留空时取自身位置。Size 是沿世界 X、Y、Z 的完整尺寸，单位为米。Base Thickness 设置 Mesh 离地基础厚度或 AABB 完整高度，单位为米。Size.y 保留为捕获与裁剪跨度 |
 | Mesh | Mesh Segments 控制水平长边格数，上限为 Resolution，短边按比例取整。密度剖面与纹理共同决定可见雾顶，Volume 的上下界负责裁剪 |
 | Local Fog · Marching | Quality 选择渲染分辨率和步数预算。Step Count 为 0 时自动，正整数指定步数，保留低透射率早停 |
@@ -81,16 +81,25 @@
 
 ## 单层障碍
 
-- 仅在 **Local Fog → Planar Flow** 开启且 **Obstacle** 大于 0 时计算障碍。关闭 Planar Flow 或将 Obstacle 归零都会释放障碍图，跳过非地面捕获、流场阻挡和局部雾裁剪。单独归零会保留流场历史，坡度和纹理驱动照常运行。重新启用时补采一次，调整非零强度无需重拍。
-- 同一次正交捕获分别绘制 Ground Layer Mask 和它的补集，存储地面及非地面物体顶面的世界 Y。障碍优先使用 DepthOnly，常见 URP 前向和 GBuffer Pass 可回退。没有可用深度写入的材质无法提供顶高。
-- MistDemo 的地形、桥、岩壁和跟踪球共用 URP/Lit 的 DepthOnly，无法仅靠这个 Pass 区分地表与障碍。因此静态高度捕获保留 Ground Layer Mask。动态物体由处理器列表或 Anchor 指定，直接绘制前后姿态，不依赖 GameObject Layer。
+仅在 **Local Fog → Planar Flow** 开启且 **Obstacle** 大于 0 时计算障碍。关闭 Planar Flow 或将 Obstacle 归零都会释放障碍图，跳过障碍捕获、流场阻挡和局部雾裁剪。单独归零会保留流场历史，坡度和纹理驱动照常运行。重新启用时补采一次，调整非零强度无需重拍。
+
+一次正交剔除后，两个 RendererList 按材质 Pass 的 `LightMode` 选择子网格。各自写独立深度，再解码为世界 Y。相机覆盖所有 GameObject Layer。普通 Lit 的 `DepthOnly`、前向或 GBuffer Pass 不会自动进入高度图。
+
+| 材质能力 | MistDemo 实例 | 用途 |
+|---|---|---|
+| `GroundHeight` | [GroundLit](Demo/GroundLit.shader) 用于地形 | 地表高度、贴地雾底和坡度 |
+| `ObstacleHeight` | [ObstacleLit](Demo/ObstacleLit.shader) 用于桥、桥墩、岩壁、石柱和谷底平台 | 静态阻挡顶高，保留其下方的地表高度 |
+| 无高度 Pass | 跟踪球，普通 URP/Lit | 跳过静态高度捕获。注册到互动列表或指定为 Anchor 后可参与动态互动 |
+
+- 两个示例 Shader 通过 `UsePass` 复用 URP Lit 的常规绘制，通过 `LitInput.hlsl` 和 `DepthOnlyPass.hlsl` 复用深度计算。接入其他 Shader 时按所需角色声明 `Tags { "LightMode" = "GroundHeight" }` 或 `ObstacleHeight`，深度写入开启，颜色写入关闭。保持实际顶点形变、裁剪和剔除规则。静态地表和障碍通常只选其一。
+- 已登记的动态物体在静态捕获期间排除，互动仍由前后姿态显式绘制。关闭互动后，普通 Lit 跟踪球也不会成为静态障碍。更换静态材质或切换 Pass 后调用 `MarkGroundDirty()` 刷新缓存。
 - 流场阻挡率为 `Obstacle × saturate((障碍顶高 − 雾底高度) / 有效厚度)`。Mesh 的雾底取捕获地面，有效厚度为 Base Thickness。AABB 的有效厚度为 `min(Base Thickness, Size.y)`，雾底为 Anchor.y 减去有效厚度的一半。障碍顶面以下的局部雾密度乘以 `1 − Obstacle`，障碍达到有效厚度时作用于整列。桥下也按实心处理。Global Fog 不参与。
 - 开启 Planar Flow 时，以相邻两列较小的可通行比例确定共享面的通量。封闭面使用零法向压力梯度，投影后法向速度为零，实心列清除位移。雾量和两组纹理位移共用一个水平速度场。
 - **Debug → View → Obstacle** 用橙色显示阻挡率。改变厚度直接复用原始高度图。静止域内移动或增删物体后调用 `MarkGroundDirty()` 刷新两张图。
 
 ## 空间与合成
 
-1. `MistFieldProvider` 分别按 X、Z 方向的纹素大小吸附中心。正交相机宽高比为 Size.x / Size.z，垂直裁剪跨度为 Size.y。地表随范围、图层、吸附中心或显式 `MarkGroundDirty()` 更新。空白区域使用体积底面。
+1. `MistFieldProvider` 分别按 X、Z 方向的纹素大小吸附中心。正交相机宽高比为 Size.x / Size.z，垂直裁剪跨度为 Size.y。地表随范围、吸附中心或显式 `MarkGroundDirty()` 更新。空白区域使用体积底面。
 2. Mesh 使用 `MeshVolumeShell.Create(nx, 1, nz)`。由 `MistShellHeight.compute` 从地表和状态求保守上下界，自动留出边距。双面绘制得到射线入口和出口。观察点与光照探针分别查询地表，以雾场局部水平坐标和离地高度采样。桥梁等重叠面只保留最高一层。无法生成壳体时回退 AABB。
 3. AABB 从以锚点为中心的雾盒底面起算高度，射线与轴对齐盒求交。两条路径复用 SSC 的 [VolumeProcessor](../../../Special/HLSL/Validation~/VolumeProcessor.md)、Hash 抖动、双色光照和步进。雾缓冲 RGB 存散射光，A 存透射率。
 4. `MistIntegration.hlsl` 将世界空间全局盒裁剪到场景深度。在局部区间外解析积分，在局部每步内仅积分与全局盒相交的部分。`Mist.shader` 的五个 Pass 为 MistShellBounds、MistRayMarch、MistComposite、MistDebug 和 MistGlobal。
@@ -100,7 +109,7 @@
 | 资源 / 全局量 | 格式 / 维度 | 通道与语义 | 更新时机 |
 |---|---|---|---|
 | `_MistGroundHeightTex` | `64² / 128² / 256² / 512²` `RFloat`（带 24-bit Depth） | `R` = 世界空间地表高度（m） | 按需捕获，条件见上文 |
-| `_MistObstacleHeightTex` | 同域 `RFloat` | `R` = 非地面顶面世界 Y（m），空白取捕获底面 | 仅在 Planar Flow 开启且 Obstacle 大于 0 时与地表共用一次剔除 |
+| `_MistObstacleHeightTex` | 同域 `RFloat` | `R` = 障碍顶面世界 Y（m），空白取捕获底面 | 仅在 Planar Flow 开启且 Obstacle 大于 0 时与地表共用一次剔除 |
 | 临时输运数据 | 同域 `RGHalf` 与 `ARGBHalf` | 上游浓度与背景值、向西南东北四面的空气出流体积 | 每步复用投影和位移交换后的旧缓冲 |
 | `_MistStateTex` (Ping-Pong) | `64² / 128² / 256² / 512²` `ARGBHalf` | R 为单层雾量，G 为底纹参考值（0 表示未初始化，负值表示纯黑），B 为高度偏移，A 为扰动 | 30 Hz 固定步进，整数平移时边缘回到参考值 |
 | `_MistVelocityTex` (Ping-Pong) | `64² / 128² / 256² / 512²` `RGHalf` | `RG` = 单元东面和北面的局部扰动速度 `(vx, vz)`（m/s，不含全局风） | 30 Hz 固定步进；`_DeltaPixels` 整数平移 + 按位移边缘吸收 |
@@ -117,13 +126,14 @@
 
 ## 验证
 
-在已打开且开启 Local Fog 的 `MistDemo.unity` 中运行。visual 检查两种局部模式、四种开关组合、非正方形范围、回退路径和实际参数响应，输出三个机位的 PNG 并恢复临时设置。benchmark 记录完整渲染请求与单像素同步回读的耗时。PlanarFlowCheck 需要在编辑模式下关闭 Planar Flow，保留密度图。它先在实际地形与主相机机位上检查两种模式的 Obstacle 归零释放、半强度与重新捕获、封闭面、侧向流动及 Strength 0、1、5 的半秒响应、持续变化和归零衰减，再临时用等高平面覆盖地表 RT，检验低障碍与完整遮挡、双层位移、平移、压力投影、旋度、衰减与关闭后的画面，结束时恢复地表和设置。
+在已打开且开启 Local Fog 的 `MistDemo.unity` 中运行。`MistPhase2AChecks.cs -- heights` 在编辑模式下验证地形方向、桥面与桥下地表分离、普通 Lit 排除、同一物体交换材质和图层、关闭障碍后的地表捕获。visual 检查两种局部模式、四种开关组合、非正方形范围、回退路径和实际参数响应，输出三个机位的 PNG 并恢复临时设置。benchmark 记录完整渲染请求与单像素同步回读的耗时。PlanarFlowCheck 需要在编辑模式下关闭 Planar Flow，保留密度图。它先在实际地形与主相机机位上检查两种模式的 Obstacle 归零释放、半强度与重新捕获、封闭面、侧向流动及 Strength 0、1、5 的半秒响应、持续变化和归零衰减，再临时用等高平面覆盖地表 RT，检验低障碍与完整遮挡、双层位移、平移、压力投影、旋度、衰减与关闭后的画面，结束时恢复地表和设置。
 
 `InteractionCheck.cs` 在无现有 InteractionManager 的 MistDemo 编辑模式下，临时注册管理器与测试物体，验证移动、垂直出入、补步、旋转、Toon 形变、域平移、双物体、外部源叠加、障碍排除、实心墙阻断、纯色雾尾迹、正反向推雾、停止后的惯性与消退、回填和关闭恢复。使用 128²、64 × 64 米，临时设定 1 米厚度和固定锚点。对黑色背景中的标记雾团检查正反向重心、横向分流、0.01 至 30 m/s 的转出比例及零步平移。脚本输出相同路径的开关对照和调试图。
 
 `DivergenceCheck.cs` 在 MistDemo 的 128²、64 × 64 米局部域内检查源、汇、成对输入、矩形映射、两个封闭区域、单格压力和半强度障碍。测试重置临时流场历史，恢复原设置，输出数值与 XZ 面速度快照。
 
 ```powershell
+unityctl script execute -t 120 -f "Assets/Mine/Scripts/FieldManager/Mist/Validation~/MistPhase2AChecks.cs" -- heights
 unityctl script execute -t 120 -f "Assets/Mine/Scripts/FieldManager/Mist/Validation~/InteractionCheck.cs"
 unityctl script execute -t 120 -f "Assets/Mine/Scripts/FieldManager/Mist/Validation~/DivergenceCheck.cs"
 unityctl script execute -t 120 -f "Assets/Mine/Scripts/FieldManager/Mist/Validation~/PlanarFlowCheck.cs"
@@ -131,7 +141,7 @@ unityctl script execute -t 180 -f "Assets/Mine/Scripts/FieldManager/Mist/Validat
 unityctl script execute -t 180 -f "Assets/Mine/Scripts/FieldManager/Mist/Validation~/MeshShellCheck.cs" -- benchmark
 ```
 
-`Validation~/UpdateFieldManagerPrefab.cs` 写入预制体，`BuildMistDemo.cs` 重建并保存场景，`MistPhase2AChecks.cs` 会重新打开场景。有未保存工作时跳过这三项。
+`Validation~/UpdateFieldManagerPrefab.cs` 写入预制体，`BuildMistDemo.cs` 重建并保存场景，`MistPhase2AChecks.cs` 不带参数时会重新打开场景。有未保存工作时跳过这三项。
 
 ## 参考与后续工作
 
