@@ -232,7 +232,7 @@ GameObject:
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 1
   m_IsActive: 1
 --- !u!33 &241654973
 MeshFilter:
@@ -322,7 +322,7 @@ GameObject:
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 1
   m_IsActive: 1
 --- !u!33 &275386640
 MeshFilter:
@@ -412,7 +412,7 @@ GameObject:
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 1
   m_IsActive: 1
 --- !u!33 &473788563
 MeshFilter:
@@ -502,7 +502,7 @@ GameObject:
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 1
   m_IsActive: 1
 --- !u!33 &499105074
 MeshFilter:
@@ -723,15 +723,31 @@ MonoBehaviour:
   - {fileID: -4419181061788659785, guid: c1fe42023cb204f4cb34895f3409e988, type: 2}
   - {fileID: 9167376750066510207, guid: c1fe42023cb204f4cb34895f3409e988, type: 2}
   - {fileID: -7276797458562874278, guid: c1fe42023cb204f4cb34895f3409e988, type: 2}
-  display: 6
+  staticBake: 1
+  receiverLayoutIndices: 00000000010000000200000002000000030000000300000004000000050000000600000007000000i
+  giMode: 0
+  dynamicLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  updateStaticGI: 1
+  staticWeight: 8
+  staticConfidence: 0.015
+  display: 0
   vertexRadius: 2
   input: 0
-  intensity: 2.35
-  vertexUpdateRate: 1
-  timeConstant: 0.5
+  intensity: 2
+  vertexUpdateRate: 4
+  timeConstant: 1
   maxDepthError: 0.055
-  holdSeconds: 1.5
-  staleFadeSeconds: 1
+  holdSeconds: 3
+  staleFadeSeconds: 2
+  enablePointLod: 1
+  lodPixelSpacing: 32
+  lodHysteresis: 0.15
+  lodVisibilityFactor: 1.5
+  lodWarmupUpdates: 120
+  lodMode: 0
+  lodOverride: -1
 --- !u!4 &676318982
 Transform:
   m_ObjectHideFlags: 0
@@ -763,7 +779,7 @@ GameObject:
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 1
   m_IsActive: 1
 --- !u!33 &832793358
 MeshFilter:
@@ -853,7 +869,7 @@ GameObject:
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 1
   m_IsActive: 1
 --- !u!33 &914956802
 MeshFilter:
@@ -1071,7 +1087,7 @@ GameObject:
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 1
   m_IsActive: 1
 --- !u!33 &1443269994
 MeshFilter:
@@ -1161,7 +1177,7 @@ GameObject:
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 1
   m_IsActive: 1
 --- !u!33 &1655744938
 MeshFilter:
@@ -1251,7 +1267,7 @@ GameObject:
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 1
   m_IsActive: 1
 --- !u!33 &1859199587
 MeshFilter:
@@ -1438,7 +1454,7 @@ GameObject:
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 1
   m_IsActive: 1
 --- !u!33 &1904340572
 MeshFilter:

@@ -1,4 +1,4 @@
-Shader "SSVGI/PrototypeSurface"
+Shader "Hidden/SSGI/SurfacePoints"
 {
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -7,7 +7,7 @@ Shader "SSVGI/PrototypeSurface"
     #define SSVGI_POINT_DRAW
     #include "SSVGIVertexHistory.hlsl"
 
-    uint _SSVGIInstanceBase, _SSVGIMeshBase;
+    uint _SSVGIInstanceBase, _SSVGIMeshBase, _SSVGIActiveCount;
     float _SSVGIRadius;
     #include "SSVGIPointQuery.hlsl"
 
@@ -16,6 +16,7 @@ Shader "SSVGI/PrototypeSurface"
         float4 positionCS : SV_POSITION;
         float2 uv : TEXCOORD0;
         float3 color : TEXCOORD1;
+        float activation : TEXCOORD2;
     };
 
     // ════════════════════════════════════════════════════════════
@@ -24,12 +25,14 @@ Shader "SSVGI/PrototypeSurface"
     DotVaryings VertDot(uint id : SV_VertexID)
     {
         uint slot = id / 6;
+        DotVaryings o = (DotVaryings)0;
+        o.positionCS = float4(2, 2, 2, 1);
+        if (slot >= _SSVGIActiveCount)
+            return o;
         VGITransform t = _SSVGITransforms[_SSVGIInstanceBase + slot / _SSVGIVertexCount];
         VGIVertex v = _SSVGIVertices[_SSVGIMeshBase + slot % _SSVGIVertexCount];
         float3 world = mul(t.toWorld, float4(v.positionOS.xyz, 1)).xyz;
         float3 normal = SafeNormalize(mul((float3x3)t.normalToWorld, v.normalOS.xyz));
-        DotVaryings o = (DotVaryings)0;
-        o.positionCS = float4(2, 2, 2, 1);
         if (dot(GetWorldSpaceNormalizeViewDir(world), normal) <= 0.035)
             return o;
 
@@ -46,13 +49,16 @@ Shader "SSVGI/PrototypeSurface"
         o.positionCS.xy = (clip.xy / clip.w + o.uv * 2 / _ScaledScreenParams.xy) * o.positionCS.w;
         VertexHistory h = _SSVGIHistory[_SSVGIHistoryBase + slot];
         bool valid = h.count > 0 && _SSVGIDisplay.x - h.lastTime < _SSVGIDisplay.y + _SSVGIDisplay.z;
+        o.activation = SSVGI_Activation(slot);
         o.color = valid ? float3(0.045, 0.94, 0.84) : float3(1, 0.34, 0.018);
+        if (_PointStaticInvWeight > 0)
+            o.color = lerp(o.color, float3(.55, .34, 1), smoothstep(0, 1, _PointStaticGI[slot].w * _PointStaticInvWeight));
         return o;
     }
 
     float4 FragDot(DotVaryings input) : SV_Target
     {
-        return float4(input.color, saturate(_SSVGIRadius + 0.5 - length(input.uv)));
+        return float4(input.color, input.activation * saturate(_SSVGIRadius + 0.5 - length(input.uv)));
     }
     #endif
 
@@ -70,6 +76,19 @@ Shader "SSVGI/PrototypeSurface"
             ZTest Equal ZWrite Off
             Blend One One
             ColorMask RGB
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex VertPoint
+            #pragma fragment FragPoint
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "PointDiffuse"
+            Tags { "LightMode"="SSVGIPointDiffuse" }
+            ZTest Equal ZWrite Off
+            Blend One One
+            ColorMask RGBA
             HLSLPROGRAM
             #pragma target 4.5
             #pragma vertex VertPoint

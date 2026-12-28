@@ -25,6 +25,17 @@ Shader "PostProcess/SSGI/Composite"
         float _SSGIDebugMode;
     CBUFFER_END
 
+    float3 ResolveDiffuse(float2 uv)
+    {
+        float3 screen = _SSGIModuleFlags.y > 0.5
+            ? max(SAMPLE_TEXTURE2D_X_LOD(_SSGIDiffuseTexture, sampler_PointClamp, uv, 0).rgb, 0.0)
+            : 0.0;
+        if (_SSGIModuleFlags.w < 0.5)
+            return screen;
+        float4 vertex = SAMPLE_TEXTURE2D_X_LOD(_SSGIVertexDiffuseTexture, sampler_PointClamp, uv, 0);
+        return max(vertex.rgb, 0.0) + screen * (1.0 - saturate(vertex.a));
+    }
+
     // ════════════════════════════════════════════════════════════════
     //  Composite — preserve source alpha and blend reflection by Fresnel.
     // ════════════════════════════════════════════════════════════════
@@ -52,15 +63,7 @@ Shader "PostProcess/SSGI/Composite"
             }
             if (_SSGIDebugMode < 2.5)
             {
-                float3 dbgDiffuse = _SSGIModuleFlags.y > 0.5
-                    ? max(SAMPLE_TEXTURE2D_X_LOD(_SSGIDiffuseTexture, sampler_PointClamp, uv, 0).rgb, 0.0)
-                    : 0.0;
-                if (_SSGIModuleFlags.w > 0.5)
-                {
-                    float4 vertexDiffuse = SAMPLE_TEXTURE2D_X_LOD(_SSGIVertexDiffuseTexture, sampler_PointClamp, uv, 0);
-                    dbgDiffuse = lerp(dbgDiffuse, max(vertexDiffuse.rgb, 0.0), saturate(vertexDiffuse.a));
-                }
-                return float4(dbgDiffuse, 1.0);
+                return float4(ResolveDiffuse(uv), 1.0);
             }
             float3 dbgReflection = _SSGIModuleFlags.z > 0.5
                 ? max(SAMPLE_TEXTURE2D_X_LOD(_SSGISpecularTexture, sampler_LinearClamp, uv, 0).rgb, 0.0)
@@ -72,14 +75,7 @@ Shader "PostProcess/SSGI/Composite"
             ? saturate(SAMPLE_TEXTURE2D_X_LOD(_SSGIAOTexture, sampler_PointClamp, uv, 0).r)
             : 1.0;
 
-        float3 diffuse = _SSGIModuleFlags.y > 0.5
-            ? max(SAMPLE_TEXTURE2D_X_LOD(_SSGIDiffuseTexture, sampler_PointClamp, uv, 0).rgb, 0.0)
-            : 0.0;
-        if (_SSGIModuleFlags.w > 0.5)
-        {
-            float4 vertexDiffuse = SAMPLE_TEXTURE2D_X_LOD(_SSGIVertexDiffuseTexture, sampler_PointClamp, uv, 0);
-            diffuse = lerp(diffuse, max(vertexDiffuse.rgb, 0.0), saturate(vertexDiffuse.a));
-        }
+        float3 diffuse = ResolveDiffuse(uv);
 
         float aoFactor = 1.0 - saturate((1.0 - visibility) * _SSGIParams.x);
         float3 color = scene.rgb * aoFactor;

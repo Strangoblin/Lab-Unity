@@ -15,12 +15,11 @@ struct VGITransform
 };
 StructuredBuffer<VGITransform> _SSVGITransforms;
 
+// Match SSVGIManager.VertexHistory (24 bytes per camera slot).
 struct VertexHistory
 {
     float3 mean;
     uint count;
-    uint lastFrame;
-    uint firstFrame;
     float lastTime;
     float confidence;
 };
@@ -31,6 +30,9 @@ struct VertexHistory
 StructuredBuffer<VertexHistory> _SSVGIHistory;
 uint _SSVGIHistoryBase, _SSVGIVertexCount;
 float4 _SSVGIDisplay; // time, hold, fade, intensity or debug mode
+#ifdef SSVGI_POINT_DRAW
+uint _PointDynamicReceiver;
+#endif
 
 #ifdef SSVGI_VERTEX_DRAW
 struct GIAttributes
@@ -54,8 +56,13 @@ float4 SSVGI_HistoryColor(VertexHistory history)
             saturate(age / 2)) : 0, 1);
     if (_SSVGIDisplay.w < 0)
         return float4(saturate(history.count / 8.0) * float3(0.08, 0.7, 0.25), 1);
-    float weight = saturate(history.count / 8.0)
-        * (1 - saturate((age - _SSVGIDisplay.y) / max(0.01, _SSVGIDisplay.z)));
+    float readiness = saturate(history.count / 8.0);
+    #ifdef SSVGI_POINT_DRAW
+        // Moving receivers invalidate every frame. Their first valid sample
+        // must retain full brightness even if the point never reaches count 8.
+        if (_PointDynamicReceiver != 0) readiness = history.count > 0 ? 1 : 0;
+    #endif
+    float weight = readiness * (1 - saturate((age - _SSVGIDisplay.y) / max(0.01, _SSVGIDisplay.z)));
     return float4(history.mean * weight, weight);
 }
 
@@ -76,13 +83,6 @@ GIVaryings VertGI(GIAttributes input)
     return output;
 }
 
-// Hardware interpolates (weighted radiance, support) on the original triangle.
-// A visible black observation is valid even when its ray-hit confidence is zero.
-float4 ResolveVertexGI(GIVaryings input)
-{
-    float w = input.color.a;
-    return w > 0 ? float4(input.color.rgb / max(w, 1e-8), saturate(w)) : 0;
-}
 #endif
 #endif
 #endif
