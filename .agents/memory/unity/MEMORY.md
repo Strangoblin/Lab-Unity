@@ -242,7 +242,7 @@
 
 - **GizmoRender 统一 Gizmo 框架（2026-10-16 已归档）**：Source → 成员键/显隐分派 → Canvas/Tint，配置归成员集合，窗口只编辑与扫描；正式目录 `Assets/Mine/Scripts/GizmoRender`，菜单 `Tools/GizmoRender`。统一键校验/唯一性、清单失效清理、嵌套与异常状态恢复；六组件接入，GUID 保留，编译与 67 项 Editor 回归通过。GrassGenerator 与交互 Handles 未迁入。见 [归档](2026-10-16-gizmo-render-handover.md)。
 
-- **生产类工具统一标准（2026-10-16 归属修正）**：通用完整窗口模板归 agent skill，五个 Generator / Baker 窗口独立继承 `EditorWindow`，在本工具内持有固定 Save=Load 路径、动作与所有权；项目 `ProductionTools` 目录已迁出。保留 `CopySerialized` 原位保存与 `SaveAssetIfDirty`，不依赖 agent 目录参与 Unity 编译。见 [当前裁决](../meta/2026-10-16-production-tools-agent-templates.md)。
+- **生产类工具统一标准（2026-10-16 归属修正）**：通用完整窗口模板归 agent skill，五个 Generator / Baker 窗口独立继承 `EditorWindow`，在本工具内持有固定 Save=Load 路径、动作与所有权；项目 `ProductionTools` 目录已迁出。保留 `CopySerialized` 原位保存与 `SaveAssetIfDirty`，不依赖 agent 目录参与 Unity 编译。见 [当前裁决](../../skills/agent-workflow/templates/script/production-tool/README.md)。
 
 - **SSGI 档位更新（2026-10-15）**：Diffuse High 的 Trace 宽高改为各 1/3，仍 8 射线/64 步；AO/Specular High 仍 1/2，三路 Low/Medium 仍 1/8、1/4。下方“统一 High 1/2”是集成时的历史状态，不再作为当前预算。Diffuse 采样历史实现签名现为 w=3。
 
@@ -296,11 +296,11 @@
 
 - CelToon 资源与 SSC 替换（2026-10-17 历史）：SSC 以 CelToon 单循环密度场与 HG/高度环境光散射替换旧路径，修正 rotation；当时仅 batchmode 编译，未挂 Renderer。现已拉取远端挂载版本、收敛为2D R噪声并完成颜色/重建验证，见 [当前记录](2026-10-20-ssc-quality.md)。来源保留于 [替换记录](2026-10-17-ssc-celtoon-scattering-merge.md)、[资源审计](2026-10-17-celtoon-asset-audit.md)。
 
-- 生产工具归属（2026-10-16 当前）：通用框架已归 agent 完整模板，五窗口独立化并编译通过，42 项 Editor 回归及完整模板编译/Bake/释放验证通过。Noise 上轮修复保持；物理点击、不同资产覆盖确认与 GPU 画质仍待验。见 [迁移记录](../meta/2026-10-16-production-tools-agent-templates.md)；[前一轮接手](2026-10-16-production-tool-handover.md) 保持历史语义。
+- 生产工具归属（2026-10-16 当前）：通用框架已归 agent 完整模板，五窗口独立化并编译通过，42 项 Editor 回归及完整模板编译/Bake/释放验证通过。Noise 上轮修复保持；物理点击、不同资产覆盖确认与 GPU 画质仍待验。见 [迁移记录](../../skills/agent-workflow/templates/script/production-tool/README.md)；[前一轮接手](2026-10-16-production-tool-handover.md) 保持历史语义。
 
 - DiffuseGI性能（2026-10-15）：仅High `(2,8,64)→(3,8,64)`，追踪像素约少55.6%，Low/Medium与AO/Specular不改。正式首轮计时嘈杂，有界复测1080p整次同步墙钟三轮下降约22–33%，非纯GPU/固定收益。静止0.5 history RMS约+7.1%/方差+12.8%，细节有取舍、地面抖动未解决；68组/四负控/旧HalfHigh历史拒绝通过，原配置保持，未提交推送。见 [记录](2026-10-15-diffuse-high-performance.md)。
 
-- 三库收敛（2026-10-14）：记忆独立memory/unity，事实归knowledge/unity，流程/工具归skills；平台先读agents清单直接取用，84架构软链已全部移除。历史正文保留原字节，新路由见 [体系记录](../meta/2026-10-14-library-consolidation.md)。
+- 三库收敛（2026-10-14）：记忆独立memory/unity，事实归knowledge/unity，流程/工具归skills；平台先读agents清单直接取用，84架构软链已全部移除。历史正文保留原字节，新路由见 [体系记录](../../knowledge/meta/architecture.md)。
 
 - Agent / Skill 分工（2026-10-14）：角色只索引、取用与记录；模板/CLI/脚本/流程归 skill，51 个旧入口已移除；实际资产位置通过项目资源 ID 获取，授权独立。取像与测评流程归对应 skill，事实 references 继续保留，详见 [体系记录](../meta/2026-10-14-agent-skill-boundaries.md)。
 

@@ -1,7 +1,7 @@
 # 执行策略参考 — 框架如何随 agent 能力持续更新
 
 > 本文回答一个结构性问题：**为什么 `.agents` / `.mcp` 框架的升级总是晚于 agent 能力升级，以及如何让它不再晚。**
-> 配套实现：`.mcp/config/policy.json`（策略数据）、`.mcp/telemetry.py`（传感器）、`.mcp/validation/friction_report.py`（提案）。
+> 配套实现见[策略](../../../.mcp/config/policy.json)、[事件记录](../../../.mcp/lib/telemetry.py)与[报告](../../../.mcp/lib/validation/friction_report.py)。
 
 ## 1. 为什么会滞后（结构性原因，不是疏忽）
 
@@ -45,6 +45,8 @@ friction.jsonl  ──────►  friction_report  ──────►  p
 
 **账本按 `check` 记账，不按信号名**：`deny.SANDBOX_VIOLATION` 是给人看的，`sandbox.asset` 才是聚合键。
 混用会让报告把**确实拦过**的检查说成「从未命中」，进而提议退役一条正在工作的检查。
+
+区分「未评估」与「评估后零命中」。未运行收尾的会话不能用于判断收尾检查是否有效。检查知识读取时，先确认任务类型包含该义务。检查记忆时，触发条件看资产和体系写入，完成证据还要查记忆分区。规则退役须结合误拦成本和失效后果，报告本身没有调级权限。
 
 ## 4. 控制律（默认档位与调节方向）
 
