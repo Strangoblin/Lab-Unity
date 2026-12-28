@@ -135,9 +135,7 @@ Object Transform 下，`_CubeRotation` 是对象局部 Euler，`_CubeOffset` 是
 
 - 六面 UV、近交点选择、旋转后命中面和相机在方块内时的远交点分支，已用独立的 CPU 数值复算检查。
 - 文件结构、Shader 声明和分隔线风格通过项目规范检查。
-- Unity 6000.3.14f1 批处理导入通过；`Tools` 验证入口显式编译 Pass 0 后 `ShaderUtil` 消息为 0，六个面纹理槽均已绑定。批处理命令：
-  `Unity -batchmode -nographics -quit -projectPath <项目> -executeMethod Mine.ExteriorMapping.ExteriorMappingValidator.Validate`
-  报告写入 `/tmp/exterior-mapping-validation.txt`。
+- Unity 6000.3.14f1 批处理导入通过。显式编译 Pass 0 后 `ShaderUtil` 消息为 0，六个面纹理槽均已绑定。
 - `RenderScene` 实拍 A/B：关闭/开启 `ExteriorMapping_NoiseQuad` 的离屏相机图中心 1/3 平均差约 62.4/255，55% 像素差 >8，确认 quad 实际参与 URP 渲染；Scene 已保存且 `isDirty=False`。
 - `CubeSpace` 三姿态对照（front / side / three-quarter，相机绕方块同距离）：`Object Transform` 的中心 1/6 平均差约 57.4 / 43.2 / 63.6；切回 `Quad Relative` 的负对照约 15.4 / 12.3 / 24.1。对象空间模式会随观察角看到不同面，而面片 billboard 仍朝向相机。
 - Transform 继承对照：同一相机下，对象绕 Y 旋转 180° 后中心 1/6 平均差约 75.5、79% 像素变化；仅把对象 Z Scale 从 3 改为 1（窗口 X/Y 尺寸不变）后中心 1/6 平均差约 69.6、60% 像素变化。确认旋转与缩放均由对象 Transform 驱动。

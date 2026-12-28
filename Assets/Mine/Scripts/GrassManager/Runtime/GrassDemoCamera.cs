@@ -6,6 +6,7 @@ using UnityEngine.InputSystem;
 namespace Mine.Grass
 {
     /// <summary>Moves the demonstration camera over the terrain with WASD or arrow keys.</summary>
+    [AddComponentMenu("")]
     public sealed class GrassDemoCamera : MonoBehaviour
     {
         private const float Speed = 10f;

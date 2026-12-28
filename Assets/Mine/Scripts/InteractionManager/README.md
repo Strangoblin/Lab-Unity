@@ -44,7 +44,7 @@ UniversalInteractionManager              ← 总控：只管理共享输入与�
 | `Snow/` | 雪地交互：踩印 compute + Processor + `SnowInteraction.hlsl` + `SnowGround.shader` |
 | `Sand/` | 沙地交互：带符号高度 compute + Processor + `SandInteraction.hlsl` + `SandGround.shader` |
 | `Shaders/` | `InteractionField.hlsl`（世界 → UV / 采样 / 梯度）、`InteractionGroundLighting.hlsl`、`InteractorObject.shader` |
-| `Demo/` | `FlatGrassTerrain`（平坦草地来源）、`InteractionProbeDriver`（编辑 / Play 都能跑的往返探针） |
+| `Demo/` | `FlatGrassTerrain`（平坦草地来源）、`InteractionProbeDriver`（仅在 Play 模式下自动往返的探针） |
 | `WaterInteractionDemo.unity` | 水面 Demo（相机 / 总控 / 处理器 / 探针 / 水面） |
 | `InteractionSurfacesDemo.unity` | 三表面 Demo：草地 / 雪地 / 沙地共用一套捕获与一个探针 |
 | `Materials/` | 水面 Demo 用的两个材质（Debug 水面 / 交互物体） |
@@ -236,7 +236,7 @@ float InteractionDomainAbsorb(pixel, res, absorbPerBand)  // ② 按位移吸收
 | `Interaction Manager` | 0 | `UniversalInteractionManager` + 三个 Processor + 正交相机子物体；`_followTarget` = 探针，`_areaSize` 12，分辨率 256 |
 | `Interaction Camera` | 0 | 正交，Renderer Index = 1（`IA_Renderer`），culling mask = 6&#124;7，跟随探针 |
 | `Main Camera` | 0 | Renderer Index = 0，18° 斜俯视；位置必须落在草地 chunk 窗口内（见下） |
-| `InteractorProbe` | 7 | 半径 0.7 的球，`InteractionManager/InteractorObject`（`_Intensity` 0.4），`InteractionProbeDriver` 在 x = −12…12 往返 |
+| `InteractorProbe` | 7 | 半径 0.7 的球，`InteractionManager/InteractorObject`（`_Intensity` 0.4），`InteractionProbeDriver` 在 Play 模式下沿 x = −12…12 往返 |
 | `SnowPatch` | 6 | 12×12 平面，`InteractionManager/SnowGround`，中心 x = −12 |
 | `GrassPatch` | 6 | `FlatGrassTerrain`（12×12、单 chunk）+ `GrassChunkManager`（461 株草）+ `InteractionManager/GrassGround` |
 | `SandPatch` | 6 | 12×12 平面，`InteractionManager/SandGround`，中心 x = +12 |

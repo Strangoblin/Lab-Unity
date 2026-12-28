@@ -3,6 +3,7 @@ using UnityEngine;
 /// <summary>
 /// 主管理器 vs 高级配置 对比示例
 /// </summary>
+[AddComponentMenu("")]
 public class SystemComparisonExample : MonoBehaviour
 {
     [Header("=== 使用场景对比 ===")]
@@ -42,7 +43,6 @@ public class SystemComparisonExample : MonoBehaviour
     public PIDSettings armSettings = new PIDSettings { posKp = 120f, rotKp = 120f };   // 手臂平衡控制
     public PIDSettings legSettings = new PIDSettings { posKp = 180f, rotKp = 180f };   // 腿部强力支撑
 
-    [ContextMenu("显示详细对比")]
     public void ShowDetailedComparison()
     {
         Debug.Log("=== 主管理器 vs 高级配置详细对比 ===\n\n" +
@@ -71,7 +71,6 @@ public class SystemComparisonExample : MonoBehaviour
                  "• 学习阶段：先用高级配置了解最佳实践");
     }
 
-    [ContextMenu("模拟智能配置过程")]
     public void SimulateSmartConfiguration()
     {
         // 模拟骨骼名称
