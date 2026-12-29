@@ -18,4 +18,4 @@
 ## 待核实
 
 - `norm.region-added` 与 `placement.root.new` 曾有零命中提案。按[策略依据](../../knowledge/meta/enforcement-policy.md)复核，未改级别。
-- 旧平台权限中的 `Write(/Assets/Mine/**)` 是否仍生效需按本机配置核实。全局入口仍有旧技能路径，本轮未改机器配置。
+- 旧平台权限中的 `Write(/Assets/Mine/**)` 是否仍生效需按本机配置核实。
