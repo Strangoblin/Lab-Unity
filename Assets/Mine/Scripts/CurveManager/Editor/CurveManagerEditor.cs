@@ -121,7 +121,7 @@ namespace Mine.Curves.Editor
                     EditorGUILayout.PropertyField(layer.FindPropertyRelative("Mesh"));
                     EditorGUILayout.PropertyField(layer.FindPropertyRelative("Count"));
                 }
-                foreach (string field in new[] { "Alignment", "Offset", "Rotation", "Scale" })
+                foreach (string field in new[] { "TrimStart", "TrimEnd", "Alignment", "Offset", "Rotation", "Scale" })
                     EditorGUILayout.PropertyField(layer.FindPropertyRelative(field));
             }
             if (serializedObject.ApplyModifiedProperties()) SceneView.RepaintAll();
@@ -266,7 +266,8 @@ namespace Mine.Curves.Editor
             if (_drawingPlane.Raycast(ray, out float distance))
             {
                 var point = ray.GetPoint(distance);
-                if (_stroke.Count == 0 || Vector3.Distance(point, _stroke[^1]) >= _spacing) _stroke.Add(point);
+                float threshold = e.type == EventType.MouseUp ? 0.001f : _spacing;
+                if (_stroke.Count == 0 || Vector3.Distance(point, _stroke[^1]) >= threshold) _stroke.Add(point);
             }
             if (e.type == EventType.MouseUp)
             {

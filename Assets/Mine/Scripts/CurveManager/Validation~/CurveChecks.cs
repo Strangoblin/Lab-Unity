@@ -45,6 +45,10 @@ public class Script
                 Check(Vector3.Distance(p.InstanceSample(3, 4).Position, Vector3.back) < 0.001f, "no repeated end");
             }
             Check(Mathf.Abs(p.Length - 4 * Mathf.Sqrt(2)) < 0.001f, "closing length");
+            var layer = new CurveLayer { TrimStart = 0.25f, TrimEnd = 0.25f };
+            loop.Layers.Add(layer);
+            Check(Vector3.Distance(p.InstanceSample(0, 3, layer).Position, Vector3.forward) < 0.001f &&
+                Vector3.Distance(p.InstanceSample(2, 3, layer).Position, Vector3.back) < 0.001f, "trimmed ends");
             var group = new GameObject("controls").transform;
             group.SetParent(go.transform, false);
             for (int i = 0; i < 3; i++)
@@ -59,6 +63,8 @@ public class Script
             var vertical = manager.Paths[2];
             Check(Vector3.Dot(vertical.Sample(0.5f).Rotation * Vector3.forward, Vector3.up) > 0.999f, "vertical");
             manager.SaveTo(data);
+            layer.TrimStart = 0;
+            Check(data.Splines[1].Layers[0].TrimStart == 0.25f, "layer snapshot independent");
             group.GetChild(1).localPosition += Vector3.right;
             Check(!vertical.Matches(objects, go.transform), "live movement");
             Check(!data.Splines[2].ControlParent && data.Splines[2].Knots[1].Position == Vector3.up, "snapshot independent");

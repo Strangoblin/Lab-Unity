@@ -102,9 +102,11 @@ namespace Mine.Curves
             return new CurveSample(position, basis * Quaternion.AngleAxis(roll, Vector3.forward), radius);
         }
 
-        public CurveSample InstanceSample(int index, int count)
+        public CurveSample InstanceSample(int index, int count, CurveLayer layer = null)
         {
-            return Sample((float)index / Mathf.Max(1, Loop ? count : count - 1));
+            bool cyclic = Loop && (layer == null || (layer.Start == 0 && layer.End == 1));
+            float t = (float)index / Mathf.Max(1, cyclic ? count : count - 1);
+            return Sample(layer == null ? t : layer.Fraction(t));
         }
 
         // ═══════════════════════════════════════════════════════

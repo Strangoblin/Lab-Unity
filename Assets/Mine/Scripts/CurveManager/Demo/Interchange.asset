@@ -1,0 +1,695 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 14cd89f53e8044945a2a7b1cd5919de9, type: 3}
+  m_Name: Interchange
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.Curves.CurveData
+  Splines:
+  - Name: Lower expressway
+    ControlParent: {fileID: 0}
+    Type: 0
+    Dimension: 0
+    Loop: 0
+    Frame: 1
+    Twist: 0
+    Knots:
+    - Position: {x: -0.00000047683716, y: 0.31, z: -5.5499997}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 0, y: 0.31, z: 5.55}
+      Tilt: 0
+      Radius: 1
+    Layers:
+    - Name: Box girder
+      Material: {fileID: 2100000, guid: 4c8f33b347f22f347883a1893ce801f2, type: 2}
+      Sweep: 1
+      TrimStart: 0
+      TrimEnd: 0
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0, y: -0.15, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 1.2299999, y: 0.23, z: 1}
+    - Name: Asphalt
+      Material: {fileID: 2100000, guid: c6ef49e8118224e45adfc3aab1f005f7, type: 2}
+      Sweep: 1
+      TrimStart: 0
+      TrimEnd: 0
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0, y: 0, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 1.31, y: 0.085, z: 1}
+    - Name: Edge line
+      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
+      Sweep: 1
+      TrimStart: 0
+      TrimEnd: 0.64
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: -0.53999996, y: 0.049, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.034, y: 0.012, z: 1}
+    - Name: Curb
+      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
+      Sweep: 1
+      TrimStart: 0
+      TrimEnd: 0.64
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: -0.62799996, y: 0.078, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.054, y: 0.125, z: 1}
+    - Name: Fascia
+      Material: {fileID: 2100000, guid: 54c12567b6e3fcf47a542ac2da848b89, type: 2}
+      Sweep: 1
+      TrimStart: 0
+      TrimEnd: 0.64
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: -0.644, y: -0.083, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.06, y: 0.09, z: 1}
+    - Name: Edge line
+      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
+      Sweep: 1
+      TrimStart: 0
+      TrimEnd: 0.495
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0.53999996, y: 0.049, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.034, y: 0.012, z: 1}
+    - Name: Curb
+      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
+      Sweep: 1
+      TrimStart: 0
+      TrimEnd: 0.495
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0.62799996, y: 0.078, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.054, y: 0.125, z: 1}
+    - Name: Fascia
+      Material: {fileID: 2100000, guid: 54c12567b6e3fcf47a542ac2da848b89, type: 2}
+      Sweep: 1
+      TrimStart: 0
+      TrimEnd: 0.495
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0.644, y: -0.083, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.06, y: 0.09, z: 1}
+    - Name: Lane markings
+      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
+      Sweep: 0
+      TrimStart: 0
+      TrimEnd: 0
+      Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+      Count: 20
+      Alignment: 0
+      Offset: {x: 0, y: 0.05, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.035, y: 0.015, z: 0.266}
+    - Name: Edge line
+      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
+      Sweep: 1
+      TrimStart: 0.495
+      TrimEnd: 0
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: -0.53999996, y: 0.049, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.034, y: 0.012, z: 1}
+    - Name: Curb
+      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
+      Sweep: 1
+      TrimStart: 0.495
+      TrimEnd: 0
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: -0.62799996, y: 0.078, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.054, y: 0.125, z: 1}
+    - Name: Fascia
+      Material: {fileID: 2100000, guid: 54c12567b6e3fcf47a542ac2da848b89, type: 2}
+      Sweep: 1
+      TrimStart: 0.495
+      TrimEnd: 0
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: -0.644, y: -0.083, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.06, y: 0.09, z: 1}
+    - Name: Edge line
+      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
+      Sweep: 1
+      TrimStart: 0.64
+      TrimEnd: 0
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0.53999996, y: 0.049, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.034, y: 0.012, z: 1}
+    - Name: Curb
+      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
+      Sweep: 1
+      TrimStart: 0.64
+      TrimEnd: 0
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0.62799996, y: 0.078, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.054, y: 0.125, z: 1}
+    - Name: Fascia
+      Material: {fileID: 2100000, guid: 54c12567b6e3fcf47a542ac2da848b89, type: 2}
+      Sweep: 1
+      TrimStart: 0.64
+      TrimEnd: 0
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0.644, y: -0.083, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.06, y: 0.09, z: 1}
+  - Name: Overpass
+    ControlParent: {fileID: 0}
+    Type: 0
+    Dimension: 0
+    Loop: 0
+    Frame: 1
+    Twist: 0
+    Knots:
+    - Position: {x: -5.55, y: 2.48, z: 0}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 5.55, y: 2.48, z: 0}
+      Tilt: 0
+      Radius: 1
+    Layers:
+    - Name: Box girder
+      Material: {fileID: 2100000, guid: 4c8f33b347f22f347883a1893ce801f2, type: 2}
+      Sweep: 1
+      TrimStart: 0
+      TrimEnd: 0
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0, y: -0.15, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 1.2299999, y: 0.23, z: 1}
+    - Name: Asphalt
+      Material: {fileID: 2100000, guid: c6ef49e8118224e45adfc3aab1f005f7, type: 2}
+      Sweep: 1
+      TrimStart: 0
+      TrimEnd: 0
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0, y: 0, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 1.31, y: 0.085, z: 1}
+    - Name: Edge line
+      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
+      Sweep: 1
+      TrimStart: 0
+      TrimEnd: 0.495
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: -0.53999996, y: 0.049, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.034, y: 0.012, z: 1}
+    - Name: Curb
+      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
+      Sweep: 1
+      TrimStart: 0
+      TrimEnd: 0.495
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: -0.62799996, y: 0.078, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.054, y: 0.125, z: 1}
+    - Name: Fascia
+      Material: {fileID: 2100000, guid: 54c12567b6e3fcf47a542ac2da848b89, type: 2}
+      Sweep: 1
+      TrimStart: 0
+      TrimEnd: 0.495
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: -0.644, y: -0.083, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.06, y: 0.09, z: 1}
+    - Name: Edge line
+      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
+      Sweep: 1
+      TrimStart: 0
+      TrimEnd: 0.64
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0.53999996, y: 0.049, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.034, y: 0.012, z: 1}
+    - Name: Curb
+      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
+      Sweep: 1
+      TrimStart: 0
+      TrimEnd: 0.64
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0.62799996, y: 0.078, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.054, y: 0.125, z: 1}
+    - Name: Fascia
+      Material: {fileID: 2100000, guid: 54c12567b6e3fcf47a542ac2da848b89, type: 2}
+      Sweep: 1
+      TrimStart: 0
+      TrimEnd: 0.64
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0.644, y: -0.083, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.06, y: 0.09, z: 1}
+    - Name: Lane markings
+      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
+      Sweep: 0
+      TrimStart: 0
+      TrimEnd: 0
+      Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+      Count: 20
+      Alignment: 0
+      Offset: {x: 0, y: 0.05, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.035, y: 0.015, z: 0.266}
+    - Name: Edge line
+      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
+      Sweep: 1
+      TrimStart: 0.64
+      TrimEnd: 0
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: -0.53999996, y: 0.049, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.034, y: 0.012, z: 1}
+    - Name: Curb
+      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
+      Sweep: 1
+      TrimStart: 0.64
+      TrimEnd: 0
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: -0.62799996, y: 0.078, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.054, y: 0.125, z: 1}
+    - Name: Fascia
+      Material: {fileID: 2100000, guid: 54c12567b6e3fcf47a542ac2da848b89, type: 2}
+      Sweep: 1
+      TrimStart: 0.64
+      TrimEnd: 0
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: -0.644, y: -0.083, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.06, y: 0.09, z: 1}
+    - Name: Edge line
+      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
+      Sweep: 1
+      TrimStart: 0.495
+      TrimEnd: 0
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0.53999996, y: 0.049, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.034, y: 0.012, z: 1}
+    - Name: Curb
+      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
+      Sweep: 1
+      TrimStart: 0.495
+      TrimEnd: 0
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0.62799996, y: 0.078, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.054, y: 0.125, z: 1}
+    - Name: Fascia
+      Material: {fileID: 2100000, guid: 54c12567b6e3fcf47a542ac2da848b89, type: 2}
+      Sweep: 1
+      TrimStart: 0.495
+      TrimEnd: 0
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0.644, y: -0.083, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.06, y: 0.09, z: 1}
+  - Name: South loop
+    ControlParent: {fileID: 0}
+    Type: 0
+    Dimension: 0
+    Loop: 0
+    Frame: 1
+    Twist: 0
+    Knots:
+    - Position: {x: -0.25000018, y: 2.475, z: -0.22999988}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -1.6499999, y: 2.47, z: -0.95000005}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -2.58, y: 2.42, z: -0.9899999}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -3.0415528, y: 2.2918751, z: -1.0584645}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -3.4633565, y: 2.1637502, z: -1.2579632}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -3.8090866, y: 2.035625, z: -1.5713142}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -4.0489683, y: 1.9075, z: -1.9715332}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -4.1623435, y: 1.7793751, z: -2.4241529}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -4.1394486, y: 1.65125, z: -2.8901935}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -3.9822545, y: 1.523125, z: -3.3295212}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -3.704299, y: 1.395, z: -3.7043}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -3.3295202, y: 1.266875, z: -3.982255}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -2.890194, y: 1.1387501, z: -4.1394477}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -2.4241526, y: 1.010625, z: -4.1623435}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -1.9715338, y: 0.88250005, z: -4.048969}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -1.5713148, y: 0.75437504, z: -3.8090868}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -1.2579631, y: 0.62625, z: -3.4633565}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -1.0584646, y: 0.49812502, z: -3.0415528}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -0.9899998, y: 0.37, z: -2.5799997}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -0.9500003, y: 0.328, z: -1.6499999}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -0.25000018, y: 0.314, z: -0.22999988}
+      Tilt: 0
+      Radius: 1
+    Layers:
+    - Name: Box girder
+      Material: {fileID: 2100000, guid: 4c8f33b347f22f347883a1893ce801f2, type: 2}
+      Sweep: 1
+      TrimStart: 0
+      TrimEnd: 0
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0, y: -0.15, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.66, y: 0.23, z: 1}
+    - Name: Asphalt
+      Material: {fileID: 2100000, guid: c6ef49e8118224e45adfc3aab1f005f7, type: 2}
+      Sweep: 1
+      TrimStart: 0
+      TrimEnd: 0
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0, y: 0, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.74, y: 0.085, z: 1}
+    - Name: Edge line
+      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
+      Sweep: 1
+      TrimStart: 0.024
+      TrimEnd: 0.024
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: -0.255, y: 0.049, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.034, y: 0.012, z: 1}
+    - Name: Curb
+      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
+      Sweep: 1
+      TrimStart: 0.024
+      TrimEnd: 0.024
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: -0.343, y: 0.078, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.054, y: 0.125, z: 1}
+    - Name: Fascia
+      Material: {fileID: 2100000, guid: 225bb75c4b749e7448517463aea76456, type: 2}
+      Sweep: 1
+      TrimStart: 0.024
+      TrimEnd: 0.024
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: -0.359, y: -0.083, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.06, y: 0.09, z: 1}
+    - Name: Edge line
+      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
+      Sweep: 1
+      TrimStart: 0.104
+      TrimEnd: 0.104
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0.255, y: 0.049, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.034, y: 0.012, z: 1}
+    - Name: Curb
+      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
+      Sweep: 1
+      TrimStart: 0.104
+      TrimEnd: 0.104
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0.343, y: 0.078, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.054, y: 0.125, z: 1}
+    - Name: Fascia
+      Material: {fileID: 2100000, guid: 225bb75c4b749e7448517463aea76456, type: 2}
+      Sweep: 1
+      TrimStart: 0.104
+      TrimEnd: 0.104
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0.359, y: -0.083, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.06, y: 0.09, z: 1}
+  - Name: North loop
+    ControlParent: {fileID: 0}
+    Type: 0
+    Dimension: 0
+    Loop: 0
+    Frame: 1
+    Twist: 0
+    Knots:
+    - Position: {x: 0.25000018, y: 2.475, z: 0.22999988}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 1.6499999, y: 2.47, z: 0.95000005}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 2.5799994, y: 2.42, z: 0.9900001}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 3.0415528, y: 2.2918751, z: 1.0584645}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 3.463356, y: 2.1637502, z: 1.2579634}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 3.8090868, y: 2.035625, z: 1.5713142}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 4.0489683, y: 1.9075, z: 1.9715332}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 4.1623435, y: 1.7793751, z: 2.4241529}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 4.139448, y: 1.65125, z: 2.8901937}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 3.9822545, y: 1.523125, z: 3.3295212}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 3.704299, y: 1.395, z: 3.7043}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 3.3295202, y: 1.266875, z: 3.982255}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 2.890194, y: 1.1387501, z: 4.1394477}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 2.4241526, y: 1.010625, z: 4.1623435}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 1.9715338, y: 0.88250005, z: 4.048969}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 1.5713148, y: 0.75437504, z: 3.8090868}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 1.2579631, y: 0.62625, z: 3.4633565}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 1.0584646, y: 0.49812502, z: 3.0415528}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 0.9899998, y: 0.37, z: 2.5799997}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 0.9500003, y: 0.328, z: 1.6499999}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 0.25000018, y: 0.314, z: 0.22999988}
+      Tilt: 0
+      Radius: 1
+    Layers:
+    - Name: Box girder
+      Material: {fileID: 2100000, guid: 4c8f33b347f22f347883a1893ce801f2, type: 2}
+      Sweep: 1
+      TrimStart: 0
+      TrimEnd: 0
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0, y: -0.15, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.66, y: 0.23, z: 1}
+    - Name: Asphalt
+      Material: {fileID: 2100000, guid: c6ef49e8118224e45adfc3aab1f005f7, type: 2}
+      Sweep: 1
+      TrimStart: 0
+      TrimEnd: 0
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0, y: 0, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.74, y: 0.085, z: 1}
+    - Name: Edge line
+      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
+      Sweep: 1
+      TrimStart: 0.104
+      TrimEnd: 0.104
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: -0.255, y: 0.049, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.034, y: 0.012, z: 1}
+    - Name: Curb
+      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
+      Sweep: 1
+      TrimStart: 0.104
+      TrimEnd: 0.104
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: -0.343, y: 0.078, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.054, y: 0.125, z: 1}
+    - Name: Fascia
+      Material: {fileID: 2100000, guid: 225bb75c4b749e7448517463aea76456, type: 2}
+      Sweep: 1
+      TrimStart: 0.104
+      TrimEnd: 0.104
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: -0.359, y: -0.083, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.06, y: 0.09, z: 1}
+    - Name: Edge line
+      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
+      Sweep: 1
+      TrimStart: 0.024
+      TrimEnd: 0.024
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0.255, y: 0.049, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.034, y: 0.012, z: 1}
+    - Name: Curb
+      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
+      Sweep: 1
+      TrimStart: 0.024
+      TrimEnd: 0.024
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0.343, y: 0.078, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.054, y: 0.125, z: 1}
+    - Name: Fascia
+      Material: {fileID: 2100000, guid: 225bb75c4b749e7448517463aea76456, type: 2}
+      Sweep: 1
+      TrimStart: 0.024
+      TrimEnd: 0.024
+      Mesh: {fileID: 0}
+      Count: 16
+      Alignment: 0
+      Offset: {x: 0.359, y: -0.083, z: 0}
+      Rotation: {x: 0, y: 0, z: 0}
+      Scale: {x: 0.06, y: 0.09, z: 1}

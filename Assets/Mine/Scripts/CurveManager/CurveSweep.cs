@@ -14,13 +14,13 @@ namespace Mine.Curves
 
         public static Mesh Build(CurvePath path, CurveLayer layer)
         {
-            int steps = path.Segments;
+            int steps = Mathf.Max(1, Mathf.CeilToInt(path.Segments * (layer.End - layer.Start)));
             var vertices = new List<Vector3>((steps + 1) * 8 + 8);
             var indices = new List<int>(steps * 24 + 12);
             var uv = new List<Vector2>(vertices.Capacity);
             for (int i = 0; i <= steps; i++)
             {
-                float t = (float)i / steps;
+                float t = layer.Fraction((float)i / steps);
                 var sample = path.Sample(t);
                 var matrix = sample.Instance(layer);
                 for (int side = 0; side < 4; side++)
@@ -34,7 +34,7 @@ namespace Mine.Curves
                 }
             }
 
-            if (!path.Loop)
+            if (!path.Loop || layer.Start > 0 || layer.End < 1)
             {
                 for (int end = 0; end <= 1; end++)
                 {

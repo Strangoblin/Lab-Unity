@@ -36,12 +36,18 @@ namespace Mine.Curves
         public string Name = "Instances";
         public Material Material;
         public bool Sweep;
+        [Range(0, 1)] public float TrimStart;
+        [Range(0, 1)] public float TrimEnd;
         public Mesh Mesh;
         [Min(1)] public int Count = 16;
         public CurveAlignment Alignment;
         public Vector3 Offset;
         public Vector3 Rotation;
         public Vector3 Scale = Vector3.one;
+
+        public float Start => Mathf.Clamp01(TrimStart);
+        public float End => 1f - Mathf.Clamp01(TrimEnd);
+        public float Fraction(float t) => Mathf.Lerp(Start, End, t);
     }
 
     /// <summary>Each optional control parent contributes one ordered chain of direct children.</summary>
@@ -81,6 +87,7 @@ namespace Mine.Curves
                 {
                     Name = layer.Name, Material = layer.Material, Mesh = layer.Mesh,
                     Sweep = layer.Sweep, Count = layer.Count, Alignment = layer.Alignment,
+                    TrimStart = layer.TrimStart, TrimEnd = layer.TrimEnd,
                     Offset = layer.Offset, Rotation = layer.Rotation, Scale = layer.Scale
                 });
             return copy;

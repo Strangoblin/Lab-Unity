@@ -67,7 +67,7 @@ namespace Mine.Curves
         {
             var spline = new CurveSpline
             {
-                Name = legacy.name, Loop = legacy.loop, Dimension = legacy.dimension, Type = legacy.curveType
+                Name = legacy.name, Loop = legacy.loop, Type = legacy.curveType
             };
             var points = legacy.controlPointPositions;
             if (points == null || points.Length < 2)
@@ -76,7 +76,8 @@ namespace Mine.Curves
                 spline.Type = CurveAsset.CurveType.Polyline;
             }
             if (points == null || points.Length < 2) return;
-            foreach (var point in points) spline.Knots.Add(new CurveKnot(transform.InverseTransformPoint(point)));
+            foreach (var point in CurveBake.ProjectPositions(points, legacy.dimension))
+                spline.Knots.Add(new CurveKnot(transform.InverseTransformPoint(point)));
             _splines.Add(spline);
             Rebuild();
         }
@@ -96,7 +97,7 @@ namespace Mine.Curves
                 if (!path.Valid || !isActiveAndEnabled) continue;
                 foreach (var layer in spline.Layers)
                 {
-                    if (!layer.Material || (!layer.Sweep && !layer.Mesh)) continue;
+                    if (!layer.Material || layer.Start >= layer.End || (!layer.Sweep && !layer.Mesh)) continue;
                     var batch = new Batch(path, layer);
                     batch.Transform(_matrix);
                     _batches.Add(batch);
@@ -120,7 +121,7 @@ namespace Mine.Curves
         {
             if (camera.cameraType == CameraType.Preview || (camera.cullingMask & (1 << gameObject.layer)) == 0) return;
 #if UNITY_EDITOR
-            if (UnityEditor.SceneVisibilityManager.instance.IsHidden(gameObject)) return;
+            if (camera.cameraType == CameraType.SceneView && UnityEditor.SceneVisibilityManager.instance.IsHidden(gameObject)) return;
 #endif
             foreach (var batch in _batches) batch.Draw(camera, gameObject.layer);
         }
@@ -143,7 +144,7 @@ namespace Mine.Curves
                 _local = new Matrix4x4[count];
                 _world = new Matrix4x4[count];
                 for (int i = 0; i < count; i++)
-                    _local[i] = Owned ? Matrix4x4.identity : path.InstanceSample(i, count).Instance(layer);
+                    _local[i] = Owned ? Matrix4x4.identity : path.InstanceSample(i, count, layer).Instance(layer);
             }
 
             public void Transform(Matrix4x4 parent)
