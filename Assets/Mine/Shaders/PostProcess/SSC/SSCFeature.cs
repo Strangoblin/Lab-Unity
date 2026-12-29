@@ -119,8 +119,6 @@ public sealed class SSCFeature : ScriptableRendererFeature
         [Header("Texture")]
         [Tooltip("Maximum samples per point for both cloud layers. A single tap uses only the base texture.")]
         [Range(1, 5)] public int textureTaps = 5;
-        [Tooltip("Height smoothing for both layers. 0 keeps unfiltered columns. 1 uses the original 1.75 m Gaussian filter.")]
-        [Range(0f, 1f)] public float heightSmoothing = 1f;
         [FormerlySerializedAs("mainTex2D")] public Texture2D layer1Tex;
         [FormerlySerializedAs("scale")] [Range(0f, 100.0f)] public float layer1Scale = 1.0f;
         [FormerlySerializedAs("speed")] [Range(0f, 100.0f)] public float layer1Speed = 1.0f;
@@ -271,7 +269,6 @@ public sealed class SSCFeature : ScriptableRendererFeature
 
         internal static readonly int CountID = Shader.PropertyToID("_Count");
         internal static readonly int TextureTapsID = Shader.PropertyToID("_TextureTaps");
-        internal static readonly int HeightSmoothingID = Shader.PropertyToID("_HeightSmoothing");
         internal static readonly int AnchorsID = Shader.PropertyToID("_CloudAnchors");
         internal static readonly int EdgeFadeID = Shader.PropertyToID("_CloudEdgeFade");
         internal static readonly int BoundsCenterID = Shader.PropertyToID("_CloudBoundsCenter");
@@ -524,7 +521,6 @@ public sealed class SSCFeature : ScriptableRendererFeature
 
             _material.SetInteger(Settings.CountID, _settings.stepCount > 0 ? _settings.stepCount : tier.Steps);
             _material.SetInteger(Settings.TextureTapsID, Mathf.Clamp(_settings.textureTaps, 1, 5));
-            _material.SetFloat(Settings.HeightSmoothingID, Mathf.Clamp01(_settings.heightSmoothing));
             Vector2 a = _settings.layer1AnchorXZ;
             Vector2 b = _settings.layer2AnchorXZ;
             _material.SetVector(Settings.AnchorsID, new Vector4(a.x, a.y, b.x, b.y));

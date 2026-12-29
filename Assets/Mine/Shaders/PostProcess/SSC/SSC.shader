@@ -46,7 +46,6 @@ Shader "PostProcess/SSC"
 
         _Count ("Steps per layer", Integer) = 64
         _TextureTaps ("Maximum texture samples", Integer) = 5
-        _HeightSmoothing ("Height Smoothing", Range(0,1)) = 1
         _CloudAnchors ("Layer centers XZ", Vector) = (0,0,0,0)
         _CloudEdgeFade ("Layer edge fades", Vector) = (0.5,0.5,0,0)
         _CloudBoundsCenter ("Union center", Vector) = (0,100,0,0)
@@ -101,7 +100,6 @@ Shader "PostProcess/SSC"
         float _Cloud2Softness;
         int _Count;
         int _TextureTaps;
-        float _HeightSmoothing;
         float4 _CloudAnchors;
         float4 _CloudEdgeFade;
         float4 _CloudBoundsCenter;
@@ -212,10 +210,10 @@ Shader "PostProcess/SSC"
         return columns;
     }
 
-    // 两轴共用平滑半径，满值约 σ = 1.75 m。步进抖动的参考尺度保持独立。
+    // 可分离高斯，采样偏移按米换算到各层 UV。五次双线性读取近似 σ = 1.75 m。
     float SSC_BlurHeight(float2 uv, float2 axis, float2 size, float center, int channel)
     {
-        float2 stepUV = axis * (1.05 * _HeightSmoothing) / max(abs(size), 1e-5);
+        float2 stepUV = axis * 1.05 / max(abs(size), 1e-5);
         float sum = center * 0.227027;
         [unroll]
         for (int signIndex = -1; signIndex <= 1; signIndex += 2)
@@ -230,8 +228,6 @@ Shader "PostProcess/SSC"
     float4 SSC_BlurColumns(float2 uv, float2 axis)
     {
         float4 columns = SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, uv, 0);
-        if (_HeightSmoothing <= 0.0)
-            return columns;
         columns.b = SSC_BlurHeight(uv, axis, _CloudParamB.xz, columns.b, 2);
         if (_Cloud2Enabled > 0.5)
             columns.a = SSC_BlurHeight(uv, axis, _Cloud2ParamB.xz, columns.a, 3);
