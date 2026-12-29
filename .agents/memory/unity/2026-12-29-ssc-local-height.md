@@ -7,6 +7,8 @@
 
 ## 2026-12-30 实景筛选
 
+- 面板更新后，Artistic 集中两项共用滑杆与分层着色，Texture 管纹理与运动，Volume 合并两层体积参数及第二层开关。Unity 重载前后对比 57 个序列化字段，值均相同，Inspector 可见字段集合不变。
+
 - 按实景反馈移除坐标扭曲和分频，仅保留双层共用的 Edge Erosion 和 Four Point Shadow。两项强度各自归零可关闭。默认值为 0.55 和 1，现场值 0.7 和 1。未保存 Renderer 和场景。采样坐标、体积步进、密度权重沿用原版。两项实现都在 SSC.shader，未向 Mist 或共用 VolumeProcessor 注入任何逻辑。
 - SSC_ErosionMask 用独立 RG16F 记录两层细节，SSC_ErodeProfile 在固定中线和局部高度归一化之后削减剖面。SSC_ShadowDensity 仅替换传给积分器的遮光密度，非零权重时最多增加三个沿光探针。详见 [验证入口](../../../Assets/Mine/Shaders/PostProcess/SSC/Validation~/README.md)。
 - 五个 Pass 编译无消息，SSCColumnCheck、TierCheck、公共库 39 项通过。固定相机和风相位，1024×576 双层覆盖率以 0.5 二值化，侵蚀 0.7 时开关四点均覆盖 184224 像素，逐像素一致。两项全关与改前 8 位显示图的最大差为 1 色阶。实景对照在 `tmp/sessions/2026-12-29-ssc-controls-a1bd/output/two/compare.html`。

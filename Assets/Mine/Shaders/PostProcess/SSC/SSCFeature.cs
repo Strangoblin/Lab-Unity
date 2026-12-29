@@ -116,11 +116,35 @@ public sealed class SSCFeature : ScriptableRendererFeature
         [Tooltip("Steps per cloud layer. Zero follows Quality (32 / 64 / 128).")]
         [Min(0)] public int stepCount;
 
-        [Header("Cloud Detail")]
+        [Header("Artistic")]
         [Tooltip("Carve fine detail into the cloud surface. Zero disables erosion. Requires at least 3 texture taps.")]
         [Range(0f, 1f)] public float edgeErosion = 0.55f;
         [Tooltip("Blend from a single light probe (0) to four probes (1). Any positive value adds three samples along the light ray.")]
         [Range(0f, 1f)] public float fourPointShadow = 1f;
+
+        [Space(6)]
+        [FormerlySerializedAs("baseColorA")] public Color layer1BaseColorA = Color.white;
+        [FormerlySerializedAs("baseColorB")] public Color layer1BaseColorB = Color.black;
+        [Tooltip("HG anisotropy: higher values concentrate direct light into the forward lobe.")]
+        [FormerlySerializedAs("phaseG")] [Range(-1f, 1f)] public float layer1PhaseG = 0.8f;
+        [Tooltip("Additive isotropic HG0 lobe used to approximate cloud multiple scattering.")]
+        [FormerlySerializedAs("secondaryScattering")] [Range(0f, 2f)] public float layer1SecondaryScattering = 1.0f;
+        [FormerlySerializedAs("ambientIntensity")] [Range(0f, 2f)] public float layer1AmbientIntensity = 1.0f;
+        [Tooltip("Light probe offset along the light direction, in world units.")]
+        [FormerlySerializedAs("lightDistance")] [Range(0f, 10f)] public float layer1LightDistance = 10.0f;
+        [Tooltip("Beer-Lambert extinction length: optical depth = density * march step / softness.")]
+        [FormerlySerializedAs("softness")] [Range(0f, 10f)] public float layer1Softness = 8.0f;
+
+        [Space(6)]
+        public Color layer2BaseColorA = Color.white;
+        public Color layer2BaseColorB = Color.black;
+        [Range(-1f, 1f)] public float layer2PhaseG = 0.8f;
+        [Range(0f, 2f)] public float layer2SecondaryScattering = 1.0f;
+        [Range(0f, 2f)] public float layer2AmbientIntensity = 1.0f;
+        [Tooltip("Light probe offset along the light direction, in world units.")]
+        [Range(0f, 10f)] public float layer2LightDistance = 10.0f;
+        [Tooltip("Beer-Lambert extinction length: optical depth = density * march step / softness.")]
+        [Range(0f, 10f)] public float layer2Softness = 8.0f;
 
         [Header("Texture")]
         [Tooltip("Maximum density bands for both layers. A single tap uses only the base texture.")]
@@ -151,9 +175,7 @@ public sealed class SSCFeature : ScriptableRendererFeature
         [SerializeField, HideInInspector] bool _preserveCustomBudget;
         [SerializeField, HideInInspector] Quality _customBudgetQuality = Quality.Medium;
 
-        [Header("Layer 1")]
-        [FormerlySerializedAs("baseColorA")] public Color layer1BaseColorA = Color.white;
-        [FormerlySerializedAs("baseColorB")] public Color layer1BaseColorB = Color.black;
+        [Header("Volume")]
         [Range(0f, 100.0f)] public float layer1Height = 100.0f;
         [Tooltip("World XZ center. The texture moves with this layer.")]
         public Vector2 layer1AnchorXZ;
@@ -163,20 +185,9 @@ public sealed class SSCFeature : ScriptableRendererFeature
         [Tooltip("Fixed density peak within the layer bounds. Local cloud thickness contracts around this height.")]
         [FormerlySerializedAs("middle")] [Range(0f, 1f)] public float layer1Middle = 0.5f;
         [FormerlySerializedAs("size")] public Vector3 layer1Size = new Vector3(100, 50, 100);
-        [Tooltip("HG anisotropy: higher values concentrate direct light into the forward lobe.")]
-        [FormerlySerializedAs("phaseG")] [Range(-1f, 1f)] public float layer1PhaseG = 0.8f;
-        [Tooltip("Additive isotropic HG0 lobe used to approximate cloud multiple scattering.")]
-        [FormerlySerializedAs("secondaryScattering")] [Range(0f, 2f)] public float layer1SecondaryScattering = 1.0f;
-        [FormerlySerializedAs("ambientIntensity")] [Range(0f, 2f)] public float layer1AmbientIntensity = 1.0f;
-        [Tooltip("Light probe offset along the light direction, in world units.")]
-        [FormerlySerializedAs("lightDistance")] [Range(0f, 10f)] public float layer1LightDistance = 10.0f;
-        [Tooltip("Beer-Lambert extinction length: optical depth = density * march step / softness.")]
-        [FormerlySerializedAs("softness")] [Range(0f, 10f)] public float layer1Softness = 8.0f;
 
-        [Header("Layer 2")]
+        [Space(6)]
         public bool layer2Enabled = true;
-        public Color layer2BaseColorA = Color.white;
-        public Color layer2BaseColorB = Color.black;
         [Range(0f, 100.0f)] public float layer2Height = 67.0f;
         [Tooltip("World XZ center. The texture moves with this layer.")]
         public Vector2 layer2AnchorXZ;
@@ -186,13 +197,6 @@ public sealed class SSCFeature : ScriptableRendererFeature
         [Tooltip("Fixed density peak within the layer bounds. Local cloud thickness contracts around this height.")]
         [Range(0f, 1f)] public float layer2Middle = 0.38f;
         public Vector3 layer2Size = new Vector3(640, 12, 640);
-        [Range(-1f, 1f)] public float layer2PhaseG = 0.8f;
-        [Range(0f, 2f)] public float layer2SecondaryScattering = 1.0f;
-        [Range(0f, 2f)] public float layer2AmbientIntensity = 1.0f;
-        [Tooltip("Light probe offset along the light direction, in world units.")]
-        [Range(0f, 10f)] public float layer2LightDistance = 10.0f;
-        [Tooltip("Beer-Lambert extinction length: optical depth = density * march step / softness.")]
-        [Range(0f, 10f)] public float layer2Softness = 8.0f;
 
         [Header("Event")]
         [Tooltip("When the cloud buffer is produced and exported as _SSCCloudTexture. Consumers such as MaskRBR must run later than this.")]

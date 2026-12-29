@@ -4,7 +4,8 @@
 
 - `stepCount = 0` 跟随质量档位或保留的旧预算。Low / Medium / High 每层分别为 32 / 64 / 128 步，分辨率分别为 1/8、1/4、1/2。正整数直接覆盖每层步数，不影响降采样。
 - Texture Taps 是两层共用的纹理频段上限，范围 1–5，默认 5。XZ 列场使用固定的频段数，远距离只衰减内部细节。光探针沿用观察点的 LOD。设为 1 时只取基频。
-- Cloud Detail 中两个滑杆作用于两层，各自归零即可关闭。Edge Erosion 默认 0.55。SSC_ErosionMask 按 4、2、1 加权第 3–5 频段中可用的部分，在 Columns 同时输出独立的 RG16F 遮罩。SSC_ErodeProfile 用遮罩削减外层密度，观察点和光探针共用。Texture Taps 小于 3 或该层 Density Offset 为 1 时跳过侵蚀。基础密度、局部高度和步进仍用原公式。
+- Artistic 先放共用的 Edge Erosion 和 Four Point Shadow，再按层列出 Base Color A/B、Phase G、Secondary Scattering、Ambient Intensity、Light Distance 和 Softness。Volume 按层列出高度、XZ 锚点、边缘渐隐、厚度、中线和尺寸，第二层参数前有启用开关。
+- Artistic 顶部的两个滑杆作用于两层，各自归零即可关闭。Edge Erosion 默认 0.55。SSC_ErosionMask 按 4、2、1 加权第 3–5 频段中可用的部分，在 Columns 同时输出独立的 RG16F 遮罩。SSC_ErodeProfile 用遮罩削减外层密度，观察点和光探针共用。Texture Taps 小于 3 或该层 Density Offset 为 1 时跳过侵蚀。基础密度、局部高度和步进仍用原公式。
 - Four Point Shadow 默认 1。SSC_ShadowDensity 在原光探针与沿光线 1/4、1/2、3/4、全程四点的均值之间插值。强度大于 0 且探针距离非零时，有密度的观察点会多取三次样。只影响光照，不改变观察射线消光。这两个功能均限于 SSC.shader，未更改 Mist 和 VolumeProcessor。
 - Columns、Height X、Height Z 在步进前生成一张 RGBA16F 列场。RG 保存两层覆盖密度，BA 保存各自的局部高度（米）。两层分别按自己的 XZ 范围映射，分辨率取两者较大尺寸的每米两格，各轴限制在 64–1024。高斯滤波只作用于高度权重，约 1.75 m。权重 q 对应高度为 `min(abs(size.y), 18.75 * q / (0.25 + q))`，满权重 15 m。阈值以上的前 0.04 密度区间控制边缘收拢。
 - Middle 固定在每层 AABB 中的相对位置。若局部厚度为 h、峰位为 Y，上下界为 `Y - Middle * h` 和 `Y + (1 - Middle) * h`。Thickness 和环境光在此区间内按局部高度采样。步进与合成边缘回退使用同一列场。
