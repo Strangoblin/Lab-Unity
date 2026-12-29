@@ -7,7 +7,7 @@
 
 ## 2026-12-30 实景筛选
 
-- 面板更新后，Artistic 集中两项共用滑杆与分层着色，Texture 管纹理与运动，Volume 合并两层体积参数及第二层开关。Unity 重载前后对比 57 个序列化字段，值均相同，Inspector 可见字段集合不变。
+- Artistic 的 9 项参数统一作用于双层。通过 FormerlySerializedAs 沿用原第一层着色值，取消第二套材质属性。两层轴对齐，主光相位和探针偏移每条射线只算一次。Texture 管各自密度纹理与运动，Volume 管两层体积参数及第二层开关。Unity 热重载后 50 个保留字段与预期一致，TierCheck 通过临时 Unity 资产验证旧字段迁移。同体积、同机位分别只显示第一层或第二层，两组着色的 8 位输出最大差均为 1 色阶。
 
 - 按实景反馈移除坐标扭曲和分频，仅保留双层共用的 Edge Erosion 和 Four Point Shadow。两项强度各自归零可关闭。默认值为 0.55 和 1，现场值 0.7 和 1。未保存 Renderer 和场景。采样坐标、体积步进、密度权重沿用原版。两项实现都在 SSC.shader，未向 Mist 或共用 VolumeProcessor 注入任何逻辑。
 - SSC_ErosionMask 用独立 RG16F 记录两层细节，SSC_ErodeProfile 在固定中线和局部高度归一化之后削减剖面。SSC_ShadowDensity 仅替换传给积分器的遮光密度，非零权重时最多增加三个沿光探针。详见 [验证入口](../../../Assets/Mine/Shaders/PostProcess/SSC/Validation~/README.md)。

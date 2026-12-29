@@ -123,28 +123,17 @@ public sealed class SSCFeature : ScriptableRendererFeature
         [Range(0f, 1f)] public float fourPointShadow = 1f;
 
         [Space(6)]
-        [FormerlySerializedAs("baseColorA")] public Color layer1BaseColorA = Color.white;
-        [FormerlySerializedAs("baseColorB")] public Color layer1BaseColorB = Color.black;
+        [FormerlySerializedAs("layer1BaseColorA")] public Color baseColorA = Color.white;
+        [FormerlySerializedAs("layer1BaseColorB")] public Color baseColorB = Color.black;
         [Tooltip("HG anisotropy: higher values concentrate direct light into the forward lobe.")]
-        [FormerlySerializedAs("phaseG")] [Range(-1f, 1f)] public float layer1PhaseG = 0.8f;
+        [FormerlySerializedAs("layer1PhaseG")] [Range(-1f, 1f)] public float phaseG = 0.8f;
         [Tooltip("Additive isotropic HG0 lobe used to approximate cloud multiple scattering.")]
-        [FormerlySerializedAs("secondaryScattering")] [Range(0f, 2f)] public float layer1SecondaryScattering = 1.0f;
-        [FormerlySerializedAs("ambientIntensity")] [Range(0f, 2f)] public float layer1AmbientIntensity = 1.0f;
+        [FormerlySerializedAs("layer1SecondaryScattering")] [Range(0f, 2f)] public float secondaryScattering = 1.0f;
+        [FormerlySerializedAs("layer1AmbientIntensity")] [Range(0f, 2f)] public float ambientIntensity = 1.0f;
         [Tooltip("Light probe offset along the light direction, in world units.")]
-        [FormerlySerializedAs("lightDistance")] [Range(0f, 10f)] public float layer1LightDistance = 10.0f;
+        [FormerlySerializedAs("layer1LightDistance")] [Range(0f, 10f)] public float lightDistance = 10.0f;
         [Tooltip("Beer-Lambert extinction length: optical depth = density * march step / softness.")]
-        [FormerlySerializedAs("softness")] [Range(0f, 10f)] public float layer1Softness = 8.0f;
-
-        [Space(6)]
-        public Color layer2BaseColorA = Color.white;
-        public Color layer2BaseColorB = Color.black;
-        [Range(-1f, 1f)] public float layer2PhaseG = 0.8f;
-        [Range(0f, 2f)] public float layer2SecondaryScattering = 1.0f;
-        [Range(0f, 2f)] public float layer2AmbientIntensity = 1.0f;
-        [Tooltip("Light probe offset along the light direction, in world units.")]
-        [Range(0f, 10f)] public float layer2LightDistance = 10.0f;
-        [Tooltip("Beer-Lambert extinction length: optical depth = density * march step / softness.")]
-        [Range(0f, 10f)] public float layer2Softness = 8.0f;
+        [FormerlySerializedAs("layer1Softness")] [Range(0f, 10f)] public float softness = 8.0f;
 
         [Header("Texture")]
         [Tooltip("Maximum density bands for both layers. A single tap uses only the base texture.")]
@@ -285,15 +274,10 @@ public sealed class SSCFeature : ScriptableRendererFeature
         internal static readonly int BoundsSizeID = Shader.PropertyToID("_CloudBoundsSize");
         internal static readonly int BaseColorAID = Shader.PropertyToID("_BaseColorA");
         internal static readonly int BaseColorBID = Shader.PropertyToID("_BaseColorB");
-        internal static readonly int BaseColor2AID = Shader.PropertyToID("_BaseColor2A");
-        internal static readonly int BaseColor2BID = Shader.PropertyToID("_BaseColor2B");
         internal static readonly int Cloud2ParamAID = Shader.PropertyToID("_Cloud2ParamA");
         internal static readonly int Cloud2ParamBID = Shader.PropertyToID("_Cloud2ParamB");
         internal static readonly int Cloud2MiddleID = Shader.PropertyToID("_Cloud2Middle");
         internal static readonly int Cloud2ThresholdID = Shader.PropertyToID("_Cloud2Threshold");
-        internal static readonly int Cloud2PhaseGID = Shader.PropertyToID("_Cloud2PhaseG");
-        internal static readonly int Cloud2SecondaryScatteringID = Shader.PropertyToID("_Cloud2SecondaryScattering");
-        internal static readonly int Cloud2AmbientIntensityID = Shader.PropertyToID("_Cloud2AmbientIntensity");
         internal static readonly int Cloud2EnabledID = Shader.PropertyToID("_Cloud2Enabled");
         internal static readonly int Scroll1AID = Shader.PropertyToID("_Scroll1A");
         internal static readonly int Scroll1BID = Shader.PropertyToID("_Scroll1B");
@@ -312,8 +296,6 @@ public sealed class SSCFeature : ScriptableRendererFeature
         internal static readonly int AmbientIntensityID = Shader.PropertyToID("_AmbientIntensity");
         internal static readonly int LightDistanceID = Shader.PropertyToID("_LightDistance");
         internal static readonly int SoftnessID = Shader.PropertyToID("_Softness");
-        internal static readonly int Cloud2LightDistanceID = Shader.PropertyToID("_Cloud2LightDistance");
-        internal static readonly int Cloud2SoftnessID = Shader.PropertyToID("_Cloud2Softness");
         internal static readonly int SSCTexID = Shader.PropertyToID("_SSCTex");
         internal static readonly int ColumnsID = Shader.PropertyToID("_SSCColumns");
         internal static readonly int ErosionID = Shader.PropertyToID("_SSCErosion");
@@ -510,10 +492,8 @@ public sealed class SSCFeature : ScriptableRendererFeature
         // ════════════════════════════════════════════════════════════
         void ConfigureMaterial(Tier tier, Bounds bounds)
         {
-            _material.SetColor(Settings.BaseColorAID, _settings.layer1BaseColorA);
-            _material.SetColor(Settings.BaseColorBID, _settings.layer1BaseColorB);
-            _material.SetColor(Settings.BaseColor2AID, _settings.layer2BaseColorA);
-            _material.SetColor(Settings.BaseColor2BID, _settings.layer2BaseColorB);
+            _material.SetColor(Settings.BaseColorAID, _settings.baseColorA);
+            _material.SetColor(Settings.BaseColorBID, _settings.baseColorB);
             Texture tex1 = _settings.layer1Tex != null ? _settings.layer1Tex : Texture2D.whiteTexture;
             Texture tex2 = _settings.layer2Tex != null ? _settings.layer2Tex : _settings.layer1Tex;
             _material.SetTexture(Settings.MainTex2DID, tex1);
@@ -524,18 +504,15 @@ public sealed class SSCFeature : ScriptableRendererFeature
                 new Vector4(_settings.layer1Size.x, _settings.layer1Size.y, _settings.layer1Size.z, _settings.layer1Thickness));
             _material.SetFloat(Settings.CloudMiddleID, _settings.layer1Middle);
             _material.SetFloat(Settings.CloudThresholdID, _settings.layer1Threshold);
-            _material.SetFloat(Settings.PhaseGID, _settings.layer1PhaseG);
-            _material.SetFloat(Settings.SecondaryScatteringID, _settings.layer1SecondaryScattering);
-            _material.SetFloat(Settings.AmbientIntensityID, _settings.layer1AmbientIntensity);
+            _material.SetFloat(Settings.PhaseGID, _settings.phaseG);
+            _material.SetFloat(Settings.SecondaryScatteringID, _settings.secondaryScattering);
+            _material.SetFloat(Settings.AmbientIntensityID, _settings.ambientIntensity);
             _material.SetVector(Settings.Cloud2ParamAID,
                 new Vector4(_settings.layer2Scale, _settings.layer2Speed, _settings.layer2Rotation, _settings.layer2Height));
             _material.SetVector(Settings.Cloud2ParamBID,
                 new Vector4(_settings.layer2Size.x, _settings.layer2Size.y, _settings.layer2Size.z, _settings.layer2Thickness));
             _material.SetFloat(Settings.Cloud2MiddleID, _settings.layer2Middle);
             _material.SetFloat(Settings.Cloud2ThresholdID, _settings.layer2Threshold);
-            _material.SetFloat(Settings.Cloud2PhaseGID, _settings.layer2PhaseG);
-            _material.SetFloat(Settings.Cloud2SecondaryScatteringID, _settings.layer2SecondaryScattering);
-            _material.SetFloat(Settings.Cloud2AmbientIntensityID, _settings.layer2AmbientIntensity);
             _material.SetFloat(Settings.Cloud2EnabledID, _settings.layer2Enabled ? 1f : 0f);
             ComputeScrollPhaseVectors(out Vector4 scroll1A, out Vector4 scroll1B, out Vector4 scroll1C,
                 out Vector4 scroll2A, out Vector4 scroll2B, out Vector4 scroll2C);
@@ -545,10 +522,8 @@ public sealed class SSCFeature : ScriptableRendererFeature
             _material.SetVector(Settings.Scroll2AID, scroll2A);
             _material.SetVector(Settings.Scroll2BID, scroll2B);
             _material.SetVector(Settings.Scroll2CID, scroll2C);
-            _material.SetFloat(Settings.LightDistanceID, _settings.layer1LightDistance);
-            _material.SetFloat(Settings.SoftnessID, _settings.layer1Softness);
-            _material.SetFloat(Settings.Cloud2LightDistanceID, _settings.layer2LightDistance);
-            _material.SetFloat(Settings.Cloud2SoftnessID, _settings.layer2Softness);
+            _material.SetFloat(Settings.LightDistanceID, _settings.lightDistance);
+            _material.SetFloat(Settings.SoftnessID, _settings.softness);
             _material.SetVector(Settings.TextureSizeID, _state.textureSize);
             _material.SetFloat(Settings.DownsampleID, _state.downsample);
 

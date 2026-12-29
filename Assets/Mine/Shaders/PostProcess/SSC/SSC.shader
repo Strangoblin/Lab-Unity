@@ -4,8 +4,6 @@ Shader "PostProcess/SSC"
     {
         _BaseColorA ("Base Color", Color) = (1,1,1,1)
         _BaseColorB ("Base Color", Color) = (0,0,0,1)
-        _BaseColor2A ("Layer2 Base Color A", Color) = (1,1,1,1)
-        _BaseColor2B ("Layer2 Base Color B", Color) = (0,0,0,1)
         _MainTex2D ("Layer 1 Texture", 2D) = "white" {}
         _Layer2Tex ("Layer 2 Texture", 2D) = "white" {}
         _CloudParamA ("Cloud Param A", Vector) = (1,1,1,100)
@@ -14,9 +12,6 @@ Shader "PostProcess/SSC"
         _Cloud2ParamB ("Layer2 Cloud Param B", Vector) = (1,1,1,0.5)
         _Cloud2Middle ("Layer2 Cloud Middle", Range(0,1)) = 0.5
         _Cloud2Threshold ("Layer2 Cloud Threshold", Range(0,1)) = 0.2
-        _Cloud2PhaseG ("Layer2 Phase G", Range(-1,1)) = 0.8
-        _Cloud2SecondaryScattering ("Layer2 Secondary Scattering", Range(0,2)) = 1.0
-        _Cloud2AmbientIntensity ("Layer2 Ambient Intensity", Range(0,2)) = 1.0
         _Cloud2Enabled ("Layer2 Enabled", Float) = 1
         _Scroll1A ("Layer1 Scroll A", Vector) = (0,0,0,0)
         _Scroll1B ("Layer1 Scroll B", Vector) = (0,0,0,0)
@@ -38,11 +33,9 @@ Shader "PostProcess/SSC"
         // 光照探针沿光线方向的世界距离。旧实现是 step * 20，而 step 随视线穿过云盒
         // 的长度变化（俯视约 0.3、平视约 7.8），等效距离在 6~156 间漂移。
         // 超过 10 世界单位后探针基本离开层体，画面不再变化，故范围为 0~10。
-        _LightDistance ("Layer 1 Light Distance", Range(0,10)) = 10
+        _LightDistance ("Light Distance", Range(0,10)) = 10
         // Beer-Lambert 的消光长度：光学厚度 = 密度 * 步长 / softness。越大越柔。
-        _Softness ("Layer 1 Softness", Range(0,10)) = 8
-        _Cloud2LightDistance ("Layer 2 Light Distance", Range(0,10)) = 10
-        _Cloud2Softness ("Layer 2 Softness", Range(0,10)) = 8
+        _Softness ("Softness", Range(0,10)) = 8
 
         _Count ("Steps per layer", Integer) = 64
         _TextureTaps ("Maximum texture samples", Integer) = 5
@@ -78,8 +71,6 @@ Shader "PostProcess/SSC"
         float4 _BaseColorB;
         float4 _CloudParamA;
         float4 _CloudParamB;
-        float4 _BaseColor2A;
-        float4 _BaseColor2B;
         float4 _Cloud2ParamA;
         float4 _Cloud2ParamB;
         float4 _SSCTextureSize;
@@ -91,16 +82,11 @@ Shader "PostProcess/SSC"
         float _AmbientIntensity;
         float _Cloud2Middle;
         float _Cloud2Threshold;
-        float _Cloud2PhaseG;
-        float _Cloud2SecondaryScattering;
-        float _Cloud2AmbientIntensity;
         float _Cloud2Enabled;
         float4 _Scroll1A, _Scroll1B, _Scroll1C;
         float4 _Scroll2A, _Scroll2B, _Scroll2C;
         float _LightDistance;
         float _Softness;
-        float _Cloud2LightDistance;
-        float _Cloud2Softness;
         int _Count;
         int _TextureTaps;
         float _EdgeErosion;
@@ -329,18 +315,18 @@ Shader "PostProcess/SSC"
     }
 
     // ════════════════════════════════════════════════════════════
-    //  SSC_Lighting — 两层独立光照参数，颜色沿用 ShaderLab 的线性转换
+    //  SSC_Lighting — 两层共用光照参数，颜色沿用 ShaderLab 的线性转换
     // ════════════════════════════════════════════════════════════
-    VolumeLightingParams SSC_Lighting(bool second)
+    VolumeLightingParams SSC_Lighting()
     {
         VolumeLightingParams lighting;
-        lighting.baseColorA = second ? _BaseColor2A.rgb : _BaseColorA.rgb;
-        lighting.baseColorB = second ? _BaseColor2B.rgb : _BaseColorB.rgb;
-        lighting.phaseG = second ? _Cloud2PhaseG : _PhaseG;
-        lighting.secondaryScattering = second ? _Cloud2SecondaryScattering : _SecondaryScattering;
-        lighting.ambientIntensity = second ? _Cloud2AmbientIntensity : _AmbientIntensity;
-        lighting.lightDistance = second ? _Cloud2LightDistance : _LightDistance;
-        lighting.softness = second ? _Cloud2Softness : _Softness;
+        lighting.baseColorA = _BaseColorA.rgb;
+        lighting.baseColorB = _BaseColorB.rgb;
+        lighting.phaseG = _PhaseG;
+        lighting.secondaryScattering = _SecondaryScattering;
+        lighting.ambientIntensity = _AmbientIntensity;
+        lighting.lightDistance = _LightDistance;
+        lighting.softness = _Softness;
         return lighting;
     }
 
@@ -364,7 +350,8 @@ Shader "PostProcess/SSC"
     // ════════════════════════════════════════════════════════════
     //  SSC_MarchLayer — 绑定当前层的循环纹理，传递前层的散射和透射率
     // ════════════════════════════════════════════════════════════
-    void SSC_MarchLayer(SSCLayer layer, bool second, Light sun, float2 screenUV, inout VolumeResult result)
+    void SSC_MarchLayer(SSCLayer layer, bool second, VolumeLightingParams lighting, VolumeLight source,
+        float2 screenUV, inout VolumeResult result)
     {
         if (layer.entry == 1e30 || result.transmittance <= 0.0)
             return;
@@ -375,9 +362,6 @@ Shader "PostProcess/SSC"
             min(layer.size.y, 1.75), shape.frequency, march))
             return;
 
-        VolumeLightingParams lighting = SSC_Lighting(second);
-        VolumeLight source = Volume_PrepareLight(lighting, layer.rayOS.direction, sun.direction,
-            sun.color, unity_AmbientGround.rgb, unity_AmbientSky.rgb);
         [loop]
         for (int i = 0; i < march.stepCount; ++i)
         {
@@ -403,6 +387,10 @@ Shader "PostProcess/SSC"
     float4 IntegrateCloud(RayStepRay ray, float2 screenUV)
     {
         Light sun = GetMainLight();
+        // 两层均为轴对齐盒，射线方向相同，共用相位和光探针偏移。
+        VolumeLightingParams lighting = SSC_Lighting();
+        VolumeLight source = Volume_PrepareLight(lighting, ray.direction, sun.direction,
+            sun.color, unity_AmbientGround.rgb, unity_AmbientSky.rgb);
         VolumeResult result = Volume_Empty();
         SSCLayer first = SSC_Layer(ray, _CloudAnchors.xy, _CloudParamA.w, _CloudParamB.xyz);
         SSCLayer second = (SSCLayer)0;
@@ -411,9 +399,9 @@ Shader "PostProcess/SSC"
             second = SSC_Layer(ray, _CloudAnchors.zw, _Cloud2ParamA.w, _Cloud2ParamB.xyz);
 
         bool secondNearer = hasSecond && second.entry < first.entry;
-        if (secondNearer) SSC_MarchLayer(second, true, sun, screenUV, result);
-        SSC_MarchLayer(first, false, sun, screenUV, result);
-        if (hasSecond && !secondNearer) SSC_MarchLayer(second, true, sun, screenUV, result);
+        if (secondNearer) SSC_MarchLayer(second, true, lighting, source, screenUV, result);
+        SSC_MarchLayer(first, false, lighting, source, screenUV, result);
+        if (hasSecond && !secondNearer) SSC_MarchLayer(second, true, lighting, source, screenUV, result);
         return float4(result.radiance, saturate(1.0 - result.transmittance));
     }
 

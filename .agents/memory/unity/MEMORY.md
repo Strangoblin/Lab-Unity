@@ -14,7 +14,7 @@
 
 ## 关键架构决策
 
-- **SSC 局部高度与细节（2026-12-30）** [固定峰位、邻域高度、边缘侵蚀和四点遮光](2026-12-29-ssc-local-height.md)。Middle 固定在每层 AABB 内，邻域控制局部厚度。Artistic 集中两层着色与 SSC 专用的侵蚀、四点遮光，Volume 集中两层体积参数。
+- **SSC 局部高度与细节（2026-12-30）** [固定峰位、邻域高度、边缘侵蚀和四点遮光](2026-12-29-ssc-local-height.md)。Middle 固定在每层 AABB 内，邻域控制局部厚度。Artistic 共用一套着色，沿用旧第一层设置。Texture 和 Volume 分层控制密度场和体积。
 - **项目渲染对象选择（2026-12-28）** [以 LightMode 选择 Pass，GameObject Layer 和 Tag 暂留给游戏逻辑](../../knowledge/unity/standard/rendering/README.md#渲染对象选择)。[Mist 地表和障碍迁移及回归](2026-12-28-mist-height-passes.md) 已取代 12 月 27 日的临时 Layer 方案。
 - **Mist 单层雾场（2026-12-28）** [共享开口、单层输运、清雾回填和标记雾团回归](2026-12-28-mist-single.md)。替代下列定向堆积方案，双层雾量暂缓。
 - **Mist 定向推雾 A（2026-12-27）** [迎风面、堆积输运、停止惯性和薄雾验证](2026-12-27-mist-push.md)。保留 Interaction 单参数，未接入旋度约束和高阶平流。

@@ -8,6 +8,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEditor;
+using UnityEditorInternal;
 
 /// <summary>SSC quality migration and real RenderGraph budget wiring. No asset/scene saves.</summary>
 public class Script
@@ -32,6 +33,32 @@ public class Script
     {
         Check((int)s.Budget.rayCount == rays && s.Budget.downsample == shift, label + " budget");
     }
+    // FormerlySerializedAs is applied by the Unity asset loader, not JsonUtility.
+    static void CheckLightingMigration()
+    {
+        string path = Path.Combine(Root, "legacy-lighting.asset");
+        var probe = ScriptableObject.CreateInstance<SSCFeature>();
+        UnityEngine.Object[] loaded = null;
+        try
+        {
+            probe.settings.softness = .25f;
+            probe.settings.phaseG = .4f;
+            InternalEditorUtility.SaveToSerializedFileAndForget(new UnityEngine.Object[] { probe }, path, true);
+            string yaml = File.ReadAllText(path)
+                .Replace("    softness:", "    layer2Softness: 10\n    layer1Softness:")
+                .Replace("    phaseG:", "    layer2PhaseG: 0.9\n    layer1PhaseG:");
+            Check(yaml.Contains("layer1Softness:") && yaml.Contains("layer1PhaseG:"), "legacy lighting fixture");
+            File.WriteAllText(path, yaml);
+            loaded = InternalEditorUtility.LoadSerializedFileAndForget(path);
+            var migrated = loaded.OfType<SSCFeature>().Single().settings;
+            Check(migrated.softness == .25f && migrated.phaseG == .4f, "shared lighting inherits first layer");
+        }
+        finally
+        {
+            if (loaded != null) foreach (var obj in loaded) UnityEngine.Object.DestroyImmediate(obj);
+            UnityEngine.Object.DestroyImmediate(probe);
+        }
+    }
     public static object Main()
     {
         Directory.CreateDirectory(Root);
@@ -51,6 +78,7 @@ public class Script
             f.settings = new SSCFeature.Settings();
             JsonUtility.FromJsonOverwrite(original, f.settings);
             var defaults = new SSCFeature.Settings();
+            CheckLightingMigration();
             Check(defaults.quality == SSCFeature.Quality.Medium, "new default quality");
             Budget(defaults, 0, 2, "new default");
             defaults = JsonUtility.FromJson<SSCFeature.Settings>(JsonUtility.ToJson(defaults));
@@ -96,7 +124,8 @@ public class Script
                 if (child.depth == depth + 1) visible.Append(child.name).Append(",");
             } while (child.NextVisible(false));
             foreach (string control in new[] { "quality", "stepCount", "textureTaps", "layer1AnchorXZ", "layer2AnchorXZ",
-                "layer1EdgeFade", "layer2EdgeFade", "edgeErosion", "fourPointShadow" })
+                "layer1EdgeFade", "layer2EdgeFade", "edgeErosion", "fourPointShadow", "baseColorA", "baseColorB",
+                "phaseG", "secondaryScattering", "ambientIntensity", "lightDistance", "softness" })
                 Check(visible.ToString().Contains(control + ","), control + " visible");
             Check(!visible.ToString().Contains("downsample") && !visible.ToString().Contains("rayCount")
                 && !visible.ToString().Contains("_custom") && !visible.ToString().Contains("_legacy"), "raw budgets hidden");
@@ -144,8 +173,9 @@ public class Script
                 Check(material.GetFloat("_SSCDownsample") == shifts[i], "actual shift uniform " + qualities[i]);
                 int actual = material.GetInteger("_Count");
                 Check(actual == steps[i], "actual steps " + qualities[i]);
-                Check(Mathf.Approximately(material.GetFloat("_SecondaryScattering"), f.settings.layer1SecondaryScattering),
-                    "secondary scattering uniform " + qualities[i]);
+                Check(Mathf.Approximately(material.GetFloat("_SecondaryScattering"), f.settings.secondaryScattering)
+                    && Mathf.Approximately(material.GetFloat("_Softness"), f.settings.softness)
+                    && !material.HasProperty("_Cloud2Softness"), "shared lighting uniforms " + qualities[i]);
                 int changed = 0; float[] floats = new float[pixels.Length / 4]; Buffer.BlockCopy(pixels, 0, floats, 0, pixels.Length);
                 for (int p = 0; p < floats.Length; p++)
                 {
