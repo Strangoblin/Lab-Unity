@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
+using UnityEngine.Rendering.RenderGraphModule.Util;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.Serialization;
 
@@ -14,7 +15,7 @@ using UnityEngine.Serialization;
 /// 噪声固定使用 2D 循环纹理的 R 通道，不再保留 3D / RG 噪声分支。
 /// </summary>
 /// <remarks>
-/// 渲染流：Ray March → 云缓冲（并导出 `_SSCCloudTexture` 全局，A 通道为覆盖率）；
+/// 渲染流：XZ 列密度与邻域高度 → Ray March → 云缓冲（并导出 `_SSCCloudTexture` 全局，A 通道为覆盖率）；
 /// Composite → 新颜色目标；最后把新目标接回 cameraColor。两段 Pass 分别调度，
 /// Ray March 可早于其它后处理，供 MaskRBR 等消费者扣除云区。两段 Pass 都通过
 /// RenderGraph 的 TextureHandle 声明依赖，不创建额外的主色拷贝。
@@ -153,6 +154,7 @@ public sealed class SSCFeature : ScriptableRendererFeature
         [Tooltip("Fade width relative to the horizontal radius.")]
         [Range(0f, 1f)] public float layer1EdgeFade = 0.5f;
         [FormerlySerializedAs("thickness")] [Range(0f, 1.0f)] public float layer1Thickness = 0.5f;
+        [Tooltip("Fixed density peak within the layer bounds. Local cloud thickness contracts around this height.")]
         [FormerlySerializedAs("middle")] [Range(0f, 1f)] public float layer1Middle = 0.5f;
         [FormerlySerializedAs("size")] public Vector3 layer1Size = new Vector3(100, 50, 100);
         [Tooltip("HG anisotropy: higher values concentrate direct light into the forward lobe.")]
@@ -175,6 +177,7 @@ public sealed class SSCFeature : ScriptableRendererFeature
         [Tooltip("Fade width relative to the horizontal radius.")]
         [Range(0f, 1f)] public float layer2EdgeFade = 0.5f;
         [Range(0f, 1.0f)] public float layer2Thickness = 0.42f;
+        [Tooltip("Fixed density peak within the layer bounds. Local cloud thickness contracts around this height.")]
         [Range(0f, 1f)] public float layer2Middle = 0.38f;
         public Vector3 layer2Size = new Vector3(640, 12, 640);
         [Range(-1f, 1f)] public float layer2PhaseG = 0.8f;
@@ -302,6 +305,7 @@ public sealed class SSCFeature : ScriptableRendererFeature
         internal static readonly int Cloud2LightDistanceID = Shader.PropertyToID("_Cloud2LightDistance");
         internal static readonly int Cloud2SoftnessID = Shader.PropertyToID("_Cloud2Softness");
         internal static readonly int SSCTexID = Shader.PropertyToID("_SSCTex");
+        internal static readonly int ColumnsID = Shader.PropertyToID("_SSCColumns");
         internal static readonly int TextureSizeID = Shader.PropertyToID("_SSCTextureSize");
         internal static readonly int DownsampleID = Shader.PropertyToID("_SSCDownsample");
     }
@@ -310,6 +314,7 @@ public sealed class SSCFeature : ScriptableRendererFeature
     sealed class FrameState
     {
         public TextureHandle cloudTexture;
+        public TextureHandle columns;
         public Vector4 textureSize;
         public int downsample;
     }
@@ -324,9 +329,13 @@ public sealed class SSCFeature : ScriptableRendererFeature
             public Material material;
             public TextureHandle source;
             public TextureHandle cloudRT;
+            public TextureHandle columns;
         }
 
         const int RayMarchPassIndex = 0;
+        const int ColumnPassIndex = 2;
+        const int BlurXPassIndex = 3;
+        const int BlurZPassIndex = 4;
 
         readonly Settings _settings;
         readonly Material _material;
@@ -354,6 +363,7 @@ public sealed class SSCFeature : ScriptableRendererFeature
             Tier tier = _settings.Budget;
             Bounds bounds = ComputeUnionBounds(_settings);
             ConfigureMaterial(tier, bounds);
+            _state.columns = BuildColumns(graph);
 
             RenderTextureDescriptor desc = cameraData.cameraTargetDescriptor;
             desc.depthBufferBits = 0;
@@ -385,6 +395,34 @@ public sealed class SSCFeature : ScriptableRendererFeature
             CloudDebugActive = _settings.showSSC;
         }
 
+        // 两层分别映射自己的 XZ 范围，共用同一张纹理。分辨率只随世界尺寸变化。
+        TextureHandle BuildColumns(RenderGraph graph)
+        {
+            Vector3 first = _settings.layer1Size;
+            Vector3 second = _settings.layer2Enabled ? _settings.layer2Size : Vector3.zero;
+            static int Pixels(float a, float b) =>
+                Mathf.Clamp(Mathf.CeilToInt(Mathf.Max(Mathf.Abs(a), Mathf.Abs(b)) * 2f), 64, 1024);
+            var desc = new TextureDesc(Pixels(first.x, second.x), Pixels(first.z, second.z))
+            {
+                format = GraphicsFormat.R16G16B16A16_SFloat,
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                name = "SSC Column Density"
+            };
+            TextureHandle raw = graph.CreateTexture(desc);
+            desc.name = "SSC Columns X";
+            TextureHandle horizontal = graph.CreateTexture(desc);
+            desc.name = "SSC Columns XZ";
+            TextureHandle columns = graph.CreateTexture(desc);
+            graph.AddBlitPass(new RenderGraphUtils.BlitMaterialParameters(default, raw, _material, ColumnPassIndex),
+                passName: "SSC Column Density");
+            graph.AddBlitPass(new RenderGraphUtils.BlitMaterialParameters(raw, horizontal, _material, BlurXPassIndex),
+                passName: "SSC Height X");
+            graph.AddBlitPass(new RenderGraphUtils.BlitMaterialParameters(horizontal, columns, _material, BlurZPassIndex),
+                passName: "SSC Height Z");
+            return columns;
+        }
+
         void AddRayMarchPass(RenderGraph graph, TextureHandle source, TextureHandle cloudRT, TextureHandle depth)
         {
             using (var builder = graph.AddUnsafePass<PassData>("SSC Ray March", out var passData))
@@ -392,8 +430,10 @@ public sealed class SSCFeature : ScriptableRendererFeature
                 passData.material = _material;
                 passData.source = source;
                 passData.cloudRT = cloudRT;
+                passData.columns = _state.columns;
 
                 builder.UseTexture(source, AccessFlags.Read);
+                builder.UseTexture(passData.columns, AccessFlags.Read);
                 if (depth.IsValid()) builder.UseTexture(depth, AccessFlags.Read);
                 builder.UseTexture(cloudRT, AccessFlags.Write);
                 builder.SetGlobalTextureAfterPass(cloudRT, CloudTextureID);
@@ -402,6 +442,7 @@ public sealed class SSCFeature : ScriptableRendererFeature
                 builder.SetRenderFunc((PassData data, UnsafeGraphContext context) =>
                 {
                     CommandBuffer cmd = CommandBufferHelpers.GetNativeCommandBuffer(context.cmd);
+                    cmd.SetGlobalTexture(Settings.ColumnsID, data.columns);
                     Blitter.BlitCameraTexture(cmd, data.source, data.cloudRT, data.material, RayMarchPassIndex);
                 });
             }
@@ -500,6 +541,7 @@ public sealed class SSCFeature : ScriptableRendererFeature
             public TextureHandle source;
             public TextureHandle cloudRT;
             public TextureHandle compositeRT;
+            public TextureHandle columns;
             public bool showSSC;
             public Vector4 textureSize;
             public int downsample;
@@ -556,6 +598,7 @@ public sealed class SSCFeature : ScriptableRendererFeature
                 passData.source = source;
                 passData.cloudRT = cloudRT;
                 passData.compositeRT = compositeRT;
+                passData.columns = _state.columns;
                 passData.showSSC = _settings.showSSC;
                 passData.textureSize = _state.textureSize;
                 passData.downsample = _state.downsample;
@@ -563,6 +606,7 @@ public sealed class SSCFeature : ScriptableRendererFeature
                 builder.UseTexture(source, AccessFlags.Read);
                 if (depth.IsValid()) builder.UseTexture(depth, AccessFlags.Read);
                 builder.UseTexture(cloudRT, AccessFlags.Read);
+                builder.UseTexture(passData.columns, AccessFlags.Read);
                 builder.UseTexture(compositeRT, AccessFlags.Write);
                 builder.AllowPassCulling(false);
 
@@ -579,6 +623,7 @@ public sealed class SSCFeature : ScriptableRendererFeature
                     data.material.SetVector(Settings.TextureSizeID, data.textureSize);
                     data.material.SetFloat(Settings.DownsampleID, data.downsample);
                     cmd.SetGlobalTexture(Settings.SSCTexID, data.cloudRT);
+                    cmd.SetGlobalTexture(Settings.ColumnsID, data.columns);
                     Blitter.BlitCameraTexture(
                         cmd, data.source, data.compositeRT, data.material, CompositePassIndex);
                 });

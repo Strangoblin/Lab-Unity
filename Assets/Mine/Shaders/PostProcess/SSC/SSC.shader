@@ -68,6 +68,7 @@ Shader "PostProcess/SSC"
     TEXTURE2D(_Layer2Tex);
     SAMPLER(sampler_Layer2Tex);
     TEXTURE2D_X(_SSCTex);
+    TEXTURE2D(_SSCColumns); // RG 两层的覆盖密度，BA 两层的邻域高度（米）
 
     CBUFFER_START(UnityPerMaterial)
         float4 _BaseColorA;
@@ -188,6 +189,95 @@ Shader "PostProcess/SSC"
     }
 
     // ════════════════════════════════════════════════════════════
+    //  XZ 列场 — 固定频段决定轮廓，平滑高度权重时保留原始覆盖范围
+    // ════════════════════════════════════════════════════════════
+    float2 SSC_Column(TEXTURE2D_PARAM(tex, samp), float2 uv, float2 size, VolumeSamplingParams shape)
+    {
+        float d = Volume_TextureDensity(TEXTURE2D_ARGS(tex, samp), (uv - 0.5) * abs(size), shape, 4.0);
+        // 由旧版 thickness = 0.5 的阈值剖面反解列厚。Thickness 仍负责局部密度剖面。
+        float ratio = shape.threshold / max(d, 1e-5);
+        return float2(d, d > shape.threshold ? saturate(1.0 - ratio * ratio) : 0.0);
+    }
+
+    float4 Frag_Columns(Varyings input) : SV_Target
+    {
+        float4 columns = 0;
+        columns.rb = SSC_Column(TEXTURE2D_ARGS(_MainTex2D, sampler_MainTex2D),
+            input.texcoord, _CloudParamB.xz, SSC_Shape(false));
+        if (_Cloud2Enabled > 0.5)
+            columns.ga = SSC_Column(TEXTURE2D_ARGS(_Layer2Tex, sampler_Layer2Tex),
+                input.texcoord, _Cloud2ParamB.xz, SSC_Shape(true));
+        return columns;
+    }
+
+    // 可分离高斯，采样偏移按米换算到各层 UV。五次双线性读取近似 σ = 1.75 m。
+    float SSC_BlurHeight(float2 uv, float2 axis, float2 size, float center, int channel)
+    {
+        float2 stepUV = axis * 1.05 / max(abs(size), 1e-5);
+        float sum = center * 0.227027;
+        [unroll]
+        for (int signIndex = -1; signIndex <= 1; signIndex += 2)
+        {
+            float2 offset = stepUV * signIndex;
+            sum += 0.316216 * SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, uv + offset * 1.384615, 0)[channel];
+            sum += 0.0702705 * SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, uv + offset * 3.230769, 0)[channel];
+        }
+        return sum;
+    }
+
+    float4 SSC_BlurColumns(float2 uv, float2 axis)
+    {
+        float4 columns = SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, uv, 0);
+        columns.b = SSC_BlurHeight(uv, axis, _CloudParamB.xz, columns.b, 2);
+        if (_Cloud2Enabled > 0.5)
+            columns.a = SSC_BlurHeight(uv, axis, _Cloud2ParamB.xz, columns.a, 3);
+        return columns;
+    }
+
+    float4 Frag_HeightX(Varyings input) : SV_Target { return SSC_BlurColumns(input.texcoord, float2(1, 0)); }
+    float4 Frag_HeightZ(Varyings input) : SV_Target
+    {
+        float4 columns = SSC_BlurColumns(input.texcoord, float2(0, 1));
+        // 两方向滤波完成后再映射到米。弱列连续收至零，强列逐渐变平，满密度为 15 m。
+        float2 support = columns.ba;
+        columns.ba = min(abs(float2(_CloudParamB.y, _Cloud2ParamB.y)), 18.75 * support / (0.25 + support));
+        return columns;
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  SSC_Sample — 每层共用固定峰位，邻域只决定局部厚度。观察点与光探针共用。
+    // ════════════════════════════════════════════════════════════
+    VolumeSample SSC_Sample(float3 p, float3 size, VolumeSamplingParams shape, float lod, bool second)
+    {
+        VolumeSample value = (VolumeSample)0;
+        float3 uvw = Volume_UVW(p, size);
+        float4 columns = SAMPLE_TEXTURE2D_LOD(_SSCColumns, sampler_LinearClamp, uvw.xz, 0);
+        float2 column = second ? columns.ga : columns.rb;
+        float coverage = saturate((column.x - shape.threshold) / 0.04);
+        float radius = sqrt(coverage * (2.0 - coverage));
+        float span = column.y * radius;
+        float peakY = (shape.middle - 0.5) * size.y;
+        float fromPeak = p.y - peakY;
+        if (span <= 1e-5 || fromPeak <= -shape.middle * span || fromPeak >= (1.0 - shape.middle) * span)
+            return value;
+
+        // 远距离只衰减内部细节，不再用高度衰减后的密度硬裁一次轮廓。
+        float density = column.x;
+        [branch]
+        if (lod < shape.tapCount - 1 && shape.detailBias > -1.0)
+        {
+            float detail = second
+                ? Volume_TextureDensity(TEXTURE2D_ARGS(_Layer2Tex, sampler_Layer2Tex), p.xz, shape, lod)
+                : Volume_TextureDensity(TEXTURE2D_ARGS(_MainTex2D, sampler_MainTex2D), p.xz, shape, lod);
+            density = lerp(density, detail, saturate(shape.tapCount - 1 - lod));
+        }
+        float localY = shape.middle + fromPeak / span;
+        float profile = Volume_HeightProfile(localY, shape.middle, shape.thickness);
+        float edge = Volume_EdgeWeight(uvw, shape.edgeMode, shape.edgeFade);
+        return Volume_ShapeSample(density, profile, 0.0, localY, 0.0, edge);
+    }
+
+    // ════════════════════════════════════════════════════════════
     //  SSC_Lighting — 两层独立光照参数，颜色沿用 ShaderLab 的线性转换
     // ════════════════════════════════════════════════════════════
     VolumeLightingParams SSC_Lighting(bool second)
@@ -214,19 +304,29 @@ Shader "PostProcess/SSC"
         VolumeSamplingParams shape = SSC_Shape(second);
         VolumeMarch march;
         if (!Volume_BeginAdaptiveMarch(layer.interval, layer.rayOS.distanceRange, _Count, screenUV,
-            layer.size.y, shape.frequency, march))
+            min(layer.size.y, 1.75), shape.frequency, march))
             return;
 
         VolumeLightingParams lighting = SSC_Lighting(second);
         VolumeLight source = Volume_PrepareLight(lighting, layer.rayOS.direction, sun.direction,
             sun.color, unity_AmbientGround.rgb, unity_AmbientSky.rgb);
-        [branch]
-        if (second)
-            Volume_March(TEXTURE2D_ARGS(_Layer2Tex, sampler_Layer2Tex), layer.rayOS, layer.size,
-                march, shape, lighting, source, 0.0, result);
-        else
-            Volume_March(TEXTURE2D_ARGS(_MainTex2D, sampler_MainTex2D), layer.rayOS, layer.size,
-                march, shape, lighting, source, 0.0, result);
+        [loop]
+        for (int i = 0; i < march.stepCount; ++i)
+        {
+            float2 segment;
+            float distance;
+            if (!Volume_TakeStep(march, i, result.transmittance, 0.0, segment, distance))
+                break;
+            float3 p = RayStep_Position(layer.rayOS, distance);
+            float lod = Volume_DistanceLOD(distance, shape.frequency);
+            VolumeSample value = SSC_Sample(p, layer.size, shape, lod, second);
+            [branch]
+            if (value.density > 0.0)
+            {
+                VolumeSample shadow = SSC_Sample(p + source.probeOffsetOS, layer.size, shape, lod, second);
+                Volume_IntegrateSample(result, lighting, source, value, shadow.density, segment.y - segment.x, 0.0, 0.0);
+            }
+        }
     }
 
     // ════════════════════════════════════════════════════════════
@@ -447,6 +547,34 @@ Shader "PostProcess/SSC"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag_Composite
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "Columns"
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment Frag_Columns
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Height X"
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment Frag_HeightX
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "Height Z"
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment Frag_HeightZ
             ENDHLSL
         }
     }
