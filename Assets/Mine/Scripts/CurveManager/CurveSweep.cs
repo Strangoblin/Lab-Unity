@@ -12,7 +12,7 @@ namespace Mine.Curves
             new(-0.5f, -0.5f, 0), new(0.5f, -0.5f, 0), new(0.5f, 0.5f, 0), new(-0.5f, 0.5f, 0)
         };
 
-        public static Mesh Build(CurvePath path, CurveLayer layer)
+        public static Mesh Build(CurvePath path, CurvePlacement layer, Mesh mesh)
         {
             int steps = Mathf.Max(1, Mathf.CeilToInt(path.Segments * (layer.End - layer.Start)));
             var vertices = new List<Vector3>((steps + 1) * 8 + 8);
@@ -22,7 +22,7 @@ namespace Mine.Curves
             {
                 float t = layer.Fraction((float)i / steps);
                 var sample = path.Sample(t);
-                var matrix = sample.Instance(layer);
+                var matrix = layer.Matrix(sample);
                 for (int side = 0; side < 4; side++)
                 {
                     int a = vertices.Count;
@@ -49,7 +49,8 @@ namespace Mine.Curves
                 }
             }
 
-            var mesh = new Mesh { name = layer.Name, hideFlags = HideFlags.HideAndDontSave };
+            if (mesh) mesh.Clear();
+            else mesh = new Mesh { name = layer.Name, hideFlags = HideFlags.HideAndDontSave };
             if (vertices.Count > 65535) mesh.indexFormat = IndexFormat.UInt32;
             mesh.SetVertices(vertices);
             mesh.SetUVs(0, uv);

@@ -1,6 +1,6 @@
 using UnityEngine;
 using UnityEditor;
-using System.Collections.Generic;
+
 
 namespace Mine.Curves.Editor
 {
@@ -15,7 +15,7 @@ namespace Mine.Curves.Editor
         private CurveAsset.CurveDimension _plane = CurveAsset.CurveDimension.XZ;
         private Object _source;
         private Transform _group;
-        private readonly List<Vector3> _stroke = new();
+        private CurveSpline _stroke;
         private Plane _drawingPlane;
         private int _control;
 
@@ -83,6 +83,11 @@ namespace Mine.Curves.Editor
                 }
             }
             if (curves.Count > 0) DrawSpline(curves[_active]);
+            EditorGUILayout.Space();
+            if (!Manager.TryGetComponent<CurveInstanceManager>(out _) && GUILayout.Button("Add Instance Manager"))
+                Undo.AddComponent<CurveInstanceManager>(Manager.gameObject);
+            if (!Manager.TryGetComponent<CurveMeshManager>(out _) && GUILayout.Button("Add Mesh Manager"))
+                Undo.AddComponent<CurveMeshManager>(Manager.gameObject);
             DrawAssets();
         }
 
@@ -96,40 +101,10 @@ namespace Mine.Curves.Editor
             else EditorGUILayout.HelpBox("Direct children drive knots. Local Z rotation sets tilt, X scale sets radius.", MessageType.Info);
             if (curve.Count < (curve.Loop ? 3 : 2))
                 EditorGUILayout.HelpBox("Needs 2 knots for a path or 3 for a loop.", MessageType.Warning);
-            var layers = item.FindPropertyRelative("Layers");
-            EditorGUILayout.Space();
-            EditorGUILayout.LabelField("Geometry", EditorStyles.boldLabel);
-            for (int i = 0; i < layers.arraySize; i++)
+            if (serializedObject.ApplyModifiedProperties())
             {
-                var layer = layers.GetArrayElementAtIndex(i);
-                using var box = new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    layer.isExpanded = EditorGUILayout.Foldout(layer.isExpanded,
-                        layer.FindPropertyRelative("Name").stringValue, true);
-                    if (GUILayout.Button("−", GUILayout.Width(25)))
-                    {
-                        layers.DeleteArrayElementAtIndex(i);
-                        break;
-                    }
-                }
-                if (!layer.isExpanded) continue;
-                foreach (string field in new[] { "Name", "Material", "Sweep" })
-                    EditorGUILayout.PropertyField(layer.FindPropertyRelative(field));
-                if (!layer.FindPropertyRelative("Sweep").boolValue)
-                {
-                    EditorGUILayout.PropertyField(layer.FindPropertyRelative("Mesh"));
-                    EditorGUILayout.PropertyField(layer.FindPropertyRelative("Count"));
-                }
-                foreach (string field in new[] { "TrimStart", "TrimEnd", "Alignment", "Offset", "Rotation", "Scale" })
-                    EditorGUILayout.PropertyField(layer.FindPropertyRelative(field));
-            }
-            if (serializedObject.ApplyModifiedProperties()) SceneView.RepaintAll();
-            if (GUILayout.Button("Add geometry layer"))
-            {
-                Record("Add geometry layer");
-                curve.Layers.Add(new CurveLayer());
-                Changed(false);
+                Manager.Rebuild();
+                SceneView.RepaintAll();
             }
         }
 
@@ -193,7 +168,18 @@ namespace Mine.Curves.Editor
                     line[j] = owner.TransformPoint(path.Positions[j % path.Positions.Count]);
                 Handles.DrawAAPolyLine(3, line);
             }
-            if (_draw) { DrawStroke(owner); return; }
+            if (_draw)
+            {
+                if (Event.current.type == EventType.Repaint && Manager.Preview is { Valid: true } preview)
+                {
+                    Handles.color = Color.yellow;
+                    var line = new Vector3[preview.Positions.Count];
+                    for (int i = 0; i < line.Length; i++) line[i] = owner.TransformPoint(preview.Positions[i]);
+                    Handles.DrawAAPolyLine(3, line);
+                }
+                DrawStroke(owner);
+                return;
+            }
             if (_active >= Manager.Splines.Count) return;
             var curve = Manager.Splines[_active];
             for (int i = 0; i < curve.Count; i++)
@@ -226,8 +212,10 @@ namespace Mine.Curves.Editor
         {
             if (_control != 0 && GUIUtility.hotControl == _control) GUIUtility.hotControl = 0;
             _control = 0;
-            _stroke.Clear();
+            if (_stroke != null && Manager) Manager.SetPreview(null);
+            _stroke = null;
             _draw = false;
+            EditorApplication.QueuePlayerLoopUpdate();
         }
 
         private void DrawStroke(Transform owner)
@@ -253,35 +241,38 @@ namespace Mine.Curves.Editor
                 };
                 _drawingPlane = new Plane(normal, owner.position);
                 GUIUtility.hotControl = _control = id;
-                _stroke.Clear();
+                _stroke = new CurveSpline { Name = "Stroke", Dimension = _plane };
             }
-            if (_control == 0 || GUIUtility.hotControl != _control) return;
-            if (e.type == EventType.Repaint)
-            {
-                Handles.color = Color.yellow;
-                if (_stroke.Count > 1) Handles.DrawAAPolyLine(3, _stroke.ToArray());
-            }
+            if (_control == 0) return;
+            if (GUIUtility.hotControl != _control || e.type == EventType.Ignore) { Cancel(); return; }
             if (e.type != EventType.MouseDown && e.type != EventType.MouseDrag && e.type != EventType.MouseUp) return;
             var ray = HandleUtility.GUIPointToWorldRay(e.mousePosition);
+            var knots = _stroke.Knots;
             if (_drawingPlane.Raycast(ray, out float distance))
             {
                 var point = ray.GetPoint(distance);
                 float threshold = e.type == EventType.MouseUp ? 0.001f : _spacing;
-                if (_stroke.Count == 0 || Vector3.Distance(point, _stroke[^1]) >= threshold) _stroke.Add(point);
+                if (knots.Count == 0 || Vector3.Distance(point, owner.TransformPoint(knots[^1].Position)) >= threshold)
+                {
+                    knots.Add(new CurveKnot(owner.InverseTransformPoint(point)));
+                    if (knots.Count >= 2 && e.type != EventType.MouseUp) Manager.SetPreview(_stroke);
+                }
             }
             if (e.type == EventType.MouseUp)
             {
                 GUIUtility.hotControl = _control = 0;
-                if (_stroke.Count >= 2)
+                if (knots.Count >= 2)
                 {
                     Record("Draw spline");
-                    var spline = new CurveSpline { Name = "Stroke", Dimension = _plane };
-                    foreach (var point in _stroke) spline.Knots.Add(new CurveKnot(owner.InverseTransformPoint(point)));
-                    Manager.Splines.Add(spline);
-                    Changed();
+                    Manager.CommitStroke(_stroke);
+                    _active = Manager.Splines.Count - 1;
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(Manager);
+                    Repaint();
                 }
-                _stroke.Clear();
+                else Manager.SetPreview(null);
+                _stroke = null;
             }
+            EditorApplication.QueuePlayerLoopUpdate();
             e.Use();
             SceneView.RepaintAll();
         }

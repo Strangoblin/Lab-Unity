@@ -1124,6 +1124,215 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1400663680}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &441365098
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 441365102}
+  - component: {fileID: 441365101}
+  - component: {fileID: 441365100}
+  - component: {fileID: 441365099}
+  m_Layer: 0
+  m_Name: "04   Live Draw   \xB7   Select and draw"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &441365099
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 441365098}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 572677a26d9c492499c698658e211997, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.Curves.CurveMeshManager
+  _source: {fileID: 441365101}
+  _defaultProfile: {fileID: 11400000, guid: a5754f22195725742af047b085fca5c7, type: 2}
+  _overrides: []
+--- !u!114 &441365100
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 441365098}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fd3a98a5912b91f4c89e71f5c71f1b3b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.Curves.CurveInstanceManager
+  _source: {fileID: 441365101}
+  _defaultProfile: {fileID: 11400000, guid: 8fd7bc982d8bca24eb03a76ad7ac18db, type: 2}
+  _overrides: []
+--- !u!114 &441365101
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 441365098}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4bfe263e35925c24ca937c952710d5d1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.Curves.CurveManager
+  _splines:
+  - Name: Hand-drawn track
+    ControlParent: {fileID: 0}
+    Type: 0
+    Dimension: 2
+    Loop: 0
+    Frame: 0
+    Twist: 0
+    Knots:
+    - Position: {x: -12.914517, y: -0.00000029802322, z: -0.18767262}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -12.275036, y: -0.00000029802322, z: -0.44543266}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -11.635554, y: -0.00000029802322, z: -0.68382263}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -10.996074, y: -0.00000029802322, z: -0.8849273}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -10.356592, y: -0.00000029802322, z: -1.0336332}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -9.717112, y: -0.00000029802322, z: -1.1187649}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -9.077632, y: -0.00000029802322, z: -1.1339254}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -8.438149, y: -0.00000029802322, z: -1.0779762}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -7.79867, y: -0.00000029802322, z: -0.95512056}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -7.1591873, y: -0.00000029802322, z: -0.7745924}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -6.5197077, y: -0.00000029802322, z: -0.5499563}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -5.880227, y: -0.00000029802322, z: -0.29809475}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -5.240745, y: -0.00000029802322, z: -0.037935734}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -4.601265, y: -0.00000029802322, z: 0.21097088}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -3.9617832, y: -0.00000029802322, z: 0.4299202}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -3.3223028, y: -0.00000029802322, z: 0.6024575}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -2.6828227, y: -0.00000029802322, z: 0.7156162}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -2.043341, y: -0.00000029802322, z: 0.7608938}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -1.4038607, y: -0.00000029802322, z: 0.73488617}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -0.7643789, y: -0.00000029802322, z: 0.6395488}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: -0.12489861, y: -0.00000029802322, z: 0.48204756}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 0.5145817, y: -0.00000029802322, z: 0.27421618}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 1.1540619, y: -0.00000029802322, z: 0.031672955}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 1.7935452, y: -0.00000029802322, z: -0.22735262}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 2.4330254, y: -0.00000029802322, z: -0.48339653}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 3.0725057, y: -0.00000029802322, z: -0.71721697}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 3.711986, y: -0.00000029802322, z: -0.91124296}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 4.351466, y: -0.00000029802322, z: -1.0508919}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 4.9909496, y: -0.00000029802322, z: -1.1256714}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 5.6304297, y: -0.00000029802322, z: -1.1299591}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 6.2699103, y: -0.00000029802322, z: -1.0634356}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 6.9093904, y: -0.00000029802322, z: -0.931098}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 7.548871, y: -0.00000029802322, z: -0.7428932}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 8.188354, y: -0.00000029802322, z: -0.5129638}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 8.827834, y: -0.00000029802322, z: -0.2585883}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 9.467315, y: -0.00000029802322, z: 0.0011162758}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 10.106795, y: -0.00000029802322, z: 0.24663353}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 10.746275, y: -0.00000029802322, z: 0.4595132}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 11.385758, y: -0.00000029802322, z: 0.6237569}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 12.025238, y: -0.00000029802322, z: 0.7270222}
+      Tilt: 0
+      Radius: 1
+    - Position: {x: 12.664719, y: -0.00000029802322, z: 0.76154757}
+      Tilt: 0
+      Radius: 1
+    _id: 139bcddcc75a49c4b1c0924756b8a53e
+--- !u!4 &441365102
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 441365098}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: -0.43, z: -7}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &457834082
 GameObject:
   m_ObjectHideFlags: 0
@@ -1528,6 +1737,8 @@ GameObject:
   m_Component:
   - component: {fileID: 663835218}
   - component: {fileID: 663835217}
+  - component: {fileID: 663835220}
+  - component: {fileID: 663835219}
   m_Layer: 0
   m_Name: "01   M\xF6bius   \xB7   Twist"
   m_TagString: Untagged
@@ -1616,84 +1827,7 @@ MonoBehaviour:
     - Position: {x: 2.9672964, y: 2.016606, z: -0.96413285}
       Tilt: 85
       Radius: 1
-    Layers:
-    - Name: Enamel
-      Material: {fileID: 2100000, guid: 225bb75c4b749e7448517463aea76456, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0, y: 0, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 2.44, y: 0.145, z: 1}
-    - Name: Gilded edge
-      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -1.22, y: 0, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.085, y: 0.17, z: 1}
-    - Name: Inlay
-      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -1.05, y: 0, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.037, y: 0.16, z: 1}
-    - Name: Gilded edge
-      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 1.22, y: 0, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.085, y: 0.17, z: 1}
-    - Name: Inlay
-      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 1.05, y: 0, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.037, y: 0.16, z: 1}
-    - Name: Cross ribs
-      Material: {fileID: 2100000, guid: ce3bb8f420bc4b24f8725c96074ca7af, type: 2}
-      Sweep: 0
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
-      Count: 96
-      Alignment: 0
-      Offset: {x: 0, y: 0, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 1.87, y: 0.159, z: 0.024}
-    - Name: Brass stitching
-      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
-      Sweep: 0
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
-      Count: 48
-      Alignment: 0
-      Offset: {x: 0, y: 0, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.12, y: 0.18, z: 0.17}
+    _id: dc3ac7a6f679496394e8d9ca207da2cd
 --- !u!4 &663835218
 Transform:
   m_ObjectHideFlags: 0
@@ -1712,6 +1846,36 @@ Transform:
   - {fileID: 1723256374}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &663835219
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 663835216}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 572677a26d9c492499c698658e211997, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.Curves.CurveMeshManager
+  _source: {fileID: 663835217}
+  _defaultProfile: {fileID: 11400000, guid: 821cff2245eab404796440460ef46fd5, type: 2}
+  _overrides: []
+--- !u!114 &663835220
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 663835216}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fd3a98a5912b91f4c89e71f5c71f1b3b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.Curves.CurveInstanceManager
+  _source: {fileID: 663835217}
+  _defaultProfile: {fileID: 11400000, guid: debb336cce620d04286ea276b41e21b7, type: 2}
+  _overrides: []
 --- !u!1 &779025198
 GameObject:
   m_ObjectHideFlags: 0
@@ -1968,6 +2132,7 @@ GameObject:
   m_Component:
   - component: {fileID: 845378385}
   - component: {fileID: 845378384}
+  - component: {fileID: 845378386}
   m_Layer: 0
   m_Name: Key
   m_TagString: Untagged
@@ -2055,6 +2220,35 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &845378386
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 845378383}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1 &882891088
 GameObject:
   m_ObjectHideFlags: 0
@@ -4844,6 +5038,8 @@ GameObject:
   m_Component:
   - component: {fileID: 2105979626}
   - component: {fileID: 2105979625}
+  - component: {fileID: 2105979628}
+  - component: {fileID: 2105979627}
   m_Layer: 0
   m_Name: "03   Interchange   \xB7   Object splines"
   m_TagString: Untagged
@@ -4872,172 +5068,7 @@ MonoBehaviour:
     Frame: 1
     Twist: 0
     Knots: []
-    Layers:
-    - Name: Box girder
-      Material: {fileID: 2100000, guid: 4c8f33b347f22f347883a1893ce801f2, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0, y: -0.15, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 1.2299999, y: 0.23, z: 1}
-    - Name: Asphalt
-      Material: {fileID: 2100000, guid: c6ef49e8118224e45adfc3aab1f005f7, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0, y: 0, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 1.31, y: 0.085, z: 1}
-    - Name: Edge line
-      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0.64
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.53999996, y: 0.049, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.034, y: 0.012, z: 1}
-    - Name: Curb
-      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0.64
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.62799996, y: 0.078, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.054, y: 0.125, z: 1}
-    - Name: Fascia
-      Material: {fileID: 2100000, guid: 54c12567b6e3fcf47a542ac2da848b89, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0.64
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.644, y: -0.083, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.06, y: 0.09, z: 1}
-    - Name: Edge line
-      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0.495
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.53999996, y: 0.049, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.034, y: 0.012, z: 1}
-    - Name: Curb
-      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0.495
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.62799996, y: 0.078, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.054, y: 0.125, z: 1}
-    - Name: Fascia
-      Material: {fileID: 2100000, guid: 54c12567b6e3fcf47a542ac2da848b89, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0.495
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.644, y: -0.083, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.06, y: 0.09, z: 1}
-    - Name: Lane markings
-      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
-      Sweep: 0
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
-      Count: 20
-      Alignment: 0
-      Offset: {x: 0, y: 0.05, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.035, y: 0.015, z: 0.266}
-    - Name: Edge line
-      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
-      Sweep: 1
-      TrimStart: 0.495
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.53999996, y: 0.049, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.034, y: 0.012, z: 1}
-    - Name: Curb
-      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
-      Sweep: 1
-      TrimStart: 0.495
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.62799996, y: 0.078, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.054, y: 0.125, z: 1}
-    - Name: Fascia
-      Material: {fileID: 2100000, guid: 54c12567b6e3fcf47a542ac2da848b89, type: 2}
-      Sweep: 1
-      TrimStart: 0.495
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.644, y: -0.083, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.06, y: 0.09, z: 1}
-    - Name: Edge line
-      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
-      Sweep: 1
-      TrimStart: 0.64
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.53999996, y: 0.049, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.034, y: 0.012, z: 1}
-    - Name: Curb
-      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
-      Sweep: 1
-      TrimStart: 0.64
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.62799996, y: 0.078, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.054, y: 0.125, z: 1}
-    - Name: Fascia
-      Material: {fileID: 2100000, guid: 54c12567b6e3fcf47a542ac2da848b89, type: 2}
-      Sweep: 1
-      TrimStart: 0.64
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.644, y: -0.083, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.06, y: 0.09, z: 1}
+    _id: 74c974cf44394bbd915b4daa6d4ce1fd
   - Name: Overpass
     ControlParent: {fileID: 779025199}
     Type: 0
@@ -5046,172 +5077,7 @@ MonoBehaviour:
     Frame: 1
     Twist: 0
     Knots: []
-    Layers:
-    - Name: Box girder
-      Material: {fileID: 2100000, guid: 4c8f33b347f22f347883a1893ce801f2, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0, y: -0.15, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 1.2299999, y: 0.23, z: 1}
-    - Name: Asphalt
-      Material: {fileID: 2100000, guid: c6ef49e8118224e45adfc3aab1f005f7, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0, y: 0, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 1.31, y: 0.085, z: 1}
-    - Name: Edge line
-      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0.495
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.53999996, y: 0.049, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.034, y: 0.012, z: 1}
-    - Name: Curb
-      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0.495
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.62799996, y: 0.078, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.054, y: 0.125, z: 1}
-    - Name: Fascia
-      Material: {fileID: 2100000, guid: 54c12567b6e3fcf47a542ac2da848b89, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0.495
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.644, y: -0.083, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.06, y: 0.09, z: 1}
-    - Name: Edge line
-      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0.64
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.53999996, y: 0.049, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.034, y: 0.012, z: 1}
-    - Name: Curb
-      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0.64
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.62799996, y: 0.078, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.054, y: 0.125, z: 1}
-    - Name: Fascia
-      Material: {fileID: 2100000, guid: 54c12567b6e3fcf47a542ac2da848b89, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0.64
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.644, y: -0.083, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.06, y: 0.09, z: 1}
-    - Name: Lane markings
-      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
-      Sweep: 0
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
-      Count: 20
-      Alignment: 0
-      Offset: {x: 0, y: 0.05, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.035, y: 0.015, z: 0.266}
-    - Name: Edge line
-      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
-      Sweep: 1
-      TrimStart: 0.64
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.53999996, y: 0.049, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.034, y: 0.012, z: 1}
-    - Name: Curb
-      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
-      Sweep: 1
-      TrimStart: 0.64
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.62799996, y: 0.078, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.054, y: 0.125, z: 1}
-    - Name: Fascia
-      Material: {fileID: 2100000, guid: 54c12567b6e3fcf47a542ac2da848b89, type: 2}
-      Sweep: 1
-      TrimStart: 0.64
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.644, y: -0.083, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.06, y: 0.09, z: 1}
-    - Name: Edge line
-      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
-      Sweep: 1
-      TrimStart: 0.495
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.53999996, y: 0.049, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.034, y: 0.012, z: 1}
-    - Name: Curb
-      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
-      Sweep: 1
-      TrimStart: 0.495
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.62799996, y: 0.078, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.054, y: 0.125, z: 1}
-    - Name: Fascia
-      Material: {fileID: 2100000, guid: 54c12567b6e3fcf47a542ac2da848b89, type: 2}
-      Sweep: 1
-      TrimStart: 0.495
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.644, y: -0.083, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.06, y: 0.09, z: 1}
+    _id: a4bd4da72f004f0b9bc9534ad29a478f
   - Name: South loop
     ControlParent: {fileID: 1891994517}
     Type: 0
@@ -5220,95 +5086,7 @@ MonoBehaviour:
     Frame: 1
     Twist: 0
     Knots: []
-    Layers:
-    - Name: Box girder
-      Material: {fileID: 2100000, guid: 4c8f33b347f22f347883a1893ce801f2, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0, y: -0.15, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.66, y: 0.23, z: 1}
-    - Name: Asphalt
-      Material: {fileID: 2100000, guid: c6ef49e8118224e45adfc3aab1f005f7, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0, y: 0, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.74, y: 0.085, z: 1}
-    - Name: Edge line
-      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
-      Sweep: 1
-      TrimStart: 0.024
-      TrimEnd: 0.024
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.255, y: 0.049, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.034, y: 0.012, z: 1}
-    - Name: Curb
-      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
-      Sweep: 1
-      TrimStart: 0.024
-      TrimEnd: 0.024
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.343, y: 0.078, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.054, y: 0.125, z: 1}
-    - Name: Fascia
-      Material: {fileID: 2100000, guid: 225bb75c4b749e7448517463aea76456, type: 2}
-      Sweep: 1
-      TrimStart: 0.024
-      TrimEnd: 0.024
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.359, y: -0.083, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.06, y: 0.09, z: 1}
-    - Name: Edge line
-      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
-      Sweep: 1
-      TrimStart: 0.104
-      TrimEnd: 0.104
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.255, y: 0.049, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.034, y: 0.012, z: 1}
-    - Name: Curb
-      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
-      Sweep: 1
-      TrimStart: 0.104
-      TrimEnd: 0.104
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.343, y: 0.078, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.054, y: 0.125, z: 1}
-    - Name: Fascia
-      Material: {fileID: 2100000, guid: 225bb75c4b749e7448517463aea76456, type: 2}
-      Sweep: 1
-      TrimStart: 0.104
-      TrimEnd: 0.104
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.359, y: -0.083, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.06, y: 0.09, z: 1}
+    _id: 1b529382cbb044c297c1e8de4c96cdca
   - Name: North loop
     ControlParent: {fileID: 1400663680}
     Type: 0
@@ -5317,95 +5095,7 @@ MonoBehaviour:
     Frame: 1
     Twist: 0
     Knots: []
-    Layers:
-    - Name: Box girder
-      Material: {fileID: 2100000, guid: 4c8f33b347f22f347883a1893ce801f2, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0, y: -0.15, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.66, y: 0.23, z: 1}
-    - Name: Asphalt
-      Material: {fileID: 2100000, guid: c6ef49e8118224e45adfc3aab1f005f7, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0, y: 0, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.74, y: 0.085, z: 1}
-    - Name: Edge line
-      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
-      Sweep: 1
-      TrimStart: 0.104
-      TrimEnd: 0.104
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.255, y: 0.049, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.034, y: 0.012, z: 1}
-    - Name: Curb
-      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
-      Sweep: 1
-      TrimStart: 0.104
-      TrimEnd: 0.104
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.343, y: 0.078, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.054, y: 0.125, z: 1}
-    - Name: Fascia
-      Material: {fileID: 2100000, guid: 225bb75c4b749e7448517463aea76456, type: 2}
-      Sweep: 1
-      TrimStart: 0.104
-      TrimEnd: 0.104
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.359, y: -0.083, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.06, y: 0.09, z: 1}
-    - Name: Edge line
-      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
-      Sweep: 1
-      TrimStart: 0.024
-      TrimEnd: 0.024
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.255, y: 0.049, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.034, y: 0.012, z: 1}
-    - Name: Curb
-      Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
-      Sweep: 1
-      TrimStart: 0.024
-      TrimEnd: 0.024
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.343, y: 0.078, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.054, y: 0.125, z: 1}
-    - Name: Fascia
-      Material: {fileID: 2100000, guid: 225bb75c4b749e7448517463aea76456, type: 2}
-      Sweep: 1
-      TrimStart: 0.024
-      TrimEnd: 0.024
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.359, y: -0.083, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.06, y: 0.09, z: 1}
+    _id: 4748bd142c3b4e44b1fcf0330a325af2
 --- !u!4 &2105979626
 Transform:
   m_ObjectHideFlags: 0
@@ -5446,6 +5136,48 @@ Transform:
   - {fileID: 1400663680}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2105979627
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2105979624}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 572677a26d9c492499c698658e211997, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.Curves.CurveMeshManager
+  _source: {fileID: 2105979625}
+  _defaultProfile: {fileID: 0}
+  _overrides:
+  - Id: 74c974cf44394bbd915b4daa6d4ce1fd
+    Profile: {fileID: 11400000, guid: d71f6eab121c9b24a93dd53a84fe9e0f, type: 2}
+  - Id: a4bd4da72f004f0b9bc9534ad29a478f
+    Profile: {fileID: 11400000, guid: 44900b6e223b36d44afda1a76f181fa3, type: 2}
+  - Id: 1b529382cbb044c297c1e8de4c96cdca
+    Profile: {fileID: 11400000, guid: f111936cc6b3c5f4799e4ed7f6063e79, type: 2}
+  - Id: 4748bd142c3b4e44b1fcf0330a325af2
+    Profile: {fileID: 11400000, guid: e68754b76b780344f902f0d099ebdbb7, type: 2}
+--- !u!114 &2105979628
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2105979624}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fd3a98a5912b91f4c89e71f5c71f1b3b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.Curves.CurveInstanceManager
+  _source: {fileID: 2105979625}
+  _defaultProfile: {fileID: 0}
+  _overrides:
+  - Id: 74c974cf44394bbd915b4daa6d4ce1fd
+    Profile: {fileID: 11400000, guid: 33297e4f8175e134fac0a9363764f8cc, type: 2}
+  - Id: a4bd4da72f004f0b9bc9534ad29a478f
+    Profile: {fileID: 11400000, guid: 33297e4f8175e134fac0a9363764f8cc, type: 2}
 --- !u!1 &2146427762
 GameObject:
   m_ObjectHideFlags: 0
@@ -5456,6 +5188,8 @@ GameObject:
   m_Component:
   - component: {fileID: 2146427764}
   - component: {fileID: 2146427763}
+  - component: {fileID: 2146427766}
+  - component: {fileID: 2146427765}
   m_Layer: 0
   m_Name: "02   Spiral stair   \xB7   Level instances"
   m_TagString: Untagged
@@ -5631,128 +5365,7 @@ MonoBehaviour:
     - Position: {x: -1.8165178, y: 5.96, z: 0.59022266}
       Tilt: 0
       Radius: 1
-    Layers:
-    - Name: Terracotta treads
-      Material: {fileID: 2100000, guid: 54c12567b6e3fcf47a542ac2da848b89, type: 2}
-      Sweep: 0
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 4300000, guid: 5788e9ce87a4a6b43b07e2a64e95819f, type: 2}
-      Count: 49
-      Alignment: 1
-      Offset: {x: 0, y: 0, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 1.85, y: 0.091, z: 0.59}
-    - Name: Nosing
-      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
-      Sweep: 0
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
-      Count: 49
-      Alignment: 1
-      Offset: {x: 0.85, y: 0.046, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.045, y: 0.016, z: 0.535}
-    - Name: Stringer
-      Material: {fileID: 2100000, guid: ce3bb8f420bc4b24f8725c96074ca7af, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.65, y: -0.137, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.15, y: 0.205, z: 1}
-    - Name: Rail
-      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.845, y: 0.98, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.092, y: 0.085, z: 1}
-    - Name: Knee rail
-      Material: {fileID: 2100000, guid: ce3bb8f420bc4b24f8725c96074ca7af, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: -0.845, y: 0.46, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.033, y: 0.036, z: 1}
-    - Name: Balusters
-      Material: {fileID: 2100000, guid: ce3bb8f420bc4b24f8725c96074ca7af, type: 2}
-      Sweep: 0
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
-      Count: 49
-      Alignment: 1
-      Offset: {x: -0.845, y: 0.49, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.042, y: 1, z: 0.042}
-    - Name: Stringer
-      Material: {fileID: 2100000, guid: ce3bb8f420bc4b24f8725c96074ca7af, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.65, y: -0.137, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.15, y: 0.205, z: 1}
-    - Name: Rail
-      Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.845, y: 0.98, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.092, y: 0.085, z: 1}
-    - Name: Knee rail
-      Material: {fileID: 2100000, guid: ce3bb8f420bc4b24f8725c96074ca7af, type: 2}
-      Sweep: 1
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 0}
-      Count: 16
-      Alignment: 0
-      Offset: {x: 0.845, y: 0.46, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.033, y: 0.036, z: 1}
-    - Name: Balusters
-      Material: {fileID: 2100000, guid: ce3bb8f420bc4b24f8725c96074ca7af, type: 2}
-      Sweep: 0
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
-      Count: 49
-      Alignment: 1
-      Offset: {x: 0.845, y: 0.49, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 0.042, y: 1, z: 0.042}
-    - Name: Mast brackets
-      Material: {fileID: 2100000, guid: ce3bb8f420bc4b24f8725c96074ca7af, type: 2}
-      Sweep: 0
-      TrimStart: 0
-      TrimEnd: 0
-      Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
-      Count: 25
-      Alignment: 1
-      Offset: {x: -1.07, y: -0.132, z: 0}
-      Rotation: {x: 0, y: 0, z: 0}
-      Scale: {x: 1.58, y: 0.12, z: 0.16}
+    _id: 7518868ec8204690926f3c209e84f210
 --- !u!4 &2146427764
 Transform:
   m_ObjectHideFlags: 0
@@ -5773,6 +5386,36 @@ Transform:
   - {fileID: 1854128020}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2146427765
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2146427762}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 572677a26d9c492499c698658e211997, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.Curves.CurveMeshManager
+  _source: {fileID: 2146427763}
+  _defaultProfile: {fileID: 11400000, guid: ed286a015c39a3a4aa685de9a8710349, type: 2}
+  _overrides: []
+--- !u!114 &2146427766
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2146427762}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fd3a98a5912b91f4c89e71f5c71f1b3b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.Curves.CurveInstanceManager
+  _source: {fileID: 2146427763}
+  _defaultProfile: {fileID: 11400000, guid: c9dc02222470a714ea558af078354135, type: 2}
+  _overrides: []
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -5783,3 +5426,4 @@ SceneRoots:
   - {fileID: 2105979626}
   - {fileID: 845378385}
   - {fileID: 1591567294}
+  - {fileID: 441365102}

@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 09e68d994f1332747ad0e2b826763274, type: 3}
+  m_Name: TrackInstances
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.Curves.CurveInstanceProfile
+  Instances:
+  - Name: Sleepers
+    Material: {fileID: 2100000, guid: ce3bb8f420bc4b24f8725c96074ca7af, type: 2}
+    TrimStart: 0
+    TrimEnd: 0
+    Alignment: 0
+    Offset: {x: 0, y: 0, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Scale: {x: 1.18, y: 0.12, z: 0.17}
+    Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+    Distribution: 1
+    Count: 16
+    Spacing: 0.43
+  - Name: Tie plate
+    Material: {fileID: 2100000, guid: 54c12567b6e3fcf47a542ac2da848b89, type: 2}
+    TrimStart: 0
+    TrimEnd: 0
+    Alignment: 0
+    Offset: {x: -0.37, y: 0.075, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Scale: {x: 0.22, y: 0.04, z: 0.16}
+    Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+    Distribution: 1
+    Count: 16
+    Spacing: 0.43
+  - Name: Tie plate
+    Material: {fileID: 2100000, guid: 54c12567b6e3fcf47a542ac2da848b89, type: 2}
+    TrimStart: 0
+    TrimEnd: 0
+    Alignment: 0
+    Offset: {x: 0.37, y: 0.075, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Scale: {x: 0.22, y: 0.04, z: 0.16}
+    Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+    Distribution: 1
+    Count: 16
+    Spacing: 0.43

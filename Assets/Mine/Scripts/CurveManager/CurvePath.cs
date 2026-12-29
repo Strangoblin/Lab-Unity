@@ -11,64 +11,86 @@ namespace Mine.Curves
         public readonly Quaternion Rotation;
         public readonly float Radius;
 
-        public CurveSample(Vector3 position, Quaternion rotation, float radius)
+        public readonly float Tilt;
+        public readonly float Distance;
+        public readonly float Factor;
+        public readonly float Curvature;
+        public Vector3 Tangent => Rotation * Vector3.forward;
+        public Vector3 Normal => Rotation * Vector3.up;
+
+        internal CurveSample(Vector3 position, Quaternion rotation, float radius, float tilt,
+            float distance, float factor, float curvature)
         {
             Position = position;
             Rotation = rotation;
             Radius = radius;
-        }
-
-        public Matrix4x4 Instance(CurveLayer layer)
-        {
-            var rotation = Rotation;
-            if (layer.Alignment == CurveAlignment.Fixed) rotation = Quaternion.identity;
-            if (layer.Alignment == CurveAlignment.Level)
-            {
-                var flat = Vector3.ProjectOnPlane(Rotation * Vector3.forward, Vector3.up);
-                rotation = flat.sqrMagnitude > 1e-8f ? Quaternion.LookRotation(flat) : Quaternion.identity;
-            }
-            return Matrix4x4.TRS(Position + rotation * (layer.Offset * Radius),
-                rotation * Quaternion.Euler(layer.Rotation), layer.Scale * Radius);
+            Tilt = tilt;
+            Distance = distance;
+            Factor = factor;
+            Curvature = curvature;
         }
     }
 
     /// <summary>Arc length lookup with parallel transport, seam correction and unwrapped twist.</summary>
     public sealed class CurvePath
     {
-        private const int Steps = 24;
+        private readonly int _steps;
+        private readonly CurveAsset.CurveType _type;
+        private readonly CurveAsset.CurveDimension _dimension;
+        private readonly CurveFrame _frame;
         private const float Epsilon = 1e-5f;
         private readonly CurveBake.Result _bake;
         private readonly Quaternion[] _frames;
         private readonly CurveKnot[] _knots;
         private readonly float _twist;
 
+        public string Id { get; }
+        public int KnotCount => _knots.Length;
         public float Length => _bake.totalLength;
         public bool Loop { get; }
         public bool Valid => Length > Epsilon;
         public int Segments => Loop ? _bake.sampleCount : _bake.sampleCount - 1;
         public IReadOnlyList<Vector3> Positions => _bake.positions;
 
-        public CurvePath(CurveSpline spline, Transform owner)
+        public CurvePath(CurveSpline spline, Transform owner) : this(spline, owner, null, false) { }
+
+        internal CurvePath(CurveSpline spline, Transform owner, CurvePath previous, bool preview)
         {
+            Id = spline.Id;
+            _steps = preview ? 6 : 24;
+            _type = spline.Type;
+            _dimension = spline.Dimension;
+            _frame = spline.Frame;
             Loop = spline.Loop;
             _twist = spline.Twist;
             _knots = new CurveKnot[spline.Count];
-            var points = new Vector3[_knots.Length];
-            for (int i = 0; i < points.Length; i++)
+            bool reuse = previous != null && previous.SameShapeSettings(spline) && previous._steps == _steps;
+            for (int i = 0; i < _knots.Length; i++)
             {
                 _knots[i] = spline.ReadKnot(owner, i);
-                points[i] = _knots[i].Position;
+                if (reuse && _knots[i].Position != previous._knots[i].Position) reuse = false;
             }
+            if (reuse)
+            {
+                _bake = previous._bake;
+                if (Valid) _frames = previous._frame == _frame ? previous._frames : BuildFrames(_frame);
+                return;
+            }
+            var points = Array.ConvertAll(_knots, k => k.Position);
             if (points.Length < (Loop ? 3 : 2)) return;
 
             int spans = Loop ? points.Length : points.Length - 1;
-            _bake = CurveBake.Bake(points, spline.Type, spline.Dimension, Steps * spans, Loop);
+            _bake = CurveBake.Bake(points, spline.Type, spline.Dimension, _steps * spans, Loop);
             if (Valid) _frames = BuildFrames(spline.Frame);
         }
 
+        private bool SameShapeSettings(CurveSpline spline) =>
+            _knots.Length == spline.Count && Loop == spline.Loop && _type == spline.Type &&
+            _dimension == spline.Dimension;
+
         public bool Matches(CurveSpline spline, Transform owner)
         {
-            if (_knots.Length != spline.Count) return false;
+            if (Id != spline.Id || !SameShapeSettings(spline) || _twist != spline.Twist || _frame != spline.Frame) return false;
             for (int i = 0; i < _knots.Length; i++)
             {
                 var knot = spline.ReadKnot(owner, i);
@@ -93,20 +115,22 @@ namespace Mine.Curves
             var position = Vector3.Lerp(_bake.positions[a], _bake.positions[b], f);
             var basis = Quaternion.Slerp(_frames[a], _frames[a + 1], f);
 
-            int span = a / Steps;
+            int span = a / _steps;
             var start = _knots[span];
             var end = _knots[(span + 1) % _knots.Length];
-            float u = (a % Steps + f) / Steps;
+            float u = (a % _steps + f) / _steps;
             float roll = Mathf.Lerp(start.Tilt, end.Tilt, u) + t * _twist;
             float radius = Mathf.Max(0, Mathf.Lerp(start.Radius, end.Radius, u));
-            return new CurveSample(position, basis * Quaternion.AngleAxis(roll, Vector3.forward), radius);
+            return new CurveSample(position, basis * Quaternion.AngleAxis(roll, Vector3.forward), radius,
+                roll, distance, t, Mathf.Lerp(_bake.curvatures[a], _bake.curvatures[b], f));
         }
 
-        public CurveSample InstanceSample(int index, int count, CurveLayer layer = null)
+        public CurveSample SampleByDistance(float distance) => Sample(distance / Length);
+
+        public float KnotDistance(int index)
         {
-            bool cyclic = Loop && (layer == null || (layer.Start == 0 && layer.End == 1));
-            float t = (float)index / Mathf.Max(1, cyclic ? count : count - 1);
-            return Sample(layer == null ? t : layer.Fraction(t));
+            if (!Valid || index < 0 || index >= KnotCount) throw new ArgumentOutOfRangeException(nameof(index));
+            return _bake.arcLengths[index * _steps];
         }
 
         // ═══════════════════════════════════════════════════════
