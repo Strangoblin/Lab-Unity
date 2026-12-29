@@ -62,14 +62,18 @@ public class Script
                 if (!material.SetPass(pass)) throw new Exception("SSC pass " + pass);
                 Graphics.DrawProceduralNow(MeshTopology.Triangles, 3);
             }
-            Draw(2, a);
-            material.SetTexture("_BlitTexture", a);
-            Draw(3, b);
-            material.SetTexture("_BlitTexture", b);
-            Draw(4, a);
-            material.SetTexture("_SSCColumns", a);
-            Draw(0, slice);
-            read.ReadPixels(new Rect(0,0,Size,Rows), 0,0);
+            void Capture(float smoothing)
+            {
+                material.SetFloat("_HeightSmoothing", smoothing);
+                Draw(2, a);
+                material.SetTexture("_BlitTexture", a);
+                Draw(3, b);
+                material.SetTexture("_BlitTexture", b);
+                Draw(4, a);
+                material.SetTexture("_SSCColumns", a);
+                Draw(0, slice);
+                read.ReadPixels(new Rect(0,0,Size,Rows), 0,0);
+            }
             float Height(int x)
             {
                 Color peak = Color.clear;
@@ -85,10 +89,17 @@ public class Script
                     throw new Exception($"Column {x}: peak {peak}, occupied rows {count}");
                 return peak.b;
             }
+            Capture(1f);
             float small = Height(32), large = Height(96);
             if (!(small > 0 && small < large && large <= 15.01f && read.GetPixel(64,100).r == 0))
                 throw new Exception("Unexpected heights or spill into empty columns");
-            return $"Peak Y=54 m for both, small={small:F2} m, large={large:F2} m, layer 2 clamped to 6 m";
+            Capture(0.5f);
+            float medium = Height(32);
+            Capture(0f);
+            float raw = Height(32);
+            if (!(small < medium && medium < raw && Mathf.Abs(raw - Height(96)) < .01f))
+                throw new Exception($"Unexpected smoothing response: {small}, {medium}, {raw}");
+            return $"Peak Y=54 m, small at 0/0.5/1={raw:F2}/{medium:F2}/{small:F2} m, large={large:F2} m, layer 2 clamped to 6 m";
         }
         finally
         {

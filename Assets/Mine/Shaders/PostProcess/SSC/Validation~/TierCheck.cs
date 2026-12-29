@@ -95,7 +95,7 @@ public class Script
                 if (child.depth <= depth) break;
                 if (child.depth == depth + 1) visible.Append(child.name).Append(",");
             } while (child.NextVisible(false));
-            foreach (string control in new[] { "quality", "stepCount", "textureTaps", "layer1AnchorXZ", "layer2AnchorXZ", "layer1EdgeFade", "layer2EdgeFade" })
+            foreach (string control in new[] { "quality", "stepCount", "textureTaps", "heightSmoothing", "layer1AnchorXZ", "layer2AnchorXZ", "layer1EdgeFade", "layer2EdgeFade" })
                 Check(visible.ToString().Contains(control + ","), control + " visible");
             Check(!visible.ToString().Contains("downsample") && !visible.ToString().Contains("rayCount")
                 && !visible.ToString().Contains("_custom") && !visible.ToString().Contains("_legacy"), "raw budgets hidden");
@@ -183,10 +183,12 @@ public class Script
             foreach (int n in new[] {1, 3, 7, 13, 37, 96})
             {
                 f.settings.stepCount = n;
+                f.settings.heightSmoothing = n == 1 ? -1f : n == 96 ? 2f : 0.5f;
                 Capture(camera, rt, readback);
                 var material = (Material)typeof(SSCFeature).GetField("_material", Private).GetValue(f);
                 Check(material.GetInteger("_Count") == n, "custom steps " + n);
                 Check(material.GetInteger("_TextureTaps") == 3, "tap override");
+                Check(material.GetFloat("_HeightSmoothing") == Mathf.Clamp01(f.settings.heightSmoothing), "height smoothing");
                 Check((Vector3)SSCFeature.CloudCenterAndMiddle == new Vector3(16,70,39), "translated union center");
                 Check((Vector3)SSCFeature.CloudSize == new Vector3(80,40,182), "non-square union size");
                 Check(SSCFeature.CloudOcclusionReady && SSCFeature.CloudComposited, "cloud publication");
