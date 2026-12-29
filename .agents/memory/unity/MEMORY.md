@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **PBRScene 接入 SSVGI（2026-12-29）** [运行时移除烘焙漫射采样与实景验证](2026-12-29-pbrscene-ssvgi.md)。Vertex 模式使用 SSGIFeature 合成表面点漫反射。原小屋 APV 记录仅适用于旧版本。
+
 - **Glitter 分簇光照（2026-12-29）** [Metal 变体修复与验证](2026-12-29-glitter-cluster.md)。URP 的 `LIGHT_LOOP_BEGIN` 在分簇分支依赖局部变量 `inputData` 中的世界坐标和归一化屏幕 UV。
 
 - **SSVGI 正式烘焙器（2026-12-28）** [生产面板、场景复用与测试入口清理](2026-12-28-ssvgi-production-baker.md)。Tools → Baker → SSVGI Point Baker... 共用自动绑定的路径与烘焙代码。旧 Demo 菜单、报告工具和两项独立验证 Editor 已移除。

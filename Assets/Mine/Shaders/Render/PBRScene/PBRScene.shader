@@ -34,7 +34,7 @@ Shader "Render/PBRScene"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/MetaInput.hlsl"
-    #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
+    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"
     #include "Assets/Mine/Special/HLSL/RenderProcessor.hlsl"
     #include "Assets/Mine/Special/HLSL/CustomProcessor.hlsl"
 
@@ -68,9 +68,6 @@ Shader "Render/PBRScene"
         float3 normalOS : NORMAL;
         float4 tangentOS : TANGENT;
         float2 uv : TEXCOORD0;
-        #if defined(LIGHTMAP_ON)
-            float2 staticLightmapUV : TEXCOORD1;
-        #endif
         UNITY_VERTEX_INPUT_INSTANCE_ID
     };
 
@@ -86,11 +83,6 @@ Shader "Render/PBRScene"
         half fogFactor : TEXCOORD4;
         #if defined(_ADDITIONAL_LIGHTS_VERTEX)
             half3 vertexLighting : TEXCOORD5;
-        #endif
-        #if defined(LIGHTMAP_ON)
-            float2 staticLightmapUV : TEXCOORD6;
-        #elif defined(PROBE_VOLUMES_L1) || defined(PROBE_VOLUMES_L2)
-            half3 vertexGI : TEXCOORD6;
         #endif
         UNITY_VERTEX_INPUT_INSTANCE_ID
         UNITY_VERTEX_OUTPUT_STEREO
@@ -109,7 +101,8 @@ Shader "Render/PBRScene"
         UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
 
         output.positionWS = TransformObjectToWorld(input.positionOS.xyz);
-        output.positionCS = TransformWorldToHClip(output.positionWS);
+        // 与 SSVGI 查询网格使用相同的变换，供表面重绘的 ZTest Equal 匹配。
+        output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
         output.normalWS = TransformObjectToWorldNormal(input.normalOS);
         output.uv = input.uv;
         output.fogFactor = ComputeFogFactor(output.positionCS.z);
@@ -119,12 +112,6 @@ Shader "Render/PBRScene"
         #endif
         #if defined(_ADDITIONAL_LIGHTS_VERTEX)
             output.vertexLighting = VertexLighting(output.positionWS, output.normalWS);
-        #endif
-        #if defined(LIGHTMAP_ON)
-            OUTPUT_LIGHTMAP_UV(input.staticLightmapUV, unity_LightmapST, output.staticLightmapUV);
-        #elif defined(PROBE_VOLUMES_L1) || defined(PROBE_VOLUMES_L2)
-            output.vertexGI = SampleProbeSHVertex(GetAbsolutePositionWS(output.positionWS), output.normalWS,
-                GetWorldSpaceNormalizeViewDir(output.positionWS));
         #endif
         return output;
     }
@@ -143,21 +130,6 @@ Shader "Render/PBRScene"
         float3 biasedPositionWS = ApplyShadowBias(output.positionWS, output.normalWS, lightDirectionWS);
         output.positionCS = ApplyShadowClamping(TransformWorldToHClip(biasedPositionWS));
         return output;
-    }
-
-    // ════════════════════════════════════════════════════════════
-    //  光照贴图、空间探针或旧版 SH 提供烘焙光，统一输出给间接 BRDF
-    // ════════════════════════════════════════════════════════════
-    half3 SampleBakedGI(Varyings input, InputData inputData)
-    {
-        #if defined(LIGHTMAP_ON)
-            return SampleLightmap(input.staticLightmapUV, inputData.normalWS);
-        #elif defined(PROBE_VOLUMES_L1) || defined(PROBE_VOLUMES_L2)
-            return SampleProbeVolumePixel(input.vertexGI, GetAbsolutePositionWS(inputData.positionWS),
-                inputData.normalWS, inputData.viewDirectionWS, input.positionCS.xy);
-        #else
-            return SampleSH(inputData.normalWS);
-        #endif
     }
 
     // ════════════════════════════════════════════════════════════
@@ -185,7 +157,7 @@ Shader "Render/PBRScene"
     }
 
     // ════════════════════════════════════════════════════════════
-    //  合成烘焙光和环境反射，并为可见实时灯逐盏计算直接 BRDF
+    //  逐灯计算直接 BRDF，保留镜面环境反射和自发光
     // ════════════════════════════════════════════════════════════
     half4 Frag(Varyings input) : SV_Target
     {
@@ -211,7 +183,8 @@ Shader "Render/PBRScene"
         half alpha = 1;
         BRDFData environmentBRDF;
         InitializeBRDFData(albedo, metallic, half3(0, 0, 0), 1 - roughness, alpha, environmentBRDF);
-        float3 color = GlobalIllumination(environmentBRDF, (BRDFData)0, 0, SampleBakedGI(input, inputData),
+        // 间接漫反射由 SSGIFeature 在不透明物体绘制后合成一次。
+        float3 color = GlobalIllumination(environmentBRDF, (BRDFData)0, 0, half3(0, 0, 0),
             1, input.positionWS, inputData.normalWS, inputData.viewDirectionWS, inputData.normalizedScreenSpaceUV);
 
         float NdotV = max(saturate(dot(inputData.normalWS, inputData.viewDirectionWS)), 1e-4);
@@ -256,13 +229,11 @@ Shader "Render/PBRScene"
         UNITY_SETUP_INSTANCE_ID(input);
         UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
         PBRSceneSurface surface = PBRSceneSampleSurface(input, GetWorldSpaceNormalizeViewDir(input.positionWS), false);
-        float3 normalWS = surface.normalWS;
-        #if defined(_GBUFFER_NORMALS_OCT)
-            float2 octNormal = PackNormalOctQuadEncode(normalWS);
-            return half4(PackFloat2To888(saturate(octNormal * 0.5 + 0.5)), 0);
-        #else
-            return half4(normalWS, 0);
+        half smoothness = 0;
+        #if defined(_WRITE_SMOOTHNESS)
+            smoothness = 1 - clamp(_Roughness, 0.05h, 1.0h);
         #endif
+        return half4(PackNormalWSToTexture(surface.normalWS), smoothness);
     }
 
     struct MetaAttributes
@@ -357,10 +328,6 @@ Shader "Render/PBRScene"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
-            #pragma multi_compile _ LIGHTMAP_ON
-            #pragma multi_compile _ DIRLIGHTMAP_COMBINED
-            #pragma multi_compile _ EVALUATE_SH_MIXED EVALUATE_SH_VERTEX
-            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ProbeVolumeVariants.hlsl"
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _LIGHT_LAYERS
@@ -410,6 +377,7 @@ Shader "Render/PBRScene"
             #pragma shader_feature_local _NORMALMAP
             #pragma shader_feature_local _BIPLANAR
             #pragma shader_feature_local _PARALLAXMAP
+            #pragma multi_compile _ _WRITE_SMOOTHNESS
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
             ENDHLSL
         }
