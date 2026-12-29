@@ -46,6 +46,8 @@ Shader "PostProcess/SSC"
 
         _Count ("Steps per layer", Integer) = 64
         _TextureTaps ("Maximum texture samples", Integer) = 5
+        _EdgeErosion ("Edge Erosion", Range(0,1)) = 0
+        _FourPointShadow ("Four Point Shadow", Range(0,1)) = 0
         _CloudAnchors ("Layer centers XZ", Vector) = (0,0,0,0)
         _CloudEdgeFade ("Layer edge fades", Vector) = (0.5,0.5,0,0)
         _CloudBoundsCenter ("Union center", Vector) = (0,100,0,0)
@@ -68,6 +70,7 @@ Shader "PostProcess/SSC"
     TEXTURE2D(_Layer2Tex);
     SAMPLER(sampler_Layer2Tex);
     TEXTURE2D_X(_SSCTex);
+    TEXTURE2D(_SSCErosion);
     TEXTURE2D(_SSCColumns); // RG 两层的覆盖密度，BA 两层的邻域高度（米）
 
     CBUFFER_START(UnityPerMaterial)
@@ -100,6 +103,8 @@ Shader "PostProcess/SSC"
         float _Cloud2Softness;
         int _Count;
         int _TextureTaps;
+        float _EdgeErosion;
+        float _FourPointShadow;
         float4 _CloudAnchors;
         float4 _CloudEdgeFade;
         float4 _CloudBoundsCenter;
@@ -191,23 +196,53 @@ Shader "PostProcess/SSC"
     // ════════════════════════════════════════════════════════════
     //  XZ 列场 — 固定频段决定轮廓，平滑高度权重时保留原始覆盖范围
     // ════════════════════════════════════════════════════════════
-    float2 SSC_Column(TEXTURE2D_PARAM(tex, samp), float2 uv, float2 size, VolumeSamplingParams shape)
+    // 侵蚀只读第 3–5 个频段，不参与覆盖密度、邻域高度或步长计算。
+    float SSC_ErosionMask(TEXTURE2D_PARAM(tex, samp), float2 p, VolumeSamplingParams shape)
     {
-        float d = Volume_TextureDensity(TEXTURE2D_ARGS(tex, samp), (uv - 0.5) * abs(size), shape, 4.0);
+        [branch]
+        if (_EdgeErosion <= 0.0 || shape.tapCount < 3 || shape.detailBias <= -1.0)
+            return 1.0;
+
+        float2 uv = p * shape.frequency * 2.02 * 2.23;
+        float sum = 4.0 * SAMPLE_TEXTURE2D_LOD(tex, samp, uv + shape.scrollB.xy, 0).r;
+        float weight = 4.0;
+        [branch]
+        if (shape.tapCount >= 4)
+        {
+            uv *= 2.41;
+            sum += 2.0 * SAMPLE_TEXTURE2D_LOD(tex, samp, uv + shape.scrollB.zw, 0).r;
+            weight += 2.0;
+        }
+        [branch]
+        if (shape.tapCount >= 5)
+        {
+            sum += SAMPLE_TEXTURE2D_LOD(tex, samp, uv * 2.62 + shape.scrollC, 0).r;
+            weight += 1.0;
+        }
+        float noise = saturate((sum / weight - 0.08) / 0.24);
+        return lerp(1.0, noise, saturate(1.0 + shape.detailBias));
+    }
+
+    float2 SSC_Column(TEXTURE2D_PARAM(tex, samp), float2 uv, float2 size, bool second, out float erosion)
+    {
+        VolumeSamplingParams shape = SSC_Shape(second);
+        float2 p = (uv - 0.5) * abs(size);
+        float d = Volume_TextureDensity(TEXTURE2D_ARGS(tex, samp), p, shape, 4.0);
+        erosion = SSC_ErosionMask(TEXTURE2D_ARGS(tex, samp), p, shape);
         // 由旧版 thickness = 0.5 的阈值剖面反解列厚。Thickness 仍负责局部密度剖面。
         float ratio = shape.threshold / max(d, 1e-5);
         return float2(d, d > shape.threshold ? saturate(1.0 - ratio * ratio) : 0.0);
     }
 
-    float4 Frag_Columns(Varyings input) : SV_Target
+    void Frag_Columns(Varyings input, out float4 columns : SV_Target0, out float2 erosion : SV_Target1)
     {
-        float4 columns = 0;
+        columns = 0;
+        erosion = 1;
         columns.rb = SSC_Column(TEXTURE2D_ARGS(_MainTex2D, sampler_MainTex2D),
-            input.texcoord, _CloudParamB.xz, SSC_Shape(false));
+            input.texcoord, _CloudParamB.xz, false, erosion.x);
         if (_Cloud2Enabled > 0.5)
             columns.ga = SSC_Column(TEXTURE2D_ARGS(_Layer2Tex, sampler_Layer2Tex),
-                input.texcoord, _Cloud2ParamB.xz, SSC_Shape(true));
-        return columns;
+                input.texcoord, _Cloud2ParamB.xz, true, erosion.y);
     }
 
     // 可分离高斯，采样偏移按米换算到各层 UV。五次双线性读取近似 σ = 1.75 m。
@@ -247,6 +282,15 @@ Shader "PostProcess/SSC"
     // ════════════════════════════════════════════════════════════
     //  SSC_Sample — 每层共用固定峰位，邻域只决定局部厚度。观察点与光探针共用。
     // ════════════════════════════════════════════════════════════
+    float SSC_ErodeProfile(float profile, float radius, float2 uv, bool second)
+    {
+        float2 mask = SAMPLE_TEXTURE2D_LOD(_SSCErosion, sampler_LinearClamp, uv, 0).rg;
+        float cut = min(0.99999, _EdgeErosion * (1.0 - (second ? mask.y : mask.x)));
+        float shell = profile * radius;
+        float carved = saturate((shell - cut) / (1.0 - cut));
+        return profile * carved / max(shell, 1e-5);
+    }
+
     VolumeSample SSC_Sample(float3 p, float3 size, VolumeSamplingParams shape, float lod, bool second)
     {
         VolumeSample value = (VolumeSample)0;
@@ -261,6 +305,15 @@ Shader "PostProcess/SSC"
         if (span <= 1e-5 || fromPeak <= -shape.middle * span || fromPeak >= (1.0 - shape.middle) * span)
             return value;
 
+        float localY = shape.middle + fromPeak / span;
+        float profile = Volume_HeightProfile(localY, shape.middle, shape.thickness);
+        [branch]
+        if (_EdgeErosion > 0.0 && shape.tapCount >= 3 && shape.detailBias > -1.0)
+        {
+            profile = SSC_ErodeProfile(profile, radius, uvw.xz, second);
+            if (profile <= 0.0) return value;
+        }
+
         // 远距离只衰减内部细节，不再用高度衰减后的密度硬裁一次轮廓。
         float density = column.x;
         [branch]
@@ -271,8 +324,6 @@ Shader "PostProcess/SSC"
                 : Volume_TextureDensity(TEXTURE2D_ARGS(_MainTex2D, sampler_MainTex2D), p.xz, shape, lod);
             density = lerp(density, detail, saturate(shape.tapCount - 1 - lod));
         }
-        float localY = shape.middle + fromPeak / span;
-        float profile = Volume_HeightProfile(localY, shape.middle, shape.thickness);
         float edge = Volume_EdgeWeight(uvw, shape.edgeMode, shape.edgeFade);
         return Volume_ShapeSample(density, profile, 0.0, localY, 0.0, edge);
     }
@@ -291,6 +342,23 @@ Shader "PostProcess/SSC"
         lighting.lightDistance = second ? _Cloud2LightDistance : _LightDistance;
         lighting.softness = second ? _Cloud2Softness : _Softness;
         return lighting;
+    }
+
+    // 只混合光线上的密度，观察射线的采样位置、步数和透射率积分保持不变。
+    float SSC_ShadowDensity(float3 p, float3 offset, float3 size, VolumeSamplingParams shape, float lod, bool second)
+    {
+        float endpoint = SSC_Sample(p + offset, size, shape, lod, second).density;
+        [branch]
+        if (_FourPointShadow <= 0.0 || dot(offset, offset) <= 0.0) return endpoint;
+
+        float sum = endpoint;
+        [loop]
+        for (int j = 1; j < 4; ++j)
+        {
+            float3 q = p + offset * (0.25 * j);
+            sum += SSC_Sample(q, size, shape, lod, second).density;
+        }
+        return lerp(endpoint, 0.25 * sum, _FourPointShadow);
     }
 
     // ════════════════════════════════════════════════════════════
@@ -323,8 +391,8 @@ Shader "PostProcess/SSC"
             [branch]
             if (value.density > 0.0)
             {
-                VolumeSample shadow = SSC_Sample(p + source.probeOffsetOS, layer.size, shape, lod, second);
-                Volume_IntegrateSample(result, lighting, source, value, shadow.density, segment.y - segment.x, 0.0, 0.0);
+                float shadow = SSC_ShadowDensity(p, source.probeOffsetOS, layer.size, shape, lod, second);
+                Volume_IntegrateSample(result, lighting, source, value, shadow, segment.y - segment.x, 0.0, 0.0);
             }
         }
     }

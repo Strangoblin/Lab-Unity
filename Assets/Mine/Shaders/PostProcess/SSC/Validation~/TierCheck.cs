@@ -95,7 +95,8 @@ public class Script
                 if (child.depth <= depth) break;
                 if (child.depth == depth + 1) visible.Append(child.name).Append(",");
             } while (child.NextVisible(false));
-            foreach (string control in new[] { "quality", "stepCount", "textureTaps", "layer1AnchorXZ", "layer2AnchorXZ", "layer1EdgeFade", "layer2EdgeFade" })
+            foreach (string control in new[] { "quality", "stepCount", "textureTaps", "layer1AnchorXZ", "layer2AnchorXZ",
+                "layer1EdgeFade", "layer2EdgeFade", "edgeErosion", "fourPointShadow" })
                 Check(visible.ToString().Contains(control + ","), control + " visible");
             Check(!visible.ToString().Contains("downsample") && !visible.ToString().Contains("rayCount")
                 && !visible.ToString().Contains("_custom") && !visible.ToString().Contains("_legacy"), "raw budgets hidden");
@@ -121,6 +122,7 @@ public class Script
             Check(rt.Create(), "render target created");
             Check(RenderPipeline.SupportsRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = rt }), "request supported");
             f.settings.layer1Speed = f.settings.layer2Speed = 0;
+            f.settings.edgeErosion = f.settings.fourPointShadow = 1f;
             f.settings.stepCount = 0;
             f.settings.showSSC = false;
             f.SetActive(false);
@@ -180,6 +182,8 @@ public class Script
             f.settings.layer2Height = 80;
             f.settings.layer2Size = new Vector3(80, 20, 100);
             f.settings.textureTaps = 3;
+            f.settings.edgeErosion = .25f;
+            f.settings.fourPointShadow = .75f;
             foreach (int n in new[] {1, 3, 7, 13, 37, 96})
             {
                 f.settings.stepCount = n;
@@ -187,6 +191,8 @@ public class Script
                 var material = (Material)typeof(SSCFeature).GetField("_material", Private).GetValue(f);
                 Check(material.GetInteger("_Count") == n, "custom steps " + n);
                 Check(material.GetInteger("_TextureTaps") == 3, "tap override");
+                Check(material.GetFloat("_EdgeErosion") == .25f && material.GetFloat("_FourPointShadow") == .75f,
+                    "independent detail controls");
                 Check((Vector3)SSCFeature.CloudCenterAndMiddle == new Vector3(16,70,39), "translated union center");
                 Check((Vector3)SSCFeature.CloudSize == new Vector3(80,40,182), "non-square union size");
                 Check(SSCFeature.CloudOcclusionReady && SSCFeature.CloudComposited, "cloud publication");

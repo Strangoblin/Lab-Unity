@@ -14,7 +14,8 @@ public class Script
         var material = new Material(shader);
         try
         {
-            if (!material.HasProperty("_Count") || !material.HasProperty("_TextureTaps"))
+            if (!material.HasProperty("_Count") || !material.HasProperty("_TextureTaps")
+                || !material.HasProperty("_EdgeErosion") || !material.HasProperty("_FourPointShadow"))
                 throw new Exception("SSC volume controls are missing");
             for (int pass = 0; pass < shader.passCount; pass++)
             {

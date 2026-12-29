@@ -116,8 +116,14 @@ public sealed class SSCFeature : ScriptableRendererFeature
         [Tooltip("Steps per cloud layer. Zero follows Quality (32 / 64 / 128).")]
         [Min(0)] public int stepCount;
 
+        [Header("Cloud Detail")]
+        [Tooltip("Carve fine detail into the cloud surface. Zero disables erosion. Requires at least 3 texture taps.")]
+        [Range(0f, 1f)] public float edgeErosion = 0.55f;
+        [Tooltip("Blend from a single light probe (0) to four probes (1). Any positive value adds three samples along the light ray.")]
+        [Range(0f, 1f)] public float fourPointShadow = 1f;
+
         [Header("Texture")]
-        [Tooltip("Maximum samples per point for both cloud layers. A single tap uses only the base texture.")]
+        [Tooltip("Maximum density bands for both layers. A single tap uses only the base texture.")]
         [Range(1, 5)] public int textureTaps = 5;
         [FormerlySerializedAs("mainTex2D")] public Texture2D layer1Tex;
         [FormerlySerializedAs("scale")] [Range(0f, 100.0f)] public float layer1Scale = 1.0f;
@@ -306,6 +312,9 @@ public sealed class SSCFeature : ScriptableRendererFeature
         internal static readonly int Cloud2SoftnessID = Shader.PropertyToID("_Cloud2Softness");
         internal static readonly int SSCTexID = Shader.PropertyToID("_SSCTex");
         internal static readonly int ColumnsID = Shader.PropertyToID("_SSCColumns");
+        internal static readonly int ErosionID = Shader.PropertyToID("_SSCErosion");
+        internal static readonly int EdgeErosionID = Shader.PropertyToID("_EdgeErosion");
+        internal static readonly int FourPointShadowID = Shader.PropertyToID("_FourPointShadow");
         internal static readonly int TextureSizeID = Shader.PropertyToID("_SSCTextureSize");
         internal static readonly int DownsampleID = Shader.PropertyToID("_SSCDownsample");
     }
@@ -315,6 +324,7 @@ public sealed class SSCFeature : ScriptableRendererFeature
     {
         public TextureHandle cloudTexture;
         public TextureHandle columns;
+        public TextureHandle erosion;
         public Vector4 textureSize;
         public int downsample;
     }
@@ -330,6 +340,12 @@ public sealed class SSCFeature : ScriptableRendererFeature
             public TextureHandle source;
             public TextureHandle cloudRT;
             public TextureHandle columns;
+            public TextureHandle erosion;
+        }
+
+        sealed class ColumnPassData
+        {
+            public Material material;
         }
 
         const int RayMarchPassIndex = 0;
@@ -414,8 +430,18 @@ public sealed class SSCFeature : ScriptableRendererFeature
             TextureHandle horizontal = graph.CreateTexture(desc);
             desc.name = "SSC Columns XZ";
             TextureHandle columns = graph.CreateTexture(desc);
-            graph.AddBlitPass(new RenderGraphUtils.BlitMaterialParameters(default, raw, _material, ColumnPassIndex),
-                passName: "SSC Column Density");
+            // 两层各用一个通道保存侵蚀细节，不经过高度滤波。
+            desc.name = "SSC Erosion";
+            desc.format = GraphicsFormat.R16G16_SFloat;
+            _state.erosion = graph.CreateTexture(desc);
+            using (var builder = graph.AddRasterRenderPass<ColumnPassData>("SSC Column Density", out var pass))
+            {
+                pass.material = _material;
+                builder.SetRenderAttachment(raw, 0, AccessFlags.WriteAll);
+                builder.SetRenderAttachment(_state.erosion, 1, AccessFlags.WriteAll);
+                builder.SetRenderFunc(static (ColumnPassData data, RasterGraphContext context) =>
+                    Blitter.BlitTexture(context.cmd, new Vector4(1, 1, 0, 0), data.material, ColumnPassIndex));
+            }
             graph.AddBlitPass(new RenderGraphUtils.BlitMaterialParameters(raw, horizontal, _material, BlurXPassIndex),
                 passName: "SSC Height X");
             graph.AddBlitPass(new RenderGraphUtils.BlitMaterialParameters(horizontal, columns, _material, BlurZPassIndex),
@@ -431,9 +457,11 @@ public sealed class SSCFeature : ScriptableRendererFeature
                 passData.source = source;
                 passData.cloudRT = cloudRT;
                 passData.columns = _state.columns;
+                passData.erosion = _state.erosion;
 
                 builder.UseTexture(source, AccessFlags.Read);
                 builder.UseTexture(passData.columns, AccessFlags.Read);
+                builder.UseTexture(passData.erosion, AccessFlags.Read);
                 if (depth.IsValid()) builder.UseTexture(depth, AccessFlags.Read);
                 builder.UseTexture(cloudRT, AccessFlags.Write);
                 builder.SetGlobalTextureAfterPass(cloudRT, CloudTextureID);
@@ -443,6 +471,7 @@ public sealed class SSCFeature : ScriptableRendererFeature
                 {
                     CommandBuffer cmd = CommandBufferHelpers.GetNativeCommandBuffer(context.cmd);
                     cmd.SetGlobalTexture(Settings.ColumnsID, data.columns);
+                    cmd.SetGlobalTexture(Settings.ErosionID, data.erosion);
                     Blitter.BlitCameraTexture(cmd, data.source, data.cloudRT, data.material, RayMarchPassIndex);
                 });
             }
@@ -521,6 +550,8 @@ public sealed class SSCFeature : ScriptableRendererFeature
 
             _material.SetInteger(Settings.CountID, _settings.stepCount > 0 ? _settings.stepCount : tier.Steps);
             _material.SetInteger(Settings.TextureTapsID, Mathf.Clamp(_settings.textureTaps, 1, 5));
+            _material.SetFloat(Settings.EdgeErosionID, Mathf.Clamp01(_settings.edgeErosion));
+            _material.SetFloat(Settings.FourPointShadowID, Mathf.Clamp01(_settings.fourPointShadow));
             Vector2 a = _settings.layer1AnchorXZ;
             Vector2 b = _settings.layer2AnchorXZ;
             _material.SetVector(Settings.AnchorsID, new Vector4(a.x, a.y, b.x, b.y));
@@ -542,6 +573,7 @@ public sealed class SSCFeature : ScriptableRendererFeature
             public TextureHandle cloudRT;
             public TextureHandle compositeRT;
             public TextureHandle columns;
+            public TextureHandle erosion;
             public bool showSSC;
             public Vector4 textureSize;
             public int downsample;
@@ -599,6 +631,7 @@ public sealed class SSCFeature : ScriptableRendererFeature
                 passData.cloudRT = cloudRT;
                 passData.compositeRT = compositeRT;
                 passData.columns = _state.columns;
+                passData.erosion = _state.erosion;
                 passData.showSSC = _settings.showSSC;
                 passData.textureSize = _state.textureSize;
                 passData.downsample = _state.downsample;
@@ -607,6 +640,7 @@ public sealed class SSCFeature : ScriptableRendererFeature
                 if (depth.IsValid()) builder.UseTexture(depth, AccessFlags.Read);
                 builder.UseTexture(cloudRT, AccessFlags.Read);
                 builder.UseTexture(passData.columns, AccessFlags.Read);
+                builder.UseTexture(passData.erosion, AccessFlags.Read);
                 builder.UseTexture(compositeRT, AccessFlags.Write);
                 builder.AllowPassCulling(false);
 
@@ -624,6 +658,7 @@ public sealed class SSCFeature : ScriptableRendererFeature
                     data.material.SetFloat(Settings.DownsampleID, data.downsample);
                     cmd.SetGlobalTexture(Settings.SSCTexID, data.cloudRT);
                     cmd.SetGlobalTexture(Settings.ColumnsID, data.columns);
+                    cmd.SetGlobalTexture(Settings.ErosionID, data.erosion);
                     Blitter.BlitCameraTexture(
                         cmd, data.source, data.compositeRT, data.material, CompositePassIndex);
                 });
