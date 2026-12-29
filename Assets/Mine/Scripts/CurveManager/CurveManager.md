@@ -1,38 +1,52 @@
 # CurveManager 场景曲线
 
-打开 [Demo/CurveShowcase.unity](Demo/CurveShowcase.unity)，选中 01、02、03 中的任一根物体，在 Inspector 的 **Edit spline** 中切换曲线。编辑模式和播放模式共用同一套生成逻辑。
+打开 [CurveShowcase](Demo/CurveShowcase.unity)，在 Hierarchy 选中 **04 Live Draw**。点 Curve Manager 的 **Draw freehand in Scene**，在 Scene 视图前景按住左键拖动。沿笔画出现的枕木、扣件和两条钢轨由同一份临时路径驱动。松开会增加一条独立曲线，Ctrl+Z 撤销整笔。Esc 放弃正在绘制的笔画并退出。已提交的笔画会保留。
 
-| 示例 | 可以尝试的改动 |
+## 组件与资产
+
+| 模块 | 数据与职责 |
 |---|---|
-| 01 Möbius | 将 Twist 从 180 改成 0，比较半扭带与普通闭环。两侧金边成对交换，闭环不重复放置首个实例。 |
-| 02 Spiral stair | 调节踏板层 Count（默认 49）。Level 使踏板水平，Follow 使其随螺旋坡度倾斜。扶手、立杆、踏板分别配置。 |
-| 03 Interchange | 移动 North loop 或 South loop 下的 Knot，查看匝道随之更新。桥墩是独立布景，改线后需另行对齐。将 [Interchange.asset](Demo/Interchange.asset) 追加到空管理器可得到四条独立曲线及道路几何层，不含底座和桥墩。 |
+| [CurveManager](CurveManager.cs) | 管理多条曲线、控制物体、手绘预览、弧长表和局部坐标系。通过 ICurveSource 发布 Paths、Preview、LocalToWorld、Version 和 Changed。 |
+| [CurveData](CurveData.cs) | 保存局部控制点、稳定 ID、插值、闭合、倾斜和半径等属性。物体控制点保存为快照，生成配置独立存放。 |
+| [CurveInstanceManager](CurveInstanceManager.cs) | 一个组件引用一个 Curve Source。读取 [CurveInstanceProfile](CurveInstanceProfile.cs)，计算实例变换。暂放在本目录，后续与 InstanceManager 整合。 |
+| [CurveMeshManager](CurveMeshManager.cs) | 读取 [CurveMeshProfile](CurveMeshProfile.cs)，生成连续矩形截面，按需复用和释放生成的 Mesh。 |
+| [CurveOutput](CurveOutput.cs) | 两种输出共用绑定、事件订阅、按曲线和层缓存及 URP 绘制。把生成组件挂在其他物体时，空间变换仍以 Curve Source 为准，绘制层取生成组件所在物体。 |
 
-## 从空场景开始
+多个生成器可引用同一个 Curve Manager，各自启停。禁用其中一个不影响其余输出。当前未改动 UniversalInstanceManager、Compute 模拟或 Indirect Draw 接口。
 
-1. 通过 **GameObject → Curve → Curve Manager** 创建管理器，或将 CurveManager 组件加到已有物体。
-2. **Draw freehand in Scene** 开始手绘。左键按住拖动，松开完成一条，继续绘制可增加多条。Alt 保留视角操作，Esc 结束。XYZ 在经过管理器原点的视图平面上绘制，XY、XZ、YZ 使用对象局部平面。视线要与绘制平面相交。Point spacing 默认 0.15 个世界单位。
-3. **Add spline** 创建两点路径。选中曲线后拖动黄色点，或在 Knots 编辑位置、Tilt 和 Radius。Type 支持 CatmullRom、自动手柄 Bezier 和 Polyline。Loop 闭合时至少需要三个点。Dimension 约束在局部平均深度平面，切到 XYZ 可自由调整高度。
-4. 物体驱动可直接给曲线指定 Control Parent，直系子物体按层级顺序提供控制点。批量建立时，把“总根 → 多条路径父物体 → 各自控制点”的总根拖给 Object group，点 **Add one spline per child group**。每个含至少两个控制点的子组新增一条。现有组内可增删、排序、移动控制点。组的增删需在管理器中增删对应曲线。
-5. 无几何层时，选中管理器可看 Scene 辅助线。点 **Add geometry layer** 并指定材质。勾选 Sweep 扫掠矩形截面，或指定 Mesh 和 Count 生成等距实例。可叠加多层。生成结果由 URP 相机绘制，不在层级中创建大量子物体，也不生成碰撞体。
-6. **Save all as Curve Data…** 保存可继续编辑的曲线与几何层，更新同类型资产保留 GUID。场景 Transform 会在保存时转为相对管理器的控制点快照。网格与材质请使用持久资产。**Append from asset** 追加副本，后续编辑独立。旧 CurveAsset 按原世界坐标导入，缺少控制点时按采样点转成折线。
+## 从空场景搭建
 
-## 属性与取样
+1. 通过 **GameObject → Curve → Curve Manager** 新建曲线源。点 **Add Instance Manager**，需要连续表面时再点 **Add Mesh Manager**。同物体自动关联，跨物体在生成器的 Curve Source 中拖入源组件。
+2. 在两个生成器的 **Default profile** 分别指定 [TrackInstances](Demo/Profiles/TrackInstances.asset) 和 [TrackMesh](Demo/Profiles/TrackMesh.asset)，可直接手绘轨道。也可在 Project 中用 **Create → Mine → Curve** 创建配置，向 Instances 或 Sections 添加层并指定材质。实例层还要指定 Mesh。编辑共享资产会影响所有引用它的物体。
+3. 新笔画使用默认配置。用 **Spline overrides** 给特定曲线指定专用配置，清空覆盖后回到默认值。绑定使用曲线 ID，改名和重新排序保留对应关系。未配置生成器的路径仍能在选中曲线源时查看辅助线。
+4. 手绘平面 XYZ 与当前视图平行，XY、XZ、YZ 对齐物体局部平面，均经过源物体原点。视线要与平面相交。Point spacing 默认 0.15 世界单位，控制手绘采点密度。Alt 保留视角操作。
+5. **Add spline** 新建两点路径。退出手绘后在 **Edit spline** 选择路径，拖动黄色点或在 Knots 编辑。支持 CatmullRom、自动手柄 Bezier、Polyline。Loop 至少三个点。Dimension 可投影到局部平均深度平面。
+6. 指定 Control Parent 后，直系子物体按层级顺序提供控制点。要批量建立，将“总根 → 路径父物体 → 控制点”的总根拖给 Object group，点 **Add one spline per child group**。每个含至少两个控制点的子组新增一条。组内增删、排序、移动自动更新。
+7. **Save all as Curve Data…** 只保存已提交的曲线。**Append from asset** 追加独立副本，ID 冲突时给追加项分配新 ID。旧 CurveAsset 按原世界坐标导入，缺少控制点时按采样点转成折线。
 
-| 参数 | 默认值 | 作用 |
-|---|---|---|
-| Frame | Transport | 平行移动局部坐标轴并修正闭环朝向误差。Upright 使用管理器局部上方，适合道路和螺旋。 |
-| Tilt / Radius | 0° / 1 | 点间插值的滚转与尺寸倍率。物体控制点取局部 Z 角和 X 缩放绝对值。长距离整圈旋转使用 Twist。 |
-| Twist | 0° | 按弧长累计的附加滚转。带偏心截面的闭环需自行保证首尾截面匹配。 |
-| Alignment | Follow | Follow 沿切线和滚转，Level 仅保留水平航向，Fixed 使用管理器局部轴。 |
-| Offset / Rotation / Scale | 零 / 零 / 一 | 局部偏移、附加欧拉角和缩放。+Z 为前方，+Y 为上方，扫掠截面宽高用 X/Y。 |
-| Trim Start / End | 0 / 0 | 两端各裁去的长度比例，合计至少 1 则该层不绘制。 |
-| Count | 16 | 实例数限制在 1–65535。开放段包含首尾，单实例放在起点。完整闭环不重复终点。 |
+## 生成参数
 
-`CurveManager.Splines` 是编辑源，`Rebuild()` 重建 `Paths` 和绘制缓存。脚本改设置或层后主动调用，Inspector 和物体控制点更新自动处理。非零长度路径用 `Paths[i].Sample(t)` 获取局部 Position、Rotation 和 Radius，t 为 0 到 1 的弧长比例。先检查 Valid。分段数学复用 [CurveBake](../CurveGenerator/CurveBake.cs)，每段 24 步近似弧长。几何层共享同一路径。实例使用网格第一个子网格，材质开启 GPU Instancing 时分批绘制，其余逐个绘制。
+| 参数 | 用途 |
+|---|---|
+| Frame | Transport 平行移动局部坐标轴并修正闭环朝向误差。Upright 使用源物体局部上方，适合道路。 |
+| Tilt / Radius | 点间插值的滚转与尺寸倍率，默认 0° 和 1。物体控制点取局部 Z 角和 X 缩放绝对值。 |
+| Twist | 沿弧长累计的附加滚转。带偏心截面的闭环需保证首尾截面匹配。 |
+| Alignment | Follow 跟随切线与滚转，Level 保持水平航向，Fixed 使用源物体局部轴。 |
+| Offset / Rotation / Scale | 局部偏移、附加欧拉角和缩放。+Z 为前方，+Y 为上方。扫掠截面宽高用 X/Y。 |
+| Trim Start / End | 两端裁去的长度比例，合计至少 1 则跳过该层。 |
+| Distribution | Spacing 从裁剪后的起点按局部弧长间距放置。Count 按数量均分，开放路径在数量大于 1 时包含两端。Control Points 在保留的控制点放置。完整闭环均不重复终点。Count 和 Spacing 上限 65535 个。 |
 
-`CurveData` 存储可编辑输入。运行时可以通过 `manager.Append(data)` 复用。旧 [CurveGenerator](../CurveGenerator/CurveGenerator.md) 仅保留兼容接口。后续新增曲线类型应接入 CurveBake，新增截面形状可扩展 CurveSweep。
+## 示例和数据迁移
 
-## 验证
+- **01 Möbius** 的 Twist 为 180°，改为 0° 可比较普通闭环。金边与横向装饰分属连续表面和离散实例。
+- **02 Spiral stair** 使用 StairInstances 的 49 个水平扇形踏板。扶手等连续部分使用 StairMesh。
+- **03 Interchange** 的四组控制物体分别驱动四条道路。桥墩是独立布景。原先内嵌的层已迁移至 [Profiles](Demo/Profiles/)，[Interchange.asset](Demo/Interchange.asset) 只含曲线。若在空场景复用，按 Lower expressway、Overpass、South loop、North loop 分别覆盖 LowerRoadMesh、UpperRoadMesh、SouthRampMesh、NorthRampMesh，前两条的实例覆盖选 LaneMarkings。
+- **04 Live Draw** 保留一条已提交的手绘轨道。可以继续绘制独立笔画，或关闭任一输出单独查看钢轨与枕木。
 
-在项目根目录运行 `unityctl script execute -f Assets/Mine/Scripts/CurveManager/Validation~/CurveChecks.cs`，使用临时预览场景检查弧长、倾斜、半径、闭合、裁剪、竖直切线、零长度、物体驱动、快照和旧资产导入。示例场景另以主相机在 Play 模式检查。
+## 更新与验证
+
+脚本修改 Splines 后调用 Rebuild()。非零长度路径用 Sample(t) 或 SampleByDistance(d) 读取局部 Position、Rotation、Tangent、Normal、Radius、Tilt、Curvature、Distance 和 Factor。修改配置资产的层后调用 Invalidate()。改变绑定可用 Bind(source, profile) 和 SetOverride(id, profile)。默认下一次更新消费变更，同步查询前可显式调用输出的 Refresh()。
+
+曲线源复用 [CurveBake](../CurveGenerator/CurveBake.cs)。临时笔画每段 6 步，提交后每段 24 步。拖动期间重新采样当前笔画，最终位置可能轻微调整。改倾斜和半径复用弧长表，未变曲线复用路径对象。生成器按更新合并变化，模型或材质替换复用矩阵，移动源物体仅更新世界变换。实例绘制第一个子网格，材质启用 GPU Instancing 时分批绘制，其余逐个绘制。未生成碰撞体。
+
+在项目根目录执行 `unityctl script execute -f Assets/Mine/Scripts/CurveManager/Validation~/CurveChecks.cs`。检查三种分布、属性、闭环、快照、预览取消、单条路径更新和多个输出的独立生命周期。

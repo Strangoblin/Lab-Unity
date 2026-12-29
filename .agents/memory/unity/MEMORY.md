@@ -18,7 +18,7 @@
 
 | 日期 | 任务与证据 |
 |---|---|
-| 2026-12-30 | [CurveManager 手绘、多曲线、实例属性与三个场景示例](2026-12-30-curve-manager.md) |
+| 2026-12-30 | [CurveManager 实时手绘、实例与扫掠分离、四组场景原型](2026-12-30-curve-manager.md) |
 | 2026-12-29 | [SSC 局部高度、固定峰位、侵蚀与四点遮光](2026-12-29-ssc-local-height.md) |
 | 2026-12-28 | [Mist 单层输运与清雾回填](2026-12-28-mist-single.md) · [地表与障碍的 LightMode 选择](2026-12-28-mist-height-passes.md) |
 | 2026-12-27 | [体积库与效果边界](2026-12-27-volume-geometry.md) · [双层纹理面板](2026-12-27-volume-controls.md) · [共享密度与步进](2026-12-27-volume-common.md) · [Mist 体积渲染对齐](2026-12-27-mist-volume.md) · [定向推雾实验](2026-12-27-mist-push.md) · [参数面板与全局层](2026-12-27-mist-panel.md) · [单层障碍](2026-12-27-mist-obstacle.md) · [运动捕获与占用](2026-12-27-mist-interaction.md) · [平面流场](2026-12-27-mist-flow.md) · [目标散度](2026-12-27-mist-divergence.md) · [排雾尾迹实验](2026-12-27-mist-clearing.md) · [动态与自适应抖动](2026-12-27-mist-adaptive.md) |
