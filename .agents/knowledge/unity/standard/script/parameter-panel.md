@@ -4,6 +4,12 @@
 > 代码骨架：[templates/standard/script/parameter-panel.cs](../../../../skills/agent-workflow/templates/standard/script/parameter-panel.cs)
 > 来源：2026-09-20 PCSS 参数整理 → [memory](../../../../memory/unity/2026-09-20-parameter-layering.md)
 
+## 端点与有效域
+
+可控效果参数在进入计算链时统一约束。先区分合法关闭值与数学奇点。例如强度 0 表示关闭时应保留旁路，不能为了避开除零而把关闭值抬成正数。对距离分母、重合的 smoothstep 边缘和零尺寸，分别定义退化结果或有效范围。检查 Inspector、脚本赋值和旧序列化数据是否走相同入口。
+
+覆盖端点、端点附近和默认值。入口约束不替代共享数学函数的必要防护，也不替代运行时相机与资源有效性检查。
+
 ## 判据 — 两个正交问题
 
 「这个参数属于技术还是美术」是伪二分。决定暴露形式的是另外两个问题：

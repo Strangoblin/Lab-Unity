@@ -80,7 +80,7 @@ paths:
 |------|---------|------|
 | 渲染无效果 | Shader 未绑定 / RenderGraph 纹理未连接 | 检查 Material.SetShader / builder.UseTexture |
 | `_BlitTexture` 采样全黑 | 忘记 include Blit.hlsl | 检查 `#include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"` |
-| Metal 编译失败 | 缺少 `#pragma target 2.0` | 加在 HLSLPROGRAM 内第一行 |
+| Metal 编译失败 | Pass 目标级别与使用的特性不匹配 | 查目标平台日志，按特性核对 `#pragma target` 与变体 |
 | GPU crash | frag 中大量 `clip()` | Metal 上避免，用 alpha 替代 |
 | GetShaderMessages 返回上次编译缓存 | 写入后编辑器尚未重编译 | 等自动导入完成后查询，或先 AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate) 再查——否则旧编译错误会被误判为"干净"（2026-09-01 StarryNight 实坑） |
 | 面片旋转/缩放后被剪切或拉长 | UV 空间各向异性，R/S 放错空间 | 见「UV 各向异性陷阱」；改用 `TRS2D_InverseTransformUV` 或把 R/S 移入 `u * aspect` 等比空间 |
