@@ -172,6 +172,11 @@ Shader "Render/Glitter"
 
         #if defined(_ADDITIONAL_LIGHTS)
             #if USE_CLUSTER_LIGHT_LOOP
+                // URP 的 LIGHT_LOOP_BEGIN 通过 inputData 定位当前像素所属的光照簇。
+                InputData inputData = (InputData)0;
+                inputData.positionWS = input.positionWS;
+                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
+
                 UNITY_LOOP for (uint lightIndex = 0;
                     lightIndex < min(URP_FP_DIRECTIONAL_LIGHTS_COUNT, MAX_VISIBLE_LIGHTS);
                     ++lightIndex)
