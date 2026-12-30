@@ -11,10 +11,10 @@ using System.Linq;
 namespace Mine.Rendering
 {
     /// <summary>Applies a render pipeline, camera renderer, and Lighting Settings to a scene.</summary>
-    public sealed class RendererSetter : EditorWindow
+    public sealed class RendererManager : EditorWindow
     {
-        private const string Menu = "Tools/Renderer Setter";
-        private const string DefaultSettingsPath = "Assets/Mine/Scripts/RendererSetter/RendererSettings.asset";
+        private const string Menu = "Tools/Manager/Renderer Profile...";
+        private const string DefaultSettingsPath = "Assets/Mine/Scripts/RendererManager/RendererSettings.asset";
         private const string QualitySettingsPath = "ProjectSettings/QualitySettings.asset";
 
         [SerializeField] private SceneAsset _sceneAsset;
@@ -32,16 +32,16 @@ namespace Mine.Rendering
         [MenuItem(Menu)]
         internal static void ShowWindow()
         {
-            var window = GetWindow<RendererSetter>("Renderer Setter");
+            var window = GetWindow<RendererManager>("Renderer Profile");
             if (!window._sceneAsset)
                 window._sceneAsset = AssetDatabase.LoadAssetAtPath<SceneAsset>(SceneManager.GetActiveScene().path);
             window.minSize = new Vector2(420f, 210f);
         }
 
-        internal static void Edit(RendererSetterSettings settings)
+        internal static void Edit(RendererManagerSettings settings)
         {
             ShowWindow();
-            var window = GetWindow<RendererSetter>();
+            var window = GetWindow<RendererManager>();
             window._settingsPath = AssetDatabase.GetAssetPath(settings);
             window.RunAction(window.LoadSettings);
         }
@@ -49,7 +49,7 @@ namespace Mine.Rendering
         private void OnGUI()
         {
             _scrollPosition = EditorGUILayout.BeginScrollView(_scrollPosition);
-            EditorGUILayout.LabelField("Renderer Setter", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Renderer Profile", EditorStyles.boldLabel);
             EditorGUILayout.Space(4f);
 
             using (new EditorGUILayout.VerticalScope("box"))
@@ -130,8 +130,8 @@ namespace Mine.Rendering
         private string LoadSettings()
         {
             string path = GetSettingsPath();
-            if (AssetDatabase.LoadMainAssetAtPath(path) is not RendererSetterSettings settings)
-                throw new InvalidOperationException($"未在此路径找到 Renderer Setter 配置：{path}");
+            if (AssetDatabase.LoadMainAssetAtPath(path) is not RendererManagerSettings settings)
+                throw new InvalidOperationException($"未在此路径找到 Renderer Manager 配置：{path}");
 
             _sceneAsset = settings.Scene;
             _renderer = settings.Renderer;
@@ -144,7 +144,7 @@ namespace Mine.Rendering
         {
             string path = GetSettingsPath();
             UnityEngine.Object existing = AssetDatabase.LoadMainAssetAtPath(path);
-            var settings = existing as RendererSetterSettings;
+            var settings = existing as RendererManagerSettings;
             if (settings)
             {
                 if (!AssetDatabase.IsOpenForEdit(settings))
@@ -162,11 +162,11 @@ namespace Mine.Rendering
             return $"已保存配置：{path}";
         }
 
-        private RendererSetterSettings SaveSettingsAsset(RendererSetterSettings settings, string path)
+        private RendererManagerSettings SaveSettingsAsset(RendererManagerSettings settings, string path)
         {
             if (settings)
             {
-                Undo.RecordObject(settings, "Save Renderer Setter Settings");
+                Undo.RecordObject(settings, "Save Renderer Manager Settings");
                 settings.Set(_sceneAsset, _renderer, _pipeline, _lighting);
                 EditorUtility.SetDirty(settings);
                 AssetDatabase.SaveAssetIfDirty(settings);
@@ -174,7 +174,7 @@ namespace Mine.Rendering
             }
 
             EnsureSettingsFolder(Path.GetDirectoryName(path));
-            settings = CreateInstance<RendererSetterSettings>();
+            settings = CreateInstance<RendererManagerSettings>();
             settings.Set(_sceneAsset, _renderer, _pipeline, _lighting);
             try
             {
@@ -254,7 +254,7 @@ namespace Mine.Rendering
 
                 if (hadUnsavedChanges && changed)
                     status += "\n场景已有未保存编辑，本次设置已应用，随场景一起保存。";
-                Debug.Log($"Renderer Setter: {status}", sceneAsset);
+                Debug.Log($"Renderer Manager: {status}", sceneAsset);
                 return status;
             }
             finally
@@ -271,7 +271,7 @@ namespace Mine.Rendering
             }
         }
 
-        internal static string ApplyActive(RendererSetterSettings settings)
+        internal static string ApplyActive(RendererManagerSettings settings)
         {
             var scene = SceneManager.GetActiveScene();
             if (EditorApplication.isPlayingOrWillChangePlaymode || !scene.IsValid() || !scene.isLoaded ||

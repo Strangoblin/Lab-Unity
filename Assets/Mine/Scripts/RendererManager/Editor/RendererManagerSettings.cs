@@ -4,8 +4,9 @@ using UnityEditor;
 
 namespace Mine.Rendering
 {
-    /// <summary>Stores the four asset references used by Renderer Setter.</summary>
-    internal sealed class RendererSetterSettings : ScriptableObject
+    /// <summary>Stores the four asset references used by Renderer Manager.</summary>
+    [UnityEngine.Scripting.APIUpdating.MovedFrom(true, sourceNamespace: "Mine.Rendering", sourceClassName: "RendererSetterSettings")]
+    internal sealed class RendererManagerSettings : ScriptableObject
     {
         [SerializeField] private SceneAsset _scene;
         [SerializeField] private ScriptableRendererData _renderer;

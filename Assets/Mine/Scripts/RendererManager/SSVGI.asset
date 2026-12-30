@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 87c8c6b7eb0b4f309280a94168b99fee, type: 3}
   m_Name: SSVGI
-  m_EditorClassIdentifier: Assembly-CSharp-Editor::Mine.Rendering.RendererSetterSettings
+  m_EditorClassIdentifier: Assembly-CSharp-Editor::Mine.Rendering.RendererManagerSettings
   _scene: {fileID: 102900000, guid: 2ae9340cc999547f797888b1cbdb93d1, type: 3}
   _renderer: {fileID: 11400000, guid: b3647c26078ea429789bd3d0a8ee24cc, type: 2}
   _pipeline: {fileID: 11400000, guid: f678bc5dd0d9641dab33e001cfededa3, type: 2}

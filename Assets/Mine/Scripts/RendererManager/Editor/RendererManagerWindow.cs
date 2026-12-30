@@ -9,10 +9,10 @@ using System.Linq;
 
 namespace Mine.Rendering
 {
-    /// <summary>Browse saved Renderer Setter configurations and apply them to the active scene.</summary>
+    /// <summary>Browse saved Renderer Manager configurations and apply them to the active scene.</summary>
     internal sealed class RendererManagerWindow : EditorWindow
     {
-        private RendererSetterSettings[] _profiles;
+        private RendererManagerSettings[] _profiles;
         private Vector2 _scroll;
         private string _search = "";
         private string _status;
@@ -35,9 +35,9 @@ namespace Mine.Rendering
 
         private void Refresh()
         {
-            _profiles = AssetDatabase.FindAssets("t:RendererSetterSettings", new[] { "Assets" })
+            _profiles = AssetDatabase.FindAssets("t:RendererManagerSettings", new[] { "Assets" })
                 .Select(AssetDatabase.GUIDToAssetPath).OrderBy(path => path)
-                .Select(AssetDatabase.LoadAssetAtPath<RendererSetterSettings>).Where(profile => profile).ToArray();
+                .Select(AssetDatabase.LoadAssetAtPath<RendererManagerSettings>).Where(profile => profile).ToArray();
             Repaint();
         }
 
@@ -48,7 +48,7 @@ namespace Mine.Rendering
                 GUILayout.Label($"Configurations  {_profiles.Length}", EditorStyles.boldLabel);
                 _search = EditorGUILayout.TextField(_search, EditorStyles.toolbarSearchField);
                 if (GUILayout.Button("Refresh", EditorStyles.toolbarButton)) Refresh();
-                if (GUILayout.Button("Renderer Setter…", EditorStyles.toolbarButton)) RendererSetter.ShowWindow();
+                if (GUILayout.Button("Edit Profile…", EditorStyles.toolbarButton)) RendererManager.ShowWindow();
             }
 
             Scene scene = SceneManager.GetActiveScene();
@@ -58,7 +58,7 @@ namespace Mine.Rendering
             Camera camera = null;
             if (canApply)
             {
-                try { camera = RendererSetter.FindTargetCamera(scene); }
+                try { camera = RendererManager.FindTargetCamera(scene); }
                 catch (InvalidOperationException ex)
                 {
                     EditorGUILayout.HelpBox(ex.Message, MessageType.Warning);
@@ -96,14 +96,14 @@ namespace Mine.Rendering
                     string badge = !valid ? "   ·   Incomplete" : active ? "   ·   Active" : "";
                     if (GUILayout.Button(new GUIContent(profile.name + badge, path), EditorStyles.boldLabel))
                         EditorGUIUtility.PingObject(profile);
-                    if (GUILayout.Button("Edit…", GUILayout.Width(60))) RendererSetter.Edit(profile);
+                    if (GUILayout.Button("Edit…", GUILayout.Width(60))) RendererManager.Edit(profile);
                     using (new EditorGUI.DisabledScope(!valid || !canApply))
                         if (GUILayout.Button("Apply to Active", GUILayout.Width(120))) Apply(profile);
                 }
                 EditorGUILayout.LabelField(summary, EditorStyles.wordWrappedLabel);
                 EditorGUILayout.LabelField($"Saved scene   {NameOf(profile.Scene)}    /    {path}", EditorStyles.wordWrappedMiniLabel);
             }
-            if (shown == 0) EditorGUILayout.HelpBox("No matching configurations. Save one in Renderer Setter.", MessageType.Info);
+            if (shown == 0) EditorGUILayout.HelpBox("No matching configurations. Save one in Edit Profile.", MessageType.Info);
         }
 
         private static string NameOf(UnityEngine.Object asset) => asset ? asset.name : "—";
@@ -126,11 +126,11 @@ namespace Mine.Rendering
             return (uint)index < list.Length ? list[index] : null;
         }
 
-        private void Apply(RendererSetterSettings profile)
+        private void Apply(RendererManagerSettings profile)
         {
             try
             {
-                _status = RendererSetter.ApplyActive(profile);
+                _status = RendererManager.ApplyActive(profile);
                 _messageType = MessageType.Info;
             }
             catch (Exception ex)

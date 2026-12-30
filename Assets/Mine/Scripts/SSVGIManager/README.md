@@ -1,6 +1,6 @@
 # VGI · SSGI 表面点漫反射
 
-用 [SSVGI 场景](Demo/SSVGI.unity) 观察物体空间 GI 点如何接收屏幕漫反射信号，以及片元如何重建光照。通过 RendererSetter 的 SSVGI 配置选择 [Pipeline](Demo/SSVGI_Pipeline.asset)、[Renderer](Demo/SSVGI_Renderer.asset) 和 [Lighting](Demo/SSVGI_Lighting.lighting)。
+用 [SSVGI 场景](Demo/SSVGI.unity) 观察物体空间 GI 点如何接收屏幕漫反射信号，以及片元如何重建光照。打开 **Tools → Manager → Renderer Manager**，在 [SSVGI 配置](../RendererManager/SSVGI.asset) 上点击 **Apply to Active**，将 [Pipeline](Demo/SSVGI_Pipeline.asset)、[Renderer](Demo/SSVGI_Renderer.asset) 和 [Lighting](Demo/SSVGI_Lighting.lighting) 应用到当前场景。应用会切换项目 Quality，必要时保存新增的 Quality 档或管线 Renderer，不自动保存场景。**Edit…** 打开配置编辑器，其中 **Set** 仍针对配置所指场景，原先无未保存编辑时会自动保存。
 
 房间、两块发光面板和四块测试面都接收 GI。相机从左至右看到平面 A、带 20 cm 狭缝的折面、波面、平面 B。两个平面尺寸相同、三角划分不同。测试面分别有 64、136、104、64 个独立 GI 点。墙和灯板复用资产，每个实例维护自己的历史。
 
