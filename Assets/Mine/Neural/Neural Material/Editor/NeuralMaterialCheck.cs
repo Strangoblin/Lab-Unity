@@ -88,10 +88,33 @@ namespace Lab.Neural
         // ════════════════════════════════════════════════════════════
         internal static void CaptureSphere(Material material, string folder, bool layered, bool measure = true)
         {
+            WithSphere(material, (camera, sphere, light, target, pixels) =>
+            {
+                material.SetFloat("_Sweep", 0);
+                material.SetFloat("_Pigment", 0.7f);
+                material.SetFloat("_OpticalDepth", 1);
+                using var stream = File.Create(Path.Combine(folder, "sphere.bin"));
+                for (int mode = 0; mode < (layered ? 3 : 2); mode++)
+                {
+                    SelectMode(material, mode, layered);
+                    camera.Render();
+                    RenderTexture.active = target;
+                    pixels.ReadPixels(new Rect(0, 0, Width, Width), 0, 0, false);
+                    var data = pixels.GetRawTextureData();
+                    stream.Write(data, 0, data.Length);
+                }
+                camera.targetTexture = null;
+                if (layered && measure) LayeredCheck.Measure(camera, material, folder);
+            });
+        }
+
+        internal static void WithSphere(Material material,
+            Action<Camera, GameObject, Light, RenderTexture, Texture2D> capture, int size = Width)
+        {
             var scene = EditorSceneManager.NewPreviewScene();
-            var target = RenderTexture.GetTemporary(Width, Width, 24, RenderTextureFormat.ARGBFloat,
+            var target = RenderTexture.GetTemporary(size, size, 24, RenderTextureFormat.ARGBFloat,
                 RenderTextureReadWrite.Linear);
-            var pixels = new Texture2D(Width, Width, TextureFormat.RGBAFloat, false, true);
+            var pixels = new Texture2D(size, size, TextureFormat.RGBAFloat, false, true);
             var previous = RenderTexture.active;
             try
             {
@@ -120,21 +143,8 @@ namespace Lab.Neural
                 light.type = LightType.Directional;
                 light.shadows = LightShadows.None;
                 light.transform.rotation = Quaternion.Euler(25, 70, 0);
-                material.SetFloat("_Sweep", 0);
-                material.SetFloat("_Pigment", 0.7f);
-                material.SetFloat("_OpticalDepth", 1);
-                using var stream = File.Create(Path.Combine(folder, "sphere.bin"));
-                for (int mode = 0; mode < (layered ? 3 : 2); mode++)
-                {
-                    SelectMode(material, mode, layered);
-                    camera.Render();
-                    RenderTexture.active = target;
-                    pixels.ReadPixels(new Rect(0, 0, Width, Width), 0, 0, false);
-                    var data = pixels.GetRawTextureData();
-                    stream.Write(data, 0, data.Length);
-                }
+                capture(camera, sphere, light, target, pixels);
                 camera.targetTexture = null;
-                if (layered && measure) LayeredCheck.Measure(camera, material, folder);
             }
             finally
             {
