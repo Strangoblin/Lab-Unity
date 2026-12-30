@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: ThinLayerL1
+  m_Shader: {fileID: 4800000, guid: 88941593a044ffa45997d9bfd360e37a, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:
+  - _MODE_NEURAL
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties:
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _Transport:
+        m_Texture: {fileID: 2800000, guid: 0402853eea1c0a24aa56940ab0a304c7, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Azimuth: 1
+    - _Mode: 1
+    - _OpticalDepth: 1
+    - _Pigment: 0.7
+    - _Sweep: 0
+    - _ViewCos: 0.75
+    m_Colors: []
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

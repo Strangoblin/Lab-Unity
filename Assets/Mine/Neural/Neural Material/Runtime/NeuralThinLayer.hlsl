@@ -3,24 +3,11 @@
 
 #include "L0Weights.hlsl"
 
-// ════════════════════════════════════════════════════════════
-//  Unit light response, including the projected area of the thin sheet.
-// ════════════════════════════════════════════════════════════
-struct NeuralMaterialInput
-{
-    float NdotL;
-    float NdotV;
-    float LdotV;
-    float opticalDepth;
-    float pigment;
-};
+#include "ThinInputs.hlsl"
 
 float3 NeuralMaterial_Evaluate(NeuralMaterialInput s)
 {
-    float mu = s.NdotL;
-    float4 x = float4(0.5 * (mu + sign(mu)), 2.0 * s.NdotV - 1.0,
-                      s.LdotV, s.opticalDepth - 1.0);
-    return abs(mu) * L0Network(x, 2.0 * s.pigment - 1.0);
+    return abs(s.NdotL) * L0Network(ThinEncode(s), 2.0 * s.pigment - 1.0);
 }
 
 // ════════════════════════════════════════════════════════════
