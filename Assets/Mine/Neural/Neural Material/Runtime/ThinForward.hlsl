@@ -8,7 +8,19 @@ CBUFFER_START(UnityPerMaterial)
     float _ErrorGain;
     #endif
     float _Sweep;
+    #ifdef NEURAL_VARIABLE_SHEET
+    float _FrontSkin;
+    float _BackSkin;
+    float _Absorption;
+    float _Scattering;
+    float _Anisotropy;
+    float _Roughness;
+    float _Ior;
+    float _Reverse;
+    float _BodyOnly;
+    #else
     float _ViewCos;
+    #endif
     float _Azimuth;
 CBUFFER_END
 
@@ -53,10 +65,15 @@ NeuralMaterialInput ThinInputs(ThinVaryings input, out float3 lightColor)
     if (_Sweep > 0.5)
     {
         s.NdotL = 2.0 * input.uv.x - 1.0;
+        #ifdef NEURAL_VARIABLE_SHEET
+        s.NdotV = input.uv.y;
+        s.opticalDepth = _OpticalDepth;
+        #else
         s.NdotV = _ViewCos;
+        s.opticalDepth = 2.0 * input.uv.y;
+        #endif
         s.LdotV = s.NdotL * s.NdotV
                 + sqrt(saturate((1.0 - s.NdotL*s.NdotL) * (1.0 - s.NdotV*s.NdotV))) * cos(_Azimuth);
-        s.opticalDepth = 2.0 * input.uv.y;
     }
     else
     {
