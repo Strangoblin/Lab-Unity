@@ -15,17 +15,22 @@ namespace Lab.Neural
         const string Runtime = Root + "/Runtime/";
 
         [MenuItem("Tools/Neural Material/Bake L1 transport LUT")]
-        public static void Bake()
+        public static void Bake() => BakeTransport("L1", "LayerFlux", "LayeredSheet", "transport.rgba16",
+            8, 12, TextureFormat.RGBAHalf);
+
+        internal static void BakeTransport(string level, string name, string shaderName, string source,
+            int width, int height, TextureFormat format)
         {
-            const string path = Runtime + "LayerFlux.asset";
-            var raw = File.ReadAllBytes(Root + "/Offline~/results/L1/transport.rgba16");
-            if (raw.Length != 768) throw new InvalidDataException("Expected 8x12 RGBAHalf");
+            string path = Runtime + name + ".asset";
+            var raw = File.ReadAllBytes($"{Root}/Offline~/results/{level}/{source}");
+            int stride = format == TextureFormat.RGBAHalf ? 8 : 4;
+            if (raw.Length != width * height * stride) throw new InvalidDataException("Unexpected LUT size");
             var atlas = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
             bool create = !atlas;
-            if (create) atlas = new Texture2D(8, 12, TextureFormat.RGBAHalf, false, true);
-            else if (atlas.width != 8 || atlas.height != 12)
-                atlas.Reinitialize(8, 12, TextureFormat.RGBAHalf, false);
-            atlas.name = "LayerFlux";
+            if (create) atlas = new Texture2D(width, height, format, false, true);
+            else if (atlas.width != width || atlas.height != height || atlas.format != format)
+                atlas.Reinitialize(width, height, format, false);
+            atlas.name = name;
             atlas.filterMode = FilterMode.Bilinear;
             atlas.wrapMode = TextureWrapMode.Clamp;
             atlas.LoadRawTextureData(raw);
@@ -34,10 +39,10 @@ namespace Lab.Neural
             EditorUtility.SetDirty(atlas);
             AssetDatabase.SaveAssetIfDirty(atlas);
 
-            const string materialPath = Runtime + "ThinLayerL1.mat";
+            string materialPath = Runtime + "ThinLayer" + level + ".mat";
             if (!AssetDatabase.LoadAssetAtPath<Material>(materialPath))
             {
-                var shader = AssetDatabase.LoadAssetAtPath<Shader>(Runtime + "LayeredSheet.shader");
+                var shader = AssetDatabase.LoadAssetAtPath<Shader>(Runtime + shaderName + ".shader");
                 var sample = new Material(shader);
                 sample.SetTexture("_Transport", atlas);
                 NeuralMaterialCheck.SelectMode(sample, 1);

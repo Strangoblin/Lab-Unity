@@ -13,15 +13,15 @@ from l0 import OUT, WEIGHTS, directions, metrics, predict, reference, samples, w
 SLICES = [(0.75, 1, 0.7), (0.1, 3, 1), (1, 0, 0)]
 
 
-def load_network(path=WEIGHTS):
+def load_network(path=WEIGHTS, outputs=3):
     # Each group in L0Weights starts with its bias followed by one vector per input.
     values = re.findall(r"-?\d\.\d+e[+-]\d+", path.read_text(encoding="utf-8"))
     flat = torch.tensor(list(map(float, values)))
-    if len(flat) != 419 or not torch.equal(flat.half().float(), flat):
-        raise ValueError("Expected 419 half-precision constants")
-    net = nn.Sequential(nn.Linear(5, 16), nn.ReLU(), nn.Linear(16, 16), nn.ReLU(), nn.Linear(16, 3))
+    net = nn.Sequential(nn.Linear(5, 16), nn.ReLU(), nn.Linear(16, 16), nn.ReLU(), nn.Linear(16, outputs))
+    if len(flat) != sum(p.numel() for p in net.parameters()) or not torch.equal(flat.half().float(), flat):
+        raise ValueError("Unexpected weight count or precision")
     for layer in net[::2]:
-        width = min(4, layer.out_features)
+        width = 3 if layer is net[-1] else 4
         size = (layer.in_features+1)*layer.out_features
         rows = flat[:size].view(-1, layer.in_features+1, width).transpose(1, 2).reshape(layer.out_features, -1)
         layer.bias.copy_(rows[:, 0])
@@ -39,7 +39,8 @@ def sweep_inputs():
 def verify(net):
     folder = OUT / "gpu"
     binary = folder / "sweep.bin"
-    sources = [*WEIGHTS.parent.glob("*.hlsl"), *WEIGHTS.parent.glob("*.shader")]
+    sources = [WEIGHTS, *(WEIGHTS.parent / name for name in (
+        "ThinInputs.hlsl", "ThinForward.hlsl", "NeuralThinLayer.hlsl", "NeuralThinLayer.shader"))]
     if binary.stat().st_mtime < max(p.stat().st_mtime for p in sources):
         raise RuntimeError("Refresh Unity readbacks after exporting weights")
     gpu = torch.from_numpy(np.fromfile(binary, "<f4").reshape(3, 2, 128, 256, 4))

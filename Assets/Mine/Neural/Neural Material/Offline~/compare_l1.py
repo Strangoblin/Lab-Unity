@@ -14,7 +14,7 @@ NAMES = ("reference", "network", "lut")
 def readback(name, shape):
     path = GPU / (name + ".bin")
     sources = [WEIGHTS, *(WEIGHTS.parent / f for f in (
-        "ThinInputs.hlsl", "ThinForward.hlsl", "LayeredTransport.hlsl", "LayeredSheet.shader"))]
+        "ThinInputs.hlsl", "ThinForward.hlsl", "TwoFlux.hlsl", "LayeredTransport.hlsl", "LayeredSheet.shader"))]
     if path.stat().st_mtime < max(p.stat().st_mtime for p in sources):
         raise ValueError("Refresh L1 readbacks after editing the material")
     pixels = torch.from_numpy(np.fromfile(path, "<f4").reshape(*shape, 4))

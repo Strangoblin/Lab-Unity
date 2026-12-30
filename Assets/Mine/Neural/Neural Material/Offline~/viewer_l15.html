@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neural Material · L1.5 材质实验台</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--green:#a1ebbd;--text:#e8eeec;--dim:#a3b5b8;--edge:#293639}
+body{margin:0 auto;padding:26px 3vw 50px;max-width:1560px;background:#0b1114;color:var(--text);font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+header,.row,.toolbar,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.row,.toolbar{justify-content:space-between}small{font:600 12px monospace;letter-spacing:2.5px;color:var(--green)}
+h1{font-size:clamp(22px,2.4vw,34px);margin:2px 0 8px;letter-spacing:.03em}
+p{margin:7px 0;color:var(--dim)}a,b,output{color:var(--green)}button,input{font:inherit;cursor:pointer;accent-color:var(--green)}
+button{border:1px solid var(--edge);border-radius:7px;background:#162025;padding:7px 13px;color:var(--text)}
+button:hover{border-color:var(--green)}button[aria-pressed=true]{background:var(--green);color:#0b281d;border-color:transparent}
+.toolbar{padding:14px 0;border-top:1px solid var(--edge)}nav{gap:6px}
+label{cursor:pointer}label:has(input:disabled){opacity:.45}input[type=checkbox]{vertical-align:middle}
+.gallery,.controls,.proof{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+figure{margin:0;border:1px solid var(--edge);border-radius:14px;overflow:hidden;background:#141d22}
+canvas{display:block;width:100%;background:radial-gradient(ellipse at 50% 39%,#263539,#10191d 80%)}
+figcaption{padding:10px 15px;border-top:1px solid var(--edge)}figcaption span{color:var(--dim);font-size:13px}
+.controls{margin:16px 0 10px}
+fieldset{padding:9px 18px 12px;background:#10191c;border:1px solid var(--edge);border-radius:10px;min-width:0}
+legend{padding:0 8px;font-weight:600;color:var(--green)}
+.control{display:block;margin:4px 0 9px}
+input[type=range]{margin:3px 0 0;width:100%;height:14px;display:block}
+#angle{width:clamp(110px,15vw,240px);margin:0}
+details{margin-top:15px;border-top:1px solid var(--edge);padding-top:13px}summary{cursor:pointer;color:var(--green)}
+.proof{margin:14px 0;align-items:center;grid-template-columns:1fr 1fr}
+.proof img{width:33.33%;display:inline-block}table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px solid var(--edge);text-align:right}td:first-child,th:first-child{text-align:left}
+@media(max-width:850px){.controls,.proof{grid-template-columns:1fr}.gallery{gap:5px}figcaption{padding:6px;font-size:12px}figcaption span{font-size:11px}body{padding:14px 2vw}}
+</style>
+<header><div><small>NEURAL MATERIAL　 /　 L1.5</small><h1>分层材质实验台</h1></div>
+<nav><button id="thin">薄叶逆光</button><button id="wax">蜡质表皮</button><button id="frost">乳白散射</button><button id="reset">恢复默认</button></nav></header>
+<div class="toolbar"><nav><button id="sphere">球体</button><button id="leaf">叶片</button><button id="plane">角度扫描</button></nav>
+<label class="row" id="light">光源角 <input id="angle" type="range" min="0" max="180" value="56"><output id="degree">56°</output></label>
+<nav><label><input type="checkbox" id="reverse"> 翻面</label>
+<label><input type="checkbox" id="body"> 隐藏高光</label>
+<label><input type="checkbox" id="error"> 误差 ×20</label></nav></div>
+<div class="gallery">
+<figure><canvas></canvas><figcaption class="row">解析参考 <span>双通量 · GGX</span></figcaption></figure>
+<figure><canvas></canvas><figcaption class="row">神经网络 <b id="nn"></b></figcaption></figure>
+<figure><canvas></canvas><figcaption class="row">LUT <b id="lut"></b></figcaption></figure>
+</div>
+<p id="hint"></p>
+<div class="controls"><fieldset><legend>分层结构</legend></fieldset><fieldset><legend>介质输运</legend></fieldset><fieldset><legend>表面与色素</legend></fieldset></div>
+<p>上方为浏览器实时计算。误差为当前画面的线性 RGB NRMSE，图像经过色调映射。勾选误差后，第二、三列显示逐通道绝对差 ×20。隐藏高光可单独评估介质。</p>
+<details><summary>查看 Unity 实测与独立样本 · {{device}}</summary><div class="proof"><div>{{pictures}}<p>固定球体读回，依次为解析、网络、查表。独立于上方滑杆。</p></div>
+<table><thead><tr><th>测试</th><th>网络</th><th>LUT</th></tr></thead><tbody>{{rows}}</tbody></table></div>
+<p>网络由 5 个光学输入预测 6 个反射与透射分量。LUT 对叶肉层按 RGB 分别采样，表皮与层间叠加使用解析计算。两种方法共用折射光程与高光。</p>
+<a href="gpu.json">GPU 核对</a>　<a href="fit.json">离线拟合</a>　<a href="../L1/compare.html">L1 基线</a></details>
+<script>
+const model={{model}};
+{{evaluator}}
+const shade=createSheet(model);
+const $=id=>document.getElementById(id);
+const fields=[...document.querySelectorAll('fieldset')], sliders=[];
+for (const i of [0,2,3,4,5,6,1,7,8]) {
+  const [key,title,min,max,value]=model.params[i];
+  const label=document.createElement('label');
+  label.className='control';
+  label.innerHTML='<span class="row">'+title+'<output></output></span><input type="range" step="0.01">';
+  fields[[0,2,0,0,1,1,1,2,2][i]].append(label);
+  const input=label.querySelector('input');
+  Object.assign(input,{min,max,value});
+  input.id=key;
+  sliders[i]=input;
+}
+const contexts=[...document.querySelectorAll('canvas')].map(c=>c.getContext('2d'));
+let shape='sphere', queued=false, finalTimer, quality=304;
+const sat=x=>Math.min(1,Math.max(0,x));
+function display(x) {
+  return 255*(x<0.0031308 ? 12.92*x : 1.055*Math.pow(x,1/2.4)-0.055);
+}
+function draw() {
+  queued=false;
+  const w=quality,h=Math.round(w*0.72), images=contexts.map(c=>c.createImageData(w,h));
+  const controls=sliders.map(el=>+el.value);
+  const reverse=$('reverse').checked, body=$('body').checked, error=$('error').checked;
+  const angle=+$('angle').value*Math.PI/180, lx=-0.8*Math.sin(angle), ly=0.6*Math.sin(angle), lz=Math.cos(angle);
+  let sum=0, dn=0, dl=0;
+  for (let j=0;j<h;j++) for (let i=0;i<w;i++) {
+    let x=(2*i+1)/w-1,y=1-(2*j+1)/h;
+    let mu,v,lv=lz,depth=controls[0],p=controls[1];
+    if (shape==='plane') {
+      mu=x; v=(y+1)/2;
+      lv=mu*v+Math.sqrt((1-mu*mu)*(1-v*v))*Math.cos(2.6);
+    } else {
+      let nx,ny;
+      if (shape==='sphere') {
+        nx=x*w/h*1.1; ny=y*1.1;
+        const r2=nx*nx+ny*ny;
+        if (r2>1) continue;
+        v=Math.sqrt(1-r2);
+      } else {
+        const u=0.98*x-0.2*y, t=y+0.34*x-0.1*(1-u*u);
+        const width=0.68*Math.pow(Math.max(0,1-(u/0.92)**2),0.84)*(1-0.24*u);
+        if (Math.abs(t)>=width) continue;
+        const side=Math.abs(t)/width, rib=Math.exp(-4000*t*t);
+        const k=(u-0.58*Math.abs(t)-0.25*t*t)*5.2;
+        const vein=Math.exp(-180*(k-Math.round(k))**2);
+        const detail=Math.sin(150*u-60*Math.abs(t))*Math.cos(95*t+30*u);
+        depth=Math.min(1.8,Math.max(0.05,depth*(1.08-0.55*side+0.12*u+0.85*rib+0.32*vein+0.03*detail)));
+        p=sat(p*(1-0.32*rib-0.15*vein+0.05*detail));
+        nx=0.42*u+0.08*Math.sin(11*t); ny=0.9*t+0.24*Math.tanh(18*t);
+        v=1/Math.sqrt(1+nx*nx+ny*ny); nx*=v; ny*=v;
+      }
+      mu=Math.min(1,Math.max(-1,nx*lx+ny*ly+v*lz));
+    }
+    const values=shade(mu,v,lv,controls,reverse,body,depth,p);
+    const offset=4*(j*w+i);
+    for (let c=0;c<3;c++) {
+      sum+=values[c]**2;
+      dn+=(values[3+c]-values[c])**2;
+      dl+=(values[6+c]-values[c])**2;
+      for(let m=0;m<3;m++) {
+        const f=values[m*3+c];
+        const d=error&&m ? sat(20*Math.abs(f-values[c])) : 1.65*f/(1+1.65*f);
+        images[m].data[offset+c]=display(d);
+      }
+    }
+    for(const im of images) im.data[offset+3]=255;
+  }
+  contexts.forEach((c,i)=>{
+    if (c.canvas.width!==w) { c.canvas.width=w; c.canvas.height=h; }
+    c.putImageData(images[i],0,0);
+  });
+  $('nn').textContent=(100*Math.sqrt(dn/sum)).toFixed(2)+'%';
+  $('lut').textContent=(100*Math.sqrt(dl/sum)).toFixed(2)+'%';
+}
+function refresh(fast=false) {
+  shapeButtons.forEach(id=>$(id).setAttribute('aria-pressed',String(id===shape)));
+  $('angle').disabled=shape==='plane';
+  $('degree').textContent=$('angle').value+'°';
+  $('hint').textContent=shape==='plane' ? '横轴由背光到正光，纵轴由掠视到正视，方位角固定为 2.6 rad。' :
+    shape==='sphere' ? '球面展示连续角度。调节光源角穿过明暗交界，翻面可交换两层表皮。' :
+    '叶脉与叶缘调制厚度和色素。选择逆光观察透射，选择正光比较两面反射。';
+  sliders.forEach(s=>s.parentNode.querySelector('output').textContent=(+s.value).toFixed(2));
+  sliders[7].disabled=$('body').checked;
+  clearTimeout(finalTimer);
+  quality=fast?160:400;
+  if(!queued){queued=true;requestAnimationFrame(draw)}
+  if(fast) finalTimer=setTimeout(()=>refresh(),130);
+}
+const shapeButtons=['sphere','leaf','plane'];
+shapeButtons.forEach(id=>$(id).onclick=()=>{shape=id;refresh()});
+for (const el of [...sliders,$('angle')]) el.oninput=()=>refresh(true);
+for (const id of ['reverse','body','error']) $(id).onchange=()=>refresh();
+function preset(view,angle,values) {
+  shape=view;
+  $('angle').value=angle;
+  for(const id of ['reverse','body','error']) $(id).checked=false;
+  sliders.forEach((s,i)=>s.value=values[i]);
+  refresh();
+}
+$('thin').onclick=()=>preset('leaf',147,[0.48,0.92,0.04,0.12,1.45,1.28,0.51,0.55,1.37]);
+$('wax').onclick=()=>preset('sphere',42,[1.1,0.86,0.22,0.05,1.65,1.9,0.11,0.28,1.6]);
+$('frost').onclick=()=>preset('sphere',72,[1.3,0.04,0.15,0.32,0.48,2.35,-0.08,0.78,1.35]);
+$('reset').onclick=()=>preset('sphere',56,model.params.map(p=>p[4]));
+$('reset').click();
+</script>
+</html>

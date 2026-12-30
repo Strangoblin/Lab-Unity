@@ -86,7 +86,7 @@ namespace Lab.Neural
         // ════════════════════════════════════════════════════════════
         //  Exercise real mesh normals, view direction and the URP main light.
         // ════════════════════════════════════════════════════════════
-        static void CaptureSphere(Material material, string folder, bool layered)
+        internal static void CaptureSphere(Material material, string folder, bool layered, bool measure = true)
         {
             var scene = EditorSceneManager.NewPreviewScene();
             var target = RenderTexture.GetTemporary(Width, Width, 24, RenderTextureFormat.ARGBFloat,
@@ -134,7 +134,7 @@ namespace Lab.Neural
                     stream.Write(data, 0, data.Length);
                 }
                 camera.targetTexture = null;
-                if (layered) LayeredCheck.Measure(camera, material, folder);
+                if (layered && measure) LayeredCheck.Measure(camera, material, folder);
             }
             finally
             {
@@ -156,7 +156,7 @@ namespace Lab.Neural
             if (!material.IsKeywordEnabled(Keywords[mode])) throw new InvalidOperationException(Keywords[mode]);
         }
 
-        static void CheckShader(Shader shader)
+        internal static void CheckShader(Shader shader)
         {
             foreach (var message in ShaderUtil.GetShaderMessages(shader))
                 Debug.LogWarning($"{shader.name} {message.severity} at {message.line}: {message.message}");
