@@ -1,4 +1,43 @@
-# Neural Material · L0 薄层材质
+# Neural Material · 薄层材质
+
+[L1 三层介质对比页](Offline~/results/L1/compare.html) · [训练数据](Offline~/results/L1/fit.json) · [Unity 验证](Offline~/results/L1/gpu.json) · [计时明细](Offline~/results/L1/timing.csv)
+
+## L1 使用与结论
+
+在浏览器打开 L1 对比页，切换 Unity 球体、三种光向的离线叶片和三组 GPU 参数扫描。勾选绝对误差后，左列保留参考，其他两列显示在线性空间放大 20 倍的误差。Unity 中可直接使用 `Runtime/ThinLayerL1.mat`，Output 提供 Reference、Neural 和 LUT 三个独立的片元变体。材质预设为 Neural，已绑定查找表。输入范围及 UV 扫描与 L0 一致。
+
+| L1 验证 | MLP | 非均匀 LUT |
+|---|---:|---:|
+| 原测试集 65,536 点 | 1.61% | 1.32% |
+| 独立复测 131,072 点 | 1.61% | 1.32% |
+| 厚度留段 | 1.95% | 1.45% |
+| 掠射光 | 6.10% | 1.32% |
+| GPU 扫描 98,304 点 | 1.96% | 1.12% |
+| URP 球体 | 1.86% | 1.31% |
+
+以上均为相对解析参考的 NRMSE。保留厚度段只从网络训练集排除，LUT 直接按公式采样。掠射区域网络绝对 RMSE 为 0.0010。D3D12 的网络推理与 CPU 对照最大绝对差 1.79e-7，硬件双线性查表与 CPU 插值最大差 0.00071。离线双线性插值与硬件采样采用不同容差。三个实现均使用相同的光学输入。
+
+### 参考模型和边界
+
+`Offline~/l1.py` 与 `Runtime/LayeredTransport.hlsl` 实现对称的表皮、叶肉、表皮三层介质，厚度比例为 12%、76%、12%。层内采用 Kubelka–Munk 双通量解，逐通道计算反射率 R 和透射率 T。对上层 a 与下层 b，反复散射项为 g = 1 / (1 − Ra Rb)，合成反射率为 Ra + Ta² Rb g，透射率为 Ta Tb g。上层须对称。关闭两次合成中的反馈项后，全域误差为 4.38%。项目 Fabric 的双通量实现提供了参考，但其背景合成没有独立下层透射率，本实验按目录隔离约定使用专用计算。
+
+PyTorch 端验证零厚度极限、非负性、选取样本的 R + T ≤ 1 以及自动微分梯度。用一阶薄片连续倍增 22 次交叉检查层内闭式解，最大绝对差 9.6e-8。参考 [分层材质的 adding/doubling 思路](https://www.cs.cornell.edu/projects/layered-sg14/layered.pdf)。这里采用双通量近似，入射和观察角对光程的修正、出射方向增益均为经验项。没有求解完整角分布、粗糙界面、非局部散射，参数也未经真实叶片标定。
+
+网络固定为 L0 的 5 → 16 → 16 → 3。解析式的层内和层间计算可化为有效厚度 d ∈ [0,3] 与色素浓度 p 两维。LUT 按 d = 3u² 分配采样点，运行时取 u = √(d/3)，方向增益与余弦在表外计算。反射和透射各占 8 × 6 个 RGBAHalf 像素，共 768 B。等尺寸均匀表误差为 3.92%。网络的 838 B 和 LUT 的 768 B 都仅指原始数值载荷，不代表编译大小或 GPU 实际分配。
+
+### 复跑
+
+1. 沿用下方 Python 环境。在本目录执行 `python -B Offline~/l1.py` 可重训并更新权重、查表源数据及拟合报告。只验证已有资产可跳过重训和烘焙。
+2. 重训后执行 **Tools → Neural Material → Bake L1 transport LUT** 更新本目录的 LayerFlux.asset。执行 **Tools → Neural Material → Check L1** 验证材质副本。批处理可用 `Lab.Neural.LayeredCheck.BakeAndCheck` 一次烘焙并复验 L0 与 L1。
+3. 执行 `python -B Offline~/compare_l1.py` 核对导出数据、重建 HTML、JSON 和 CSV。与 L0 共用网格输入、样本生成、训练器、权重导出和显示样式，L0 原有输出已复跑确认不变。
+
+### 计时条件
+
+Unity 6000.7.1f1、RTX 5070、D3D12、PC_RPAsset 的 UniversalRenderer，renderScale 为 1。临时预览场景使用原点单位直径球、正交相机 (0,0,−2)、orthographicSize 0.665、方向光欧拉角 (25,70,0)，关闭阴影与后处理。1920 × 1080，球体理论覆盖约 25%。只切换片元变体；相机沿用项目 Renderer，时间未冻结，材质不读取时间。先为三个变体各预热 20 次，再按六种排列轮换，每块预热 8 次、记录 12 次。相机和材质副本由预览任务释放，恢复原活动 RT。
+
+计时覆盖 SubmitRenderRequest 至 ReadPixels(1×1) 完成。解析、网络、查表的全样本中位数为 1.597、1.645、1.648 ms。各轮相对差方向不一，无法分辨可靠速度差异。未测纯 GPU 时间或 Metal。
+
+## L0 基线
 
 [打开离线对比页](Offline~/results/compare.html) · [拟合数据](Offline~/results/fit.json) · [Unity 读回核对](Offline~/results/gpu.json)
 

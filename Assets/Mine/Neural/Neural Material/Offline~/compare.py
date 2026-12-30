@@ -13,9 +13,9 @@ from l0 import OUT, WEIGHTS, directions, metrics, predict, reference, samples, w
 SLICES = [(0.75, 1, 0.7), (0.1, 3, 1), (1, 0, 0)]
 
 
-def load_network():
+def load_network(path=WEIGHTS):
     # Each group in L0Weights starts with its bias followed by one vector per input.
-    values = re.findall(r"-?\d\.\d+e[+-]\d+", WEIGHTS.read_text(encoding="utf-8"))
+    values = re.findall(r"-?\d\.\d+e[+-]\d+", path.read_text(encoding="utf-8"))
     flat = torch.tensor(list(map(float, values)))
     if len(flat) != 419 or not torch.equal(flat.half().float(), flat):
         raise ValueError("Expected 419 half-precision constants")
@@ -30,6 +30,12 @@ def load_network():
     return net
 
 
+def sweep_inputs():
+    t, mu = torch.meshgrid((torch.arange(128)+0.5)/64, (torch.arange(256)+0.5)/128-1, indexing="ij")
+    return torch.stack([directions(mu, torch.full_like(t, v), torch.full_like(t, phi), t, torch.full_like(t, p))
+                        for v, phi, p in SLICES])
+
+
 def verify(net):
     folder = OUT / "gpu"
     binary = folder / "sweep.bin"
@@ -40,11 +46,9 @@ def verify(net):
     if not (gpu[..., 3] == 1).all():
         raise ValueError("Incomplete readback")
     gpu = gpu[..., :3]
-    t, mu = torch.meshgrid((torch.arange(128)+0.5)/64, (torch.arange(256)+0.5)/128-1, indexing="ij")
-    x = torch.stack([directions(mu, torch.full_like(t, v), torch.full_like(t, phi), t, torch.full_like(t, p))
-                     for v, phi, p in SLICES])
+    x = sweep_inputs()
     result = dict(device=(folder / "device.txt").read_text(encoding="utf-8"), weights_sha256=weight_id(),
-                  count=mu.numel()*len(SLICES), reference=metrics(gpu[:, 0], reference(x)),
+                  count=x[..., 0].numel(), reference=metrics(gpu[:, 0], reference(x)),
                   exported=metrics(gpu[:, 1], predict(net, x)), fit=metrics(gpu[:, 1], gpu[:, 0]))
     for name in ("reference", "exported"):
         if result[name]["maximum"] > 1e-5:
@@ -52,7 +56,7 @@ def verify(net):
     return gpu, result
 
 
-def leaf(net, angle):
+def leaf_inputs(angle):
     # Procedural stress case only. Surface ridges and veins modulate normal and optical depth.
     y, x = torch.meshgrid(torch.linspace(-1, 1, 256), torch.linspace(-1, 1, 384), indexing="ij")
     u = 0.99*x + 0.20*y
@@ -70,6 +74,11 @@ def leaf(net, angle):
     theta = np.deg2rad(angle)
     light = torch.tensor([np.sin(theta)*0.6, np.sin(theta)*0.8, np.cos(theta)], dtype=torch.float32)
     inputs = torch.stack((normal @ light, normal[..., 2], light[2].expand_as(x), depth, p), -1)
+    return inputs, mask
+
+
+def leaf(net, angle):
+    inputs, mask = leaf_inputs(angle)
     pair = torch.stack([reference(inputs), predict(net, inputs)])
     return pair, mask
 
@@ -125,6 +134,7 @@ def main():
         cells = "".join(f"<td>{m[key]['nrmse']:.2%}</td>" for key in ("random","front","back","depth_gap","grazing"))
         rows += f"<tr><td>5 → {width} → {width} → 3</td><td>{m['parameters']}</td>{cells}</tr>"
     page = (OUT.parent / "viewer.html").read_text(encoding="utf-8")
+    page = page.replace("{{style}}", (OUT.parent / "viewer.css").read_text(encoding="utf-8").strip())
     values = dict(buttons="".join(f"<button>{name}</button>" for name in tabs), panels="".join(panels),
                   rows=rows, device=html.escape(result["device"]), gpu=f"{result['fit']['nrmse']:.2%}",
                   parity=f"{result['exported']['maximum']:.2e}", score=f"{check:.2%}")

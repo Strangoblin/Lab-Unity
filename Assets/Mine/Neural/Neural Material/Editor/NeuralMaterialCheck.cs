@@ -11,17 +11,30 @@ namespace Lab.Neural
     /// <summary>Read the Forward pass in linear float without modifying any open scene.</summary>
     public static class NeuralMaterialCheck
     {
-        const string Root = "Assets/Mine/Neural/Neural Material";
+        internal const string Root = "Assets/Mine/Neural/Neural Material";
         const int Width = 256;
         const int Height = 128;
 
         [MenuItem("Tools/Neural Material/Check L0")]
-        public static void Run()
+        public static void Run() => Capture(false);
+
+        [MenuItem("Tools/Neural Material/Check L1")]
+        public static void RunL1() => Capture(true);
+
+        public static void Regression()
         {
-            var shader = AssetDatabase.LoadAssetAtPath<Shader>(Root + "/Runtime/NeuralThinLayer.shader");
-            if (!shader || !shader.isSupported) throw new InvalidOperationException("L0 shader unavailable");
-            var sample = AssetDatabase.LoadAssetAtPath<Material>(Root + "/Runtime/ThinLayerL0.mat");
-            if (!sample || sample.shader != shader) throw new InvalidOperationException("Invalid L0 material");
+            Run();
+            RunL1();
+        }
+
+        static void Capture(bool layered)
+        {
+            var level = layered ? "L1" : "L0";
+            var file = layered ? "LayeredSheet" : "NeuralThinLayer";
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>($"{Root}/Runtime/{file}.shader");
+            if (!shader || !shader.isSupported) throw new InvalidOperationException($"{level} shader unavailable");
+            var sample = AssetDatabase.LoadAssetAtPath<Material>($"{Root}/Runtime/ThinLayer{level}.mat");
+            if (!sample || sample.shader != shader) throw new InvalidOperationException($"Invalid {level} material");
             var material = new Material(sample);
             var previous = RenderTexture.active;
             var target = RenderTexture.GetTemporary(Width, Height, 0, RenderTextureFormat.ARGBFloat,
@@ -29,10 +42,15 @@ namespace Lab.Neural
             var pixels = new Texture2D(Width, Height, TextureFormat.RGBAFloat, false, true);
             try
             {
-                ShaderUtil.CompilePass(material, 0, true);
+                int modes = layered ? 3 : 2;
+                for (int mode = 0; mode < modes; mode++)
+                {
+                    SelectMode(material, mode, layered);
+                    ShaderUtil.CompilePass(material, 0, true);
+                }
                 CheckShader(shader);
                 material.SetFloat("_Sweep", 1);
-                var folder = Directory.CreateDirectory(Root + "/Offline~/results/gpu");
+                var folder = Directory.CreateDirectory(Root + "/Offline~/results/" + (layered ? "L1/gpu" : "gpu"));
                 using var stream = File.Create(Path.Combine(folder.FullName, "sweep.bin"));
                 foreach (var slice in new[] { new Vector3(0.75f, 1, 0.7f), new Vector3(0.1f, 3, 1),
                                               new Vector3(1, 0, 0) })
@@ -40,9 +58,9 @@ namespace Lab.Neural
                     material.SetFloat("_ViewCos", slice.x);
                     material.SetFloat("_Azimuth", slice.y);
                     material.SetFloat("_Pigment", slice.z);
-                    for (int mode = 0; mode < 2; mode++)
+                    for (int mode = 0; mode < modes; mode++)
                     {
-                        material.SetFloat("_Mode", mode);
+                        SelectMode(material, mode, layered);
                         Graphics.Blit(Texture2D.whiteTexture, target, material, 0);
                         RenderTexture.active = target;
                         pixels.ReadPixels(new Rect(0, 0, Width, Height), 0, 0, false);
@@ -50,11 +68,11 @@ namespace Lab.Neural
                         stream.Write(data, 0, data.Length);
                     }
                 }
-                CaptureSphere(material, folder.FullName);
+                CaptureSphere(material, folder.FullName, layered);
                 CheckShader(shader);
                 string device = $"{Application.unityVersion} / {SystemInfo.graphicsDeviceType} / {SystemInfo.graphicsDeviceName}";
                 File.WriteAllText(Path.Combine(folder.FullName, "device.txt"), device);
-                Debug.Log($"L0 Forward sweep complete on {device}, {stream.Length} bytes");
+                Debug.Log($"{level} Forward sweep complete on {device}, {stream.Length} bytes");
             }
             finally
             {
@@ -68,7 +86,7 @@ namespace Lab.Neural
         // ════════════════════════════════════════════════════════════
         //  Exercise real mesh normals, view direction and the URP main light.
         // ════════════════════════════════════════════════════════════
-        static void CaptureSphere(Material material, string folder)
+        static void CaptureSphere(Material material, string folder, bool layered)
         {
             var scene = EditorSceneManager.NewPreviewScene();
             var target = RenderTexture.GetTemporary(Width, Width, 24, RenderTextureFormat.ARGBFloat,
@@ -106,9 +124,9 @@ namespace Lab.Neural
                 material.SetFloat("_Pigment", 0.7f);
                 material.SetFloat("_OpticalDepth", 1);
                 using var stream = File.Create(Path.Combine(folder, "sphere.bin"));
-                for (int mode = 0; mode < 2; mode++)
+                for (int mode = 0; mode < (layered ? 3 : 2); mode++)
                 {
-                    material.SetFloat("_Mode", mode);
+                    SelectMode(material, mode, layered);
                     camera.Render();
                     RenderTexture.active = target;
                     pixels.ReadPixels(new Rect(0, 0, Width, Width), 0, 0, false);
@@ -116,6 +134,7 @@ namespace Lab.Neural
                     stream.Write(data, 0, data.Length);
                 }
                 camera.targetTexture = null;
+                if (layered) LayeredCheck.Measure(camera, material, folder);
             }
             finally
             {
@@ -126,11 +145,22 @@ namespace Lab.Neural
             }
         }
 
+        static readonly string[] Keywords = { "_MODE_REFERENCE", "_MODE_NEURAL", "_MODE_LUT" };
+
+        internal static void SelectMode(Material material, int mode, bool layered = true)
+        {
+            material.SetFloat("_Mode", mode);
+            if (!layered) return;
+            foreach (string keyword in Keywords) material.DisableKeyword(keyword);
+            material.EnableKeyword(Keywords[mode]);
+            if (!material.IsKeywordEnabled(Keywords[mode])) throw new InvalidOperationException(Keywords[mode]);
+        }
+
         static void CheckShader(Shader shader)
         {
             foreach (var message in ShaderUtil.GetShaderMessages(shader))
-                Debug.LogWarning($"L0 {message.severity} at {message.line}: {message.message}");
-            if (ShaderUtil.ShaderHasError(shader)) throw new InvalidOperationException("L0 shader compile failed");
+                Debug.LogWarning($"{shader.name} {message.severity} at {message.line}: {message.message}");
+            if (ShaderUtil.ShaderHasError(shader)) throw new InvalidOperationException(shader.name + " compile failed");
         }
     }
 }
