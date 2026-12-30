@@ -43,10 +43,13 @@ namespace Mine.SSVGI.Editor
             public SurfaceEvaluator.Measurement[] baselineSamples, processedSamples;
         }
 
+        internal static bool CanBake(Mesh source) => source && source.subMeshCount == 1 &&
+            source.GetTopology(0) == MeshTopology.Triangles && source.HasVertexAttribute(VertexAttribute.Normal) &&
+            source.GetIndexCount(0) > 0;
+
         public static VGIPointLayout BakeReceiver(Mesh source, string name, Settings settings, SurfaceLODBake.Settings lod)
         {
-            if (!source || source.subMeshCount != 1 || source.GetTopology(0) != MeshTopology.Triangles ||
-                !source.HasVertexAttribute(VertexAttribute.Normal) || source.GetIndexCount(0) == 0)
+            if (!CanBake(source))
                 throw new ArgumentException("Select a single-submesh triangle mesh with normals.");
 
             Mesh readable = null;

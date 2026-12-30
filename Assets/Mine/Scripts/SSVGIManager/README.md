@@ -4,6 +4,15 @@
 
 房间、两块发光面板和四块测试面都接收 GI。相机从左至右看到平面 A、带 20 cm 狭缝的折面、波面、平面 B。两个平面尺寸相同、三角划分不同。测试面分别有 64、136、104、64 个独立 GI 点。墙和灯板复用资产，每个实例维护自己的历史。
 
+## 项目布局管理
+
+**Tools → Manager → VGI Manager** 按资产目录或打包文件列出模型、点数和 LOD。搜索框可按模型名、源路径或布局路径过滤。点模型名定位网格，点 **Asset** 或 **Bundle** 定位布局。一个文件可能包含多份布局，同名模型也可能有多个场景版本。
+
+1. **Target** 默认使用打开窗口时的活动场景。**Active** 切回当前场景。拖入一个场景或点击 **Scan Scene** 会替换待处理列表。未打开的场景在预览环境读取，已打开的场景使用当前编辑状态。有管理器时按接收条件筛选，没有时列出符合几何和材质要求的候选。
+2. 拖入 Mesh、模型、Prefab 或层级对象可追加网格，重复实例合并。**×** 和 **Clear** 只移出待处理列表。**Bake Missing** 复用 [StaticReceiverBake](Editor/StaticReceiverBake.cs) 的场景路径与自动烘焙设置，仅补齐缺失布局。修改独立布局的采样参数时用 **Edit…** 进入 Point Baker。
+3. 目标场景已打开且只有一个管理器时，**Update Receivers** 收集并绑定整个场景中符合条件的接收物体，也会补烘其他缺失布局。**Unbind…** 解除目标场景里共享该布局的全部接收者，可撤销。再次更新接收者会重新绑定。场景需要自行保存。
+4. **Trash…** 只处理独立布局及其查询网格。队列上的批量操作只处理与目标场景及源版本匹配的独立布局。移除前检查已加载的管理器和 Assets 内的场景、Prefab、.asset 直接引用，并列出路径供确认。先解绑并保存引用场景。打包布局允许解绑，禁止在面板中删除整个包。
+
 ## 接收物体与 GI 模式
 
 Demo Renderer 只启用 [SSGIFeature](../../Shaders/PostProcess/SSGI/SSGIFeature.cs)。在 **Switches → Diffuse Color Output** 选择 **Vertex** 只显示接收表面的 GI，选择 **Hybrid** 在未覆盖处补充屏幕 GI。**Screen** 完全沿用屏幕路径，管理器的预览和采样设置仅对 Vertex 和 Hybrid 生效。资源为 [SSVGIGather.compute](SSVGIGather.compute) 和 [SSGIVertexDiffuse.shader](../../Shaders/PostProcess/SSGI/DiffuseGI/SSGIVertexDiffuse.shader)。

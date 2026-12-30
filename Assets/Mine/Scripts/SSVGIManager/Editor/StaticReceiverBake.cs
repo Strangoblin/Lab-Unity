@@ -25,10 +25,7 @@ namespace Mine.SSVGI.Editor
             {
                 if (!manager.IncludesReceiver(filter.gameObject) || !filter.TryGetComponent<MeshRenderer>(out var renderer)) continue;
                 var mesh = filter.sharedMesh;
-                if (!mesh || mesh.subMeshCount != 1 || mesh.GetTopology(0) != MeshTopology.Triangles ||
-                    mesh.GetIndexCount(0) == 0 || !mesh.HasVertexAttribute(VertexAttribute.Normal) ||
-                    !renderer.sharedMaterial || renderer.sharedMaterial.renderQueue > (int)RenderQueue.GeometryLast ||
-                    renderer.additionalVertexStreams || renderer.isPartOfStaticBatch)
+                if (!CanReceive(mesh, renderer))
                 {
                     skipped.Add(filter.name);
                     continue;
@@ -79,6 +76,11 @@ namespace Mine.SSVGI.Editor
             return message;
         }
 
+        internal static bool CanReceive(Mesh mesh, MeshRenderer renderer) =>
+            SurfaceBakePipeline.CanBake(mesh) && renderer.sharedMaterial &&
+            renderer.sharedMaterial.renderQueue <= (int)RenderQueue.GeometryLast &&
+            !renderer.additionalVertexStreams && !renderer.isPartOfStaticBatch;
+
         // A mesh update can leave an existing MeshRenderer with empty cached bounds.
         // Notify Unity first. If its binding is stale, reconnect the same mesh without
         // replacing the asset or overriding any user-specified renderer bounds.
@@ -120,11 +122,11 @@ namespace Mine.SSVGI.Editor
             return $"{folder}/{guid}_{id}_{revision}.asset";
         }
 
-        static VGIPointLayout Resolve(Mesh source, string scenePath, ref int created)
+        internal static VGIPointLayout FindExisting(Mesh source, string scenePath, out string path)
         {
             var sourcePath = AssetDatabase.GetAssetPath(source);
             // An explicit scene bake takes precedence over a layout packaged with the mesh.
-            string path = null;
+            path = null;
             if (!string.IsNullOrEmpty(scenePath) && scenePath.StartsWith("Assets/", StringComparison.Ordinal))
             {
                 path = LayoutPath(source, scenePath);
@@ -139,6 +141,13 @@ namespace Mine.SSVGI.Editor
                     .FirstOrDefault(item => item.mesh == source);
                 if (bundled) return bundled;
             }
+            return null;
+        }
+
+        internal static VGIPointLayout Resolve(Mesh source, string scenePath, ref int created)
+        {
+            var existing = FindExisting(source, scenePath, out string path);
+            if (existing) return existing;
             if (path == null) throw new InvalidOperationException("Save the scene under Assets before baking layouts.");
             string folder = Path.GetDirectoryName(path).Replace('\\', '/');
             var layout = Build(source);

@@ -29,6 +29,12 @@ namespace Mine.SSVGI.Editor
             window.Show();
         }
 
+        internal static void OpenLayout(VGIPointLayout layout)
+        {
+            ShowWindow();
+            GetWindow<SurfaceBakeWindow>().LoadLayout(layout);
+        }
+
         void OnEnable()
         {
             titleContent = new GUIContent(Title);
