@@ -47,9 +47,14 @@ public static class AssetPathDropTarget
 
         bool acceptable = TryFindAsset(accept, out UnityEngine.Object dragged);
         DragAndDrop.visualMode = acceptable ? DragAndDropVisualMode.Copy : DragAndDropVisualMode.Rejected;
+        bool perform = acceptable && current.type == EventType.DragPerform;
+        if (perform)
+        {
+            DragAndDrop.AcceptDrag();
+        }
         current.Use();
 
-        if (!acceptable || current.type != EventType.DragPerform)
+        if (!perform)
         {
             return false;
         }
