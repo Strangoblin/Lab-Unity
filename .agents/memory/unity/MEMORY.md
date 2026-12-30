@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **项目管理面板（2026-12-30）** [VGI Manager 与 Renderer Manager](2026-12-30-project-managers.md)。Tools → Manager 下查看和管理逐网格布局，或把配置应用到当前场景。RendererSetter 已改名 RendererManager。
+
 - **PBRScene 接入 SSVGI（2026-12-29）** [运行时移除烘焙漫射采样与实景验证](2026-12-29-pbrscene-ssvgi.md)。Vertex 模式使用 SSGIFeature 合成表面点漫反射。原小屋 APV 记录仅适用于旧版本。
 
 - **Glitter 分簇光照（2026-12-29）** [Metal 变体修复与验证](2026-12-29-glitter-cluster.md)。URP 的 `LIGHT_LOOP_BEGIN` 在分簇分支依赖局部变量 `inputData` 中的世界坐标和归一化屏幕 UV。
