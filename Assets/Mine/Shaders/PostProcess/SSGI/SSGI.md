@@ -27,7 +27,12 @@ Transparent 管线按 `TransparentDepth` LightMode 收集所有队列的遮挡�
 | Vertex | 只重绘注册网格，按有效权重淡入淡出 | 漫反射贡献为零，保留场景与其他分量 | 不申请 |
 | Hybrid | 按顶点有效权重从 Screen 插值到 Vertex | 使用 Screen | 与 Screen 相同 |
 
-Vertex 和 Hybrid 依赖 `SSVGIManager`、[静态 MeshFilter 接收列表](../../../Scripts/SSVGIManager/README.md)、`SSVGIGather.compute` 和 `Hidden/SSGI/VertexDiffuse`。接收器按不透明深度匹配写入独立纹理，RGB 为线性漫反射信号，A 由顶点样本数和年龄决定。每个实例的渲染顶点对应当前相机的独立历史槽。重绘按批次偏移、实例编号和 `SV_VertexID` 读历史，硬件插值加权 RGB 和有效权重，片元归一化。缺少有效网格时 Hybrid 使用屏幕回退。旧 Renderer 序列化值 1 保留原有混合行为并显示为 Hybrid，纯 Vertex 使用 2，Screen 继续使用 0。新建 Renderer 默认 Screen。
+Vertex 和 Hybrid 使用 [SSVGIManager](../../../Scripts/SSVGIManager/README.md)、`SSVGIGather.compute` 和 `Hidden/SSGI/VertexDiffuse`。Demo 的 Renderer 只启用 SSGIFeature，输出为 Vertex。新建 Renderer 默认 Screen。序列化值保持 Screen = 0、Hybrid = 1、Vertex = 2。
+
+- 在管理器中使用 **Update Receivers** 生成物体空间点布局。**GI Mode** 选择静态实例缓存、相机动态历史或两者共存。它和控制未覆盖像素回退的 **Diffuse Color Output** 各自独立。
+- 有布局时，Gather 将本帧空间重建结果采集到实例的 GI 点。静态缓存由多相机共享，每台相机独立推进 LOD 和观测历史。Stage 升档可额外触发采集。未迁移且无布局的旧场景继续用原网格顶点插值。
+- 按不透明深度匹配的接收器写入 RGBA16F。RGB 为预乘的漫反射，A 为有效覆盖。Stage 各档的颜色与覆盖按相同权重相加。统一合成使用 `vertex.rgb + screen.rgb * (1 - saturate(vertex.a))`，有效黑色也可覆盖屏幕信号。管理器强度缩放表面点贡献，SSGI 的 Diffuse GI 强度再缩放整路漫反射。
+- **Preview** 中的 GI Only、Screen Input、Vertex Distribution 及权重等诊断绕过统一照明合成。Screen Temporal 对照视图使用屏幕时域滤波，可在 Vertex 下申请 Motion。
 
 统一入口在相机入队前重新设置输入。已启用的 AO 或 Specular GI 开启时域滤波时，会独立触发 Motion。缺少时域 Shader 时不为其请求运动矢量。独立 AO、Diffuse GI 和 Specular GI 的请求取决于各自的时域 Shader 与混合权重。其他 Feature 或相机设置仍可能触发 URP 生成运动矢量。
 

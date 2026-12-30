@@ -1,10 +1,16 @@
 #pragma kernel Gather
+#pragma kernel GatherStatic SSVGI_CAPTURE
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "SSVGIVertexHistory.hlsl"
 
 uint _SSVGIInstanceBase, _SSVGIMeshBase, _SSVGIHistoryBase, _SSVGIInstanceCount;
 
 RWStructuredBuffer<VertexHistory> _SSVGIHistory;
+#if defined(SSVGI_CAPTURE)
+#define Gather GatherStatic
+RWStructuredBuffer<float4> _SSVGIStaticWrite; // instance-local RGB mean and accumulated support
+float4 _SSVGIStaticSettings; // static receiver, confidence cutoff, blend target, unused
+#endif
 Texture2D<float> _SSVGIDepth;
 Texture2D<float4> _SSVGINormals;
 Texture2D<float4> _SSVGISignal;
@@ -15,19 +21,18 @@ float4 _SSVGIViewport; // width, height, near, far
 float4 _SSVGITiming;   // seconds, observation interval, time constant, eye-depth tolerance cap
 int _SSVGIKnownColors;
 int _SSVGIVertexCount;
-int _SSVGIFrame;
+int _SSVGIActiveCount;
 
 // ════════════════════════════════════════════════════════════
 //  前八次求均值，随后按观测间隔指数平滑
 // ════════════════════════════════════════════════════════════
 void AccumulateGI(inout VertexHistory state, float4 sample, float elapsed)
 {
-    float weight = state.count < 8 ? rcp(state.count + 1.0)
+    float weight = state.count < 8u ? rcp(state.count + 1.0)
         : 1 - exp(-elapsed / max(_SSVGITiming.z, 0.01));
     state.mean = lerp(state.mean, max(0, sample.rgb), weight);
     state.confidence = lerp(state.confidence, saturate(sample.a), weight);
     state.count = min(state.count + 1, 16777216u);
-    state.lastFrame = (uint)_SSVGIFrame;
     state.lastTime = _SSVGITiming.x;
 }
 
@@ -81,7 +86,7 @@ bool FindSurfacePixel(float2 projected, float3 anchor, float3 normalWS, float ey
 [numthreads(64, 1, 1)]
 void Gather(uint3 id : SV_DispatchThreadID)
 {
-    if (id.x >= (uint)_SSVGIVertexCount || id.y >= _SSVGIInstanceCount)
+    if (id.x >= (uint)_SSVGIActiveCount || id.y >= _SSVGIInstanceCount)
         return;
     uint slot = _SSVGIHistoryBase + id.y * (uint)_SSVGIVertexCount + id.x;
     VGIVertex vertex = _SSVGIVertices[_SSVGIMeshBase + id.x];
@@ -116,8 +121,19 @@ void Gather(uint3 id : SV_DispatchThreadID)
     if (!all(isfinite(observation)))
         return;
     VertexHistory state = _SSVGIHistory[slot];
-    if (state.count == 0)
-        state.firstFrame = (uint)_SSVGIFrame;
     AccumulateGI(state, observation, _SSVGITiming.y);
     _SSVGIHistory[slot] = state;
+#if defined(SSVGI_CAPTURE)
+    if (_SSVGIStaticSettings.x == 0) return;
+    // Trace alpha includes misses. Use the filtered confidence, rather than
+    // weighting a bright individual hit twice. Never persist the debug input.
+    float support = saturate(state.confidence) * saturate(dot(toEye, normalWS));
+    if (support <= 0 || support < _SSVGIStaticSettings.y) return;
+    float4 prior = _SSVGIStaticWrite[id.x];
+    float total = prior.w + support;
+    // Keep admitting new views after convergence. Bound inertia without locking
+    // the initial camera's estimate permanently into the cache.
+    float3 mean = lerp(prior.rgb, state.mean, support / total);
+    _SSVGIStaticWrite[id.x] = float4(mean, min(total, _SSVGIStaticSettings.z * 4));
+#endif
 }

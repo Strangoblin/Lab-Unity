@@ -5,7 +5,6 @@ using System.Text;
 using System.Collections.Generic;
 using Mine.SSVGI;
 using Mode = Mine.SSVGI.SSVGIManager.DisplayMode;
-using Kernel = Mine.SSVGI.SSVGIManager.PointKernel;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -50,9 +49,12 @@ public static class Script
             camera.overrideSceneCullingMask = EditorSceneManager.GetSceneCullingMask(preview);
             camera.aspect = W / (float)H;
             camera.GetUniversalAdditionalCameraData().SetRenderer(0);
+            manager.giMode = SSVGIManager.GIMode.Dynamic;
             manager.StepSecondsOverride = 1f / 60;
             manager.vertexUpdateRate = SSVGIManager.VertexUpdateRate.EveryFrame;
             manager.input = SSVGIManager.InputMode.DiffuseGI;
+            manager.lodMode = SSVGIManager.PointLodMode.Stage;
+            manager.lodOverride = 0; // 固定基准回归使用完整 LOD0 点集。
             target.Create();
             var request = new UniversalRenderPipeline.SingleCameraRequest { destination = target };
             if (!RenderPipeline.SupportsRenderRequest(camera, request)) throw new Exception("No camera request");
@@ -112,18 +114,15 @@ public static class Script
                 return result;
             }
 
-            foreach (var kernel in new[] { Kernel.WendlandC2, Kernel.Balanced })
             {
-                manager.pointKernel = kernel;
-                string prefix = kernel==Kernel.Balanced ? "" : "old-";
                 var frag = Replay(Mode.FragOutput);
                 var weights = Replay(Mode.PointWeights);
                 var peaks = Replay(Mode.PeakWeight);
-                report.AppendLine($"\n{kernel}");
-                Save(prefix+"frag",frag,3);
-                Save(prefix+"composite",Replay(Mode.VertexGI));
-                Save(prefix+"peak",peaks);
-                Save(prefix+"ramp",Ramp(layouts,report,kernel));
+                report.AppendLine("\nBalanced");
+                Save("frag",frag,3);
+                Save("composite",Replay(Mode.VertexGI));
+                Save("peak",peaks);
+                Save("ramp",Ramp(layouts,report));
                 MeasurePlanes(flatMask,screen,frag,report);
                 var diff = new Color[W*H];
                 var effective = new Color[W*H];
@@ -168,9 +167,9 @@ public static class Script
                 }
                 Measure("全场",coverage);
                 Measure("四块测试面",testMask);
-                Save(prefix+"error",diff,6);
-                Save(prefix+"effective",effective);
-                if (kernel==Kernel.Balanced) Save("candidates",candidates);
+                Save("error",diff,6);
+                Save("effective",effective);
+                Save("candidates",candidates);
             }
 
             // In this isolated scene, remove one binding and ensure that raw vertices never replace it.
@@ -182,14 +181,10 @@ public static class Script
             var html = new StringBuilder(@"<!doctype html><html lang='zh-CN'><meta charset='utf-8'>
 <meta name='viewport' content='width=device-width,initial-scale=1'><title>SSVGI · 固定点位验证</title>
 <style>body{margin:auto;width:94%;max-width:1440px;background:#101925;color:#effaff;font:16px/1.6 system-ui}
-main{max-width:1080px;margin:auto}header{display:flex;align-items:center;gap:1em}input{flex:1;min-width:40px;accent-color:#74ecda}
-#compare{position:relative;--cut:50%}#compare img+img{position:absolute;inset:0;clip-path:inset(0 0 0 var(--cut))}
-#compare:after{content:'';position:absolute;inset:0 auto 0 var(--cut);border-left:1px solid #74ecda}
 section{display:grid;gap:14px;grid-template-columns:1fr 1fr}figure{margin:0;background:#1d2d40;cursor:zoom-in}
 figcaption{padding:.5em 1em}img{display:block;width:100%}figure:focus{grid-column:1/-1}pre{white-space:pre-wrap;color:#74ecda}
 @media(max-width:800px){section{grid-template-columns:1fr}}</style><body><h1>SSVGI · 固定点位验证</h1>");
-            html.Append(@"<main><p>拖动滑块对比第八帧的片元输出（显示增益 ×3）。下方各图可单击放大。</p>
-<header>Wendland C2<input type='range' aria-label='片元输出分界' value='50'>Balanced</header><div id='compare'></div></main>");
+            html.Append("<p>Balanced · 第八帧输出。单击图片放大。</p>");
             html.Append($"<pre>{report}</pre><p>亮度误差参考八帧屏幕输入均值。局部起伏衡量平滑程度，真实光照细节也会影响它。阶跃与渐变使用无噪声合成输入。</p><section>");
             void Image(string file,string title)
             {
@@ -198,29 +193,16 @@ figcaption{padding:.5em 1em}img{display:block;width:100%}figure:focus{grid-colum
             }
             Image("base","基础光照");
             Image("screen","SSGI 输入 · 八帧平均 ×3");
-            void Pair(string file,string title)
-            {
-                Image("old-"+file,"Wendland C2 · "+title);
-                Image(file,"Balanced · "+title);
-            }
-            Pair("frag","片元输出 · 第八帧 ×3");
-            Pair("composite","GI 合成");
-            Pair("peak","最大单点权重 · 越亮越集中，黑色缺测或无接收面");
-            Pair("effective","有效贡献点数 · 红色缺测，橙色低于 2，绿色 2 至 4，蓝色 4 以上");
-            Pair("error","输入与输出的 RGB 绝对差 ×6");
-            Pair("ramp","无噪声渐变 · 平面 A、B。红色偏高，蓝色偏低，满色为绝对偏差 ≥ 0.05");
+            Image("frag","片元输出 · 第八帧 ×3");
+            Image("composite","GI 合成");
+            Image("peak","最大单点权重 · 越亮越集中，黑色缺测或无接收面");
+            Image("effective","有效贡献点数 · 红色缺测，橙色低于 2，绿色 2 至 4，蓝色 4 以上");
+            Image("error","输入与输出的 RGB 绝对差 ×6");
+            Image("ramp","无噪声渐变 · 平面 A、B。红色偏高，蓝色偏低，满色为绝对偏差 ≥ 0.05");
             Image("dots","独立点位 · 青色有观测，橙色缺测");
             Image("candidates","查询候选数 · 深蓝到青色为 0 至 16");
             Image("coverage","半径内点数 · 红色为 0，橙色 1–2，绿色 3–6，蓝色 7–12，紫色 13 以上");
-            html.Append(@"</section><script>
-const compare = document.querySelector('#compare');
-for (const id of ['old-frag','frag']) {
-    const copy = document.getElementById(id).cloneNode();
-    copy.removeAttribute('id');
-    compare.append(copy);
-}
-document.querySelector('input').oninput = e => compare.style.setProperty('--cut',e.target.value+'%');
-</script></body></html>");
+            html.Append("</section></body></html>");
             File.WriteAllText(Output+"index.html",html.ToString());
             File.WriteAllText(Output+"results.txt",report.ToString());
             return Output+"index.html\n"+report;
@@ -260,7 +242,7 @@ document.querySelector('input').oninput = e => compare.style.setProperty('--cut'
 
     // Evaluate the fixed point tables in object space. Assign exact linear samples
     // to every point, without projection, occlusion, temporal history or SSGI.
-    static Color[] Ramp(VGIPointLayout[] planes, StringBuilder report, Kernel kernel)
+    static Color[] Ramp(VGIPointLayout[] planes, StringBuilder report)
     {
         var image = new Color[W*H];
         for (int k=0; k<planes.Length; k++)
@@ -298,7 +280,7 @@ document.querySelector('input').oninput = e => compare.style.setProperty('--cut'
                     var point=layout.positions[layout.table[list+j]];
                     float q=Vector3.Distance(p,point)/layout.radius;
                     if (q>=1) continue;
-                    float d=1-q, weight=kernel==Kernel.Balanced ? d*d*(2*q+1) : d*d*d*d*(4*q+1);
+                    float d=1-q, weight=d*d*(2*q+1);
                     float value=(point.x-box.min.x)/box.size.x;
                     var contribution = weight*new Vector3(value,value>=.5f ? 1 : 0,1);
                     sum+=contribution;
@@ -306,7 +288,6 @@ document.querySelector('input').oninput = e => compare.style.setProperty('--cut'
                     dy+=contribution*((point.y-p.y)/layout.radius);
                 }
                 if (sum.z<1e-7f) throw new Exception("Uncovered ramp");
-                if (kernel==Kernel.Balanced)
                 {
                     const float variance=5f/42;
                     var center=new Vector2(dx.z,dy.z)/sum.z;

@@ -59,6 +59,7 @@ using UnityEngine;
 /// - Kd (微分): 控制稳定性，防止震荡
 /// - 滤波因子: 平滑输出，减少抖动（0=无滤波，1=完全滤波）
 /// </summary>
+[AddComponentMenu("")]
 public class ActiveRagdollSystemDocumentation : MonoBehaviour
 {
     [Header("系统文档")]
@@ -77,7 +78,6 @@ public class ActiveRagdollSystemDocumentation : MonoBehaviour
     [Space(10)]
     public bool showQuickActions = true;
     
-    [ContextMenu("显示使用教程")]
     public void ShowTutorial()
     {
         Debug.Log("=== Active Ragdoll 系统使用教程 ===\n" +

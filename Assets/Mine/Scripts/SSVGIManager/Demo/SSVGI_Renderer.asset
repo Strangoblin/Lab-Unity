@@ -25,9 +25,8 @@ MonoBehaviour:
     probeSamplingDebugTexture: {fileID: 0}
     probeVolumeBlendStatesCS: {fileID: 0}
   m_RendererFeatures:
-  - {fileID: 7403538510836065973}
-  m_RendererFeatureMap: b5e64ecb0ca7be66
-  m_UseNativeRenderPass: 0
+  - {fileID: 1343808750747490618}
+  m_RendererFeatureMap: 3a995d62f02aa612l
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 0}
   m_AssetVersion: 3
@@ -43,6 +42,8 @@ MonoBehaviour:
   m_DefaultStencilState:
     overrideStencilState: 0
     stencilReference: 0
+    stencilReadMask: 15
+    stencilWriteMask: 15
     stencilCompareFunction: 8
     passOperation: 2
     failOperation: 0
@@ -53,33 +54,81 @@ MonoBehaviour:
   m_CopyDepthMode: 0
   m_DepthAttachmentFormat: 0
   m_DepthTextureFormat: 0
+  m_ShadowmapStencil: 0
   m_AccurateGbufferNormals: 0
   m_IntermediateTextureMode: 1
---- !u!114 &7403538510836065973
+  m_TileOnlyMode: 0
+--- !u!114 &1343808750747490618
 MonoBehaviour:
-  m_ObjectHideFlags: 0
+  m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 4c8168db015ae4c9489419bbffba3fd1, type: 3}
-  m_Name: Screen Space Vertex GI
-  m_EditorClassIdentifier: Assembly-CSharp::Mine.SSVGI.SSVGIFeature
+  m_Script: {fileID: 11500000, guid: 0f34910ba34284720be7006cff69df99, type: 3}
+  m_Name: SSGIFeature
+  m_EditorClassIdentifier: Assembly-CSharp::SSGIFeature
   m_Active: 1
-  gatherShader: {fileID: 7200000, guid: 9b43d00e6b3d94877bba5f33fed41cd7, type: 3}
-  surfaceShader: {fileID: 4800000, guid: a33ce03eae9ec4cfeac58b1c4d4d2705, type: 3}
-  compositeShader: {fileID: 4800000, guid: 0c2cf0c88542b4f5daa3ac19dd7493ff, type: 3}
-  temporalShader: {fileID: 4800000, guid: f8855425a81b3482886605d48db0fe65, type: 3}
-  diffuse:
-    shader: {fileID: 4800000, guid: 0f1271be0061c430aa91678b9a119c1b, type: 3}
-    depthPyramidShader: {fileID: 0}
-    traceBackend: 0
-    experimentalHiZ: 0
-    maxDistance: 5
-    thickness: 0.2
-    normalBias: 0.04
-    depthSigma: 0.15
-  quality: 0
-  screenHistory: 0.85
+  settings:
+    compositeShader: {fileID: 4800000, guid: 0c2cf0c88542b4f5daa3ac19dd7493ff, type: 3}
+    temporalShader: {fileID: 4800000, guid: f8855425a81b3482886605d48db0fe65, type: 3}
+    trace:
+      mode: 0
+      depthPyramidShader: {fileID: 0}
+      _initialized: 1
+    ao:
+      shader: {fileID: 4800000, guid: f1c647b2aa2094c4892083309808f6ef, type: 3}
+      mode: 1
+      radius: 1
+      bias: 0.02
+      angleBias: 10
+      depthSigma: 0.15
+    diffuseGI:
+      shader: {fileID: 4800000, guid: 0f1271be0061c430aa91678b9a119c1b, type: 3}
+      depthPyramidShader: {fileID: 0}
+      maxDistance: 5
+      thickness: 0.2
+      normalBias: 0.04
+      depthSigma: 0.15
+      traceBackend: 0
+      experimentalHiZ: 0
+    specularGI:
+      shader: {fileID: 4800000, guid: 7e40b5124177242d0888a016bab66b64, type: 3}
+      depthPyramidShader: {fileID: 0}
+      maxDistance: 50
+      thickness: 0.05
+      normalBias: 0.03
+      traceBackend: 0
+      experimentalHiZ: 0
+      roughness: 0.1
+      useMaterialSmoothness: 0
+      screenSkyReflection: 1
+      screenCloudReflection: 1
+    performance:
+      ao: 1
+      diffuseGI: 0
+      diffuseUpdateRate: 0
+      specularGI: 1
+    intensity:
+      ao: 0
+      diffuseGI: 1
+      specularGI: 0
+    temporal:
+      ao: 0.85
+      diffuseGI: 0.85
+      specularGI: 0.5
+    switches:
+      diffuseDepthInput: 0
+      specularDepthInput: 1
+      diffuseColorOutput: 2
+      vertexGatherShader: {fileID: 7200000, guid: 9b43d00e6b3d94877bba5f33fed41cd7, type: 3}
+      vertexReceiverShader: {fileID: 4800000, guid: 5016937d3f964d0b810f8243d4c4eb0b, type: 3}
+    passEvent: 400
+    debug: 0
+    _legacyDiffuseDepthInput: -1
+    _legacySpecularDepthInput: -1
+    _legacyDiffuseColorOutput: -1
+    _legacyVertexGatherShader: {fileID: 0}
+    _legacyVertexReceiverShader: {fileID: 0}

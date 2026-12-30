@@ -5,11 +5,11 @@ Shader "Hidden/SSGI/VertexDiffuse"
     #include "Assets/Mine/Scripts/SSVGIManager/SSVGIVertexHistory.hlsl"
 
     // ════════════════════════════════════════════════════════════
-    //  正式合成输出归一化漫反射和有效覆盖率
+    //  原网格与烘焙点均输出预乘漫反射和有效覆盖率
     // ════════════════════════════════════════════════════════════
     float4 FragVertexDiffuse(GIVaryings input) : SV_Target
     {
-        return ResolveVertexGI(input);
+        return input.color;
     }
     ENDHLSL
 
@@ -31,6 +31,11 @@ Shader "Hidden/SSGI/VertexDiffuse"
             #pragma fragment FragVertexDiffuse
             ENDHLSL
         }
+
+        UsePass "Hidden/SSGI/SurfacePoints/POINTDIFFUSE"
+        UsePass "Hidden/SSGI/SurfacePoints/POINTGI"
+        UsePass "Hidden/SSGI/SurfacePoints/DIMSCENE"
+        UsePass "Hidden/SSGI/SurfacePoints/VERTEXDISTRIBUTION"
     }
     FallBack Off
 }

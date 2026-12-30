@@ -11,6 +11,7 @@ namespace Mine.Interaction
     /// surfaces need a known flat reference plane, so this source exposes a plain grid
     /// of one surface category and a configurable ground layer.
     /// </summary>
+    [AddComponentMenu("")]
     [ExecuteAlways, DisallowMultipleComponent]
     public sealed class FlatGrassTerrain : GrassTerrainSource
     {

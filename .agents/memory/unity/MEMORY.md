@@ -8,6 +8,7 @@
 
 ## 当前上下文
 
+- [SSVGI](../../../Assets/Mine/Scripts/SSVGIManager/README.md) 的 Vertex 和 Hybrid 统一由 SSGIFeature 调度，独立入口已移除。PBRScene 已移除运行时烘焙漫射采样。
 - SSC 的局部高度、侵蚀和遮光验证续记至 12 月 30 日。Mist 当前采用单层输运，双层堆积暂缓。两者的最新记录见表首。
 - Unity 6 / URP 17+。核对实际 Editor、渲染后端与连接工程。Metal 与 D3D12 的证据分别判读。
 - 回退使用 Git 精确路径，保留用户既有改动，不创建额外压缩备份。禁止 `git stash --all`。
@@ -19,12 +20,12 @@
 | 日期 | 任务与证据 |
 |---|---|
 | 2026-12-30 | [CurveManager 实时手绘、实例与扫掠分离、四组场景原型](2026-12-30-curve-manager.md) |
-| 2026-12-29 | [SSC 局部高度、固定峰位、侵蚀与四点遮光](2026-12-29-ssc-local-height.md) |
-| 2026-12-28 | [Mist 单层输运与清雾回填](2026-12-28-mist-single.md) · [地表与障碍的 LightMode 选择](2026-12-28-mist-height-passes.md) |
+| 2026-12-29 | [SSC 局部高度、固定峰位、侵蚀与四点遮光](2026-12-29-ssc-local-height.md) · [PBRScene 接入 SSVGI，移除烘焙漫射采样](2026-12-29-pbrscene-ssvgi.md) · [Glitter 分簇光照的 Metal 修复](2026-12-29-glitter-cluster.md) |
+| 2026-12-28 | [Mist 单层输运与清雾回填](2026-12-28-mist-single.md) · [地表与障碍的 LightMode 选择](2026-12-28-mist-height-passes.md) · [VGI 并入 SSGIFeature](2026-12-28-ssgi-vgi-integration.md) · [正式点烘焙器与测试入口清理](2026-12-28-ssvgi-production-baker.md) · [表面点 LOD 与双向缓冲](2026-12-28-ssvgi-spatial-buffer.md) · [增点斑纹诊断](2026-12-28-ssvgi-lod-spots.md) · [静态接收与自动绑定](2026-12-28-ssvgi-static-setup.md) · [分层静态缓存与 Hybrid](2026-12-28-ssvgi-static-gi.md) · [网格与包围盒失配](2026-12-28-ssvgi-visibility.md) |
 | 2026-12-27 | [体积库与效果边界](2026-12-27-volume-geometry.md) · [双层纹理面板](2026-12-27-volume-controls.md) · [共享密度与步进](2026-12-27-volume-common.md) · [Mist 体积渲染对齐](2026-12-27-mist-volume.md) · [定向推雾实验](2026-12-27-mist-push.md) · [参数面板与全局层](2026-12-27-mist-panel.md) · [单层障碍](2026-12-27-mist-obstacle.md) · [运动捕获与占用](2026-12-27-mist-interaction.md) · [平面流场](2026-12-27-mist-flow.md) · [目标散度](2026-12-27-mist-divergence.md) · [排雾尾迹实验](2026-12-27-mist-clearing.md) · [动态与自适应抖动](2026-12-27-mist-adaptive.md) |
 | 2026-12-26 | [SSC 体积公共库](2026-12-26-ssc-volume.md) · [Mist 2A 基础设施](2026-12-26-mist-phase2a-infrastructure.md) · [贴地网格](2026-12-26-mist-mesh.md) |
 | 2026-12-25 | [SSC 旧云壳体实验](2026-12-25-ssc-mesh-shell-phase1.md) |
-| 2026-12-24 | [SSVGI 离线评估](2026-12-24-ssvgi-offline.md) · [Balanced 权重](2026-12-24-ssvgi-balanced.md) · [纤维、闪粉与薄膜](2026-12-24-fiber-glitter-thinfilm.md) |
+| 2026-12-24 | [SSVGI 离线评估（旧菜单已移除）](2026-12-24-ssvgi-offline.md) · [Balanced 权重](2026-12-24-ssvgi-balanced.md) · [纤维、闪粉与薄膜](2026-12-24-fiber-glitter-thinfilm.md) · [点烘焙流程](2026-12-24-ssvgi-bake-pipeline.md) · [LOD 原型](2026-12-24-ssvgi-lod.md) |
 | 2026-12-23 | [拓扑生成](2026-12-23-vgi-topology.md) · [逐点生成](2026-12-23-vgi-direct.md) · [固定布局基准](2026-12-23-ssvgi-single.md) |
 | 2026-12-22 | [表面点采样](2026-12-22-vgi-pointlab.md) · [VGI 单网格](2026-12-22-vgi-native.md) · [方块场景](2026-12-22-vgi-blocks.md) · [已退役的离线点位](2026-12-22-vgi-authored.md) |
 | 2026-12-21 | [Scene 观察](2026-12-21-vgi-scene-view.md) |
@@ -37,7 +38,7 @@
 | 2026-12-11 | [水面高度焦散](2026-12-11-water-height-caustics.md) · [FFT 同源焦散](2026-12-11-water-caustics-wave.md) · [焦散贴图](2026-12-11-water-caustics-map.md) · [焦散预滤波与 RGB](2026-12-11-water-caustics-filter.md) · [SSGI 功能开关](2026-12-11-ssgi-switches.md) · [共享透明深度](2026-12-11-ssgi-shared-transparent-depth.md) · [还原与合成顺序](2026-12-11-ssgi-restore.md) · [模块面板](2026-12-11-ssgi-module-inspector.md) · [输入与顶点输出](2026-12-11-ssgi-input-output.md) |
 | 2026-12-10 | [SSVGI 降频](2026-12-10-ssvgi-update-rate.md) · [纯漫反射对照](2026-12-10-ssvgi-diffuse-only.md) · [自动相机](2026-12-10-ssvgi-auto-camera.md) · [已退役的分拆实验](2026-12-10-ssgi-standalone.md) · [Renderer 配置存取](2026-12-10-renderer-setter-settings.md) |
 | 2026-12-08 | [顶点接收原型](2026-12-08-ssvgi-prototype.md) · [双平面投影与视差](2026-12-08-pbrscene-projection-parallax.md) |
-| 2026-12-07 | [Renderer 场景配置](2026-12-07-renderer-setter.md) · [小屋 BRDF](2026-12-07-pbrscene-cottage.md) · [APV 烘焙](2026-12-07-pbrscene-apv.md) |
+| 2026-12-07 | [Renderer 场景配置](2026-12-07-renderer-setter.md) · [小屋 BRDF](2026-12-07-pbrscene-cottage.md) · [小屋 APV 旧版烘焙](2026-12-07-pbrscene-apv.md) |
 | 2026-12-05 | [ToonMotion 接触软度](2026-12-05-toon-contact-softness.md) |
 | 2026-12-04 | [顶点动画](2026-12-04-toon-motion.md) · [双平面投影与 SSO](2026-12-04-biplanar-projection.md) |
 | 2026-12-01 | [PBRToon 参数布局](2026-12-01-pbrtoon-cbuffer-sss.md) · [草片分段](2026-12-01-grass-segments.md) · [程序化草片](2026-12-01-grass-procedural-quad.md) · [草片弯曲](2026-12-01-grass-bending.md) |

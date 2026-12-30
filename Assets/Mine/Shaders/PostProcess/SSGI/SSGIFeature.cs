@@ -10,6 +10,7 @@ using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.RenderGraphModule.Util;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.Serialization;
+using View = Mine.SSVGI.SSVGIManager.DisplayMode;
 using DiffuseOutput = SSGIBranchControls.DiffuseColorOutput;
 
 public class SSGIFeature : ScriptableRendererFeature
@@ -238,6 +239,11 @@ public class SSGIFeature : ScriptableRendererFeature
         bool DiffuseNeedsMotion(CameraData camera)
         {
             var output = _settings.switches.diffuseColorOutput;
+            var manager = output == DiffuseOutput.Screen ? null : SSVGIManager.Find(camera.camera);
+            if (manager && manager.UsesPointLayouts && manager.display != View.VertexGI &&
+                _vertexPass != null && _vertexPass.SupportsDiffuse(manager) &&
+                SSGIVertexPass.SupportsTarget(camera.camera, camera.cameraTargetDescriptor))
+                return manager.display == View.ScreenTemporal && _settings.temporal.diffuseGI > 0f;
             if (output == DiffuseOutput.Vertex)
                 return false;
             if (_settings.temporal.diffuseGI > 0f || DiffuseInterval(null) > 1)
@@ -246,11 +252,10 @@ public class SSGIFeature : ScriptableRendererFeature
             // Auto Hybrid needs reprojection only when the manager can actually decimate.
             if (output != DiffuseOutput.Hybrid ||
                 _settings.performance.diffuseUpdateRate != SSGIPerformanceControls.UpdateRate.Auto ||
-                _vertexPass == null || !_vertexPass.SupportsDiffuse ||
+                !manager || _vertexPass == null || !_vertexPass.SupportsDiffuse(manager) ||
                 !SSGIVertexPass.SupportsTarget(camera.camera, camera.cameraTargetDescriptor))
                 return false;
-            var manager = SSVGIManager.Find(camera.camera);
-            if (!manager || DiffuseInterval(manager) == 1)
+            if (DiffuseInterval(manager) == 1)
                 return false;
             manager.EnsureGeometry();
             return SSGIVertexPass.HasReceiver(manager, camera.camera);
@@ -295,12 +300,18 @@ public class SSGIFeature : ScriptableRendererFeature
             _temporal.BeginFrame(frameData);
             int frameIndex = _temporal.FrameIndex;
             SSGITemporalFilter.HistoryKey specularHistoryKey = default;
+            TextureHandle diffuse = RecordDiffuse(graph, frameData, resources, opaqueColor,
+                diffuseUsesTransparents ? transparentDepth : default,
+                diffuseUsesTransparents ? transparentNormal : default, out var receiver);
+            if (receiver.bypassComposite)
+            {
+                _temporal.CompleteFrame(graph, frameData);
+                return;
+            }
+            var vertexDiffuse = receiver.texture;
             TextureHandle ao = AOEnabled
                 ? _aoPass.RecordIntegrated(graph, frameData, scene, frameIndex,
                     _settings.performance.ao) : TextureHandle.nullHandle;
-            TextureHandle diffuse = RecordDiffuse(graph, frameData, resources, opaqueColor,
-                diffuseUsesTransparents ? transparentDepth : default,
-                diffuseUsesTransparents ? transparentNormal : default, out var vertexDiffuse);
             TextureHandle specular = SpecularEnabled
                 ? _specularPass.RecordIntegrated(graph, frameData, opaqueColor, frameIndex,
                     _settings.performance.specularGI, _settings.specularGI.roughness,
@@ -336,7 +347,7 @@ public class SSGIFeature : ScriptableRendererFeature
                 data.specular = specular;
                 data.parameters = new Vector4(
                     Mathf.Clamp(_settings.intensity.ao, 0f, 10f),
-                    Mathf.Clamp(_settings.intensity.diffuseGI, 0f, 10f),
+                    Mathf.Clamp(_settings.intensity.diffuseGI, 0f, 10f) * receiver.screenScale,
                     Mathf.Clamp(_settings.intensity.specularGI, 0f, 10f),
                     _settings.specularGI.useMaterialSmoothness ? 1f : 0f);
                 data.flags = new Vector4(ao.IsValid() ? 1f : 0f, diffuse.IsValid() ? 1f : 0f,
@@ -384,18 +395,34 @@ public class SSGIFeature : ScriptableRendererFeature
             resources.cameraColor = output;
         }
 
+        struct ReceiverOutput
+        {
+            public TextureHandle texture;
+            public bool bypassComposite;
+            public float screenScale;
+        }
+
         TextureHandle RecordDiffuse(RenderGraph graph, ContextContainer frameData, UniversalResourceData resources,
             TextureHandle source, TextureHandle transparentDepth, TextureHandle transparentNormal,
-            out TextureHandle vertexDiffuse)
+            out ReceiverOutput receiver)
         {
-            vertexDiffuse = TextureHandle.nullHandle;
+            receiver = new ReceiverOutput { screenScale = 1f };
             var camera = frameData.Get<UniversalCameraData>();
             var manager = SSVGIManager.Find(camera.camera);
             var output = _settings.switches.diffuseColorOutput;
             bool vertexOnly = output == DiffuseOutput.Vertex;
-            if (!DiffuseEnabled || vertexOnly)
+            bool points = manager && manager.UsesPointLayouts;
+            bool canReceive = DiffuseEnabled && manager && output != DiffuseOutput.Screen &&
+                _vertexPass != null && _vertexPass.SupportsDiffuse(manager) &&
+                SSGIVertexPass.SupportsCamera(graph, resources, camera);
+            var view = canReceive && points ? manager.display : View.VertexGI;
+            bool known = canReceive && points && manager.input == SSVGIManager.InputMode.KnownColors;
+            bool screenPreview = view == View.ScreenInput || view == View.ScreenCurrent || view == View.ScreenTemporal;
+            bool diagnostics = known || (view != View.VertexGI && !screenPreview);
+            receiver.bypassComposite = diagnostics;
+            if (!DiffuseEnabled || diagnostics || (vertexOnly && view != View.ScreenTemporal))
                 _temporal.ScheduleDiffuse(graph, resources, 0, 0, false, out _);
-            if (!DiffuseEnabled)
+            if (!DiffuseEnabled || view == View.BaseOnly || (known && screenPreview))
             {
                 manager?.PauseVertexUpdates(camera.camera);
                 return TextureHandle.nullHandle;
@@ -403,14 +430,25 @@ public class SSGIFeature : ScriptableRendererFeature
 
             SSVGIManager.CameraHistory history = null;
             float dt = 0f;
-            if (manager && output != DiffuseOutput.Screen
-                && _vertexPass != null && _vertexPass.SupportsDiffuse
-                && SSGIVertexPass.SupportsCamera(graph, resources, camera))
+            if (canReceive)
             {
                 dt = manager.BeginObservation(camera.camera, out history);
-                if (!SSGIVertexPass.HasReceiver(manager, camera.camera))
+                if (history.previousDisplay != view || history.frame == 1)
+                    _temporal.ScheduleDiffuse(graph, resources, 0, 0, false, out _);
+                history.previousDisplay = view;
+                if (screenPreview)
+                {
+                    history.PauseVertexUpdates();
+                    receiver.screenScale = manager.intensity;
+                    receiver.bypassComposite = view == View.ScreenInput;
+                    return RecordScreenPreview(graph, frameData, resources, source, transparentDepth,
+                        transparentNormal, view, (int)history.frame);
+                }
+                if (!SSGIVertexPass.HasReceiver(manager, camera.camera) ||
+                    (points && !diagnostics && manager.intensity <= 0))
                     history = null;
             }
+            vertexOnly |= diagnostics;
             if (history == null)
             {
                 manager?.PauseVertexUpdates(camera.camera);
@@ -418,7 +456,7 @@ public class SSGIFeature : ScriptableRendererFeature
                     return TextureHandle.nullHandle;
             }
 
-            int interval = DiffuseInterval(history != null ? manager : null);
+            int interval = known ? 1 : DiffuseInterval(history != null ? manager : null);
             int settings = interval > 1
                 ? DiffuseScheduleKey(history != null, transparentDepth.IsValid(), transparentNormal.IsValid()) : 0;
             if (history != null)
@@ -450,27 +488,48 @@ public class SSGIFeature : ScriptableRendererFeature
                     : TextureHandle.nullHandle;
             }
 
-            bool due = history.NeedsVertexUpdate((uint)interval);
+            // Advance spatial fades even on frames that reuse the observation.
+            bool adding = points && manager.UpdatePointLod(history, camera.cameraTargetDescriptor.height);
+            bool due = adding || history.NeedsVertexUpdate((uint)interval);
             // Pure Vertex has no screen history to reproject. Its observation clock is
             // independent of motion vectors and the shared screen ping-pong buffers.
-            int sample = vertexOnly ? (int)history.vertexObservations : 0;
+            int sample = vertexOnly ? (int)history.vertexObservations + (points ? 1 : 0) : 0;
             bool trace = vertexOnly ? due : _temporal.ScheduleDiffuse(graph, resources, interval, settings, due, out sample);
             SSGITemporalFilter.HistoryKey key = default;
-            TextureHandle diffuse = trace
+            TextureHandle diffuse = known ? source : trace
                 ? _diffusePass.RecordIntegrated(graph, frameData, source, sample,
                     _settings.performance.diffuseGI, out key, transparentDepth, transparentNormal)
                 : TextureHandle.nullHandle;
 
-            vertexDiffuse = RecordVertexDiffuse(graph, resources, camera, manager, history,
-                diffuse, key, (uint)interval, dt);
+            receiver.texture = RecordVertexDiffuse(graph, resources, camera, manager, history,
+                diffuse, key, (uint)interval, dt, adding, known, diagnostics);
             return vertexOnly ? TextureHandle.nullHandle :
                 _temporal.Resolve(graph, frameData, diffuse, SSGITemporalFilter.Signal.DiffuseGI,
                     _settings.temporal.diffuseGI, key);
         }
 
+        TextureHandle RecordScreenPreview(RenderGraph graph, ContextContainer frameData,
+            UniversalResourceData resources, TextureHandle source, TextureHandle depth,
+            TextureHandle normal, View view, int sample)
+        {
+            bool temporal = view == View.ScreenTemporal;
+            _temporal.ScheduleDiffuse(graph, resources, temporal ? 1 : 0, 0, false, out _);
+            var signal = _diffusePass.RecordIntegrated(graph, frameData, source, sample,
+                _settings.performance.diffuseGI, out var key, depth, normal);
+            if (view == View.ScreenInput && signal.IsValid())
+            {
+                graph.AddBlitPass(signal, resources.activeColorTexture, Vector2.one, Vector2.zero,
+                    passName: "SSGI.ScreenInput");
+                return TextureHandle.nullHandle;
+            }
+            return temporal ? _temporal.Resolve(graph, frameData, signal,
+                SSGITemporalFilter.Signal.DiffuseGI, _settings.temporal.diffuseGI, key) : signal;
+        }
+
         TextureHandle RecordVertexDiffuse(RenderGraph graph, UniversalResourceData resources,
             UniversalCameraData camera, SSVGIManager manager, SSVGIManager.CameraHistory history,
-            TextureHandle diffuse, SSGITemporalFilter.HistoryKey key, uint interval, float dt)
+            TextureHandle diffuse, SSGITemporalFilter.HistoryKey key, uint interval, float dt,
+            bool adding, bool known, bool diagnostics)
         {
             // A camera cut or missing motion can force a Screen refresh between vertex observations.
             if (diffuse.IsValid())
@@ -482,12 +541,19 @@ public class SSGIFeature : ScriptableRendererFeature
                 return TextureHandle.nullHandle;
 
             var vertices = graph.ImportBuffer(history.vertices);
-            if (diffuse.IsValid() && history.NeedsVertexUpdate(interval))
+            var cache = manager.UsesPointLayouts ? manager.StaticGI.Prepare(graph, manager) : null;
+            if (diffuse.IsValid() && (adding || history.NeedsVertexUpdate(interval)))
             {
                 float step = history.RecordVertexObservation(interval, dt);
-                _vertexPass.RecordGather(graph, resources, camera, manager, history, vertices, diffuse, step, false);
+                _vertexPass.RecordGather(graph, resources, camera, manager, history, vertices, diffuse, step, known, cache);
             }
-            return _vertexPass.RecordDiffuse(graph, resources, manager, history, vertices);
+            if (diagnostics)
+            {
+                float intensity = manager.display == View.Samples ? -1 : manager.display == View.Age ? -2 : manager.intensity;
+                _vertexPass.RecordDisplay(graph, resources, manager, history, vertices, intensity, cache: cache);
+                return TextureHandle.nullHandle;
+            }
+            return _vertexPass.RecordDiffuse(graph, resources, manager, history, vertices, cache);
         }
 
         // The effective trace key (including Hi-Z availability) only exists after recording.

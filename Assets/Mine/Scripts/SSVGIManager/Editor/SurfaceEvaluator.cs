@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
-using Kernel = Mine.SSVGI.SSVGIManager.PointKernel;
 
 namespace Mine.SSVGI.Editor
 {
@@ -179,10 +178,9 @@ namespace Mine.SSVGI.Editor
         }
 
         // ── 显式计算每个点的最终权重，独立核对片元的一阶矩实现 ──
-        public Measurement[] Evaluate(Kernel kernel, bool[] missing = null)
+        public Measurement[] Evaluate(bool[] missing = null)
         {
             if (missing!=null && missing.Length!=points.Length) throw new ArgumentException("Mask size mismatch");
-            if (kernel!=Kernel.WendlandC2 && kernel!=Kernel.Balanced) throw new ArgumentOutOfRangeException(nameof(kernel));
             var result=new Measurement[samples.Length];
             var weights=new float[maxList];
             var signals=new float[SignalCount];
@@ -203,19 +201,15 @@ namespace Mine.SSVGI.Editor
                     if (missing!=null && missing[id]) continue;
                     m.live++;
                     float d=1-q;
-                    float w=kernel==Kernel.Balanced ? d*d*(1+2*q) : d*d*d*d*(1+4*q);
+                    float w=d*d*(1+2*q);
                     weights[j]=w;
                     total+=w;
                     center+=delta*(invRadius*w);
                 }
 
-                Vector3 correction=default;
-                if (kernel==Kernel.Balanced)
-                {
-                    const float variance=5f/42;
-                    center/=Mathf.Max(total,1e-20f);
-                    correction=center/Mathf.Sqrt(center.sqrMagnitude+variance*variance);
-                }
+                const float variance=5f/42;
+                center/=Mathf.Max(total,1e-20f);
+                var correction=center/Mathf.Sqrt(center.sqrMagnitude+variance*variance);
                 Array.Clear(signals,0,signals.Length);
                 Vector3 moment=default;
                 Transfer sh=default;
