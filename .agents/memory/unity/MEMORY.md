@@ -14,6 +14,8 @@
 
 ## 关键架构决策
 
+- **TerrainManager（2026-12-30）** [沙漠与雪山实验及验证](2026-12-30-terrain-landform.md)。LandformLab 的 Compute 直接写 Mesh，R8 存沙浪或覆雪，生成时同步回读顶点数据维持 TerrainGrid 查询。
+
 - **Texture Manager（2026-12-30）** [独立纹理资产管理与烘焙窗口拖放修复](2026-12-30-texture-manager.md)。Tools → Manager → Texture Manager 统一查看 LUT、纹理、RT 和色带源，仅管理资产。
 
 - **项目管理面板（2026-12-30）** [VGI Manager 与 Renderer Manager](2026-12-30-project-managers.md)。Tools → Manager 下查看和管理逐网格布局，或把配置应用到当前场景。RendererSetter 已改名 RendererManager。
