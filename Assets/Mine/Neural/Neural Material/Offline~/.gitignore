@@ -2,3 +2,4 @@ __pycache__/
 results/gpu/
 results/L1/gpu/
 results/L15/gpu/
+results/L2/cache/
