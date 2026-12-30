@@ -30,12 +30,20 @@ namespace Mine.Rendering
         private bool HasSettings => _sceneAsset && _renderer && _pipeline && _lighting;
 
         [MenuItem(Menu)]
-        private static void ShowWindow()
+        internal static void ShowWindow()
         {
             var window = GetWindow<RendererSetter>("Renderer Setter");
             if (!window._sceneAsset)
                 window._sceneAsset = AssetDatabase.LoadAssetAtPath<SceneAsset>(SceneManager.GetActiveScene().path);
             window.minSize = new Vector2(420f, 210f);
+        }
+
+        internal static void Edit(RendererSetterSettings settings)
+        {
+            ShowWindow();
+            var window = GetWindow<RendererSetter>();
+            window._settingsPath = AssetDatabase.GetAssetPath(settings);
+            window.RunAction(window.LoadSettings);
         }
 
         private void OnGUI()
@@ -233,33 +241,17 @@ namespace Mine.Rendering
             if (!wasLoaded)
                 scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
 
-            bool hadUnsavedChanges = wasLoaded && scene.isDirty;
             bool keepOpen = wasLoaded;
             try
             {
-                Camera camera = FindTargetCamera(scene);
-                int rendererIndex = EnsureRenderer(pipeline, renderer);
-                string quality = ApplyQuality(pipeline);
-
-                bool changed = ApplyCameraRenderer(camera, rendererIndex);
-                if (Lightmapping.GetLightingSettingsForScene(scene) != lighting)
+                bool hadUnsavedChanges = wasLoaded && scene.isDirty;
+                string status = ApplyToScene(scene, renderer, pipeline, lighting, out bool changed);
+                if (changed && !hadUnsavedChanges && !EditorSceneManager.SaveScene(scene))
                 {
-                    Lightmapping.SetLightingSettingsForScene(scene, lighting);
-                    changed = true;
+                    keepOpen = true;
+                    throw new InvalidOperationException($"场景 {scene.name} 已配置，但保存失败。已保留在 Hierarchy 中。");
                 }
 
-                if (changed)
-                {
-                    EditorSceneManager.MarkSceneDirty(scene);
-                    if (!hadUnsavedChanges && !EditorSceneManager.SaveScene(scene))
-                    {
-                        keepOpen = true;
-                        throw new InvalidOperationException($"场景 {scene.name} 已配置，但保存失败。已保留在 Hierarchy 中。");
-                    }
-                }
-
-                string cameraName = camera ? camera.name : "无 Base Camera";
-                string status = $"{scene.name} · {cameraName}\n{quality} / {pipeline.name} / {renderer.name} / {lighting.name}";
                 if (hadUnsavedChanges && changed)
                     status += "\n场景已有未保存编辑，本次设置已应用，随场景一起保存。";
                 Debug.Log($"Renderer Setter: {status}", sceneAsset);
@@ -279,7 +271,39 @@ namespace Mine.Rendering
             }
         }
 
-        private static Camera FindTargetCamera(Scene scene)
+        internal static string ApplyActive(RendererSetterSettings settings)
+        {
+            var scene = SceneManager.GetActiveScene();
+            if (EditorApplication.isPlayingOrWillChangePlaymode || !scene.IsValid() || !scene.isLoaded ||
+                EditorSceneManager.IsPreviewScene(scene) || PrefabStageUtility.GetCurrentPrefabStage() != null)
+                throw new InvalidOperationException("请在 Edit Mode 打开普通场景。");
+            if (!settings || !settings.Renderer || !settings.Pipeline || !settings.Lighting)
+                throw new ArgumentException("配置缺少 Renderer、Pipeline 或 Lighting。");
+
+            string status = ApplyToScene(scene, settings.Renderer, settings.Pipeline, settings.Lighting, out bool changed);
+            SceneView.RepaintAll();
+            EditorApplication.QueuePlayerLoopUpdate();
+            return changed ? status + "\n已应用到当前场景，尚未保存。" : status;
+        }
+
+        private static string ApplyToScene(Scene scene, ScriptableRendererData renderer,
+            UniversalRenderPipelineAsset pipeline, LightingSettings lighting, out bool changed)
+        {
+            Camera camera = FindTargetCamera(scene);
+            int rendererIndex = EnsureRenderer(pipeline, renderer);
+            string quality = ApplyQuality(pipeline);
+            changed = ApplyCameraRenderer(camera, rendererIndex);
+            if (Lightmapping.GetLightingSettingsForScene(scene) != lighting)
+            {
+                Lightmapping.SetLightingSettingsForScene(scene, lighting);
+                changed = true;
+            }
+            if (changed) EditorSceneManager.MarkSceneDirty(scene);
+            string cameraName = camera ? camera.name : "无 Base Camera";
+            return $"{scene.name} · {cameraName}\n{quality} / {pipeline.name} / {renderer.name} / {lighting.name}";
+        }
+
+        internal static Camera FindTargetCamera(Scene scene)
         {
             var cameras = scene.GetRootGameObjects()
                 .SelectMany(root => root.GetComponentsInChildren<Camera>(true))
