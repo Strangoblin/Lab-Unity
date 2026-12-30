@@ -1,0 +1,136 @@
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+
+namespace Lab.Neural
+{
+    /// <summary>Read the Forward pass in linear float without modifying any open scene.</summary>
+    public static class NeuralMaterialCheck
+    {
+        const string Root = "Assets/Mine/Neural/Neural Material";
+        const int Width = 256;
+        const int Height = 128;
+
+        [MenuItem("Tools/Neural Material/Check L0")]
+        public static void Run()
+        {
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(Root + "/Runtime/NeuralThinLayer.shader");
+            if (!shader || !shader.isSupported) throw new InvalidOperationException("L0 shader unavailable");
+            var sample = AssetDatabase.LoadAssetAtPath<Material>(Root + "/Runtime/ThinLayerL0.mat");
+            if (!sample || sample.shader != shader) throw new InvalidOperationException("Invalid L0 material");
+            var material = new Material(sample);
+            var previous = RenderTexture.active;
+            var target = RenderTexture.GetTemporary(Width, Height, 0, RenderTextureFormat.ARGBFloat,
+                RenderTextureReadWrite.Linear);
+            var pixels = new Texture2D(Width, Height, TextureFormat.RGBAFloat, false, true);
+            try
+            {
+                ShaderUtil.CompilePass(material, 0, true);
+                CheckShader(shader);
+                material.SetFloat("_Sweep", 1);
+                var folder = Directory.CreateDirectory(Root + "/Offline~/results/gpu");
+                using var stream = File.Create(Path.Combine(folder.FullName, "sweep.bin"));
+                foreach (var slice in new[] { new Vector3(0.75f, 1, 0.7f), new Vector3(0.1f, 3, 1),
+                                              new Vector3(1, 0, 0) })
+                {
+                    material.SetFloat("_ViewCos", slice.x);
+                    material.SetFloat("_Azimuth", slice.y);
+                    material.SetFloat("_Pigment", slice.z);
+                    for (int mode = 0; mode < 2; mode++)
+                    {
+                        material.SetFloat("_Mode", mode);
+                        Graphics.Blit(Texture2D.whiteTexture, target, material, 0);
+                        RenderTexture.active = target;
+                        pixels.ReadPixels(new Rect(0, 0, Width, Height), 0, 0, false);
+                        var data = pixels.GetRawTextureData();
+                        stream.Write(data, 0, data.Length);
+                    }
+                }
+                CaptureSphere(material, folder.FullName);
+                CheckShader(shader);
+                string device = $"{Application.unityVersion} / {SystemInfo.graphicsDeviceType} / {SystemInfo.graphicsDeviceName}";
+                File.WriteAllText(Path.Combine(folder.FullName, "device.txt"), device);
+                Debug.Log($"L0 Forward sweep complete on {device}, {stream.Length} bytes");
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                RenderTexture.ReleaseTemporary(target);
+                UnityEngine.Object.DestroyImmediate(pixels);
+                UnityEngine.Object.DestroyImmediate(material);
+            }
+        }
+
+        // ════════════════════════════════════════════════════════════
+        //  Exercise real mesh normals, view direction and the URP main light.
+        // ════════════════════════════════════════════════════════════
+        static void CaptureSphere(Material material, string folder)
+        {
+            var scene = EditorSceneManager.NewPreviewScene();
+            var target = RenderTexture.GetTemporary(Width, Width, 24, RenderTextureFormat.ARGBFloat,
+                RenderTextureReadWrite.Linear);
+            var pixels = new Texture2D(Width, Width, TextureFormat.RGBAFloat, false, true);
+            var previous = RenderTexture.active;
+            try
+            {
+                var sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                SceneManager.MoveGameObjectToScene(sphere, scene);
+                sphere.GetComponent<Renderer>().sharedMaterial = material;
+                var rig = new GameObject("L0 camera");
+                SceneManager.MoveGameObjectToScene(rig, scene);
+                var camera = rig.AddComponent<Camera>();
+                camera.enabled = false;
+                camera.scene = scene;
+                camera.transform.position = new Vector3(0, 0, -2);
+                camera.orthographic = true;
+                camera.orthographicSize = 0.56f;
+                camera.clearFlags = CameraClearFlags.SolidColor;
+                camera.backgroundColor = Color.black;
+                camera.allowMSAA = false;
+                camera.targetTexture = target;
+                var settings = camera.GetUniversalAdditionalCameraData();
+                settings.renderPostProcessing = false;
+                settings.volumeLayerMask = 0;
+                settings.renderShadows = false;
+                var source = new GameObject("L0 key light");
+                SceneManager.MoveGameObjectToScene(source, scene);
+                var light = source.AddComponent<Light>();
+                light.type = LightType.Directional;
+                light.shadows = LightShadows.None;
+                light.transform.rotation = Quaternion.Euler(25, 70, 0);
+                material.SetFloat("_Sweep", 0);
+                material.SetFloat("_Pigment", 0.7f);
+                material.SetFloat("_OpticalDepth", 1);
+                using var stream = File.Create(Path.Combine(folder, "sphere.bin"));
+                for (int mode = 0; mode < 2; mode++)
+                {
+                    material.SetFloat("_Mode", mode);
+                    camera.Render();
+                    RenderTexture.active = target;
+                    pixels.ReadPixels(new Rect(0, 0, Width, Width), 0, 0, false);
+                    var data = pixels.GetRawTextureData();
+                    stream.Write(data, 0, data.Length);
+                }
+                camera.targetTexture = null;
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                EditorSceneManager.ClosePreviewScene(scene);
+                RenderTexture.ReleaseTemporary(target);
+                UnityEngine.Object.DestroyImmediate(pixels);
+            }
+        }
+
+        static void CheckShader(Shader shader)
+        {
+            foreach (var message in ShaderUtil.GetShaderMessages(shader))
+                Debug.LogWarning($"L0 {message.severity} at {message.line}: {message.message}");
+            if (ShaderUtil.ShaderHasError(shader)) throw new InvalidOperationException("L0 shader compile failed");
+        }
+    }
+}
