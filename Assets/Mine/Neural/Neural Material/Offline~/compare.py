@@ -13,11 +13,11 @@ from l0 import OUT, WEIGHTS, directions, metrics, predict, reference, samples, w
 SLICES = [(0.75, 1, 0.7), (0.1, 3, 1), (1, 0, 0)]
 
 
-def load_network(path=WEIGHTS, outputs=3):
+def load_network(path=WEIGHTS, outputs=3, features=5, hidden=16):
     # Each group in L0Weights starts with its bias followed by one vector per input.
     values = re.findall(r"-?\d\.\d+e[+-]\d+", path.read_text(encoding="utf-8"))
     flat = torch.tensor(list(map(float, values)))
-    net = nn.Sequential(nn.Linear(5, 16), nn.ReLU(), nn.Linear(16, 16), nn.ReLU(), nn.Linear(16, outputs))
+    net = nn.Sequential(nn.Linear(features, hidden), nn.ReLU(), nn.Linear(hidden, hidden), nn.ReLU(), nn.Linear(hidden, outputs))
     if len(flat) != sum(p.numel() for p in net.parameters()) or not torch.equal(flat.half().float(), flat):
         raise ValueError("Unexpected weight count or precision")
     for layer in net[::2]:
