@@ -20,7 +20,31 @@ namespace Mine.Terrain.Editor
 
             DrawSection("Data");
             EditorGUILayout.PropertyField(serializedObject.FindProperty("_generateOnStart"));
-            EditorGUILayout.PropertyField(serializedObject.FindProperty("_settings"), true);
+            var data = serializedObject.FindProperty("_settings");
+            void Field(string name) => EditorGUILayout.PropertyField(data.FindPropertyRelative(name));
+            Field("_widthCells");
+            Field("_heightCells");
+            Field("_cellSize");
+            Field("_origin");
+            Field("_seed");
+            Field("_provider");
+            var kind = (TerrainProviderKind)data.FindPropertyRelative("_provider").intValue;
+            if (kind != TerrainProviderKind.Flat) Field("_heightScale");
+            if (kind == TerrainProviderKind.Flat || kind == TerrainProviderKind.Noise)
+                Field("_defaultLayer");
+            if (kind == TerrainProviderKind.Noise)
+            {
+                Field("_noiseScale");
+                Field("_noiseOctaves");
+            }
+            else if (kind != TerrainProviderKind.Flat)
+            {
+                Field("_landformCompute");
+                Field("_texelsPerCell");
+                Field("_ridgeSpacing");
+                if (kind == TerrainProviderKind.Desert) Field("_rippleSpacing");
+                else { Field("_snowLine"); Field("_erosion"); }
+            }
 
             DrawSection("Render");
             EditorGUILayout.PropertyField(serializedObject.FindProperty("_surfaceMaterial"));
@@ -39,6 +63,17 @@ namespace Mine.Terrain.Editor
 
             DrawActions(manager, valid);
             DrawStatus(manager);
+            if (manager.LandformMap == null || manager.GeneratedRoot == null) return;
+            using (new EditorGUI.DisabledScope(true))
+                EditorGUILayout.ObjectField("Landform", manager.LandformMap, typeof(RenderTexture), false);
+            var preview = manager.GeneratedRoot.GetComponent<MeshRenderer>().sharedMaterial;
+            if (preview == null || preview.shader.name != "TerrainSurface/LandformPreview") return;
+            int view = (int)preview.GetFloat("_View");
+            int next = GUILayout.Toolbar(view, new[] { "Combined", "Geometry", "Landform" });
+            if (next == view) return;
+            preview.SetFloat("_View", next);
+            EditorApplication.QueuePlayerLoopUpdate();
+            SceneView.RepaintAll();
         }
 
         // ════════════════════════════════════════════════════════════

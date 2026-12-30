@@ -42,6 +42,7 @@ namespace Mine.Terrain
         public Transform GeneratedRoot => _renderer?.Root;
         /// <summary>上次成功生成的地表颜色图；与网格共用世界 XZ → UV 映射，生成期间随快照一起替换。</summary>
         public Texture2D SurfaceColorMap => _renderer?.ColorMap;
+        public RenderTexture LandformMap => _renderer?.LandformMap;
 
         /// <summary>
         /// 每次成功生成后发布；订阅者应在回调中读取新 Snapshot。
@@ -55,7 +56,14 @@ namespace Mine.Terrain
         private void Start()
         {
             if (_generateOnStart)
-                Generate();
+                Initialize();
+        }
+
+        private void OnEnable()
+        {
+            // Edit Mode 域重载后 Start 不一定重跑，恢复未序列化的 GPU 资源。
+            if (_generateOnStart && _settings != null && _settings.UsesCompute)
+                Initialize();
         }
 
         private void OnDisable() => Release();
@@ -86,11 +94,10 @@ namespace Mine.Terrain
 
             var grid = new TerrainGrid(_settings.WidthCells, _settings.HeightCells,
                 _settings.CellSize, _settings.Origin);
-            ITerrainProvider provider = TerrainProviderFactory.Create(_settings.Provider);
-            provider.Generate(grid, _settings);
+            var gpu = TerrainProviderFactory.Generate(grid, _settings);
 
             var renderer = new TerrainSurfaceRenderer(transform, grid, _surfaceMaterial,
-                _castShadows, _receiveShadows);
+                _castShadows, _receiveShadows, gpu);
             var snapshot = new TerrainSnapshot(grid, _nextVersion++);
 
             _renderer?.Dispose();

@@ -10,7 +10,9 @@ namespace Mine.Terrain
     public enum TerrainProviderKind
     {
         Flat = 0,
-        Noise = 1
+        Noise = 1,
+        Desert = 2,
+        SnowMountain = 3
     }
 
     /// <summary>
@@ -32,6 +34,23 @@ namespace Mine.Terrain
         [SerializeField, Min(0f)] private float _heightScale = 6f;
         [SerializeField, Min(0.0001f)] private float _noiseScale = 0.025f;
         [SerializeField, Range(1, 6)] private int _noiseOctaves = 3;
+
+        [Header("GPU Landform")]
+        [SerializeField] private ComputeShader _landformCompute;
+        [SerializeField, Range(1, 4)] private int _texelsPerCell = 2;
+        [SerializeField, Min(0.1f)] private float _ridgeSpacing = 48f;
+        [SerializeField, Min(0.1f)] private float _rippleSpacing = 4f;
+        [SerializeField, Range(0, 1)] private float _snowLine = 0.42f;
+        [SerializeField, Range(0, 1)] private float _erosion = 0.65f;
+
+        public bool UsesCompute => _provider == TerrainProviderKind.Desert ||
+                                   _provider == TerrainProviderKind.SnowMountain;
+        public ComputeShader LandformCompute { get => _landformCompute; set => _landformCompute = value; }
+        public int TexelsPerCell { get => _texelsPerCell; set => _texelsPerCell = value; }
+        public float RidgeSpacing { get => _ridgeSpacing; set => _ridgeSpacing = value; }
+        public float RippleSpacing { get => _rippleSpacing; set => _rippleSpacing = value; }
+        public float SnowLine { get => _snowLine; set => _snowLine = value; }
+        public float Erosion { get => _erosion; set => _erosion = value; }
 
         public int WidthCells
         {
@@ -147,9 +166,18 @@ namespace Mine.Terrain
                 return false;
             }
 
-            long vertices = (long)(_widthCells + 1) * (_heightCells + 1);
+            if (UsesCompute && (!_landformCompute || _texelsPerCell < 1 || _texelsPerCell > 4 ||
+                !IsFinite(_ridgeSpacing) || _ridgeSpacing <= 0 || !IsFinite(_rippleSpacing) ||
+                _rippleSpacing <= 0 || !IsFinite(_erosion) || !IsFinite(_snowLine) ||
+                (long)Mathf.Max(_widthCells, _heightCells) * _texelsPerCell >= SystemInfo.maxTextureSize))
+            {
+                error = "Assign the landform compute shader and check the texture size and scale.";
+                return false;
+            }
+
+            long vertices = (_widthCells + 1L) * (_heightCells + 1L);
             long cells = (long)_widthCells * _heightCells;
-            if (vertices > int.MaxValue || cells > int.MaxValue)
+            if (vertices > int.MaxValue || cells > int.MaxValue / 6)
             {
                 error = "Terrain cell or vertex count exceeds the supported range.";
                 return false;

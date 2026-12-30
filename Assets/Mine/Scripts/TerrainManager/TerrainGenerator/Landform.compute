@@ -1,0 +1,174 @@
+// ════════════════════════════════════════════════════════════
+//  Landform — 有限地形块。地貌按格细分，共用原点和末端采样点。
+// ════════════════════════════════════════════════════════════
+#pragma kernel Desert
+#pragma kernel SnowMountain
+#pragma kernel WriteGeometry
+
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+#include "Assets/Mine/Special/HLSL/MathProcessor.hlsl"
+
+int2 _Cells;
+int _Ratio;
+uint _TerrainSeed;
+float4 _Shape; // cell size, height, ridge spacing, ripple spacing (m)
+float2 _Snow;  // relative snowline, erosion
+RWTexture2D<float> _Map;
+RWStructuredBuffer<float2> _Samples;
+RWByteAddressBuffer _Vertices;
+
+float LandHash(int2 cell)
+{
+    return Hash_UInt2SeedStream01(asuint(cell), _TerrainSeed, 0);
+}
+
+float TerrainNoise(float2 p)
+{
+    int2 c = (int2)floor(p);
+    float2 f = frac(p);
+    f = f * f * (3 - 2 * f);
+    return lerp(lerp(LandHash(c), LandHash(c + int2(1,0)), f.x),
+                lerp(LandHash(c + int2(0,1)), LandHash(c + 1), f.x), f.y);
+}
+
+void StoreTerrain(uint2 id, float height, float cover)
+{
+    _Map[id] = saturate(cover);
+    if (all(id % (uint)_Ratio == 0))
+    {
+        uint2 v = id / (uint)_Ratio;
+        _Samples[v.y * (_Cells.x + 1) + v.x] = float2(height, saturate(cover));
+    }
+}
+
+// ════════════════════════════════════════════════════════════
+//  沙脊沿风向缓升、背风侧陡降。波纹使用独立的米制波长。
+// ════════════════════════════════════════════════════════════
+[numthreads(8,8,1)]
+void Desert(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy > (uint2)(_Cells * _Ratio))) return;
+    float2 uv = id.xy / (float2)(_Cells * _Ratio);
+    float2 p = uv * _Cells * _Shape.x;
+    float2 q = p / _Shape.z;
+    float warp = TerrainNoise(q * .57) - .5;
+    float bends = TerrainNoise(q * float2(1.2, .76) + 9);
+    float travel = q.y + .59 * q.x + 1.36 * warp + .38 * bends + .17 * sin(q.x * 2.65);
+    float phase = frac(-travel);
+    float tent = min(phase / .69, (1 - phase) / .31);
+    // 在约一格宽的脊顶平滑两侧斜率，抑制斜向山脊的周期锯齿。
+    float radius = min(.32, 6 * _Shape.x / _Shape.z);
+    float crest = saturate((tent - (1 - radius)) / radius);
+    tent -= .5 * radius * crest * crest;
+    float ridge = lerp(tent * tent, smoothstep(0, 1, tent), .45);
+    float mass = TerrainNoise(q * .47 + 7);
+    float h = (.45 + .49 * mass) * ridge + .28 * mass;
+    float fade = 1 - smoothstep(.78, 1, uv.y);
+    float sandPhase = (p.y + .61 * p.x + 4 * sin(q.x * 2.4) + 8 * warp) / _Shape.w;
+    sandPhase += .58 * TerrainNoise(p / (_Shape.w * 3.5));
+    float wave = .5 + .5 * sin(TWO_PI * sandPhase);
+    wave = lerp(.5, wave, (.25 + .75 * bends) * (1 - .68 * smoothstep(.69, .78, phase)));
+    StoreTerrain(id.xy, _Shape.y * h * fade, wave);
+}
+
+// ════════════════════════════════════════════════════════════
+//  雪山：主脊包络、反馈式 ridged 分形、按坡向迭代的局部冲沟。
+// ════════════════════════════════════════════════════════════
+float MountainBase(float2 uv)
+{
+    float2 p = uv * _Cells * _Shape.x / _Shape.z;
+    float2 warp = float2(TerrainNoise(p * .81), TerrainNoise(p * .91 + 13)) - .5;
+    float2 u = uv + warp * .093;
+    float main = 1 - length((u - float2(.56,.54)) * float2(3.1, 2.1));
+    float west = .81 - length((u - float2(.27,.43)) * float2(2.65, 2.05));
+    float east = .91 - length((u - float2(.79,.66)) * float2(3.08, 2.1));
+    float peaks = max(max(main, west), east);
+
+    p += .48 * warp;
+    float sum = 0, weight = 1, amplitude = .22;
+    [unroll] for (int k = 0; k < 4; ++k)
+    {
+        float r = 1 - abs(2 * TerrainNoise(p) - 1);
+        float ridge = r * r * weight;
+        sum += amplitude * ridge;
+        weight = saturate(.32 + 1.1 * ridge);
+        p = mul(float2x2(1.66, 1.26, -1.26, 1.66), p) + 3.4;
+        amplitude *= .48;
+    }
+    return .08 + .8 * max(peaks, 0) + sum - .1;
+}
+
+// 四个局部相位按格插值，避免绕固定原点旋转时产生远距离相位跳变。
+float2 Gully(float2 p, float2 across)
+{
+    int2 baseCell = (int2)floor(p);
+    float2 f = smoothstep(0, 1, frac(p));
+    float2 wave = 0;
+    [unroll] for (int j = 0; j < 4; ++j)
+    {
+        int2 o = int2(j & 1, j >> 1);
+        float2 w = lerp(1 - f, f, (float2)o);
+        float angle = TWO_PI * (dot(p - (baseCell + o), across) * 1.5 + LandHash(baseCell + o));
+        wave += w.x * w.y * float2(cos(angle), sin(angle));
+    }
+    return wave / max(.56, length(wave));
+}
+
+[numthreads(8,8,1)]
+void SnowMountain(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy > (uint2)(_Cells * _Ratio))) return;
+    float2 uv = id.xy / (float2)(_Cells * _Ratio);
+    float2 size = _Cells * _Shape.x;
+    float2 p = uv * size;
+    float h = MountainBase(uv);
+    float d = .5 * _Shape.x;
+    float2 g = float2(MountainBase(uv + float2(d/size.x,0)) - MountainBase(uv - float2(d/size.x,0)),
+                      MountainBase(uv + float2(0,d/size.y)) - MountainBase(uv - float2(0,d/size.y)));
+    g *= _Shape.y / (2 * d);
+    float slope = length(g);
+    float spacing = .52 * _Shape.z;
+    float strength = .043 * _Snow.y * smoothstep(.06, .72, slope);
+    float channels = 0;
+    [unroll] for (int k = 0; k < 4; ++k)
+    {
+        float2 across = float2(-g.y, g.x) / max(.001, length(g));
+        float2 wave = Gully(p / spacing, across);
+        float a = strength * smoothstep(2.8, 6, spacing / _Shape.x);
+        h += (wave.x - .26) * a;
+        g -= across * wave.y * a * _Shape.y * (1.5 * TWO_PI / spacing);
+        channels -= wave.x * a;
+        spacing *= .53;
+        strength *= .54;
+    }
+
+    float edge = smoothstep(0, .23, uv.y);
+    h = max(0, h) * edge;
+    float weather = TerrainNoise(p / 5.8) + .48 * TerrainNoise(p / 2.6) + .24 * TerrainNoise(p / 1.4);
+    float accumulation = h - _Snow.x + (weather - .84) * .21 + channels * 1.7;
+    float cover = smoothstep(-.048, .046, accumulation - .24 * (slope - .8));
+    StoreTerrain(id.xy, _Shape.y * h, cover * edge);
+}
+
+// ════════════════════════════════════════════════════════════
+//  第二次 dispatch 确保邻顶点已完成。沿用 TerrainGrid 的边界差分。
+// ════════════════════════════════════════════════════════════
+float HeightAt(int2 v)
+{
+    v = clamp(v, 0, _Cells);
+    return _Samples[v.y * (_Cells.x + 1) + v.x].x;
+}
+
+[numthreads(8,8,1)]
+void WriteGeometry(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy > (uint2)_Cells)) return;
+    int2 v = (int2)id.xy;
+    float2 span = (min(v + 1, _Cells) - max(v - 1, 0)) * _Shape.x;
+    float2 slope = float2(HeightAt(v + int2(1,0)) - HeightAt(v - int2(1,0)),
+                          HeightAt(v + int2(0,1)) - HeightAt(v - int2(0,1))) / span;
+    uint offset = (v.y * (_Cells.x + 1) + v.x) * 32;
+    _Vertices.Store3(offset, asuint(float3(v.x * _Shape.x, HeightAt(v), v.y * _Shape.x)));
+    _Vertices.Store3(offset + 12, asuint(normalize(float3(-slope.x, 1, -slope.y))));
+    _Vertices.Store2(offset + 24, asuint(v / (float2)_Cells));
+}

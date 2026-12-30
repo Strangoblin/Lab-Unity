@@ -23,6 +23,8 @@ namespace Mine.Terrain
         private Mesh _mesh;
         private Material _material;
         private Texture2D _colorMap;
+        private TerrainGpuSurface _gpu;
+        public RenderTexture LandformMap => _gpu?.Map;
 
         public Transform Root => _root != null ? _root.transform : null;
         public Mesh Mesh => _mesh;
@@ -31,12 +33,19 @@ namespace Mine.Terrain
 
         public TerrainSurfaceRenderer(Transform parent, TerrainGrid grid,
             Material materialOverride, bool castShadows, bool receiveShadows)
+            : this(parent, grid, materialOverride, castShadows, receiveShadows, null) { }
+
+        internal TerrainSurfaceRenderer(Transform parent, TerrainGrid grid,
+            Material materialOverride, bool castShadows, bool receiveShadows, TerrainGpuSurface gpu)
         {
             try
             {
-                _mesh = TerrainMeshBuilder.Build(grid);
+                _gpu = gpu;
+                _mesh = gpu?.Mesh ?? TerrainMeshBuilder.Build(grid);
                 _colorMap = TerrainColorMapBuilder.Build(grid);
                 _material = CreateMaterial(materialOverride);
+                if (gpu != null && _material.HasProperty("_Landform"))
+                    _material.SetTexture("_Landform", gpu.Map);
                 _root = CreateRoot(parent, grid.Origin, castShadows, receiveShadows);
             }
             catch
@@ -96,7 +105,11 @@ namespace Mine.Terrain
         public void Dispose()
         {
             DestroyObject(_root);
-            DestroyObject(_mesh);
+            if (_gpu != null)
+                _gpu.Dispose();
+            else
+                DestroyObject(_mesh);
+            _gpu = null;
             DestroyObject(_material);
             DestroyObject(_colorMap);
             _root = null;

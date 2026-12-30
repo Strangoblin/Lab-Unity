@@ -17,6 +17,16 @@ namespace Mine.Terrain
     /// </summary>
     public static class TerrainProviderFactory
     {
+        // 两条路径都填充同一个 CPU 查询网格。GPU 产物由渲染层接管。
+        internal static TerrainGpuSurface Generate(TerrainGrid grid, TerrainSettings settings)
+        {
+            if (settings.UsesCompute)
+                return TerrainGpuSurface.Generate(grid, settings);
+            Create(settings.Provider).Generate(grid, settings);
+            return null;
+        }
+
+        /// <summary>仅用于直接创建无渲染资源的 CPU 提供者。</summary>
         public static ITerrainProvider Create(TerrainProviderKind kind)
         {
             switch (kind)

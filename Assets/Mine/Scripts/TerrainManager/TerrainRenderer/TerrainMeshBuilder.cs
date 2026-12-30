@@ -38,6 +38,21 @@ namespace Mine.Terrain
                 }
             }
 
+            var mesh = new Mesh { name = "Terrain Surface" };
+            if (vertexCount > 65535)
+                mesh.indexFormat = IndexFormat.UInt32;
+            mesh.vertices = vertices;
+            mesh.normals = normals;
+            mesh.uv = uvs;
+            mesh.triangles = BuildIndices(grid);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        // CPU 与 Compute 共用索引，保持与 TrySample 一致。
+        internal static int[] BuildIndices(TerrainGrid grid)
+        {
+            int verticesX = grid.WidthCells + 1;
             var triangles = new int[grid.CellCount * 6];
             int cursor = 0;
             for (int z = 0; z < grid.HeightCells; z++)
@@ -59,15 +74,7 @@ namespace Mine.Terrain
                 }
             }
 
-            var mesh = new Mesh { name = "Terrain Surface" };
-            if (vertexCount > 65535)
-                mesh.indexFormat = IndexFormat.UInt32;
-            mesh.vertices = vertices;
-            mesh.normals = normals;
-            mesh.uv = uvs;
-            mesh.triangles = triangles;
-            mesh.RecalculateBounds();
-            return mesh;
+            return triangles;
         }
     }
 }
