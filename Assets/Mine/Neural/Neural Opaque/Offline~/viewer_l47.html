@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>风格正交与法线压缩 · L4.7</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0e1418;color:#f3f5ee;font:15px/1.55 -apple-system,BlinkMacSystemFont,sans-serif;font-variant-numeric:tabular-nums}main{max-width:1120px;margin:auto;padding:28px 32px}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{font:12px ui-monospace,monospace;letter-spacing:1px;color:#a2b6bd}header b,.accent{color:#95e8ce}h1{font-size:32px;margin:16px 0 0}h2{font-size:18px;margin:0}p{color:#b5c3ca;margin:6px 0 16px}small{display:block;color:#a0b2bb;font-size:13px}button,select{appearance:none;-webkit-appearance:none;color:#dae3e7;background:#1b252a;border:1px solid #39474d;border-radius:7px;cursor:pointer;padding:6px 12px;font:inherit}button:hover,select:hover{border-color:#97e5ca}button[aria-pressed=true]{background:#97e5ca;color:#102522;font-weight:650;border-color:transparent}nav{gap:7px;justify-content:flex-start}select{padding-right:32px}label{position:relative}label:after{content:'⌄';position:absolute;right:10px;top:4px;pointer-events:none;color:#97e5ca}section{margin-top:20px;border-top:1px solid #2f3e46;padding-top:18px}.grid{display:grid;gap:13px;margin:14px 0 10px;grid-template-columns:repeat(4,1fr)}figure{margin:0;background:#192327;overflow:hidden;border-radius:10px}img{width:100%;display:block}figcaption{text-align:center;padding:9px;font-size:14px}.cols{display:grid;grid-template-columns:1fr 1.15fr;gap:28px;margin:22px 0 12px}.box{background:#141e23;border:1px solid #2a3a41;padding:18px;border-radius:12px}table{border-collapse:collapse;width:100%;text-align:right;margin-top:12px;font-size:14px}td,th{padding:5px 8px;border-bottom:1px solid #28373e}th{font-weight:500;color:#afc1c9}td:first-child,th:first-child{text-align:left}tr.pick{background:#274439}td.on{color:#ffd092;font-weight:600}td.off{color:#7e989e}td button{padding:0;border:none;background:none;font-size:14px}td button:hover{color:#98e2cb}#plot{width:100%;display:block;margin-top:10px}input{width:100%;accent-color:#ffbe7b}strong{color:#ffc27d}#msg{margin-top:12px;font-size:14px}.summary{margin-top:12px;font-size:14px}.wrap{overflow:auto}.foot{margin:14px 0 20px}#hint{font-size:14px}.legend{font-size:13px;margin-top:12px;color:#a8b9c2}#profile{font-size:14px} @media(max-width:810px){main{padding:18px}h1{font-size:24px}.cols{grid-template-columns:1fr;gap:14px}.grid{grid-template-columns:repeat(2,1fr)}button{padding:5px 8px}td,th{padding:6px 4px;font-size:13px}.box{padding:12px}.summary{min-width:570px}}
+</style>
+<main>
+<header><b>NEURAL OPAQUE　/　L4.7</b><span id="device"></span></header>
+<h1>压缩散射法线，高光会移动吗？</h1>
+<p>选择一项调节，比较修改前后的合成图和独立分量。下方矩阵可以切换控制项，曲线演示误用法线的后果。</p>
+<div class="row"><nav id="tabs" aria-label="风格控制"></nav><label><select id="light" aria-label="测试光照">
+<option>正交 · 方向光</option><option>正交 · HDR 摄影棚</option><option>正交 · URP 探针</option><option>透视 · 主光、点光与环境</option>
+</select></label></div>
+<div id="shots" class="grid"></div>
+<div class="row"><nav id="parts" aria-label="独立分量"></nav><span id="hint"></span></div>
+<small class="legend">相机画面用 x/(1+x) 压缩后转 sRGB。散射和高光使用薄层与拉丝拼接，绒面使用独立预设。</small>
+<div class="cols">
+<div class="box">
+<h2>01　Metal 实测 · 分量最大绝对差</h2>
+<table><thead><tr><th>控制项</th><th>散射</th><th>高光</th><th>绒面</th></tr></thead><tbody id="matrix"></tbody></table>
+<small class="foot">当前光照下，取两种预设全部像素与 RGB 通道的最大差。末行在相同条件下重复渲染，用于检查帧间变化。</small>
+</div>
+<div class="box">
+<h2>02　离线反例 · 把散射法线传给高光</h2>
+<div class="legend"><span class="accent">━ 独立高光</span>　<strong>━ 误用压缩法线</strong>　<span id="level"></span></div>
+<svg id="plot" viewBox="0 0 500 178" role="img" aria-label="压缩法线对高光峰位的影响"></svg>
+<input id="strength" type="range" aria-label="反例压缩强度" min="0" max="4" step="1" value="4">
+<div id="profile"></div>
+<small id="msg">正交视线，光源偏离相机 55°。横轴为球面法线角，纵轴为 L4 GGX 高光响应。材质参数按原始视线解码，只有橙线用压缩法线求高光。</small>
+</div>
+</div>
+<section><h2>03　薄层环境光 · 更换散射卷积权重</h2>
+<p>对照 HDR 全图数值积分。高光不变时，散射本身的精度仍取决于环境光如何积分。</p>
+<div class="wrap"><table class="summary"><thead><tr><th>风格</th><th>阴天 · 固定</th><th>阴天 · 随响应</th><th>摄影棚 · 固定</th><th>摄影棚 · 随响应</th></tr></thead><tbody id="sh"></tbody></table></div>
+<small class="foot">两种方法使用相同的二阶球谐与独立亮源。表内为散射 NRMSE。每张 HDR 图取 256 组法线与视线，参考积分覆盖所有 524,288 个像素。</small>
+</section>
+</main>
+<script>
+const data=__DATA__, $=id=>document.getElementById(id);
+const names=['原始','正面压缩','背面压缩','散射偏转','高光旋转','高光展宽','绒面指数','全部开启','重复基线'];
+const labels=['散射','高光','绒面'], lights=Object.values(data.cameras);
+let edit=1,part=1;
+$('device').textContent='UNITY '+data.device;
+function buttons(id,opts,selected,fn){
+ const root=$(id);root.replaceChildren();
+ opts.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s;b.setAttribute('aria-pressed',selected===i);b.onclick=()=>{fn(i);render()};root.append(b)})
+}
+function choose(i){edit=i;part=i<=3?1:i===6?2:0}
+function render(){
+ const scene=$('light').selectedIndex, frame=data.shots[part===2?1:0][scene], values=lights[scene].delta;
+ buttons('tabs',names.slice(1,8),edit-1,i=>choose(i+1));
+ buttons('parts',labels.map(s=>'查看'+s),part,i=>part=i);
+ const sources=[frame[0][3],frame[edit][3],frame[0][part],frame[edit][part]];
+ $('shots').innerHTML=sources.map((src,i)=>'<figure><img alt="'+labels[part]+'对比" src="'+src+'"><figcaption>'+['合成 · 原始','合成 · '+names[edit],labels[part]+' · 原始',labels[part]+' · '+names[edit]][i]+'</figcaption></figure>').join('');
+ const v=values[edit][part];
+ $('hint').textContent=labels[part]+'最大变化　'+(v===0?'0　·　逐像素一致':v.toFixed(6));
+ $('matrix').replaceChildren();
+ values.slice(1,9).forEach((line,i)=>{
+ const tr=document.createElement('tr');tr.className=edit===i+1?'pick':'';
+ tr.innerHTML='<td>'+(i===7?names[i+1]:'<button>'+names[i+1]+'</button>')+'</td>'+line.map(x=>'<td class="'+(x===0?'off':'on')+'">'+(x===0?'0':x.toFixed(4))+'</td>').join('');
+ if(i!==7)tr.querySelector('button').onclick=()=>{choose(i+1);render()};
+ $('matrix').append(tr)
+ })
+}
+function chart(){
+ const i=Number($('strength').value), rec=data.wrong_normal[i];
+ $('level').textContent='压缩强度 '+rec.compression;
+ let svg='';
+ for(let j=0;j<5;j++){
+ let x=30+j*112;svg+='<path d="M'+x+' 10 V148" stroke="#37494e"/><text x="'+x+'" y="168" text-anchor="middle" font-size="12" fill="#a8b9c2">'+(-85+42.5*j)+'°</text>'
+ }
+ for(let j of [0,.4,.8]){
+ let y=148-155*j;svg+='<path d="M30 '+y+' H478" stroke="#37494e"/><text x="2" y="'+(y+4)+'" font-size="12" fill="#a8b9c2">'+j+'</text>'
+ }
+ for(let k of [0,i]){
+ const pts=data.curves[k].map((v,j)=>(30+448*j/340)+','+(148-155*v)).join(' ');
+ svg+='<polyline points="'+pts+'" fill="none" stroke="'+(k===0?'#95e8ce':'#ffc27d')+'" stroke-width="2.6"/>'
+ }
+ $('plot').innerHTML=svg;
+ const a=data.wrong_normal[0].location_deg,b=rec.location_deg;
+ $('profile').innerHTML='峰位　<span class="accent">'+a+'°</span> → <strong>'+b+'°</strong>　偏移 '+Math.abs(b-a).toFixed(2)+'°'
+}
+$('light').onchange=render;$('strength').oninput=chart;
+$('sh').innerHTML=Object.values(data.slab).map((r,i)=>'<tr><td>'+['原始','正面压缩','背面压缩','散射偏转','三项叠加'][i]+'</td>'+[r.overcast,r.studio].map(s=>'<td>'+(100*s.lambert.nrmse).toFixed(2)+'%</td><td class="accent">'+(100*s.response.nrmse).toFixed(2)+'%</td>').join('')+'</tr>').join('');
+render();chart()
+</script>
+</html>

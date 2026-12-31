@@ -1,6 +1,6 @@
 # L3 单层通用散射
 
-[工程说明](../../../Assets/Mine/Neural/Neural%20Material/README.md) · [Metal 对照](../../../Assets/Mine/Neural/Neural%20Material/Offline~/results/L3/compare.html)
+[工程说明](../../../Assets/Mine/Neural/Neural%20Opaque/README.md) · [Metal 对照](../../../Assets/Mine/Neural/Neural%20Opaque/Offline~/results/L3/compare.html)
 
 优先前向单层材质，复杂分层与织物 BSDF 待后续独立研究。风格化对物性正交，沿用 PBRToon 正背面角度压缩，输入预处理不修改法线、高光与深度。对局部平板使用各向同性源项积分，未解决 L2 任意形状内部传输。四个物性值可在共享网络冻结后按角度样本拟合。
 

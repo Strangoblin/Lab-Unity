@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neural Opaque L4 · 光照分布实验台</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d1217;color:#f1f5fa;font:15px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1160px;margin:auto;padding:4vh 4vw 10vh}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,4vw,38px);letter-spacing:.02em}h2{font-size:21px;margin:30px 0 6px}
+small{color:#81dfc4;letter-spacing:2px;font:600 13px ui-monospace,monospace}
+p,figcaption,footer{color:#aebccc}small,p{display:block;margin:6px 0 14px}
+nav,.row,.keys{display:flex;gap:8px;flex-wrap:wrap;align-items:center}nav{margin:18px 0}
+button{font:inherit;background:#19242e;color:#dce6ed;border:1px solid #283642;border-radius:7px;padding:7px 15px;cursor:pointer}
+button[aria-pressed=true]{background:#93e5c9;color:#0d1820;border-color:transparent}
+button:hover{border-color:#93e5c9}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:16px}
+.box{background:#131c24;border:1px solid #25323e;border-radius:12px;padding:18px;min-width:0}
+#model{display:block;width:min(290px,100%);margin:auto}
+#graph{width:100%;display:block}
+.keys{gap:16px;font-size:13px;justify-content:center}
+.row{justify-content:space-between}
+label{display:block;margin:10px 0;color:#d2dde6;font-size:14px}
+input{display:block;width:100%;accent-color:#90e2c9;margin:6px 0}
+output,b{color:#9be4cc}output{float:right;font-family:ui-monospace,monospace}
+#explain{font-size:14px;min-height:45px}
+#params{font:13px/1.8 ui-monospace,monospace;color:#aec9de;white-space:pre-wrap}
+.shots{display:flex;gap:8px;flex-wrap:wrap}
+figure{margin:0;flex:1;min-width:115px}img{display:block;width:100%;border-radius:8px}
+figcaption{font-size:13px;text-align:center;padding:6px 0}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right}
+th,td{padding:10px;border-bottom:1px solid #23333f}th{color:#9eafbf;font-weight:500}
+th:first-child,td:first-child{text-align:left}
+tr:last-child td{color:#96e4cc}footer{margin-top:24px}
+@media(max-width:800px){.stage{grid-template-columns:1fr}main{padding:20px 14px}.box{padding:12px}button{padding:6px 10px}}
+</style>
+<main>
+<small>NEURAL OPAQUE　 /　 L4</small>
+<h1>共享解码器与可编辑光照分布</h1>
+<p>切换材质，拖动光照角和分量控制。曲线显示切线平面内的单位光响应，虚线是当前预设未编辑时的结果。</p>
+<nav id="tabs"></nav>
+<div class="stage">
+ <section class="box">
+  <div class="row"><b id="name"></b><span id="cost"></span></div>
+  <canvas id="model" width="256" height="256" aria-label="实时单光源预览"></canvas>
+  <div class="keys"><span style="color:#79dcca">散射</span><span style="color:#ffb467">高光</span><span style="color:#be9cff">绒面</span><span>合成</span><span style="color:#93a5b8">┄ 默认</span></div>
+  <canvas id="graph" width="1040" height="325" aria-label="随入射角变化的响应曲线"></canvas>
+  <p id="explain"></p>
+ </section>
+ <aside class="box">
+  <div class="row"><strong>输入与解码后调整</strong><button id="reset">重置</button></div>
+  <div id="controls"></div>
+  <div id="params"></div>
+ </aside>
+</div>
+<p>上图在浏览器中用导出的权重计算，采用正交球面、投影切线和固定白光。观察角仅改变曲线截面。增宽高光会改变总能量。</p>
+<h2>Unity 实际画面</h2>
+<p id="device"></p>
+<div class="shots" id="shots"></div>
+<h2>不同表示对相同教师的误差</h2>
+<p>各类用六档参数训练。冻结网络，另用 256 条方向测量拟合四维编码，以下为 16,384 个独立方向的线性 NRMSE。最右列是从未参与训练的加权组合。</p>
+<div class="scroll"><table><thead><tr><th>响应表示</th><th>参数</th><th>散射</th><th>GGX</th><th>拉丝</th><th>绒面</th><th>单编码组合</th></tr></thead><tbody id="metrics"></tbody></table></div>
+<h2>参数能否拆开重组？</h2>
+<p id="splice"></p>
+<div class="scroll"><table><thead><tr><th>第二组留出测试</th><th>t = 0.1</th><th>0.3</th><th>0.5</th><th>0.7</th><th>0.9</th></tr></thead><tbody id="extra"></tbody></table></div>
+<h2>高光位置和宽度</h2>
+<p>观察角 35°，沿切线 T 和副切线 B 扫描 −90° 至 90°，步长 0.1°。各列按参考值 → 网络值排列。</p>
+<div class="scroll"><table><thead><tr><th>截面</th><th>峰值方向</th><th>峰值</th><th>半峰全宽</th></tr></thead><tbody id="peaks"></tbody></table></div>
+<footer>第二组使用另外 256 个拟合方向和 8,192 个验证方向。t 控制各族内部参数。这里拟合的是标量角度响应，着色器另乘 RGB 色调。未验证真实织物、任意光谱或多层界面。</footer>
+</main>
+<script>
+const data=__L4_DATA__;
+const $=id=>document.getElementById(id), rad=Math.PI/180, pct=x=>(100*x).toFixed(2)+'%';
+const names=['薄层散射','GGX','拉丝','绒面','单编码组合','参数拼接'];
+const notes=['改变正面压缩，观察明暗过渡。背光保留透射。','试着调整峰宽。各向同性响应对切线旋转应相对稳定。','旋转切线后观察椭圆高光的长短轴。','调整绒面指数，查看掠射区域的响应。','一个四维编码拟合散射与拉丝的混合目标。观察丢失的高光。','取薄层的六个控制值和拉丝的高光参数。调整散射占比，观察高光与本体的相对变化。'];
+const keys=['slab','ggx','brushed','sheen','mix'], methods=data.report.methods;
+const codes=keys.map(k=>methods.separated.test[k].code);
+const specs=[['light','光照偏角',-165,165,1,-42],['view','截面观察角',0,85,1,35],['rotate','切线旋转',-90,90,1,0],['width','峰宽倍率',.3,2.5,.05,1],['power','绒面指数倍率',.2,3,.05,1],['toon','正面压缩',0,.98,.01,0],['mix','散射占比',0,1,.01,.55]];
+const defaults=Object.fromEntries(specs.map(s=>[s[0],s[5]]));
+let edit={...defaults}, mode=5;
+function decode(i,v){
+ let x=[...codes[i],2*v-1];
+ data.layers.forEach(({w,b},l)=>{x=w.map((row,j)=>{
+   let a=b[j];for(let k=0;k<x.length;k++)a+=x[k]*row[k];return l===2?a:Math.max(0,a);
+ })});
+ return x;
+}
+function parameters(i,v,e){
+ let p=decode(i===5?2:i,v);
+ if(i===5){
+  const body=decode(0,v);
+  for(let k=0;k<6;k++)p[k]=body[k]*Math.sqrt(e.mix);
+  for(let k=6;k<8;k++)p[k]*=Math.sqrt(1-e.mix);
+ }
+ for(let k=8;k<12;k++)p[k]=2**Math.min(4,Math.max(-5,p[k]));
+ p[8]*=3/e.width;p[9]*=3/e.width;p[10]*=.3;p[11]*=e.power;
+ return p;
+}
+function evaluate(p,v,u,x,y,e){
+ const a=Math.abs(u)/Math.sqrt(u*u+(u>=0?(1-e.toon)**2:1)*Math.max(0,1-u*u));
+ const t=Math.sqrt(a),o=u>=0?0:3;
+ const b=p[o]*(1-t)**2+p[o+1]*2*t*(1-t)+p[o+2]*t*t;
+ const z=u+v,len=Math.max(1e-6,Math.hypot(x,y,z)),c=Math.cos(e.rotate*rad),s=Math.sin(e.rotate*rad);
+ const d=(((c*x+s*y)*p[8])**2+((c*y-s*x)*p[9])**2+z*z)/(len*len);
+ const f=.45+.55*Math.max(0,1-.5*len)**5,w=Math.max(0,u);
+ const body=b*b*a/(Math.max(.06,a)+v);
+ const peak=w*f*p[6]**2/((w+(1-w)*p[10])*Math.max(1e-7,d*d));
+ const sheen=w*f*p[7]**2*Math.max(1/128,1-z*z/(len*len))**p[11]/(w+v-w*v);
+ return [body,peak,sheen,body+peak+sheen];
+}
+function sphere(){
+ const ctx=$('model').getContext('2d'),im=ctx.createImageData(256,256);
+ const lx=Math.sin(rad*edit.light),lz=Math.cos(rad*edit.light);
+ const rows=Array.from({length:1025},(_,i)=>parameters(mode,Math.max(.06,i/1024),edit));
+ for(let j=0;j<256;j++)for(let i=0;i<256;i++){
+  const x=(i-127.5)/119,y=(127.5-j)/119,r=x*x+y*y;if(r>=1)continue;
+  const z=Math.sqrt(1-r),v=Math.max(.06,z),u=lx*x+lz*z,den=Math.sqrt(1-x*x);
+  const k=Math.sqrt((1-v*v)/Math.max(r,1e-9));
+  const hx=(lx-u*x-k*z*x)/den,hy=-y*(lz+k)/den;
+  let val=evaluate(rows[Math.round(v*1024)],v,u,hx,hy,edit)[3];
+  let dest=4*(j*256+i),l=Math.round(255*(val/(val+.38))**(1/2.2));
+  im.data.set([l,l,l,255],dest);
+ }
+ ctx.putImageData(im,0,0);
+}
+function plot(){
+ const ctx=$('graph').getContext('2d'),v=Math.cos(edit.view*rad),tx=Math.sin(edit.view*rad);
+ const p=parameters(mode,v,edit),base=parameters(mode,v,defaults);
+ const values=Array.from({length:721},(_,j)=>{
+  const a=(j/2-180)*rad,x=Math.sin(a)+tx,u=Math.cos(a);
+  return [...evaluate(p,v,u,x,0,edit),evaluate(base,v,u,x,0,defaults)[3]];
+ });
+ let top=Math.max(.015,...values.flat())*1.06;
+ ctx.clearRect(0,0,1040,325);ctx.lineWidth=1;ctx.font='21px system-ui';ctx.fillStyle='#96a9ba';
+ for(let i=0;i<=4;i++){
+  let y=266-i*57;ctx.fillText((top*i/4).toFixed(3),4,y+6);ctx.fillRect(88,y,920,.6);
+  ctx.fillText((i*90-180)+'°',72+i*229,305);
+ }
+ ['#8a9eb4','#fff','#79dcca','#ffb467','#be9cff'].forEach((color,i)=>{
+  const q=[4,3,0,1,2][i];
+  ctx.strokeStyle=color;ctx.lineWidth=i===1?6:3;ctx.setLineDash(i?[]:[9,7]);ctx.beginPath();
+  values.forEach((a,j)=>ctx.lineTo(88+920*j/720,266-228*a[q]/top));ctx.stroke();
+ });
+ ctx.setLineDash([]);ctx.fillStyle='#f6e1a4';ctx.fillRect(88+920*(edit.light+180)/360,34,2,232);
+ const f=a=>a.map(x=>x.toFixed(3)).join('  ');
+ $('params').textContent='正面系数  '+f(p.slice(0,3))+'\n背面系数  '+f(p.slice(3,6))+'\n峰 / 绒增益  '+f(p.slice(6,8).map(x=>x*x))+'\n逆宽度 T / B  '+f(p.slice(8,10))+'\n遮蔽 / 绒指数  '+f(p.slice(10));
+}
+function render(){
+ for(const [k] of specs){$(k).value=edit[k];$('out'+k).textContent=edit[k].toFixed(['light','view','rotate'].includes(k)?0:2)}
+ $('mix').disabled=mode!==5;sphere();plot();
+}
+function choose(i){
+ mode=i;edit={...defaults};$('name').textContent=names[i];$('cost').textContent=(i===5?2:1)+' 次解码 / 片元';
+ $('explain').textContent=notes[i];[...$('tabs').children].forEach((b,k)=>b.setAttribute('aria-pressed',i===k));
+ $('shots').innerHTML=['正交主光','附加点光','透视主光','旋转 60°','峰宽 ×1.6','绒指数 ×2.5','正面压缩 0.8'].map((s,k)=>'<figure><img alt="'+s+'" src="'+data.images[i][k]+'"><figcaption>'+s+'</figcaption></figure>').join('');
+ render();
+}
+$('controls').innerHTML=specs.map(([k,n,min,max,step])=>'<label>'+n+'<output id="out'+k+'"></output><input id="'+k+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'"></label>').join('');
+for(const [k] of specs)$(k).oninput=()=>{edit[k]=+$(k).value;render()};
+$('reset').onclick=()=>choose(mode);
+names.forEach((n,i)=>{let b=document.createElement('button');b.textContent=n;b.onclick=()=>choose(i);$('tabs').append(b)});
+$('device').textContent=data.result.device+'。下方是固定设置的读回图，随材质切换，独立于上方滑杆。';
+$('metrics').innerHTML=['direct','basis','lobes','separated'].map((k,i)=>{
+ const m=methods[k];return '<tr><td>'+['直接响应','方向基','显式参数','显式参数＋分量约束'][i]+'</td><td>'+m.parameters+'</td>'+keys.map(f=>'<td>'+pct(m.test[f].nrmse)+'</td>').join('')+'</tr>';
+}).join('');
+$('splice').textContent='目标为 55% 散射与 45% 拉丝。无分量约束时，拼接误差 '+pct(methods.lobes.composition.splice)+'。加入分量约束后为 '+pct(methods.separated.composition.splice)+'，完整求值两次再加权为 '+pct(methods.separated.composition.sum)+'。';
+$('extra').innerHTML=keys.slice(0,4).map((k,i)=>'<tr><td>'+names[i]+'</td>'+data.result.extra[k].map(m=>'<td>'+pct(m.nrmse)+'</td>').join('')+'</tr>').join('');
+$('peaks').innerHTML=Object.entries(data.result.peaks).map(([name,p])=>'<tr><td>'+name+'</td>'+['angle','height','fwhm'].map(k=>{
+ const format=x=>k==='height'?x.toFixed(3):x.toFixed(1)+'°';
+ return '<td>'+format(p.reference[k])+' → '+format(p.decoder[k])+'</td>';
+}).join('')+'</tr>').join('');
+for(const check of data.checks){
+ const p=parameters(check.i,check.v,defaults);
+ const y=evaluate(p,check.v,check.u,check.x,check.y,defaults)[3];
+ if(!Number.isFinite(y)||Math.abs(y-check.target)>1e-5)throw Error('L4 response mismatch');
+}
+choose(5);
+</script>
+</html>

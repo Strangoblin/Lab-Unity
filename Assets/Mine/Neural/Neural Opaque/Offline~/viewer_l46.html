@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>环境光分类与积分 · L4.6</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101518;color:#f5f5eb;font:15px/1.55 -apple-system,BlinkMacSystemFont,sans-serif;font-variant-numeric:tabular-nums}main{max-width:1120px;margin:auto;padding:32px}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{font:12px ui-monospace,monospace;letter-spacing:1px;color:#abb8be}header b,a,.accent{color:#97e5ca}h1{font-size:32px;margin:14px 0 0}h2{font-size:19px;margin:0}p{color:#b7c4ca;margin:6px 0 16px}small{display:block;color:#a9b8be;font-size:13px}button,select{appearance:none;-webkit-appearance:none;color:#dee4e7;background:#1b252a;border:1px solid #39474d;border-radius:7px;cursor:pointer;padding:6px 12px;font:inherit}button:hover,select:hover{border-color:#97e5ca}button[aria-pressed=true]{background:#97e5ca;color:#112824;font-weight:bold;border-color:transparent}nav{gap:6px}select{padding-right:36px}label{position:relative}label:after{content:'⌄';position:absolute;right:12px;top:4px;pointer-events:none;color:#97e5ca}section{margin-top:22px;border-top:1px solid #314046;padding-top:18px}.grid{display:grid;gap:13px;margin:14px 0 10px}#maps{grid-template-columns:repeat(3,1fr)}#shots{grid-template-columns:repeat(4,1fr)}figure{margin:0;background:#192227;overflow:hidden;border-radius:10px;position:relative}img{width:100%;display:block}figcaption{padding:10px 12px;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap}figcaption strong{font-size:21px;color:#ffc27d}#shots figure:nth-child(3){outline:2px solid #97e5ca}#shots img{background:black}#shots small{padding:0 12px 12px}#lights{display:flex;gap:8px;flex-wrap:wrap}#lights span{padding:5px 10px;background:#233034;color:#e0e5e8;border-radius:6px;font-size:13px}#lights b{color:#ffca8a}#source{font-size:13px;text-decoration:none}table{width:100%;border-collapse:collapse;margin:14px 0;text-align:right}th,td{border-bottom:1px solid #2c393e;padding:8px}th{color:#a2b5bb;font-weight:400}th:first-child,td:first-child{text-align:left}td:nth-child(4){color:#97e5ca}td small{display:inline;margin-left:6px}.wrap{overflow:auto}footer{font-size:13px;color:#aec1c9;padding-bottom:20px}@media(max-width:760px){main{padding:18px}h1{font-size:24px}#maps{grid-template-columns:1fr}#shots{grid-template-columns:repeat(2,1fr)}button{padding:5px 8px}table{min-width:600px}}
+</style>
+<main>
+<header><b>NEURAL OPAQUE　/　L4.6</b><span id="device"></span></header>
+<h1>环境光怎样分配积分方向？</h1>
+<p>从 HDR 全景图中分离亮源。窄光源用一个方向，宽光源最多四个方向，剩余背景用二阶球谐。</p>
+<div class="row"><label><select id="sky" aria-label="环境图"></select></label><a id="source" target="_blank" rel="noopener"></a></div>
+<div id="maps" class="grid"></div>
+<div id="lights"></div>
+<section>
+<div class="row"><h2>前向渲染 · Metal 读回</h2><nav id="tabs" aria-label="材质"></nav></div>
+<div id="shots" class="grid"></div>
+<small id="note"></small>
+</section>
+<section>
+<div class="row"><h2>四种积分方式的合并误差</h2><small>NRMSE　/　显式求值方向总数</small></div>
+<div class="wrap"><table><thead><tr><th>测试集</th><th>整图 SH</th><th>全部中心</th><th>自动分类</th><th>全部四点</th></tr></thead><tbody id="summary"></tbody></table></div>
+<footer>全景图按平均亮度归一。原图、背景和亮源在线性空间满足加法关系，显示时各自压缩动态范围。球体为正交相机固定视角。误差按每个材质 256 组法线和视线计算，参考为原图全部 524,288 个像素的加权积分。方向数不含背景求值，不能直接换算 GPU 耗时。</footer>
+</section>
+</main>
+<script>
+const data=__DATA__,keys=Object.keys(data.sky),$=id=>document.getElementById(id);
+const labels=['小型摄影棚','草地日出','阴天','威尼斯日落','晴空与太阳','多灯摄影棚','棕色摄影棚','工业区夕阳','林间坡地'];
+const modes=['整图 SH','全部中心','自动分类','全部四点'];
+const materials=['薄层','GGX','拉丝','绒面','参数拼接'];
+const pct=n=>(n*100).toFixed(2)+'%';
+let material=2;
+$('device').textContent='UNITY '+data.device;
+$('sky').innerHTML=keys.map((k,i)=>'<option>'+i+'　'+labels[i]+(i>=6?'　·　追加验证':'')+'</option>').join('');
+function render(){
+ const idx=$('sky').selectedIndex,key=keys[idx],sky=data.sky[key];
+ $('source').href='https://polyhaven.com/a/'+key;
+ $('source').textContent='Poly Haven　/　'+key+'　↗';
+ const share=sky.lights.reduce((a,b)=>a+b.fraction,0);
+ $('maps').innerHTML=sky.maps.map((src,i)=>'<figure><img src="'+src+'" alt="'+['原图','剩余背景','分离亮源'][i]+'"><figcaption>'+['输入全景','剩余背景','分离亮源'][i]+'<span class="accent">'+['1K HDR',pct(1-share),pct(share)][i]+'</span></figcaption></figure>').join('');
+ $('lights').innerHTML=sky.lights.map((l,i)=>'<span>光源 '+(i+1)+'　'+pct(l.fraction)+'　·　'+l.degrees.toFixed(1)+'°　<b>'+l.samples+' 方向</b></span>').join('')||'<span>没有符合提取条件的亮区，全部能量留在背景。</span>';
+ $('tabs').replaceChildren();
+ materials.forEach((label,i)=>{const b=document.createElement('button');b.textContent=label;b.setAttribute('aria-pressed',material===i);b.onclick=()=>{material=i;render()};$('tabs').append(b)});
+ $('shots').innerHTML=Object.values(sky.methods).map((m,i)=>'<figure><img alt="'+modes[i]+'" src="'+sky.balls[material][i]+'"><figcaption>'+modes[i]+'<strong>'+pct(Object.values(m.materials)[material].nrmse)+'</strong></figcaption><small>显式方向　'+sky.samples[i]+'</small></figure>').join('');
+ $('note').textContent='百分比为当前材质的积分误差。亮源标签列出能量占比、均方根角宽和自动分配的方向数。';
+ const groups=[['当前环境 · 五种材质',Object.values(sky.methods).map((m,i)=>({...m.total,samples:sky.samples[i]}))],['首批六张',Object.values(data.initial)],['追加三张',Object.values(data.holdout)],['九张合计',Object.values(data.pooled)]];
+ $('summary').innerHTML=groups.map(([name,arr])=>'<tr><td>'+name+'</td>'+arr.map(a=>'<td>'+pct(a.nrmse)+'<small>/ '+a.samples+'</small></td>').join('')+'</tr>').join('')
+}
+$('sky').onchange=render;render()
+</script>
+</html>

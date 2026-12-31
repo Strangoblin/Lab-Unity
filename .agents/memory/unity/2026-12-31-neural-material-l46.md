@@ -1,6 +1,6 @@
 # L4.6 环境光分类与积分器选择
 
-[复跑说明](../../../Assets/Mine/Neural/Neural%20Material/README.md) · [九张 HDR 环境对照](../../../Assets/Mine/Neural/Neural%20Material/Offline~/results/L46/compare.html)
+[复跑说明](../../../Assets/Mine/Neural/Neural%20Opaque/README.md) · [九张 HDR 环境对照](../../../Assets/Mine/Neural/Neural%20Opaque/Offline~/results/L46/compare.html)
 
 沿用 L4 材质与 L4.5 环境网络。离线按立体角与亮度分离亮源，保留背景二阶 SH，窄光源求一次直射响应，宽光源最多四个聚类方向。自定义 .l46sky 导入器生成浮点数据纹理。无 SSGI 或 Renderer 配置变更。
 

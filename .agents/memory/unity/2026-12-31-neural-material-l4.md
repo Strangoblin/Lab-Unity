@@ -1,6 +1,6 @@
 # L4 共享角度响应与可编辑分量
 
-[说明与复跑](../../../Assets/Mine/Neural/Neural%20Material/README.md) · [交互实验台](../../../Assets/Mine/Neural/Neural%20Material/Offline~/results/L4/compare.html)
+[说明与复跑](../../../Assets/Mine/Neural/Neural%20Opaque/README.md) · [交互实验台](../../../Assets/Mine/Neural/Neural%20Opaque/Offline~/results/L4/compare.html)
 
 单通道方向响应，外乘色调。四维编码和 N·V 解码 12 个参数，在 Forward+ 主光和附加灯复用。与直接拟合和方向基对照。训练时压低无关分量后，薄层、GGX、拉丝与绒面 t=0.5 留出误差为 2.83%、3.42%、2.18%、0.79%。扩展 20 组最高 6.82%。已知 55% 薄层和 45% 拉丝时，两次解码拼接从未约束的 19.63% 降到 1.95%，同一约束网络仅拟合一个编码的误差为 48.14%。只验证过加权组合，未验证层间反射、未知机制或性能。
 

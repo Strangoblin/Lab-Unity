@@ -1,6 +1,6 @@
 # L4.8 分量选源与高阶背景
 
-[实验说明](../../../Assets/Mine/Neural/Neural%20Material/README.md) · [Metal 报告](../../../Assets/Mine/Neural/Neural%20Material/Offline~/results/L48/report.json)
+[实验说明](../../../Assets/Mine/Neural/Neural%20Opaque/README.md) · [Metal 报告](../../../Assets/Mine/Neural/Neural%20Opaque/Offline~/results/L48/report.json)
 
 复用 L4.7 材质和风格分层。散射、高光、绒面独立选择细化的亮源。四张多宽光源环境的亮源 NRMSE 从 2.78% 降到 2.26%，二阶背景下整图从 6.17% 到 6.20%。高阶背景独立开启后分别为 4.95% 和 4.93%。不要把背景收益归因于选源。五张无竞争图的预算模式与 Adaptive 一致。
 
@@ -8,7 +8,7 @@ Unity 6000.7.1f1 / Metal M2 批处理 JointCheck.Regression 完成，L4.8 数值
 
 ## D3D12 续验
 
-[交互页](../../../Assets/Mine/Neural/Neural%20Material/Offline~/results/L48/compare.html) · [数值、动态和同步计时](../../../Assets/Mine/Neural/Neural%20Material/Offline~/results/L48/validation.json)
+[交互页](../../../Assets/Mine/Neural/Neural%20Opaque/Offline~/results/L48/compare.html) · [数值、动态和同步计时](../../../Assets/Mine/Neural/Neural%20Opaque/Offline~/results/L48/validation.json)
 
 - RTX 5070 连续读回 L4.8 至 L4，五套离线检查通过。poly_haven_studio 的等距像素受点积舍入影响，按 12 位小数稳定聚类后，九张光照表共 5,904 个数与仓库完全一致。未改原始表、运行时材质、Renderer、场景和权重。
 - 分量选源的整体相邻残差 P99 较低，切换点较差。拉丝峰换源 P99 为 0.02917，固定 LightBudget 同区间为 0.00357。动态材质优先 Adaptive。未测相机运动与动态探针重分类。

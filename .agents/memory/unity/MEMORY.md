@@ -8,7 +8,8 @@
 
 ## 当前上下文
 
-- [Neural Material L5 掠射角对照](2027-01-01-neural-material-l5-ggx.md) 已分离视向、解码与遮蔽误差。新模型只验证了直接光，未替换运行时材质。
+- [Neural Opaque 目录与金属亮边](2027-01-01-neural-opaque.md) 记录不透明材质入口、迁移回归与 PBRToon 掠射差异。
+- [Neural Opaque L5 掠射角对照](2027-01-01-neural-material-l5-ggx.md) 已分离视向、解码与遮蔽误差。新模型只验证了直接光，未替换运行时材质。
 - [SSVGI](../../../Assets/Mine/Scripts/SSVGIManager/README.md) 的 Vertex 和 Hybrid 统一由 SSGIFeature 调度，独立入口已移除。PBRScene 已移除运行时烘焙漫射采样。
 - SSC 的局部高度、侵蚀和遮光验证续记至 12 月 30 日。Mist 当前采用单层输运，双层堆积暂缓。两者的最新记录见表首。
 - Unity 6 / URP 17+。核对实际 Editor、渲染后端与连接工程。Metal 与 D3D12 的证据分别判读。
@@ -20,8 +21,8 @@
 
 | 日期 | 任务与证据 |
 |---|---|
-| 2026-12-31 | [Neural Material L5 物理检查、同材质与方向矩缓存](2026-12-31-neural-material-l5.md) · [Neural Material L4.8 分量选源、高阶背景、动态与 PBRToon 彩色反射对照](2026-12-31-neural-material-l48.md) · [Neural Material L4.7 风格正交与散射法线](2026-12-31-neural-material-l47.md) · [Neural Material L4.6 环境光分类与积分器选择](2026-12-31-neural-material-l46.md) · [Neural Material L4.5 单层材质的环境积分](2026-12-31-neural-material-l45.md) · [Neural Material L4 共享方向分布和参数拼接](2026-12-31-neural-material-l4.md) · [Neural Material L3 单层通用散射、物性拟合与风格控制](2026-12-31-neural-material-l3.md) |
-| 2026-12-30 | [Neural Material L2 椭球体积散射](2026-12-30-neural-material-l2.md) · [Neural Material L1.5 物性调节](2026-12-30-neural-material-l15.md) · [Neural Material L1 三层散射与 LUT 对照](2026-12-30-neural-material-l1.md) · [Neural Material 薄层 L0 拟合与 GPU 对照](2026-12-30-neural-material-l0.md) · [CurveManager 实时手绘、实例与扫掠分离、四组场景原型](2026-12-30-curve-manager.md) · [TerrainManager 沙漠与雪山实验及验证](2026-12-30-terrain-landform.md) · [Texture Manager 与烘焙窗口拖放修复](2026-12-30-texture-manager.md) · [VGI Manager 与 Renderer Manager](2026-12-30-project-managers.md) |
+| 2026-12-31 | [Neural Opaque L5 物理检查、同材质与方向矩缓存](2026-12-31-neural-material-l5.md) · [Neural Opaque L4.8 分量选源、高阶背景、动态与 PBRToon 彩色反射对照](2026-12-31-neural-material-l48.md) · [Neural Opaque L4.7 风格正交与散射法线](2026-12-31-neural-material-l47.md) · [Neural Opaque L4.6 环境光分类与积分器选择](2026-12-31-neural-material-l46.md) · [Neural Opaque L4.5 单层材质的环境积分](2026-12-31-neural-material-l45.md) · [Neural Opaque L4 共享方向分布和参数拼接](2026-12-31-neural-material-l4.md) · [Neural Opaque L3 单层通用散射、物性拟合与风格控制](2026-12-31-neural-material-l3.md) |
+| 2026-12-30 | [Neural Opaque L2 椭球体积散射](2026-12-30-neural-material-l2.md) · [Neural Opaque L1.5 物性调节](2026-12-30-neural-material-l15.md) · [Neural Opaque L1 三层散射与 LUT 对照](2026-12-30-neural-material-l1.md) · [Neural Material 薄层 L0 拟合与 GPU 对照](2026-12-30-neural-material-l0.md) · [CurveManager 实时手绘、实例与扫掠分离、四组场景原型](2026-12-30-curve-manager.md) · [TerrainManager 沙漠与雪山实验及验证](2026-12-30-terrain-landform.md) · [Texture Manager 与烘焙窗口拖放修复](2026-12-30-texture-manager.md) · [VGI Manager 与 Renderer Manager](2026-12-30-project-managers.md) |
 | 2026-12-29 | [SSC 局部高度、固定峰位、侵蚀与四点遮光](2026-12-29-ssc-local-height.md) · [PBRScene 接入 SSVGI，移除烘焙漫射采样](2026-12-29-pbrscene-ssvgi.md) · [Glitter 分簇光照的 Metal 修复](2026-12-29-glitter-cluster.md) |
 | 2026-12-28 | [Mist 单层输运与清雾回填](2026-12-28-mist-single.md) · [地表与障碍的 LightMode 选择](2026-12-28-mist-height-passes.md) · [VGI 并入 SSGIFeature](2026-12-28-ssgi-vgi-integration.md) · [正式点烘焙器与测试入口清理](2026-12-28-ssvgi-production-baker.md) · [表面点 LOD 与双向缓冲](2026-12-28-ssvgi-spatial-buffer.md) · [增点斑纹诊断](2026-12-28-ssvgi-lod-spots.md) · [静态接收与自动绑定](2026-12-28-ssvgi-static-setup.md) · [分层静态缓存与 Hybrid](2026-12-28-ssvgi-static-gi.md) · [网格与包围盒失配](2026-12-28-ssvgi-visibility.md) |
 | 2026-12-27 | [体积库与效果边界](2026-12-27-volume-geometry.md) · [双层纹理面板](2026-12-27-volume-controls.md) · [共享密度与步进](2026-12-27-volume-common.md) · [Mist 体积渲染对齐](2026-12-27-mist-volume.md) · [定向推雾实验](2026-12-27-mist-push.md) · [参数面板与全局层](2026-12-27-mist-panel.md) · [单层障碍](2026-12-27-mist-obstacle.md) · [运动捕获与占用](2026-12-27-mist-interaction.md) · [平面流场](2026-12-27-mist-flow.md) · [目标散度](2026-12-27-mist-divergence.md) · [排雾尾迹实验](2026-12-27-mist-clearing.md) · [动态与自适应抖动](2026-12-27-mist-adaptive.md) |

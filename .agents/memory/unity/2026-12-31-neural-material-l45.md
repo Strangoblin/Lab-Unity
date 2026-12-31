@@ -1,6 +1,6 @@
 # L4.5 单层材质的环境积分
 
-[复跑说明](../../../Assets/Mine/Neural/Neural%20Material/README.md) · [环境光对照](../../../Assets/Mine/Neural/Neural%20Material/Offline~/results/L45/compare.html) · [定量报告](../../../Assets/Mine/Neural/Neural%20Material/Offline~/results/L45/report.json)
+[复跑说明](../../../Assets/Mine/Neural/Neural%20Opaque/README.md) · [环境光对照](../../../Assets/Mine/Neural/Neural%20Opaque/Offline~/results/L45/compare.html) · [定量报告](../../../Assets/Mine/Neural/Neural%20Opaque/Offline~/results/L45/report.json)
 
 固定 L4，材质参数在前向直射与环境光之间共享。正反散射走四点积分乘 SH，高光和绒面用两个环境分支预测能量和方向矩，再采反射探针。合计增加 1,920 个参数。独立 EnvironmentL45 材质启用变体，不接 SSGI。L4 原版回归报告一致。
 

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>L5 · 神经材质验证</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101517;color:#f3f3ef;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1120px,94%);margin:24px auto 60px}header,.line,nav,.tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header,.line{justify-content:space-between}header{font:12px ui-monospace,monospace;color:#a7b3b7}header b{letter-spacing:2px}
+h1{font-size:clamp(23px,3vw,34px);margin:13px 0}h2{font-size:18px;margin:0 0 8px}b,a{color:#90e6ca}strong{color:#ffc28b}p,small{color:#b2c2c7}p{margin:10px 0 16px}small{font-size:13px}
+nav{border-bottom:1px solid #344145;padding-bottom:14px}section{padding-top:17px}button,select{font:inherit;background:#1c2529;color:#e1eaed;border:1px solid #34484f;border-radius:7px;cursor:pointer;padding:6px 13px}button:hover,select:hover{border-color:#90e6ca}button[aria-pressed=true]{background:#94e7ce;color:#102621;border-color:#94e7ce;font-weight:600}
+input{accent-color:#90e6ca}.cards,.split{display:grid;gap:14px;margin:16px 0}.cards{grid-template-columns:repeat(3,1fr)}.split{grid-template-columns:1fr 1fr}
+figure,.box{margin:0;background:#192226;border-radius:11px;overflow:hidden;min-width:0}img{display:block;width:100%;object-fit:contain;aspect-ratio:1;background:black}figcaption{display:flex;flex-wrap:wrap;gap:4px;justify-content:space-between;padding:9px 14px}
+.box{padding:16px;overflow:auto}table{border-collapse:collapse;text-align:right;width:100%;white-space:nowrap;font-size:14px}td,th{padding:7px 9px;border-bottom:1px solid #2e3c41}th{font-weight:400;color:#aec0c7}td:first-child,th:first-child{text-align:left}tr:last-child td{border:none}tr.active{background:#244039}tr.focus{background:#473326}svg{width:100%;display:block;margin:10px 0}
+.note{padding-left:12px;border-left:2px solid #90e6ca;color:#cad6db}.mono{font-family:monospace;font-size:13px}footer{margin-top:18px}
+@media(max-width:780px){.split{grid-template-columns:1fr}.cards{gap:5px}button,select{padding:6px 8px}nav,.tools,figcaption{font-size:13px}figcaption{padding:7px}td,th{padding:6px;font-size:13px}.box{padding:12px}small{font-size:12px}}
+</style>
+<main>
+<header><b>NEURAL OPAQUE　/　L5</b><span id="device"></span></header>
+<h1>同材质对照与物理检查</h1>
+<nav><button>同一块金属</button><button>掠射角分析</button><button>白炉与互易性</button><button>环境积分成本</button></nav>
+<section>
+<div class="line"><div class="tools" id="lights"></div><label><input id="error" type="checkbox"> 绝对误差 ×5</label></div>
+<div class="tools" style="margin-top:12px"><label>对照 <select id="left"></select></label><label>候选 <select id="right"></select></label></div>
+<div id="match" class="cards"></div>
+<div class="split">
+<div class="box"><h2>主灯响应误差 · NRMSE</h2><table id="fit"></table></div>
+<div class="box"><h2>锁定正面拟合参数</h2><small id="params"></small>
+<p id="detail"></p>
+<div class="note">参考为高度相关 Smith GGX，粗糙度 0.55，F₀ 为 0.45。每组用 33 档候选和一个增益拟合 15° 与 45°。其他角度不调参。比较单色主灯增量，线性计算误差，统一显示曲线。</div></div>
+</div>
+</section>
+<section hidden>
+<h2>同一组光向，逐项替换高光模型</h2>
+<p id="cause" class="note"></p>
+<div class="split">
+<div class="box"><h2>各组独立拟合</h2><table id="ablation"></table></div>
+<div class="box"><h2>使用拟合参数复核物理响应</h2><table id="physicalFit"></table>
+<p>测试 32,768 对交换方向及 24 个固定方向。单视向解码会改变高光形状。对称解码取光向和视向两次解码的几何平均。固定解码只用法线方向求一次形状。</p>
+<div class="note">在这个均匀金属目标上，解析 Smith 误差最低。固定形状优于逐视向解码。新路径只验证了直接光，环境缓存和现有材质仍沿用原版。</div>
+<p id="geometry"></p></div></div>
+</section>
+<section hidden>
+<div class="line"><h2>单位入射下的方向积分</h2><div class="tools">
+<select id="width" aria-label="高光宽度"><option>0.3</option><option>1</option><option>1.6</option><option selected>2.5</option></select>
+<select id="mode" aria-label="积分方向"><option>固定入射 · 出射能量</option><option>固定视向 · 白炉</option></select>
+</div></div>
+<div class="split"><div class="box"><h2>GGX · <strong>自由宽度</strong> 与 <b>幅度补偿</b></h2>
+<svg id="curve" viewBox="0 0 480 250" aria-label="入射或视向余弦与双侧积分曲线"></svg><div id="max"></div>
+<small>曲线取方位角 0°。最大值取全部 24 个方向。虚线表示单位能量。</small></div>
+<div class="box"><h2>中性预设 · 最大积分与互易偏差</h2><table id="physics"></table></div></div>
+<p class="note">白炉固定观察方向，积分所有入射方向。能量检查固定入射方向，积分所有出射方向。交换光向与视向时先去掉投影余弦。分别测量才能发现非互易响应。</p>
+<p>补偿只将高光幅度乘以宽度的负二次幂。此项使双轴斜率尺度与分布系数相配，未约束艺术增益、所有材质或任意观察方向。</p>
+</section>
+<section hidden>
+<div class="line"><div class="tools" id="paths"></div><small>64 × 640 · RGBAHalf · 320 KiB</small></div>
+<div id="cache" class="cards"></div>
+<div class="box"><h2>同步请求耗时 · 毫秒</h2><table id="timing"></table></div>
+<p id="cost"></p>
+<p class="note">2048² 单相机请求至 1 像素回读。每种配置先预热 20 次，六轮交错，每块预热 8 次再采 12 次。计时包含 CPU、驱动和等待。上图是 256² 独立取像。</p>
+<p>缓存环境方向矩，直接光与分量解码保持不变。自定义编码、峰宽或绒面指数变化、缺少表时回到网络。<a href="timing.csv">本次计时</a> · <a href="timing-first.csv">首次采集</a></p>
+</section>
+<footer><small><a href="physics.json">物理采样</a>　/　<a href="report.json">读回与拟合</a>　/　<a href="../L48/compare.html">返回 L4.8 对照</a></small></footer>
+</main>
+<script>
+const d=__DATA__, $=id=>document.getElementById(id)
+const pct=x=>(100*x).toFixed(x>0&&x<.0001?5:2)+'%', val=x=>x.toFixed(3)
+const row=(a,cl='',tag='td')=>'<tr class="'+cl+'">'+a.map(x=>'<'+tag+'>'+x+'</'+tag+'>').join('')+'</tr>'
+const head=a=>row(a,'','th')
+const fig=(src,title,text)=>'<figure><img src="'+src+'" alt="'+title+'"><figcaption>'+title+'<b>'+text+'</b></figcaption></figure>'
+function controls(parent,labels,fn,start=0){
+ if(labels)parent.innerHTML=labels.map(x=>'<button>'+x+'</button>').join('')
+ const buttons=[...parent.querySelectorAll('button')]
+ buttons.forEach((b,i)=>b.onclick=()=>{buttons.forEach(s=>s.setAttribute('aria-pressed',s===b));fn(i)})
+ buttons[start].click()
+}
+$('device').textContent=d.device
+controls(document.querySelector('nav'),null,i=>document.querySelectorAll('section').forEach((s,j)=>s.hidden=i!==j))
+const all={...d.match.fits,...d.grazing.fits}, c=d.grazing.controls
+const labels={PBRToon:'PBRToon 原版',flatToon:'PBRToon 平坦法线',Neural:'Neural 原版',clamped:'限制视向',geometry:'真实视向',teacher:'L4 解析目标',schlick:'解码 + Schlick',smith:'单视向 Smith',symmetric:'对称 Smith',fixed:'固定解码 Smith',analytic:'解析 Smith'}
+const notes={
+ PBRToon:'使用原材质的默认法线贴图。',flatToon:'使用精确的切线空间 +Z，消除默认法线纹理的量化偏移。',
+ Neural:'原 L4 高光，含双面翻转和视向下限。',clamped:'统一到参考球的正面几何，仍将观察余弦抬到 0.06。',geometry:'仅限制解码输入，半角向量使用真实视线。',
+ teacher:'直接求 L4 训练用的近似高光公式。',schlick:'用解码斜率归一化高光分布，采用近似遮蔽。',
+ smith:'沿用解码斜率，改用高度相关 Smith。',symmetric:'取视向与光向两次解码斜率的几何平均。',
+ fixed:'按法线方向解码一次，固定材质形状，用真实光向和视向计算 Smith。',analytic:'从 L4 目标的 0.615 粗糙度起步，宽度参与搜索，全程不使用网络。'}
+for(const id of ['left','right']){
+ for(const [k,label] of Object.entries(labels))$(id).add(new Option(label,k))
+ $(id).value=id==='left'?'flatToon':'fixed'
+ $(id).onchange=()=>compare(pose)
+}
+const fmt=x=>x<.00001?x.toExponential(2):pct(x)
+$('cause').textContent='固定 Schlick 拟合出的宽度与增益，只换高度相关 Smith 遮蔽，留出误差从 '+pct(all.schlick.heldout)+' 降到 '+pct(c.smith_at_schlick_fit)+'。下表各行重新拟合，和这项单独替换实验分开看。'
+$('ablation').innerHTML=head(['实现','拟合','留出','145°'])+Object.keys(labels).map(k=>row([labels[k],pct(all[k].train),pct(all[k].heldout),pct(all[k].by_yaw[4])],k==='fixed'?'active':'')).join('')
+$('physicalFit').innerHTML=head(['解码','白炉','能量','互易偏差'])+Object.entries(d.grazing.physics).map(([k,f])=>row([labels[k],val(f.max_white),val(f.max_energy),fmt(f.reciprocity)])).join('')
+$('geometry').textContent='固定原版拟合参数，仅统一正面几何和真实视向，留出误差为 '+pct(c.geometry_at_original_fit)+'。宽度和增益均为 1 时，网络对 L4 解析目标的五帧误差为 '+pct(c.network_vs_teacher_width_one)+'。'
+let pose=2
+function compare(i){
+ pose=i
+ const keys=[$('left').value,$('right').value],fits=keys.map(k=>all[k]),models=['Smith GGX',...keys.map(k=>labels[k])]
+ $('match').innerHTML=[0,...keys.map(k=>d.image_keys.indexOf(k))].map((j,k)=>fig(j&&$('error').checked?d.errors[j-1][i]:d.images[j][i],models[k],k?pct(fits[k-1].by_yaw[i]):'参考')).join('')
+ $('params').innerHTML=fits.map((f,k)=>models[k+1]+'　'+(f.parameter==='_Roughness'?'粗糙度 ':'峰宽 ')+f.value.toFixed(4)+'　增益 ×'+val(f.gain)).join('<br>')
+ $('detail').textContent=keys.map(k=>labels[k]+'　'+notes[k]).join(' ')
+ $('fit').innerHTML=head(['光向','用途',...models.slice(1)])+d.match.yaw.map((y,j)=>row([y+'°',j<2?'拟合':'留出',...fits.map(f=>pct(f.by_yaw[j]))],i===j?'active':'')).join('')+
+ row(['合并','拟合',...fits.map(f=>pct(f.train))])+row(['合并','留出',...fits.map(f=>pct(f.heldout))],'focus')+row(['半径 < 110 px','留出',...fits.map(f=>pct(f.heldout_inside_110px))])
+}
+controls($('lights'),d.match.yaw.map(y=>y+'°'),compare,4)
+$('error').onchange=()=>compare(pose)
+const tests=d.physics.tests
+$('physics').innerHTML=head(['预设','白炉','能量','互易偏差'])+Object.entries(tests).filter(([k,r])=>r.reciprocity).map(([k,r])=>row([k,val(r.max_white),val(r.max_energy),pct(r.reciprocity.relative)])).join('')
+function curve(){
+ const width=$('width').value,key=width==='1'?'ggx':'ggx_width_'+width,idx=$('mode').selectedIndex?0:1
+ const series=[tests[key],tests[key+'_normalized']||tests[key]]
+ const field=idx?'max_energy':'max_white',max=Math.max(1.12,...series.map(r=>r[field]*1.1))
+ const x=c=>42+420*c,y=v=>216-194*v/max
+ const text=(a,b,t)=>'<text fill="#aebec4" font-size="13" x="'+a+'" y="'+b+'">'+t+'</text>'
+ $('curve').innerHTML='<path d="M42 12V216H463" fill="none" stroke="#597078"/><path d="M42 '+y(1)+'H463" stroke="#b5c4cb" stroke-dasharray="5 5"/>'+text(8,y(1)+4,'1.0')+text(15,220,'0')+
+ [0,.25,.5,.75,1].map(c=>text(x(c)-9,238,c)).join('')+series.map((r,j)=>{
+ const points=d.physics.cosines.map((c,i)=>[x(c),y(r.white_and_energy_front_back[3*i][idx].reduce((a,b)=>a+b))]),color=['#ffc28b','#90e6ca'][j]
+ return '<polyline points="'+points.join(' ')+'" fill="none" stroke="'+color+'" stroke-width="2.5"/>'+points.map(([a,b])=>'<circle cx="'+a+'" cy="'+b+'" r="3" fill="'+color+'"/>').join('')
+ }).join('')
+ $('max').innerHTML='最大积分　<strong>'+val(series[0][field])+'</strong>　→　<b>'+val(series[1][field])+'</b>'
+}
+$('width').onchange=$('mode').onchange=curve
+curve()
+const paths=['原生探针','Adaptive 二阶','Adaptive 高阶'],stats=Object.values(d.cache.timing)
+controls($('paths'),paths,i=>{
+ $('cache').innerHTML=d.views[i].map((s,j)=>fig(s,['实时方向矩','查表方向矩','绝对差 ×500'][j],j===1?(100*d.cache.views[i]).toFixed(4)+'%':'')).join('')
+ $('timing').innerHTML=head(['环境','实时中位','缓存中位','变化','实时 P95','缓存 P95'])+paths.map((name,j)=>{
+ const a=stats[2*j],b=stats[2*j+1]
+ return row([name,val(a.median),val(b.median),pct(b.median/a.median-1),val(a.p95),val(b.p95)],i===j?'active':'')
+ }).join('')
+})
+$('cost').textContent=d.pipeline+'。缓存扫描合并 NRMSE '+(d.cache.pooled*100).toFixed(4)+'%，最差单组 '+(d.cache.worst_case*100).toFixed(4)+'%。'
+</script>
+</html>

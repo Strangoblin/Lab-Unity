@@ -1,6 +1,6 @@
 # L5 中性物理检查、同材质留出对照与方向矩缓存
 
-[实验说明](../../../Assets/Mine/Neural/Neural%20Material/README.md) · [交互页](../../../Assets/Mine/Neural/Neural%20Material/Offline~/results/L5/compare.html) · [报告](../../../Assets/Mine/Neural/Neural%20Material/Offline~/results/L5/report.json)
+[实验说明](../../../Assets/Mine/Neural/Neural%20Opaque/README.md) · [交互页](../../../Assets/Mine/Neural/Neural%20Opaque/Offline~/results/L5/compare.html) · [报告](../../../Assets/Mine/Neural/Neural%20Opaque/Offline~/results/L5/report.json)
 
 L4 至 L4.8 保持原行为。六个中性预设在每组 24 个方向未见能量超限，互易偏差 0.99%–8.27%。峰宽 2.5 时 GGX 最大方向能量 2.789，L5 可选双轴幅度补偿后为 0.446。没有对自由增益或任意参数组合做守恒保证。
 

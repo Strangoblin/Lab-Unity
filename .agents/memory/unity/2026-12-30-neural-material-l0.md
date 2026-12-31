@@ -1,6 +1,6 @@
 # Neural Material 薄层 L0
 
-[实验入口与复跑](../../../Assets/Mine/Neural/Neural%20Material/README.md) · [对照页](../../../Assets/Mine/Neural/Neural%20Material/Offline~/results/compare.html)
+[实验入口与复跑](../../../Assets/Mine/Neural/Neural%20Opaque/README.md) · [对照页](../../../Assets/Mine/Neural/Neural%20Opaque/Offline~/results/compare.html)
 
 独立薄层材质只依赖 URP。五维输入，网络只拟合归一化响应，外部乘光色及衰减一次。解析合成目标含 Lambert 和 Beer–Lambert 项。模型使用半精度可表示的常量，以 float 计算。不要将结果外推到真实介质或 FP16 运算。
 

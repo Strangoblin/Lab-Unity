@@ -1,6 +1,6 @@
 # Neural Material L2 椭球体积散射
 
-[对比页](../../../Assets/Mine/Neural/Neural%20Material/Offline~/results/L2/compare.html) · [模型和复跑](../../../Assets/Mine/Neural/Neural%20Material/README.md)
+[对比页](../../../Assets/Mine/Neural/Neural%20Opaque/Offline~/results/L2/compare.html) · [模型和复跑](../../../Assets/Mine/Neural/Neural%20Opaque/README.md)
 
 固定 L1.5 叶肉默认系数，以均匀实心椭球做体积随机游走，测试每点 2 × 8192 条路径。D3D12 RTX 5070，留出三轴椭球 603 参数局部输入误差 14.69%，595 参数几何输入 1.95%，1699 参数 1.74%。额外输入含椭球内部到受光边界的距离。逆光球体按实际射线校正轮廓后 32 宽整图从 10.05% 降为 0.81%。细长体外推仍为 3.43%。仅含体散射，未验证通用网格、表面光学、Metal 或耗时。
 
