@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neural Pipeline · P0 前向结果的可重建性</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:32px 4vw 70px;max-width:1420px;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif;background:#10151b;color:#e4ecf2}
+header,section{border-bottom:1px solid #33404a;padding:18px 0 28px}h1,h2{line-height:1.25;margin:12px 0}h1{font-size:clamp(25px,3.5vw,46px)}h2{font-size:23px}
+a,small,b,output{color:#7be4cb}small{letter-spacing:2px}p,figcaption{color:#b2c2cf;margin:10px 0}select,button{font:inherit;color:inherit;background:#19232e;border:1px solid #415362;border-radius:6px;padding:6px 10px;cursor:pointer}
+nav{display:flex;flex-wrap:wrap;gap:12px;margin:16px 0;align-items:center}.pics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.strip{grid-template-columns:repeat(6,1fr)}figure{margin:0}img{display:block;width:100%;aspect-ratio:1;object-fit:contain;background:#050709;border-radius:5px}
+table{width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums}
+th,td{padding:7px;border-bottom:1px solid #2d3844;white-space:nowrap}th{color:#adc2d1;font-weight:500}td:first-child,th:first-child{text-align:left}tr.active{background:#1b3939}td button{background:none;border:0;padding:1px 3px}td button:hover{text-decoration:underline}
+@media(max-width:760px){.pics{grid-template-columns:repeat(2,1fr)}.strip{grid-template-columns:repeat(3,1fr)}body{font-size:14px}}
+</style>
+<header><small>UNITY LAB　/　NEURAL PIPELINE　·　P0</small>
+<h1>前向着色完成后，还缺什么信息？</h1>
+<p>使用已保存的 Unity 线性 HDR 单帧。先看完整画面，再比修正区域。下方可切换留出帧和方法。</p>
+<a href="../../../README.md">研究说明</a>　<a href="report.json">原始指标</a></header>
+<section>
+<nav><select id="task" aria-label="拟合目标"><option value="caustic">T4　直透 → 焦散</option><option value="style">L4.8　中性 → 风格化散射</option></select>
+<select id="frame" aria-label="留出帧"></select><select id="method" aria-label="重建方法"></select></nav>
+<div class="pics" id="gallery"></div><p id="note"></p>
+<h2>留出集对比</h2><p>以原样保留前向结果的误差为 100%。低于 100% 表示改善。表中为所有留出帧合并后的中位数，点击方法可查看第一轮输出。</p>
+<div style="overflow:auto"><table><thead><tr><th>方法</th><th>相对原样误差</th><th>最小 – 最大</th><th>整图 NRMSE</th><th>静区 RMSE</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p>网络使用 3 个种子。双线性和线性细化遍历所有格点相位，网络细化遍历 3 种子 × 4 相位。静区取目标与前向 RGB 最大绝对差小于 0.002 的像素，仅用于评估。</p>
+<p>稀疏方法额外读取目标格点，模拟有代价的着色采样。T4-B 是隔离场景中的教师，物理误差另查光子参考。显示统一使用 x/(1+x) 后转 sRGB，误差图先乘 4。</p></section>
+<section><small>LIGHT SPACE　/　T4</small><h2>同一投射体，四个接收距离</h2>
+<p id="limit"></p><div class="pics strip" id="strip"></div>
+<p>前深度与直透率保持相同。均值使用了全部参考，仅用于给出缺少距离时的最小平方误差。它包含有限光子采样噪声，不能与上表的屏幕空间指标直接比较。</p></section>
+<script>
+const data=/*DATA*/null;
+const labels={forward:"原样保留",cover:"RGB → 整图",delta:"RGB → 残差",local:"RGB + 邻域 → 残差",geometry:"RGB + 方向余弦 → 残差",replace4:"1/16 整图插值",sparse4:"1/16 残差插值",replace2:"1/4 整图插值",sparse2:"1/4 残差插值",refine:"1/4 残差插值 + 网络细化"};
+Object.assign(labels,{parameter:"N·L → 网络参数 → LUT",analytic:"N·L → 解析参数 → LUT",linear:"1/4 残差插值 + 线性细化"});
+const el=id=>document.getElementById(id),pct=x=>(100*x).toFixed(2)+"%";
+const fig=(src,s)=>'<figure><img src="'+src+'" alt="'+s+'"><figcaption>'+s+'</figcaption></figure>';
+function median(arr){let a=arr.slice().sort((a,b)=>a-b);return (a[Math.floor(a.length/2)]+a[Math.floor((a.length-1)/2)])/2}
+function draw(){
+ const t=el("task").value,i=el("frame").selectedIndex,k=el("method").value,g=data.gallery[t],r=data.report[t];
+ el("gallery").innerHTML=fig(g.forward[i][0],"前向输入")+fig(g[k][i][0],labels[k])+fig(g.target[i][0],"目标")+fig(g[k][i][1],"绝对差 × 4");
+ const m=r.rows[k].per_frame[i];
+ el("note").innerHTML="当前帧 · 首轮　整图 NRMSE <b>"+pct(m.frame)+"</b>　相对原样误差 <b>"+pct(m.relative_to_identity)+"</b>　训练帧 "+r.train.join(" / ");
+ el("rows").innerHTML=Object.entries(r.rows).map(([id,v])=>{
+ const a=v.trials.map(o=>o.relative_to_identity);
+ return '<tr class="'+(k===id?'active':'')+'"><td><button data-key="'+id+'">'+labels[id]+'</button></td><td>'+pct(median(a))+'</td><td>'+pct(Math.min(...a))+' – '+pct(Math.max(...a))+'</td><td>'+pct(median(v.trials.map(o=>o.frame)))+'</td><td>'+median(v.trials.map(o=>o.quiet_rmse)).toFixed(5)+'</td></tr>'
+ }).join("");
+}
+function setup(){
+ const t=el("task").value,r=data.report[t];
+ el("frame").innerHTML=r.test.map(name=>'<option>'+name+'</option>').join("");
+ el("method").innerHTML=Object.keys(r.rows).map(k=>'<option value="'+k+'">'+labels[k]+'</option>').join("");
+ el("method").value=t==="style"?"parameter":"refine";draw();
+}
+const c=data.report.collision,titles=["直透率","最优固定输出",...c.dz.map(d=>"Δz "+d.toFixed(2)+" m")];
+el("strip").innerHTML=data.strip.map((src,i)=>fig(src,titles[i])).join("");
+el("limit").innerHTML="在这四张光子图上，不输入任何随距离变化的信息，整图 NRMSE 下界为 <b>"+pct(c.full)+"</b>，阴影区为 <b>"+pct(c.shadow)+"</b>。";
+el("rows").onclick=e=>{if(e.target.dataset.key){el("method").value=e.target.dataset.key;draw()}};
+el("task").onchange=setup;el("frame").onchange=el("method").onchange=draw;setup();
+</script></html>
