@@ -371,7 +371,7 @@ public class Script
         string[] names =
         {
             "InteriorMapBakeVolume", "InteriorMapBakeDirection",
-            "Mine.Fields.WindFieldProvider", "FishSimulation", "RainSimulation"
+            "Mine.Fields.WindFieldProvider", "RainSimulation"
         };
         foreach (string name in names)
         {

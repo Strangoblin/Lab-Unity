@@ -73,6 +73,6 @@ SAMPLER(sampler_Tex);  // ← 采样器也在外
 
 详见 [platform/metal-notes.md](../../platform/metal-notes.md)。速记：
 - Compute: `[numthreads(8,8,1)]`，不用 `(16,16,1)`
-- `#pragma target 2.0` 必须声明
+- 按各 Pass 需要显式声明目标级别。基础全屏示例采用 2.0，网格材质参考[模板契约](../../../../skills/agent-workflow/templates/standard/shader/README.md)。结构迁移时核对 `SHADER_TARGET` 条件分支。
 - vertex output 全部字段必须显式初始化
 - 避免 frag 中大量 `clip()`

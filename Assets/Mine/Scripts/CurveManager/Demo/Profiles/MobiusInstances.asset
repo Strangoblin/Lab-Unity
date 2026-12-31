@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 09e68d994f1332747ad0e2b826763274, type: 3}
+  m_Name: MobiusInstances
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.Curves.CurveInstanceProfile
+  Instances:
+  - Name: Cross ribs
+    Material: {fileID: 2100000, guid: ce3bb8f420bc4b24f8725c96074ca7af, type: 2}
+    TrimStart: 0
+    TrimEnd: 0
+    Alignment: 0
+    Offset: {x: 0, y: 0, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Scale: {x: 1.87, y: 0.159, z: 0.024}
+    Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+    Distribution: 0
+    Count: 96
+    Spacing: 1
+  - Name: Brass stitching
+    Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
+    TrimStart: 0
+    TrimEnd: 0
+    Alignment: 0
+    Offset: {x: 0, y: 0, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Scale: {x: 0.12, y: 0.18, z: 0.17}
+    Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+    Distribution: 0
+    Count: 48
+    Spacing: 1

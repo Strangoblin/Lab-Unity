@@ -8,3 +8,5 @@
 - [volume-component.md](volume-component.md) — Volume-driven postprocess parameters
 - [compute-shader.md](compute-shader.md) — screen-space Compute and Metal guidance
 - [spatial-filter-budget.md](spatial-filter-budget.md) — Blur/SNN/Kuwahara/Resolve 的质量档采样预算与独立半径契约
+- [时域与空间重建](temporal-reconstruction.md) — 追踪输入、历史失效和受控对照
+- [体积采样](volume-sampling.md) — SDF 覆盖度、云层剖面与合成

@@ -13,9 +13,6 @@ public class Script
     private const string MistComputePath   = MistFolder + "/MistField.compute";
     private const string CaptureShaderPath = MistFolder + "/MistGroundHeightCapture.shader";
 
-    private const int DefaultLayer   = 0;
-    private const int ReferenceLayer = 6;
-
     public static object Main()
     {
         ComputeShader mistCompute = AssetDatabase.LoadAssetAtPath<ComputeShader>(MistComputePath);
@@ -64,7 +61,7 @@ public class Script
             groundCam.farClipPlane = 44.5f;
             groundCam.clearFlags = CameraClearFlags.SolidColor;
             groundCam.backgroundColor = Color.black;
-            groundCam.cullingMask = (1 << DefaultLayer) | (1 << ReferenceLayer);
+            groundCam.cullingMask = ~0;
             groundCam.depth = -20f;
             groundCam.allowHDR = false;
             groundCam.allowMSAA = false;
@@ -89,7 +86,6 @@ public class Script
             SetObject(provider, "_followTarget", null);
             SetObject(provider, "_groundCaptureCamera", groundCam);
             SetInt(provider, "_captureRendererIndex", 1);
-            SetInt(provider, "_groundLayerMask", (1 << DefaultLayer) | (1 << ReferenceLayer));
             provider.Size = new Vector3(64f, 44f, 64f);
             SetFloat(provider, "_baseThickness", 4.2f);
             SetFloat(provider, "_heightFade", 0.45f);

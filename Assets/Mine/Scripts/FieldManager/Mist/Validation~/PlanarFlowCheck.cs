@@ -330,7 +330,10 @@ public class Script
             r.slopeWeight = 5;
             Step(30);
             Check(Read(p.DisplacementRT).All(x=>x==0), "Base motion or flat ground caused displacement");
+            // Wind now transports the scalar too. Isolate Weight on fresh still air.
             r.speed = 0;
+            Reset();
+            Step(30);
             Check(baseline.SequenceEqual(Render("flat-weight")), "Weight moved a horizontal surface");
             r.slopeWeight = 0;
             Check(baseline.SequenceEqual(Render("zero")), "Neutral flow changed the image");

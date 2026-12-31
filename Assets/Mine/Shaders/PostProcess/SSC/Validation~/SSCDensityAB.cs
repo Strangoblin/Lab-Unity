@@ -35,6 +35,16 @@ public class Script
                 "Assets/Mine/Special/HLSL/MathProcessor.hlsl");
         if (!beforeSource.Contains(declaration)) throw new Exception("Baseline declaration missing");
 
+        // 旧双 Pass 基线仍由当前 Feature 调度。补足它需要的预处理槽位，
+        // 原 SSC / Composite 不读取列场，因此不改变基线画面。
+        if (!beforeSource.Contains("Name \"Columns\""))
+        {
+            int lastPass = beforeSource.LastIndexOf("ENDHLSL", StringComparison.Ordinal);
+            int insert = beforeSource.IndexOf('}', lastPass) + 1;
+            beforeSource = beforeSource.Insert(insert,
+                "\nUsePass \"PostProcess/SSC/COLUMNS\"\nUsePass \"PostProcess/SSC/HEIGHT X\"\nUsePass \"PostProcess/SSC/HEIGHT Z\"\n");
+        }
+
         // The old shader selected its sample count by keyword. Pin it before both versions
         // are exercised by the same current feature, which only sets the integer uniform.
         beforeSource = beforeSource.Replace(

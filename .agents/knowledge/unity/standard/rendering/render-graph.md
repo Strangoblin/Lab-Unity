@@ -1,5 +1,7 @@
 # RenderGraph API 速查
 
+项目按 Shader Pass 的 `LightMode` 选择渲染对象，见[渲染对象选择](README.md#渲染对象选择)。
+
 > Unity 6 URP 入口 `RecordRenderGraph`，不用旧版 `Execute`。
 > 完整模板：`../../../templates/shader/postprocess/urp-renderpass.cs`
 

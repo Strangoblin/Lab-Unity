@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d71d07c97578c2c4eaa5595d88a6ca69, type: 3}
+  m_Name: MobiusMesh
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.Curves.CurveMeshProfile
+  Sections:
+  - Name: Enamel
+    Material: {fileID: 2100000, guid: 225bb75c4b749e7448517463aea76456, type: 2}
+    TrimStart: 0
+    TrimEnd: 0
+    Alignment: 0
+    Offset: {x: 0, y: 0, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Scale: {x: 2.44, y: 0.145, z: 1}
+  - Name: Gilded edge
+    Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
+    TrimStart: 0
+    TrimEnd: 0
+    Alignment: 0
+    Offset: {x: -1.22, y: 0, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Scale: {x: 0.085, y: 0.17, z: 1}
+  - Name: Inlay
+    Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
+    TrimStart: 0
+    TrimEnd: 0
+    Alignment: 0
+    Offset: {x: -1.05, y: 0, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Scale: {x: 0.037, y: 0.16, z: 1}
+  - Name: Gilded edge
+    Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
+    TrimStart: 0
+    TrimEnd: 0
+    Alignment: 0
+    Offset: {x: 1.22, y: 0, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Scale: {x: 0.085, y: 0.17, z: 1}
+  - Name: Inlay
+    Material: {fileID: 2100000, guid: 5f65d3a9dbc723144bcc042ddfa11d96, type: 2}
+    TrimStart: 0
+    TrimEnd: 0
+    Alignment: 0
+    Offset: {x: 1.05, y: 0, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Scale: {x: 0.037, y: 0.16, z: 1}

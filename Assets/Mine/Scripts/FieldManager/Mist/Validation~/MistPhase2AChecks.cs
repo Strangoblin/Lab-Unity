@@ -30,9 +30,21 @@ public class Script
         public List<string> artifacts = new List<string>();
     }
 
-    public static object Main()
+    public static object Main(string[] args)
     {
         var report = new Report();
+        if (args != null && args.Length > 0 && args[0] == "heights")
+        {
+            var active = EditorSceneManager.GetActiveScene();
+            Require(!Application.isPlaying && active.path == ScenePath, "Open MistDemo in Edit Mode.");
+            var current = FieldManager.GetProvider("Mist") as MistFieldProvider;
+            Require(current && current.LocalReady, "Enable Local Fog.");
+            bool dirty = active.isDirty;
+            CheckGroundHeightAccuracyAndOrientation(report, current);
+            Require(active.isDirty == dirty, "Height check changed the scene.");
+            Require(report.failed == 0, string.Join("\n", report.details));
+            return report.details;
+        }
         Directory.CreateDirectory(OutDir);
 
         Scene prevScene = EditorSceneManager.GetActiveScene();
@@ -88,6 +100,8 @@ public class Script
         {
             AssertShaderZeroErrors(MistFolder + "/Mist.shader");
             AssertShaderZeroErrors(MistFolder + "/MistGroundHeightCapture.shader");
+            AssertShaderZeroErrors(MistFolder + "/Demo/GroundLit.shader");
+            AssertShaderZeroErrors(MistFolder + "/Demo/ObstacleLit.shader");
 
             var cs = AssetDatabase.LoadAssetAtPath<ComputeShader>(MistFolder + "/MistField.compute");
             Require(cs != null, "MistField.compute missing");
@@ -141,51 +155,96 @@ public class Script
 
     private static void CheckGroundHeightAccuracyAndOrientation(Report report, MistFieldProvider provider)
     {
-        Run(report, "gpu.ground_height_accuracy_and_orientation", () =>
+        Run(report, "gpu.height_pass_selection", () =>
         {
-            RenderTexture rt = provider.GroundHeightRT;
-            Require(rt != null && rt.IsCreated(), "GroundHeightRT not created");
-            Require(provider.GroundCaptureCount >= 1, "GroundHeightRT never captured");
+            var follow = typeof(MistFieldProvider).GetField("_followTarget",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var original = follow.GetValue(provider);
+            var settings = provider.RenderSettings;
+            bool flow = settings.flowEnabled;
+            float obstacle = settings.obstacle, interaction = settings.interaction;
+            var groundMat = GameObject.Find("MistTestTerrain").GetComponent<MeshRenderer>().sharedMaterial;
+            var stoneMat = GameObject.Find("StoneBridge").GetComponent<MeshRenderer>().sharedMaterial;
+            var plainMat = GameObject.Find("MistFollowTarget").GetComponent<MeshRenderer>().sharedMaterial;
+            var anchor = new GameObject("Height grid") { hideFlags = HideFlags.HideAndDontSave };
+            var probe = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            probe.hideFlags = HideFlags.HideAndDontSave;
+            var renderer = probe.GetComponent<MeshRenderer>();
 
-            Color[] pixels = ReadbackRT(rt);
-            int res = rt.width;
-            Vector3 size = provider.Size;
-            Vector3 center = provider.PublishedCenter;
-            float originX = center.x - size.x * 0.5f;
-            float originZ = center.z - size.z * 0.5f;
-
-            float SampleGPU(float wx, float wz)
+            void Capture()
             {
-                float u = Mathf.Clamp01((wx - originX) / size.x);
-                float v = Mathf.Clamp01((wz - originZ) / size.z);
-                int px = Mathf.Clamp(Mathf.FloorToInt(u * res), 0, res - 1);
-                int py = Mathf.Clamp(Mathf.FloorToInt(v * res), 0, res - 1);
-                return pixels[py * res + px].r;
+                int before = provider.GroundCaptureCount;
+                provider.MarkGroundDirty();
+                provider.ForceStepSnapshot(0, false);
+                Require(provider.GroundCaptureCount == before + 1, "Expected one capture for both maps");
             }
+            int Index(float x, float z)
+            {
+                int n = provider.Resolution;
+                Vector3 size = provider.Size;
+                return Mathf.FloorToInt((z / size.z + .5f) * n) * n + Mathf.FloorToInt((x / size.x + .5f) * n);
+            }
+            try
+            {
+                anchor.transform.position = Vector3.up * 4;
+                follow.SetValue(provider, anchor.transform);
+                settings.flowEnabled = true;
+                settings.obstacle = 1;
+                settings.interaction = 0;
+                probe.transform.position = Vector3.up * 14;
+                probe.transform.localScale = Vector3.one * 2;
+                renderer.sharedMaterial = plainMat;
+                Capture();
+                var ground = ReadbackRT(provider.GroundHeightRT);
+                var solids = ReadbackRT(provider.ObstacleHeightRT);
+                int centre = Index(0, 0);
+                float floor = provider.PublishedCenter.y - provider.Size.y * .5f;
+                Require(Mathf.Abs(ground[centre].r - 1.45f) < .35f && Mathf.Abs(solids[centre].r - floor) < .01f,
+                    "Plain Lit geometry entered a height map");
+                Require(ground[Index(20, 2)].r > 16 && ground[Index(20, 2)].r < 19.5f &&
+                        ground[Index(-2, 22)].r > 19.5f && ground[Index(-2, 22)].r < 23,
+                    "Terrain orientation or ground pass incorrect");
+                void Landmark(int x, int z, float top)
+                {
+                    int i = Index(x, z);
+                    report.details.Add($"({x},{z}) ground={ground[i].r:F3}, obstacle={solids[i].r:F3}");
+                    Require(ground[i].r > floor && ground[i].r < top - .3f && Mathf.Abs(solids[i].r - top) < .25f,
+                        "Obstacle replaced terrain or did not write height");
+                }
+                Landmark(10, -8, 10);
+                Landmark(-2, 6, 7.5f);
+                Landmark(-8, -6, 3.12f);
 
-            // Asymmetric landmarks verify both WorldY accuracy AND (+X, +Z) orientation (no Y-flip):
-            // 1. Valley center (0, 0) ~ 1.45 m (sum of surrounding Gaussian ridge tails)
-            // 2. +X ridge (20, 2) ~ 17.9 m
-            // 3. +Z ridge (-2, 22) ~ 21.4 m
-            // 4. SteepRockWall top (10, -8) = 10.0 m (pos y=5.5, scale y=9 -> top 10.0)
-            // 5. StoneBridge deck (-2, 6) = 7.5 m (pos y=7.0, scale y=1.0 -> top 7.5)
-            // 6. ValleyLayer6Reference (-8, -6) = 3.0 m (pos y=2.8, scale y=0.4 -> top 3.0)
-            float yValley = SampleGPU(0f, 0f);
-            float yRidgeX = SampleGPU(20f, 2f);
-            float yRidgeZ = SampleGPU(-2f, 22f);
-            float yWall   = SampleGPU(10f, -8f);
-            float yBridge = SampleGPU(-2f, 6f);
-            float yLayer6 = SampleGPU(-8f, -6f);
-
-            report.details.Add(
-                $"INFO ground_samples valley={yValley:F2} ridgeX={yRidgeX:F2} ridgeZ={yRidgeZ:F2} wall={yWall:F2} bridge={yBridge:F2} layer6={yLayer6:F2}");
-
-            Require(Mathf.Abs(yValley - 1.45f) < 0.35f, $"Valley Y off: {yValley:F2}");
-            Require(yRidgeX > 16.0f && yRidgeX < 19.5f, $"+X ridge Y off (orientation check): {yRidgeX:F2}");
-            Require(yRidgeZ > 19.5f && yRidgeZ < 23.0f, $"+Z ridge Y off (Y-flip check): {yRidgeZ:F2}");
-            Require(Mathf.Abs(yWall - 10.0f) < 0.25f, $"SteepRockWall top Y off: {yWall:F2} (expected ~10.0)");
-            Require(Mathf.Abs(yBridge - 7.5f) < 0.25f, $"StoneBridge deck Y off: {yBridge:F2} (expected ~7.5)");
-            Require(Mathf.Abs(yLayer6 - 3.0f) < 0.25f, $"Layer6 reference Y off: {yLayer6:F2} (expected ~3.0)");
+                foreach (int layer in new[] { 0, 3 })
+                {
+                    probe.layer = layer;
+                    renderer.sharedMaterial = groundMat;
+                    Capture();
+                    Require(Mathf.Abs(ReadbackRT(provider.GroundHeightRT)[centre].r - 15) < .01f &&
+                        ReadbackRT(provider.ObstacleHeightRT)[centre].r == solids[centre].r,
+                        $"GroundHeight selection failed on layer {layer}");
+                    renderer.sharedMaterial = stoneMat;
+                    Capture();
+                    Require(ReadbackRT(provider.GroundHeightRT)[centre].r == ground[centre].r &&
+                        Mathf.Abs(ReadbackRT(provider.ObstacleHeightRT)[centre].r - 15) < .01f,
+                        $"ObstacleHeight selection failed on layer {layer}");
+                }
+                settings.obstacle = 0;
+                Capture();
+                Require(!provider.ObstacleHeightRT && ReadbackRT(provider.GroundHeightRT)[centre].r == ground[centre].r,
+                    "Ground-only capture retained obstacle data");
+            }
+            finally
+            {
+                follow.SetValue(provider, original);
+                settings.flowEnabled = flow;
+                settings.obstacle = obstacle;
+                settings.interaction = interaction;
+                UObject.DestroyImmediate(probe);
+                UObject.DestroyImmediate(anchor);
+                provider.MarkGroundDirty();
+                provider.ForceStepSnapshot(0, false);
+            }
         });
     }
 
@@ -204,7 +263,7 @@ public class Script
 
                 // Sub-half-texel nudge (texel = 64/128 = 0.5 m -> nudge 0.12 m) must NOT shift SnappedCenter or re-capture.
                 Vector3 snappedBefore = provider.PublishedCenter;
-                target.position = origPos + new Vector3(0.12f, 0f, -0.10f);
+                target.position = snappedBefore + new Vector3(0.12f, 0f, -0.10f);
                 provider.ForceStepSnapshot(1f / 30f, runFixedSteps: true);
                 Require(provider.PublishedCenter == snappedBefore, "Sub-texel nudge shifted SnappedCenter");
                 Require(provider.GroundCaptureCount == capturesBefore, "Sub-texel nudge triggered ground capture");

@@ -1,7 +1,6 @@
 // ════════════════════════════════════════════════════════════
 //  MistGroundHeightCapturePass — RenderGraph orthographic ground height capture
 // ════════════════════════════════════════════════════════════
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -11,23 +10,14 @@ using UnityEngine.Rendering.Universal;
 namespace Mine.Fields
 {
     /// <summary>
-    /// One orthographic cull, two independent depth buffers. The obstacle layer
-    /// complement never replaces the ground height, even below a bridge.
+    /// One orthographic cull, two opt-in material passes and independent depth buffers.
+    /// A bridge writes obstacle height without replacing the terrain underneath.
     /// </summary>
     public sealed class MistGroundHeightCapturePass : ScriptableRenderPass
     {
         private static readonly int CaptureParamsId = Shader.PropertyToID("_MistCaptureParams");
-        private static readonly List<ShaderTagId> DepthOnlyTags = new List<ShaderTagId>
-        {
-            new ShaderTagId("DepthOnly")
-        };
-
-        private static readonly List<ShaderTagId> ObstacleTags = new List<ShaderTagId>
-        {
-            new ShaderTagId("DepthOnly"), new ShaderTagId("UniversalForward"),
-            new ShaderTagId("UniversalForwardOnly"), new ShaderTagId("SRPDefaultUnlit"),
-            new ShaderTagId("UniversalGBuffer")
-        };
+        private static readonly ShaderTagId GroundTag = new ShaderTagId("GroundHeight");
+        private static readonly ShaderTagId ObstacleTag = new ShaderTagId("ObstacleHeight");
         private RTHandle _obstacleTarget;
 
         private sealed class DepthPassData
@@ -43,7 +33,6 @@ namespace Mine.Fields
         }
 
         private Material _decodeMaterial;
-        private LayerMask _layerMask = ~0;
         private Vector4 _captureParams;
 
         public MistGroundHeightCapturePass(Material decodeMaterial)
@@ -57,16 +46,15 @@ namespace Mine.Fields
         // ════════════════════════════════════════════════════════════
         //  Configure — update per-capture parameters before submission
         // ════════════════════════════════════════════════════════════
-        public void Configure(Material decodeMaterial, LayerMask layerMask, RTHandle obstacleTarget, float cameraY, float nearClip, float farClip, float defaultGroundY)
+        public void Configure(Material decodeMaterial, RTHandle obstacleTarget, float cameraY, float nearClip, float farClip, float defaultGroundY)
         {
             _decodeMaterial = decodeMaterial;
-            _layerMask = layerMask;
             _obstacleTarget = obstacleTarget;
             _captureParams = new Vector4(cameraY, nearClip, farClip, defaultGroundY);
         }
 
         // ════════════════════════════════════════════════════════════
-        //  RecordRenderGraph — DepthOnly prepass -> linear WorldY decode blit
+        //  RecordRenderGraph — height pass depth -> linear WorldY decode blit
         // ════════════════════════════════════════════════════════════
         public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
         {
@@ -76,14 +64,13 @@ namespace Mine.Fields
             UniversalResourceData resources = frameData.Get<UniversalResourceData>();
             TextureHandle ground = resources.activeColorTexture;
             if (!ground.IsValid()) return;
-            RecordHeight(graph, frameData, ground, _layerMask.value, DepthOnlyTags, "Mist Ground");
+            RecordHeight(graph, frameData, ground, GroundTag, "Mist Ground");
             if (_obstacleTarget != null)
-                RecordHeight(graph, frameData, graph.ImportTexture(_obstacleTarget), ~_layerMask.value,
-                    ObstacleTags, "Mist Obstacle");
+                RecordHeight(graph, frameData, graph.ImportTexture(_obstacleTarget), ObstacleTag, "Mist Obstacle");
         }
 
         private void RecordHeight(RenderGraph graph, ContextContainer frameData, TextureHandle colorTarget,
-            int mask, List<ShaderTagId> tags, string label)
+            ShaderTagId tag, string label)
         {
             UniversalRenderingData renderingData = frameData.Get<UniversalRenderingData>();
             UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
@@ -103,9 +90,9 @@ namespace Mine.Fields
             TextureHandle privateDepth = graph.CreateTexture(depthDesc);
 
             DrawingSettings drawSettings = RenderingUtils.CreateDrawingSettings(
-                tags, renderingData, cameraData, lightData, SortingCriteria.CommonOpaque);
+                tag, renderingData, cameraData, lightData, SortingCriteria.CommonOpaque);
             drawSettings.perObjectData = PerObjectData.None;
-            var filtering = new FilteringSettings(RenderQueueRange.all, mask);
+            var filtering = new FilteringSettings(RenderQueueRange.all, -1);
             RendererListHandle list = graph.CreateRendererList(
                 new RendererListParams(renderingData.cullResults, drawSettings, filtering));
 

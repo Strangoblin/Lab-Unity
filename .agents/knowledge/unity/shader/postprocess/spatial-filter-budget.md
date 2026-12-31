@@ -35,6 +35,8 @@
 
 ## 验收
 
+[抖动高斯核](../../../../../Assets/Mine/Special/HLSL/ImageProcessor/BlurFunction.hlsl)共用分层采样循环，调用端固定传 5、9 或 13。其他点数按 5 处理。提炼随机函数时，分别对照种子偏移、通道、分布与输出范围。将 [0,1] 映射到 [-1,1] 等用途相关变换留在调用层。统计分布相近仍可能改变逐像素结果。
+
 - 固定 Quality 扫描 Radius：GPU 循环次数和 RT 数量保持不变，仅覆盖范围变化。
 - 固定 Radius 切换 Quality：采样预算按档位单调变化。
 - 检查 HLSL 循环边界中不存在 `_Radius`、`radius` 或由其转换得到的整数。

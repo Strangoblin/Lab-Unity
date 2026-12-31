@@ -1,0 +1,75 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 09e68d994f1332747ad0e2b826763274, type: 3}
+  m_Name: StairInstances
+  m_EditorClassIdentifier: Assembly-CSharp::Mine.Curves.CurveInstanceProfile
+  Instances:
+  - Name: Terracotta treads
+    Material: {fileID: 2100000, guid: 54c12567b6e3fcf47a542ac2da848b89, type: 2}
+    TrimStart: 0
+    TrimEnd: 0
+    Alignment: 1
+    Offset: {x: 0, y: 0, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Scale: {x: 1.85, y: 0.091, z: 0.59}
+    Mesh: {fileID: 4300000, guid: 5788e9ce87a4a6b43b07e2a64e95819f, type: 2}
+    Distribution: 0
+    Count: 49
+    Spacing: 1
+  - Name: Nosing
+    Material: {fileID: 2100000, guid: df57d1689bb0f6942a75ff53a4dc231a, type: 2}
+    TrimStart: 0
+    TrimEnd: 0
+    Alignment: 1
+    Offset: {x: 0.85, y: 0.046, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Scale: {x: 0.045, y: 0.016, z: 0.535}
+    Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+    Distribution: 0
+    Count: 49
+    Spacing: 1
+  - Name: Balusters
+    Material: {fileID: 2100000, guid: ce3bb8f420bc4b24f8725c96074ca7af, type: 2}
+    TrimStart: 0
+    TrimEnd: 0
+    Alignment: 1
+    Offset: {x: -0.845, y: 0.49, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Scale: {x: 0.042, y: 1, z: 0.042}
+    Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+    Distribution: 0
+    Count: 49
+    Spacing: 1
+  - Name: Balusters
+    Material: {fileID: 2100000, guid: ce3bb8f420bc4b24f8725c96074ca7af, type: 2}
+    TrimStart: 0
+    TrimEnd: 0
+    Alignment: 1
+    Offset: {x: 0.845, y: 0.49, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Scale: {x: 0.042, y: 1, z: 0.042}
+    Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+    Distribution: 0
+    Count: 49
+    Spacing: 1
+  - Name: Mast brackets
+    Material: {fileID: 2100000, guid: ce3bb8f420bc4b24f8725c96074ca7af, type: 2}
+    TrimStart: 0
+    TrimEnd: 0
+    Alignment: 1
+    Offset: {x: -1.07, y: -0.132, z: 0}
+    Rotation: {x: 0, y: 0, z: 0}
+    Scale: {x: 1.58, y: 0.12, z: 0.16}
+    Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+    Distribution: 0
+    Count: 25
+    Spacing: 1

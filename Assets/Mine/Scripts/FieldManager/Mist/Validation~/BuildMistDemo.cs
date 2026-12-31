@@ -14,12 +14,12 @@ using UnityEngine.SceneManagement;
 /// <summary>
 /// Builds Assets/Mine/Scripts/FieldManager/Mist/MistDemo.unity with:
 ///   - Undulating valley + asymmetric hills terrain mesh (0..18 m elevation)
-///   - Steep rock wall & elevated stone bridge (for GroundHeightRT & Phase 2B obstacles)
-///   - Layer 6 reference patch in valley floor
+///   - Steep rock wall & elevated stone bridge (ObstacleHeight above terrain)
+///   - Obstacle reference platform in valley floor
 ///   - FieldManager + WindFieldProvider + MistFieldProvider + orthographic capture camera
 ///   - MistRenderController (HDR stage Mesh/AABB raymarch + analytic outer fog + Debug views)
 ///   - FollowTarget beacon & overlooking Main Camera
-/// Leaves the currently open scene unmodified.
+/// Rebuilds and saves MistDemo. Use only when replacing the demo scene is intended.
 /// </summary>
 public class Script
 {
@@ -29,14 +29,11 @@ public class Script
     private const string TerrainMeshPath  = DemoFolder + "/Meshes/MistTestTerrain.asset";
     private const string TerrainMatPath   = DemoFolder + "/Materials/MistTerrain.mat";
     private const string StoneMatPath     = DemoFolder + "/Materials/MistStone.mat";
-    private const string WaterRefMatPath  = DemoFolder + "/Materials/MistValleyRef.mat";
+    private const string PlatformMatPath  = DemoFolder + "/Materials/MistValleyRef.mat";
     private const string BeaconMatPath    = DemoFolder + "/Materials/MistFollowBeacon.mat";
 
     private const string FieldPrefabPath  = "Assets/Mine/Scripts/FieldManager/FieldManager.prefab";
     private const string MistShaderPath   = MistFolder + "/Mist.shader";
-
-    private const int DefaultLayer = 0;
-    private const int ReferenceLayer = 6;
 
     public static object Main()
     {
@@ -58,10 +55,13 @@ public class Script
             Require(mistShader != null, "Missing " + MistShaderPath);
 
             // Materials
-            Material terrainMat = EnsureLitMaterial(TerrainMatPath, new Color(0.30f, 0.36f, 0.25f, 1f), smoothness: 0.15f);
-            Material stoneMat   = EnsureLitMaterial(StoneMatPath,   new Color(0.42f, 0.43f, 0.46f, 1f), smoothness: 0.22f);
-            Material refMat     = EnsureLitMaterial(WaterRefMatPath, new Color(0.16f, 0.27f, 0.34f, 1f), smoothness: 0.65f);
-            Material beaconMat  = EnsureLitMaterial(BeaconMatPath,  new Color(0.95f, 0.45f, 0.12f, 1f), smoothness: 0.40f);
+            Material terrainMat = EnsureLitMaterial(TerrainMatPath, new Color(0.30f, 0.36f, 0.25f),
+                smoothness: 0.15f, shaderName: "Mist/Demo/GroundLit");
+            Material stoneMat = EnsureLitMaterial(StoneMatPath, new Color(0.42f, 0.43f, 0.46f),
+                smoothness: 0.22f, shaderName: "Mist/Demo/ObstacleLit");
+            Material platformMat = EnsureLitMaterial(PlatformMatPath, new Color(0.16f, 0.27f, 0.34f),
+                smoothness: 0.65f, shaderName: "Mist/Demo/ObstacleLit");
+            Material beaconMat = EnsureLitMaterial(BeaconMatPath, new Color(0.95f, 0.45f, 0.12f), smoothness: 0.40f);
 
             Mesh terrainMesh = EnsureReliefTerrainMesh(TerrainMeshPath, size: 160f, segments: 128);
 
@@ -112,9 +112,8 @@ public class Script
             mainAdditional.SetRenderer(0);
             mainAdditional.renderPostProcessing = true;
 
-            // Terrain Mesh (Layer 0)
+            // Terrain mesh
             var terrainGO = new GameObject("MistTestTerrain");
-            terrainGO.layer = DefaultLayer;
             terrainGO.isStatic = true;
             terrainGO.AddComponent<MeshFilter>().sharedMesh = terrainMesh;
             terrainGO.AddComponent<MeshRenderer>().sharedMaterial = terrainMat;
@@ -129,19 +128,17 @@ public class Script
                 vol.sharedProfile = volumeProfile;
             }
 
-            // Valley Layer 6 Reference Surface (tests Layer 6 ground capture, top at y = 3.0 m above 2.13 m valley floor)
+            // Valley platform writes obstacle height only.
             var valleyRefGO = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            valleyRefGO.name = "ValleyLayer6Reference";
-            valleyRefGO.layer = ReferenceLayer;
-            valleyRefGO.transform.position = new Vector3(-8f, 2.8f, -6f);
+            valleyRefGO.name = "ValleyPlatform";
+            valleyRefGO.transform.position = new Vector3(-7.78f, 2.92f, -4.06f);
             valleyRefGO.transform.localScale = new Vector3(12f, 0.4f, 12f);
-            valleyRefGO.GetComponent<MeshRenderer>().sharedMaterial = refMat;
+            valleyRefGO.GetComponent<MeshRenderer>().sharedMaterial = platformMat;
             Object.DestroyImmediate(valleyRefGO.GetComponent<Collider>());
 
-            // Steep Rock Wall (tests sharp gradient & future Phase 2B cliff boundary)
+            // Steep rock wall (static obstacle)
             var steepWallGO = GameObject.CreatePrimitive(PrimitiveType.Cube);
             steepWallGO.name = "SteepRockWall";
-            steepWallGO.layer = DefaultLayer;
             steepWallGO.transform.position = new Vector3(10f, 5.5f, -8f);
             steepWallGO.transform.localScale = new Vector3(4f, 9f, 14f);
             steepWallGO.GetComponent<MeshRenderer>().sharedMaterial = stoneMat;
@@ -150,24 +147,22 @@ public class Script
             // Elevated Stone Bridge across the central valley (y = 7.5 m top deck)
             var bridgeGO = GameObject.CreatePrimitive(PrimitiveType.Cube);
             bridgeGO.name = "StoneBridge";
-            bridgeGO.layer = DefaultLayer;
             bridgeGO.transform.position = new Vector3(-2f, 7.0f, 6f);
             bridgeGO.transform.localScale = new Vector3(16f, 1.0f, 4f);
             bridgeGO.GetComponent<MeshRenderer>().sharedMaterial = stoneMat;
             Object.DestroyImmediate(bridgeGO.GetComponent<Collider>());
 
             // Bridge piers
-            CreatePillar("StoneBridge_PierL", new Vector3(-9f, 3.5f, 6f), new Vector3(2f, 7f, 4f), stoneMat, DefaultLayer);
-            CreatePillar("StoneBridge_PierR", new Vector3(5f, 3.5f, 6f), new Vector3(2f, 7f, 4f), stoneMat, DefaultLayer);
+            CreatePillar("StoneBridge_PierL", new Vector3(-9f, 3.5f, 6f), new Vector3(2f, 7f, 4f), stoneMat);
+            CreatePillar("StoneBridge_PierR", new Vector3(5f, 3.5f, 6f), new Vector3(2f, 7f, 4f), stoneMat);
 
             // Landmarks outside local domain (verify seamless outer global height fog)
-            CreatePillar("DistantMonolith_N", new Vector3(15f, 14f, 56f), new Vector3(6f, 24f, 6f), stoneMat, DefaultLayer);
-            CreatePillar("DistantMonolith_E", new Vector3(58f, 12f, 18f), new Vector3(5f, 20f, 5f), stoneMat, DefaultLayer);
+            CreatePillar("DistantMonolith_N", new Vector3(15f, 14f, 56f), new Vector3(6f, 24f, 6f), stoneMat);
+            CreatePillar("DistantMonolith_E", new Vector3(58f, 12f, 18f), new Vector3(5f, 20f, 5f), stoneMat);
 
             // Follow Target Beacon (drag in Scene View to test SnappedCenter & GroundHeightRT updates)
             var targetGO = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             targetGO.name = "MistFollowTarget";
-            targetGO.layer = 2; // Ignore Raycast (excluded from GroundHeightRT so beacon doesn't pollute ground elevation)
             targetGO.transform.position = new Vector3(0f, 3.0f, 0f);
             targetGO.transform.localScale = Vector3.one * 1.4f;
             targetGO.GetComponent<MeshRenderer>().sharedMaterial = beaconMat;
@@ -303,21 +298,21 @@ public class Script
         return mesh;
     }
 
-    private static void CreatePillar(string name, Vector3 pos, Vector3 scale, Material mat, int layer)
+    private static void CreatePillar(string name, Vector3 pos, Vector3 scale, Material mat)
     {
         var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
         go.name = name;
-        go.layer = layer;
         go.transform.position = pos;
         go.transform.localScale = scale;
         go.GetComponent<MeshRenderer>().sharedMaterial = mat;
         Object.DestroyImmediate(go.GetComponent<Collider>());
     }
 
-    private static Material EnsureLitMaterial(string path, Color color, float smoothness)
+    private static Material EnsureLitMaterial(string path, Color color, float smoothness,
+        string shaderName = "Universal Render Pipeline/Lit")
     {
-        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-        Require(shader != null, "Missing URP Lit shader");
+        Shader shader = Shader.Find(shaderName);
+        Require(shader != null, "Missing " + shaderName);
         Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
         if (mat == null)
         {
@@ -412,15 +407,6 @@ public class Script
         var p = so.FindProperty(propName);
         Require(p != null, target.GetType().Name + "." + propName + " not found");
         p.vector2Value = value;
-        so.ApplyModifiedPropertiesWithoutUndo();
-    }
-
-    private static void SetSerializedLayerMask(Object target, string propName, int mask)
-    {
-        var so = new SerializedObject(target);
-        var p = so.FindProperty(propName);
-        Require(p != null, target.GetType().Name + "." + propName + " not found");
-        p.intValue = mask;
         so.ApplyModifiedPropertiesWithoutUndo();
     }
 }

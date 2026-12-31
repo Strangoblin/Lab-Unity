@@ -36,8 +36,17 @@ public static class CurveBake
         {
             CurveAsset.CurveType.CatmullRom => CatmullRomCurve.Bake(pts, sampleCount, loop),
             CurveAsset.CurveType.Bezier     => BezierCurve.Bake(pts, sampleCount, loop),
+            CurveAsset.CurveType.Polyline   => SampleUniform(pts, sampleCount, loop, LineSegment),
             _ => default,
         };
+    }
+
+    private static void LineSegment(Vector3[] points, int index, bool closed, float t,
+        out Vector3 position, out Vector3 tangent)
+    {
+        var next = points[(index + 1) % points.Length];
+        position = Vector3.Lerp(points[index], next, t);
+        tangent = (next - points[index]).normalized;
     }
 
     /// <summary>Project 3D positions onto a 2D plane (average depth).</summary>
@@ -115,11 +124,14 @@ public static class CurveBake
         {
             Vector3 last = pts[pts.Length - 1];
             positions.Add(last);
-            tangents.Add(tangents.Count > 0 ? tangents[tangents.Count - 1] : Vector3.forward);
+            sampleSegment(pts, segCount - 1, false, 1f, out _, out var endTangent);
+            tangents.Add(endTangent);
             if (positions.Count > 1)
                 totalLength += Vector3.Distance(positions[positions.Count - 2], last);
             arcLengths.Add(totalLength);
         }
+
+        if (closed) totalLength += Vector3.Distance(lastPos, positions[0]);
 
         // ── Curvature computation ─────────────────────────────
         int n = positions.Count;
@@ -140,6 +152,7 @@ public static class CurveBake
 
             Vector3 dT = tangents[i1] - tangents[i0];
             float ds = arcLengths[i1] - arcLengths[i0];
+            if (closed && i1 < i0) ds += totalLength;
             float rawK = dT.magnitude / Mathf.Max(ds, 0.0001f);
             float curveK = Mathf.Min(rawK, 100f); // cap at radius ≈ 1cm
             Vector3 curveN = dT.sqrMagnitude > 0.0001f ? dT.normalized : Vector3.right;

@@ -102,7 +102,11 @@ VolumeSample Mist_SampleLocalDensity(float3 p, VolumeSpace space, VolumeSampling
         texturePosition -= Fluid_LimitDisplacement(deltaXZ, 3.0);
     }
     float noise = Mist_TransportDensity(texturePosition, uv, groundY, shape, lod);
-    noise = saturate(noise + state.a * 0.18);
+    // Substitute the transported coarse density once, retaining sub-cell detail.
+    // When the whole column empties, remove its detail as well.
+    float change = state.r - max(state.g, 0.0);
+    float remaining = saturate(1.0 + min(change, 0.0) / max(state.g, 1e-6));
+    noise = saturate((noise + state.a * 0.18) * remaining + max(change, 0.0));
     #if defined(MIST_MESH)
         // The billow only displaces the ground-relative profile, never the sample density.
         float billow = smoothstep(shape.threshold, max(shape.threshold + 1e-5, min(1.0, shape.threshold + 0.3)), noise);
@@ -114,13 +118,7 @@ VolumeSample Mist_SampleLocalDensity(float3 p, VolumeSpace space, VolumeSampling
         float cutoff = 1.0;
         float decay = Volume_HeightDecay(relativeHeight, _MistFieldHeightParams.w);
     #endif
-    // Relative wake density follows the local texture and height profile, including light rays.
-    float delta = noise * decay * lerp(state.r, state.g, saturate(relativeHeight));
-    value = Volume_ShapeSample(noise, decay, delta, relativeHeight, shape.threshold, cutoff * value.edgeFade);
-    // A moving pile also increases optical thickness where the shape has
-    // saturated. Apply the same bounded response to eye and light samples.
-    value.density *= 1.0 + 4.0 * saturate(2.0 * state.r);
-    return value;
+    return Volume_ShapeSample(noise, decay, 0.0, relativeHeight, shape.threshold, cutoff * value.edgeFade);
 }
 
 // ════════════════════════════════════════════════════════════

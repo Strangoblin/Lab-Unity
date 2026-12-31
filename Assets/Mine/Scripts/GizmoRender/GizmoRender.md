@@ -44,7 +44,7 @@ GizmoRenderWindow：配置编辑、场景扫描、实时清单、全局覆盖
 | 默认成员 | RGBA | Presence | 已接入组件 |
 |---|---|---|---|
 | `Wind` | 0.20, 0.80, 1.00, 0.85 | OnSelected | WindFieldProvider |
-| `Instance` | 0.30, 0.70, 1.00, 0.80 | OnSelected | FishSimulation、RainSimulation |
+| `Instance` | 0.30, 0.70, 1.00, 0.80 | OnSelected | RainSimulation |
 | `Interior` | 1.00, 0.75, 0.15, 0.95 | Always | InteriorMapBakeVolume、InteriorMapBakeDirection |
 | `Terrain` | 0.60, 1.00, 0.60, 0.90 | OnSelected | 预留；原 GrassGenerator 已随 SimpleGrass 退役（2026-11-06） |
 

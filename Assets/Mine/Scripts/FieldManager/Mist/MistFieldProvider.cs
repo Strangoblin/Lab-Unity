@@ -30,7 +30,6 @@ namespace Mine.Fields
         [SerializeField, HideInInspector] private Shader _groundCaptureShader;
         [SerializeField, HideInInspector] private Camera _groundCaptureCamera;
         [SerializeField, HideInInspector] private int _captureRendererIndex = 1;
-        [SerializeField] private LayerMask _groundLayerMask = (1 << 0) | (1 << 6);
         [SerializeField, Tooltip("Ground capture and field resolution per axis.")] private Quality _quality = Quality.Medium;
         [SerializeField, Tooltip("Center of the local volume. Defaults to this transform.")]
         private Transform _followTarget;
@@ -85,7 +84,6 @@ namespace Mine.Fields
         internal Vector2 GridOffset { get; private set; }
         private bool _hasLastCenter;
         private bool _groundDirty = true;
-        private int _capturedLayers;
         private bool _captureInFlight;
 
         private double _simAccumulator;
@@ -204,7 +202,6 @@ namespace Mine.Fields
                 _kClearBuffers = _computeShader.FindKernel("ClearMistBuffers");
                 _kReprojectAndFade = _computeShader.FindKernel("ReprojectAndFade");
             }
-            if (_capturedLayers != _groundLayerMask.value) _groundDirty = true;
             EnsureCaptureResources();
             EnsureRenderTextures();
             EnsureFlow();
@@ -300,7 +297,6 @@ namespace Mine.Fields
 
             if (_groundDirty || domainShifted || currentCenter.y != _lastSnappedCenter.y)
             {
-                _capturedLayers = _groundLayerMask.value;
                 CaptureGroundHeight();
                 _groundDirty = false;
             }
@@ -370,7 +366,7 @@ namespace Mine.Fields
             _groundCaptureCamera.nearClipPlane = CaptureNearClip;
             _groundCaptureCamera.farClipPlane = farClip;
             // Ground and obstacles share culling, then get separate renderer lists.
-            _groundCaptureCamera.cullingMask = _obstacleHeight != null ? ~0 : _groundLayerMask.value;
+            _groundCaptureCamera.cullingMask = ~0;
             _groundCaptureCamera.useOcclusionCulling = false;
             _groundCaptureCamera.clearFlags = CameraClearFlags.SolidColor;
             _groundCaptureCamera.backgroundColor = new Color(DefaultGroundY, 0f, 0f, 1f);
@@ -387,7 +383,7 @@ namespace Mine.Fields
                 additional.requiresDepthOption = CameraOverrideOption.On;
             }
 
-            _groundCapturePass.Configure(_groundCaptureMaterial, _groundLayerMask, _obstacleHeight, camY, CaptureNearClip, farClip, DefaultGroundY);
+            _groundCapturePass.Configure(_groundCaptureMaterial, _obstacleHeight, camY, CaptureNearClip, farClip, DefaultGroundY);
 
             var request = new UniversalRenderPipeline.SingleCameraRequest
             {

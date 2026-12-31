@@ -1,10 +1,12 @@
 # Standard Shader Structure
 
+项目按 Shader Pass 的 `LightMode` 选择渲染对象，见[渲染对象选择](../rendering/README.md#渲染对象选择)。
+
 > Function-independent Shader structure guidance for regular material shaders.
 > 记录日期: 2026-06-12（2026-09-03 同步目录布局：私有库随 shader 同目录，`Special/Shaders/` 已退役）
 > 参考实现:
-> - 普通 Shader: [PBRToon.shader](Assets/Mine/Shaders/Render/PBRToon/PBRToon.shader)
-> - 复杂 Shader 分层: [RainDrops/](Assets/Mine/Shaders/Render/RainDrops) + [RainDrop.hlsl](Assets/Mine/Shaders/Render/RainDrops/RainDrop.hlsl)
+> - 普通 Shader: [PBRToon.shader](../../../../../Assets/Mine/Shaders/Render/PBRToon/PBRToon.shader)
+> - 复杂 Shader 分层: [RainDrops/](../../../../../Assets/Mine/Shaders/Render/RainDrops) + [RainDrop.hlsl](../../../../../Assets/Mine/Shaders/Render/RainDrops/RainDrop.hlsl)
 > - 功能库: `Assets/Mine/Special/HLSL/`
 
 ---

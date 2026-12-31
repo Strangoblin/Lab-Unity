@@ -58,6 +58,12 @@ using (var builder = renderGraph.AddComputePass<PassData>("MyCS", out var passDa
 | `SetBuffer` | `StructuredBuffer / RWStructuredBuffer` | 结构化缓冲区 |
 | `SetComputeXXXParam` | 同上 | RenderGraph 内部用 |
 
+## 声明宽度与真实调度
+
+用 `SetComputeVectorParam` 传四个分量时，接收端按 `float4` 声明，二维运算显式选 `.xy`。若另两个分量承载倒数尺寸，检查消费端是否确实读取 `.zw`。在 Metal 上，对照实际常量布局、截断警告和目标后端日志。
+
+`FindKernel` 成功只说明找到了入口。导入缓存为空也无法证明目标变体编译成功。遇到 `Kernel at index … is invalid`，先在本轮 Editor 日志中定位更早的编译错误，再用实际调度和已知输入输出验证。更换 include 时可在隔离副本中引入明确的缺失引用做负控制，确认检查确实覆盖目标变体。
+
 ## 常见错误
 
 | 错误 | 原因 | 修复 |

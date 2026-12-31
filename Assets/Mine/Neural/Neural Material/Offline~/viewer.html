@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neural Material · L0 薄层响应</title>
+<style>
+{{style}}
+</style>
+<header><div><small>NEURAL MATERIAL　/　L0</small><h1>薄层反射与透射</h1></div>
+<div>全域拟合　<b>{{score}}</b>　　GPU 扫描拟合　<b>{{gpu}}</b><p>5 → 16 → 16 → 3　·　FP16 权重值　·　FP32 计算</p></div></header>
+<nav>{{buttons}}</nav>
+<main>{{panels}}</main>
+<h2>不同网络宽度的归一化误差</h2>
+<div class="table"><table><thead><tr><th>网络</th><th>参数量</th><th>全域</th><th>正面</th><th>背面</th><th>保留厚度段</th><th>掠射光</th></tr></thead><tbody>{{rows}}</tbody></table></div>
+<p>65,536 个独立测试点。训练时排除了光学厚度 0.85 至 1.05。掠射光取 |N·L| &lt; 0.1，亮度低时相对误差更敏感。</p>
+<footer><b>GPU 一致性</b>　{{device}}<p>98,304 个参数点，导出的网络与离线推理最大绝对差 {{parity}}。图像按 sRGB 显示，误差在线性 RGB 中计算。NRMSE 为误差均方根除以参考值均方根。</p>
+<p>L0 只验证简化公式的拟合与部署。球体由 URP 相机渲染，叶片由离线函数合成，三组 GPU 扫描来自 Unity 的 UV 测试。材质只计算直接光。</p></footer>
+<script>
+const buttons = [...document.querySelectorAll('button')];
+const panels = [...document.querySelectorAll('section')];
+function show(i) {
+  buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+  panels.forEach((p,j)=>p.hidden=i!==j);
+}
+buttons.forEach((b,i)=>b.onclick=()=>show(i));
+show(0);
+</script>
+</html>

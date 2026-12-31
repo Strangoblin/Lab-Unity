@@ -235,10 +235,7 @@ Shader "Mist/Mist"
         if (mode == 2)
         {
             float4 state = SampleMistStateWS(worldPos);
-            float3 vis = float3(
-                saturate(state.r * 0.5 + 0.5),
-                saturate(state.g * 0.5 + 0.5),
-                saturate(state.b * 0.25 + 0.5));
+            float3 vis = state.rrr;
             return float4(lerp(scene.rgb * 0.3, vis, 0.8), 1.0);
         }
 

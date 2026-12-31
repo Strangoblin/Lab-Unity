@@ -1,9 +1,14 @@
 # SSC 双层云与 VolumeProcessor 验证
 
-当前版本使用全屏 AABB。每层独立设置纹理、光照、中心高度、XZ 锚点和边缘宽度。纹理随锚点平移，Rotation 只改变滚动方向。SSCFeature 计算两层并集并发布给 SSGI。SSC 按进入距离逐层积分，前层透射率传给后层，最终向 `_SSCCloudTexture` 写入预乘 RGB 和覆盖率。
+当前版本使用全屏 AABB。两层共用着色参数，每层独立设置密度纹理、中心高度、XZ 锚点和边缘宽度。纹理随锚点平移，Rotation 只改变滚动方向。SSCFeature 计算两层并集并发布给 SSGI。SSC 按进入距离逐层积分，前层透射率传给后层，最终向 `_SSCCloudTexture` 写入预乘 RGB 和覆盖率。
 
 - `stepCount = 0` 跟随质量档位或保留的旧预算。Low / Medium / High 每层分别为 32 / 64 / 128 步，分辨率分别为 1/8、1/4、1/2。正整数直接覆盖每层步数，不影响降采样。
-- Texture 分组中的 Texture Taps 是两层共用的采样上限，范围 1–5，默认 5，从 0.4 个纹理周期起随距离连续减少细节。光探针沿用观察点的 LOD。设为 1 时只取基频。
+- Texture Taps 是两层共用的纹理频段上限，范围 1–5，默认 5。XZ 列场使用固定的频段数，远距离只衰减内部细节。光探针沿用观察点的 LOD。设为 1 时只取基频。
+- Artistic 中的 Edge Erosion、Four Point Shadow、Base Color A/B、Phase G、Secondary Scattering、Ambient Intensity、Light Distance 和 Softness 对两层同时生效。旧双层 Renderer 资产沿用第一层的着色值。两层均为轴对齐盒，每条射线只计算一次主光相位和光探针偏移。Volume 按层列出高度、XZ 锚点、边缘渐隐、厚度、中线和尺寸，第二层参数前有启用开关。
+- Artistic 顶部的两个滑杆作用于两层，各自归零即可关闭。Edge Erosion 默认 0.55。SSC_ErosionMask 按 4、2、1 加权第 3–5 频段中可用的部分，在 Columns 同时输出独立的 RG16F 遮罩。SSC_ErodeProfile 用遮罩削减外层密度，观察点和光探针共用。Texture Taps 小于 3 或该层 Density Offset 为 1 时跳过侵蚀。基础密度、局部高度和步进仍用原公式。
+- Four Point Shadow 默认 1。SSC_ShadowDensity 在原光探针与沿光线 1/4、1/2、3/4、全程四点的均值之间插值。强度大于 0 且探针距离非零时，有密度的观察点会多取三次样。只影响光照，不改变观察射线消光。这两个功能均限于 SSC.shader，未更改 Mist 和 VolumeProcessor。
+- Columns、Height X、Height Z 在步进前生成一张 RGBA16F 列场。RG 保存两层覆盖密度，BA 保存各自的局部高度（米）。两层分别按自己的 XZ 范围映射，分辨率取两者较大尺寸的每米两格，各轴限制在 64–1024。高斯滤波只作用于高度权重，约 1.75 m。权重 q 对应高度为 `min(abs(size.y), 18.75 * q / (0.25 + q))`，满权重 15 m。阈值以上的前 0.04 密度区间控制边缘收拢。
+- Middle 固定在每层 AABB 中的相对位置。若局部厚度为 h、峰位为 Y，上下界为 `Y - Middle * h` 和 `Y + (1 - Middle) * h`。Thickness 和环境光在此区间内按局部高度采样。步进与合成边缘回退使用同一列场。
 - Texture 内的两组纹理参数独立。Density Offset 为 0 时偏向细节，0.5 保留各频段的相对权重，1 只用基频。Speed Offset 为 0 时所有频段同速，1 时最高频快 60%，2 时快 120%。Direction Offset 控制四个细节层在 Rotation 两侧交替偏转的角度。两层云的默认值均为 0.5、1、0°。
 - 每层按步长、层高和频率决定 Hash 抖动强度。采样点在可见步段内移动，积分长度只由步段边界决定。纹理权重与 Mist 一样归一化，旧场景在相同 Threshold 下可能出现更多云。Softness 只控制消光长度，光照探针使用未除以 Softness 的密度。
 - `layer1EdgeFade` 和 `layer2EdgeFade` 按各自水平半径设定，默认 0.5。0 接近硬边。形状和步进细节见 [公共库约定](../../../../Special/HLSL/Validation~/VolumeProcessor.md)。
@@ -14,10 +19,11 @@
 $v = "Assets/Mine/Shaders/PostProcess/SSC/Validation~"
 unityctl script execute -f "Assets/Mine/Special/HLSL/Validation~/VolumeChecks.cs"
 unityctl script execute -f "$v/SSCCompileCheck.cs"
+unityctl script execute -f "$v/SSCColumnCheck.cs"
 unityctl script execute -f "$v/TierCheck.cs"
 ```
 
-TierCheck 覆盖质量档、旧预算、任意步数、非方形并集和相机与云层同步平移。SSCDensityAB 需要改造前双层 Shader 的源文件路径，固定两层速度为零、每层 64 步和 5 tap。分别比较原分辨率与 1/4 分辨率的合成和 ShowSSC 相机读回。ShowSSC 仍可能受后续相机效果影响。
+SSCColumnCheck 用两块等密度、不同面积的纹理验证局部厚度、固定峰位、空列与第二层高度钳制。TierCheck 覆盖质量档、旧预算、任意步数、非方形并集和相机与云层同步平移。SSCDensityAB 需要改造前双层 Shader 的源文件路径，固定两层速度为零、每层 64 步和 5 tap。分别比较原分辨率与 1/4 分辨率的合成和 ShowSSC 相机读回。ShowSSC 仍可能受后续相机效果影响。
 
 ```powershell
 $baseline = "tmp/sessions/2026-12-26-ssc-volume/SSC/SSC.shader"

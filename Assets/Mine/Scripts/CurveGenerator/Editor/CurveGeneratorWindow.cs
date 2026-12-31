@@ -51,7 +51,7 @@ public sealed class CurveGeneratorWindow : EditorWindow
     //  菜单入口与生命周期
     // ════════════════════════════════════════════════════════
 
-    [MenuItem("Tools/Generator/Curve Generator...")]
+    // Retained for legacy callers. New scenes use GameObject → Curve → Curve Manager.
     public static void ShowWindow()
     {
         var window = GetWindow<CurveGeneratorWindow>(false, "Curve Generator", true);

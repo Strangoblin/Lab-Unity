@@ -1,0 +1,113 @@
+// ════════════════════════════════════════════════════════════
+//  L2 offline radiance reference. One group per surface query.
+//  Adjoint random walk, implicit absorption, next-event estimation.
+// ════════════════════════════════════════════════════════════
+#pragma kernel TraceVolume
+#pragma target 5.0
+
+struct VolumeQuery
+{
+    float3 surface;
+    float3 axes;
+    float3 view;
+    float3 light;
+};
+
+StructuredBuffer<VolumeQuery> _Queries;
+RWStructuredBuffer<float4> _Trace;
+uint _Start, _Count, _Seed, _Samples;
+static const float Scatter = 1.55;
+static const float3 Absorb = 0.065 + 0.72 * float3(1.32, 0.24, 1.86);
+static const float G = 0.25;
+groupshared float4 totals[64];
+groupshared float4 firsts[64];
+
+float Uniform(inout uint rng)
+{
+    rng = rng * 747796405u + 2891336453u;
+    uint word = ((rng >> ((rng >> 28u) + 4u)) ^ rng) * 277803737u;
+    return (((word >> 22u) ^ word) >> 9u) * (1.0 / 8388608.0) + (0.5 / 8388608.0);
+}
+
+float DistanceToExit(float3 q, float3 d)
+{
+    float a = dot(d,d);
+    float b = dot(q,d);
+    return max(0.0, sqrt(max(0.0, b*b + a*(1.0-dot(q,q)))) - b) / a;
+}
+
+// ════════════════════════════════════════════════════════════
+//  Both directions follow the camera walk. Phase includes pi for unit Lambert response.
+// ════════════════════════════════════════════════════════════
+float Phase(float cosine)
+{
+    float v = rsqrt(1.0 + G*G - 2.0*G*cosine);
+    return 0.25 * (1.0-G*G)*v*v*v;
+}
+
+float3 SamplePhase(float3 d, inout uint rng)
+{
+    float ratio = (1.0-G*G) / (1.0-G+2.0*G*Uniform(rng));
+    float cosine = clamp((1.0+G*G-ratio*ratio)/(2.0*G), -1.0, 1.0);
+    float3 t = normalize(cross(abs(d.z)<0.95 ? float3(0,0,1) : float3(0,1,0), d));
+    float sn, cs;
+    sincos(6.28318530718 * Uniform(rng), sn, cs);
+    return d*cosine + sqrt(saturate(1.0-cosine*cosine)) * (cs*t + sn*cross(d,t));
+}
+
+void Walk(VolumeQuery query, float u, inout uint rng, inout float4 total, inout float4 first)
+{
+    float3 p = query.surface;
+    float3 d = -query.view;
+    float3 weight = 1.0;
+    float3 invAxes = rcp(query.axes);
+    [loop] for (uint order=1; order<=48; ++order)
+    {
+        float3 ray = d * invAxes;
+        float hit = 1.0-exp(-Scatter*DistanceToExit(p,ray));
+        float distance = -log(max(1e-8, 1.0-u*hit))/Scatter;
+        weight *= hit * exp(-Absorb*distance);
+        p += ray * distance;
+        float lightPath = DistanceToExit(p,query.light*invAxes);
+        float3 radiance = weight * Phase(dot(d,query.light)) * exp(-(Absorb+Scatter)*lightPath);
+        total.rgb += radiance;
+        if (order == 1) first.rgb += radiance;
+        if (order > 8) first.a += radiance.g;
+        if (order > 32) total.a += radiance.g;
+        if (weight.g < 1e-6) break;
+        d = SamplePhase(d, rng);
+        u = Uniform(rng);
+    }
+}
+
+[numthreads(8,8,1)]
+void TraceVolume(uint3 group : SV_GroupID, uint lane : SV_GroupIndex)
+{
+    if (group.x >= _Count) return;
+    uint id = group.x + _Start;
+    VolumeQuery query = _Queries[id];
+    uint rng = (id*64u + lane) * 2246822519u ^ _Seed;
+    float4 total = 0.0, first = 0.0;
+    [loop] for (uint s=lane; s<_Samples; s+=64)
+    {
+        float u = (float(s)+Uniform(rng)) / float(_Samples);
+        Walk(query,u,rng,total,first);
+    }
+    totals[lane] = total;
+    firsts[lane] = first;
+    GroupMemoryBarrierWithGroupSync();
+    [unroll] for (uint stride=32; stride>0; stride>>=1)
+    {
+        if (lane<stride)
+        {
+            totals[lane] += totals[lane+stride];
+            firsts[lane] += firsts[lane+stride];
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+    if (lane==0)
+    {
+        _Trace[2*group.x] = totals[0] / float(_Samples);
+        _Trace[2*group.x+1] = firsts[0] / float(_Samples);
+    }
+}

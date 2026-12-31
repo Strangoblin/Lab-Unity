@@ -44,6 +44,10 @@ float angle = atan2(v.y, v.x);
 `0.5 + 0.5 * cos(angle + float3(0, 2.094, 4.189))` —— cos 为偶函数，−π/+π 同色，
 连续性一眼可见；断裂处会出现硬色边。
 
+## 周期错位与行边界
+
+[麦田横带](../../../../../Assets/Mine/Shaders/Render/VanGogh/TheStarryNight.shader)用三层交叠的行区间决定遮盖顺序，用每层不同的列波相位区分带形。行偏移按 `frac(column * step) / rowCount` 回卷，位移小于一行。无界剪切会让颜色序列和带形脱节。相位也参与行区间判断，因此带缘局部多出一行属于预期效果。
+
 ## 尺寸对齐
 
 `lerp(float3, float4, float)` 这类混合尺寸会在 Metal 触发隐式截断警告，用 `.rgb` 显式对齐。
