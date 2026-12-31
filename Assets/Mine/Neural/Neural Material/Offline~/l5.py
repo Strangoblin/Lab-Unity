@@ -96,6 +96,63 @@ def physical(model, report):
     return output
 
 
+@torch.no_grad()
+def smith_checks(fits):
+    """Direct GGX only. Compare decoded widths with and without directional symmetry."""
+    model, report = load()
+    torch.set_num_threads(2)
+
+    def axes(nv):
+        p = params(model, report, 1, nv.clamp(.06, 1))
+        return 3*p[:, 8:10].clamp(-5, 4).exp2()
+
+    fixed_shape = axes(torch.ones(1))
+    names = ("smith", "symmetric", "fixed")
+
+    def evaluate(l, v):
+        h = torch.nn.functional.normalize(l+v, dim=1)
+        f = F0+(1-F0)*(1-(v*h).sum(1)).clamp(0, 1)**5
+        shape = axes(v[:, 2])
+        pair = (shape*axes(l[:, 2])).sqrt()
+        results = []
+        for name, slope in zip(names, (shape, pair, fixed_shape)):
+            inv = slope/fits[name]["value"]
+            d = (h[:, :2]*inv).square().sum(1)+h[:, 2].square()
+            def projected(w):
+                return ((w[:, :2]/inv).square().sum(1)+w[:, 2].square()).sqrt()
+            g = 2*(l[:, 2]*projected(v)+v[:, 2]*projected(l))
+            results.append(fits[name]["gain"]*f*inv.prod(1)/(d.square()*g))
+        return torch.stack(results)  # pi * BRDF, cosine not yet applied
+
+    a, b, c, d = torch.quasirandom.SobolEngine(4, scramble=True, seed=501).draw(32768).T
+    l = direction(.06+.94*a, 2*math.pi*(c+d))
+    v = direction(.06+.94*b, 2*math.pi*c)
+    ab, ba = evaluate(l, v), evaluate(v, l)
+    relative = (ab-ba).norm(dim=1)/(.5*(ab+ba)).norm(dim=1)
+    assert relative[1:].max() < 1e-5
+
+    def integrate(n):
+        nodes, weights = np.polynomial.legendre.leggauss(n)
+        u = torch.tensor((nodes+1)/2, dtype=torch.float32).repeat_interleave(2*n)
+        w = torch.tensor(weights, dtype=torch.float32).repeat_interleave(2*n)*u/(2*n)
+        moving = direction(u, (torch.arange(2*n)+.5).repeat(n)*(math.pi/n))
+        assert abs(float(w.sum())-1) < 1e-5
+        tests = torch.cartesian_prod(torch.tensor([.06, .1, .2, .4, .6, .8, .95, 1.]),
+                                     torch.tensor([0., math.pi/4, math.pi/2]))
+        rows = []
+        for fixed in direction(*tests.T):
+            fixed = fixed.expand_as(moving)
+            rows.append(torch.stack((evaluate(moving, fixed) @ w, evaluate(fixed, moving) @ w)))
+        return torch.stack(rows)
+
+    coarse, fine = integrate(96), integrate(192)
+    delta = (coarse-fine).abs().amax((0, 1))
+    assert delta.max() < .001 and fine.min() >= 0 and fine.max() < 1
+    return {key: dict(reciprocity=float(relative[i]), convergence=float(delta[i]),
+                      max_white=float(fine[:, 0, i].max()), max_energy=float(fine[:, 1, i].max()))
+            for i, key in enumerate(names)}
+
+
 def bake(model, report):
     # Store raw network predictions. Symmetry, edited gains and filtering remain live.
     nx, ny = SIZE

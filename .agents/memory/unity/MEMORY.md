@@ -8,6 +8,7 @@
 
 ## 当前上下文
 
+- [Neural Material L5 掠射角对照](2027-01-01-neural-material-l5-ggx.md) 已分离视向、解码与遮蔽误差。新模型只验证了直接光，未替换运行时材质。
 - [SSVGI](../../../Assets/Mine/Scripts/SSVGIManager/README.md) 的 Vertex 和 Hybrid 统一由 SSGIFeature 调度，独立入口已移除。PBRScene 已移除运行时烘焙漫射采样。
 - SSC 的局部高度、侵蚀和遮光验证续记至 12 月 30 日。Mist 当前采用单层输运，双层堆积暂缓。两者的最新记录见表首。
 - Unity 6 / URP 17+。核对实际 Editor、渲染后端与连接工程。Metal 与 D3D12 的证据分别判读。

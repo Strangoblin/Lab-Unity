@@ -47,7 +47,12 @@ namespace Lab.Neural
         }
 
         [MenuItem("Tools/Neural Material/Check L5")]
-        public static void Run()
+        public static void Run() => Check(true);
+
+        [MenuItem("Tools/Neural Material/Check L5 without timing")]
+        public static void CheckPrototype() => Check(false);
+
+        static void Check(bool measure)
         {
             var asset = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
             var table = AssetDatabase.LoadAssetAtPath<Texture2D>(Root + "/Runtime/PresetMoments.asset");
@@ -63,6 +68,7 @@ namespace Lab.Neural
             var timed = new Material[Labels.Length];
             var reference = new Material(Shader.Find("Hidden/Lab/Neural/MatchedGGX"));
             var toon = new Material(Shader.Find("Render/PBRToon"));
+            var flat = new Texture2D(1, 1, TextureFormat.RGBAFloat, false, true);
             var neural = new Material(asset);
             try
             {
@@ -79,7 +85,10 @@ namespace Lab.Neural
                 CheckMoments(neural);
                 CheckWidth(neural);
                 Configure(neural);
-                Match(neural, toon, reference);
+                // Exact tangent-space +Z avoids the stock bump texture's 8-bit bias.
+                flat.SetPixel(0, 0, new Color(.5f, .5f, 1, 1));
+                flat.Apply(false, false);
+                Match(neural, toon, reference, flat);
                 NeuralMaterialCheck.WithSphere(timed[0], (camera, sphere, lamp, target, pixels) =>
                 {
                     Setup(camera, lamp);
@@ -97,7 +106,7 @@ namespace Lab.Neural
                         }
                         camera.targetTexture = null;
                     }
-                    ForwardComparison.Measure(camera, mesh, timed, Labels, Folder);
+                    if (measure) ForwardComparison.Measure(camera, mesh, timed, Labels, Folder);
                 }, 256);
                 foreach (var m in new[] { neural, toon, reference }) NeuralMaterialCheck.CheckShader(m.shader);
             }
@@ -107,6 +116,7 @@ namespace Lab.Neural
                 Object.DestroyImmediate(reference);
                 Object.DestroyImmediate(neural);
                 Object.DestroyImmediate(toon);
+                Object.DestroyImmediate(flat);
             }
             if (previous != RenderTexture.active || urp != UniversalRenderPipeline.asset)
                 throw new InvalidOperationException("L5 render state changed");
@@ -217,7 +227,7 @@ namespace Lab.Neural
         }
 
         // Measured width sweeps are fit offline using only the first two lit poses.
-        static void Match(Material neural, Material toon, Material reference)
+        static void Match(Material neural, Material toon, Material reference, Texture2D flat)
         {
             Cache(neural, false);
             neural.DisableKeyword("_LOBE_ENVIRONMENT");
@@ -236,16 +246,22 @@ namespace Lab.Neural
             {
                 Setup(camera, lamp);
                 var mesh = sphere.GetComponent<Renderer>();
-                using var stream = File.Create(Folder + "match.bin");
+                using var original = File.Create(Folder + "match.bin");
+                using var aligned = File.Create(Folder + "flat-toon.bin");
                 var red = new byte[rt.width * rt.height * sizeof(float)];
-                foreach (var m in new[] { reference, toon, neural })
+                var angles = new[] { -1, 15, 45, 75, 110, 145 };
+                var paths = new[] { reference, toon, neural, toon };
+                for (int path = 0; path < paths.Length; ++path)
                 {
+                    var m = paths[path];
+                    if (path == 3) m.SetTexture("_NormalTex", flat);
+                    var stream = path == 3 ? aligned : original;
                     mesh.sharedMaterial = m;
                     for (int i = 0; i < (m == reference ? 1 : 33); ++i)
                     {
                         if (m == toon) m.SetFloat("_Roughness", .1f + .8f*i/32);
                         if (m == neural) m.SetFloat("_PeakWidth", .4f + 1.2f*i/32);
-                        foreach (int yaw in new[] { -1, 15, 45, 75, 110, 145 })
+                        foreach (int yaw in angles)
                         {
                             lamp.enabled = yaw >= 0;
                             lamp.transform.rotation = Quaternion.Euler(15, yaw, 0);
@@ -256,6 +272,25 @@ namespace Lab.Neural
                             for (int j = 0; j < colors.Length; ++j)
                                 BitConverter.TryWriteBytes(red.AsSpan(4*j, 4), colors[j].r);
                             stream.Write(red, 0, red.Length);
+                        }
+                    }
+                }
+                // Keep the original fit in match.bin. Three RGB groups record
+                // nine separate responses with identical widths and poses.
+                mesh.sharedMaterial = reference;
+                using var diagnostic = File.Create(Folder + "grazing.bin");
+                for (int group = 1; group <= 3; ++group)
+                {
+                    reference.SetFloat("_Diagnostic", group);
+                    for (int i = 0; i < 33; ++i)
+                    {
+                        reference.SetFloat("_PeakWidth", .4f + 1.2f*i/32);
+                        foreach (int yaw in angles)
+                        {
+                            lamp.enabled = yaw >= 0;
+                            lamp.transform.rotation = Quaternion.Euler(15, yaw, 0);
+                            camera.Render();
+                            Read(rt, pixels, diagnostic);
                         }
                     }
                 }
