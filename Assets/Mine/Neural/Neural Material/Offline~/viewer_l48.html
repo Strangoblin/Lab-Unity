@@ -24,15 +24,15 @@ svg{display:block;width:100%;margin:12px 0}#frame{width:100%}.bar{height:7px;bac
 <nav><button>同场画面</button><button>环境积分</button><button>动态选源</button><button>渲染耗时</button></nav>
 <section>
 <div class="row"><div class="tools">
-<select id="baseline" aria-label="PBRToon 配置"><option>基础组</option><option selected>SSS + 各向异性</option></select>
+<select id="material" aria-label="材质反射率"><option>正入射反射率 · 统一为 0.25</option><option>原始响应 · 白色材质</option></select>
 <select id="light" aria-label="主灯方向"><option>15° · 正面</option><option selected>60° · 斜侧</option><option>110° · 侧逆</option><option>155° · 逆光</option></select>
-<select id="style" aria-label="散射压缩"><option>中性</option><option selected>压缩 0.8 / 0.35</option></select>
-<select id="exposure" aria-label="显示方式"><option>主灯 + 原生探针</option><option>仅主灯增量</option><option>主灯增量 · 固定增益</option></select></div>
+<select id="style" aria-label="散射压缩"><option>无风格化</option><option>同步压缩 · 正面 0.8</option></select></div>
 <button id="blind">随机隐藏名称</button></div>
+<p>同一白色主灯，强度 1，仰角 15°　·　仅正面散射　·　无透射、高光、环境光或补光　·　双方显示增益 ×1</p>
 <div class="pair" id="pair"></div>
 <p id="note"></p>
-<div class="hint">同一白色球、透视相机、方向光和 URP 环境。切换光向，观察明暗交界、高光形状与背光层次。两边使用同一显示曲线 x / (1 + x) 和 sRGB 编码。</div>
-<p id="settings">PBRToon 开启 CelToon，粗糙度 0.5，关闭描边与轮廓光。基础组无 SSS 和各向异性，增强组用项目 SSS LUT，散射距离 0.3、权重 0.5、各向异性 0.8。Neural 使用薄层与拉丝拼接，散射占比 0.55。两者未做材质拟合，不能据此判定通用画质优劣。</p>
+<div class="hint">共用球体、法线与透视相机。两边都将 N·L ≤ 0 的响应清零，也截断了跨明暗交界的散射。可比较受光面的过渡，无法据此判断完整材质的优劣。</div>
+<p id="settings">PBRToon 使用 SSS LUT，距离 0.3、权重 1。Neural 只保留薄层的正面散射。均值按线性全帧计算，包含黑底。显示共用 x / (1 + x) 与 sRGB 编码。</p>
 </section>
 <section hidden>
 <div class="row"><div class="tools"><select id="sky" aria-label="HDR 环境"></select>
@@ -56,7 +56,7 @@ svg{display:block;width:100%;margin:12px 0}#frame{width:100%}.bar{height:7px;bac
 <h2>单相机同步请求 · 2048 × 2048</h2><p id="pipeline"></p>
 <div class="box wrap"><table id="times"></table></div>
 <p>预热每种配置 20 次，六轮轮换并反转顺序。每块再预热 8 次，采集 12 次。区间为六个块中位数的范围。计时包含提交、渲染等待和 1 像素回读，无法分离纯 GPU 时间。</p>
-<div class="hint">同场材质对照看 PBRToon、PBRToonSSS 和 Probe。分类环境使用 brown_photostudio_02，L2 与 L4 表示背景球谐的最高阶数。各行工作量和画质不同。<a href="timing.csv">本次样本</a> · <a href="timing-first.csv">首次 11 组采集</a> · <a href="timing-pilot.csv">早期 10 组试测</a></div>
+<div class="hint">这里保留原配置的完整材质计时，不能用来比较首页两个散射函数的耗时。分类环境使用 brown_photostudio_02，L2 与 L4 表示背景球谐的最高阶数。各行工作量和画质不同。<a href="timing.csv">计时样本</a> · <a href="timing-first.csv">首次 11 组采集</a> · <a href="timing-pilot.csv">早期 10 组试测</a></div>
 </section>
 </main>
 <script>
@@ -72,12 +72,12 @@ tabs.forEach((b,i)=>b.onclick=()=>show(i))
 function figure(src,title,info=''){return '<figure><img alt="'+title+'" src="'+src+'"><figcaption>'+title+'<span>'+info+'</span></figcaption></figure>'}
 let hidden=false,order=[0,1]
 function paired(){
- const e=idx('exposure'),s=idx('style'),l=idx('light'),f=d.forward
- const base=idx('baseline')
- $('pair').innerHTML=order.map(k=>k===0?base:2).map((i,j)=>figure(d.shots[e][s][l][i],hidden?'AB'[j]:['PBRToon','PBRToon · SSS','Neural · Splice'][i],
- hidden?'':'主灯均值 Y　'+num(f.direct_frame_mean_y[s][l][i]))).join('')
+ const e=idx('material'),s=idx('style'),l=idx('light'),f=d.forward
+ $('pair').innerHTML=order.map((i,j)=>figure(d.shots[e][s][l][i],hidden?'AB'[j]:['PBRToon · SSS','Neural · 正面散射'][i],
+ hidden?'':'主灯均值 Y　'+num(f.direct_frame_mean_y[e][s][l][i]))).join('')
  $('settings').hidden=hidden
- $('note').textContent=['原曝光，包含各自对同一探针的积分。','逐像素减去各自的关灯帧，保留主灯增量。','仅在中性 15° 下匹配主灯均值，其余角度沿用固定增益。'+(hidden?'':' PBRToon ×'+f.fixed_display_gain[base].toFixed(3)+'，Neural ×'+f.fixed_display_gain[2].toFixed(3)+'。')][e]+(hidden?'':' 均值按原始线性全帧计算，包含黑底。')
+ $('note').textContent=e?'双方材质系数均为白色 ×1，保留各自原始的反射率和色差。':
+ '按正入射时的半球反射率固定衰减 RGB，所有光向和风格沿用相同系数。'+(hidden?'':' PBRToon × ('+f.material_attenuation[0].map(num).join(', ')+')，Neural × '+num(f.material_attenuation[1][0])+'。')
 }
 $('blind').onclick=()=>{
  hidden=!hidden
@@ -119,7 +119,7 @@ function timing(){
  '<div class="bar" style="width:'+pct(v.median/ceiling)+'"></div>',v.p95.toFixed(3),Math.min(...v.blocks).toFixed(3)+' – '+Math.max(...v.blocks).toFixed(3)])).join('')
  $('times').rows[0].cells[2].className='bars'
 }
-for(const i of ['baseline','light','style','exposure'])$(i).onchange=paired
+for(const i of ['material','light','style'])$(i).onchange=paired
 for(const i of ['sky','preset','diff'])$(i).onchange=sky
 $('track').onchange=()=>trace(true)
 $('frame').oninput=()=>trace(false)

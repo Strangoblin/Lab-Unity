@@ -23,6 +23,12 @@ namespace Lab.Neural
         [MenuItem("Tools/Neural Material/Compare L4.8 Forward")]
         public static void Run()
         {
+            CaptureAligned();
+            Benchmark();
+        }
+
+        static void Benchmark()
+        {
             Directory.CreateDirectory(Folder);
             var previous = RenderTexture.active;
             var pipeline = UniversalRenderPipeline.asset;
@@ -54,7 +60,6 @@ namespace Lab.Neural
                     key.color = Color.white;
                     key.intensity = 1;
                     var mesh = sphere.GetComponent<Renderer>();
-                    Capture(camera, mesh, key, materials, target, pixels);
                     key.transform.rotation = Quaternion.Euler(15, 60, 0);
                     Measure(camera, mesh, materials, Cases, Folder);
                 }, 384);
@@ -120,27 +125,75 @@ namespace Lab.Neural
             return request;
         }
 
-        // Probe-only controls allow subtraction of each shader's own indirect term.
-        static void Capture(Camera camera, Renderer mesh, Light key, Material[] materials,
-            RenderTexture target, Texture2D pixels)
+        // The scatter A/B uses neither the benchmark materials nor their ambient/specular terms.
+        [MenuItem("Tools/Neural Material/Compare L4.8 aligned scatter")]
+        public static void CaptureAligned()
         {
-            var request = Request(camera, target);
-            using var stream = File.Create(Folder + "forward.bin");
-            foreach (bool styled in new[] { false, true })
-            foreach (int yaw in new[] { -1, 15, 60, 110, 155 })
-            foreach (int index in new[] { 0, 10, 3 })
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(Root + "/Editor/AlignedScatter.shader");
+            var lut = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/SSS_LUT.asset");
+            if (!shader || !shader.isSupported || !lut || lut.width != 128 || lut.height != 128 ||
+                lut.format != TextureFormat.RGBAHalf || lut.isDataSRGB || !lut.isReadable)
+                throw new InvalidDataException("Invalid aligned scatter inputs");
+            Directory.CreateDirectory(Folder);
+            var previous = RenderTexture.active;
+            var materials = new Material[5];
+            try
             {
-                key.enabled = yaw >= 0;
-                key.transform.rotation = Quaternion.Euler(15, yaw, 0);
-                var m = mesh.sharedMaterial = materials[index];
-                m.SetFloat(index == 3 ? "_FrontSharpness" : "_ToonSharpnessFront", styled ? .8f : 0);
-                m.SetFloat(index == 3 ? "_BackSharpness" : "_ToonSharpnessBack", styled ? .35f : 0);
-                RenderPipeline.SubmitRenderRequest(camera, request);
-                RenderTexture.active = target;
-                pixels.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0, false);
-                byte[] data = pixels.GetRawTextureData();
-                stream.Write(data, 0, data.Length);
+                for (int i = 0; i < materials.Length; ++i)
+                {
+                    var m = materials[i] = new Material(shader);
+                    m.SetTexture("_SSSLut", lut);
+                    m.SetTexture("_AOTex", Texture2D.whiteTexture);
+                    m.SetFloat("_EnableSSS", 1);
+                    m.SetFloat("_SSSWeight", 1);
+                    m.SetFloat("_SSSScatter", .3f);
+                    m.SetFloat("_ToonSharpnessFront", i >= 3 ? .8f : 0);
+                    m.SetFloat("_ToonSharpnessBack", 0);
+                    if (i == 0) m.EnableKeyword("_SCATTER_FRAME");
+                    if (i == 2 || i == 4) m.EnableKeyword("_SCATTER_NEURAL");
+                    if (i >= 3) m.EnableKeyword("ENABLE_CELTOON");
+                    ShaderUtil.CompilePass(m, m.FindPass("Forward"), true);
+                }
+                NeuralMaterialCheck.CheckShader(shader);
+                NeuralMaterialCheck.WithSphere(materials[0], (camera, sphere, key, target, pixels) =>
+                {
+                    JointCheck.SelectRenderer(camera);
+                    camera.targetTexture = null;
+                    camera.orthographic = false;
+                    camera.fieldOfView = 32;
+                    camera.aspect = 1;
+                    camera.allowDynamicResolution = false;
+                    key.color = Color.white;
+                    var request = Request(camera, target);
+                    var mesh = sphere.GetComponent<Renderer>();
+                    using var stream = File.Create(Folder + "aligned.bin");
+                    foreach (int yaw in new[] { -1, 15, 60, 110, 155 })
+                    {
+                        key.enabled = yaw >= 0;
+                        key.intensity = 1;
+                        key.transform.rotation = Quaternion.Euler(15, yaw, 0);
+                        foreach (var m in materials)
+                        {
+                            mesh.sharedMaterial = m;
+                            RenderPipeline.SubmitRenderRequest(camera, request);
+                            RenderTexture.active = target;
+                            pixels.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0, false);
+                            byte[] data = pixels.GetRawTextureData();
+                            stream.Write(data, 0, data.Length);
+                        }
+                    }
+                }, 384);
+                NeuralMaterialCheck.CheckShader(shader);
+                File.WriteAllBytes(Folder + "aligned-lut.bin", lut.GetRawTextureData());
             }
+            finally
+            {
+                foreach (var m in materials) if (m) Object.DestroyImmediate(m);
+            }
+            if (previous != RenderTexture.active) throw new InvalidOperationException("Render state changed");
+            string device = $"{Application.unityVersion} / {SystemInfo.graphicsDeviceType} / {SystemInfo.graphicsDeviceName}";
+            File.WriteAllText(Folder + "aligned.txt", device);
+            Debug.Log("L4.8 aligned scatter complete on " + device);
         }
 
         // L1 synchronization boundary. Rotate and reverse whole blocks in pairs.

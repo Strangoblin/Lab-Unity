@@ -1,4 +1,5 @@
 """Validate JointCheck, ForwardComparison and l48.py. Keep the original Metal checkpoint."""
+import argparse
 import json
 from pathlib import Path
 
@@ -6,6 +7,7 @@ import numpy as np
 import torch
 
 from compare import png
+from compare_l4 import load, params
 from compare_l47 import matrix
 from l46 import ATLAS, LUMA, OUT as HDR, panorama, ROOT
 from compare_l46 import panorama_preview
@@ -17,7 +19,7 @@ TIMED = ("PBRToon", "SlabL3", "Direct", "Probe", "AdaptiveL2", "JointL2",
          "CentersL4", "LightL4", "JointL4", "AdaptiveL4", "PBRToonSSS")
 
 
-def fresh():
+def fresh(reuse_timing):
     common = [ATLAS, ROOT/"Runtime/JointL48.mat", ROOT/"Runtime/SharedLobes.shader",
               ROOT/"Editor/NeuralMaterialCheck.cs", ROOT/"Editor/JointCheck.cs"]
     common += list((ROOT/"Runtime").glob("*Lobe*.hlsl"))
@@ -27,11 +29,15 @@ def fresh():
     captures = [
         (["device.txt", "motion.bin", "scans.bin", "views.bin", "choices.bin", "low.bin", "isolation.bin"],
          common + [ROOT/"Editor/StyleCheck.cs", ROOT/"Editor/LightRoutingImporter.cs"]),
-        (["forward.txt", "forward.bin", "timing.csv"], common + [ROOT/"Editor/ForwardComparison.cs",
-         ROOT/"Runtime/SingleSlab.mat", ROOT/"Runtime/SingleSlab.shader", *toon.glob("PBRToon*.hlsl"),
-         toon/"PBRToon.shader", ROOT.parents[2]/"Textures/SSS_LUT.asset"]),
+        (["aligned.txt", "aligned.bin", "aligned-lut.bin"], common + [ROOT/"Editor/ForwardComparison.cs",
+         ROOT/"Editor/AlignedScatter.shader", *toon.glob("PBRToon*.hlsl"),
+         ROOT.parents[1]/"Special/HLSL/RenderProcessor/SSSFunction.hlsl", ROOT.parents[2]/"Textures/SSS_LUT.asset"]),
         (["reference.npy"], [ATLAS, ROOT/"Runtime/L4Weights.hlsl", ROOT/"Offline~/results/L4/fit.json",
          *(ROOT/"Offline~"/s for s in ("l48.py", "l46.py", "compare_l46.py", "compare_l47.py"))])]
+    if not reuse_timing:
+        captures.append((["forward.txt", "timing.csv"], common + [ROOT/"Editor/ForwardComparison.cs",
+            ROOT/"Runtime/SingleSlab.mat", ROOT/"Runtime/SingleSlab.shader", *toon.glob("PBRToon*.hlsl"),
+            toon/"PBRToon.shader", ROOT.parents[2]/"Textures/SSS_LUT.asset"]))
     for outputs, inputs in captures:
         if min((GPU/s).stat().st_mtime for s in outputs) < max(p.stat().st_mtime for p in inputs):
             raise ValueError(f"Stale L4.8 data, regenerate {outputs}")
@@ -163,30 +169,93 @@ def picture(rgb):
     return png(a/(1+a), torch.ones(a.shape[:2], dtype=torch.bool))
 
 
+def sphere_lut(lut, cosine):
+    # Diameter one, nominal curvature two. GPU uses actual mesh derivatives.
+    row = .3*(len(lut)-1)
+    line = lut[int(row)] + (row % 1)*(lut[int(row)+1]-lut[int(row)])
+    x = (.5+.5*cosine)*(len(line)-1)
+    i = np.minimum(np.int32(x), len(line)-2)
+    return line[i] + np.expand_dims(x-i, -1)*(line[i+1]-line[i])
+
+
+@torch.no_grad()
+def check_front(model, report, lut, raw, mu, nv):
+    # Reconstruct both responses from the same geometric cosine and view.
+    worst = np.zeros(2)
+    for light, poses in enumerate(raw.swapaxes(0, 1)):
+        mask = mu[light] > 0
+        l, v = mu[light][mask], nv[light][mask]
+        a, b, c = params(model, report, 0, torch.from_numpy(v))[:, :3].numpy().T
+        for (toon, neural), k in zip(poses, (1., .2)):
+            u = l/np.sqrt(l*l+k*k*(1-l*l))
+            t = np.sqrt(u)
+            body = (a*(1-t)**2+2*b*t*(1-t)+c*u)**2*u/(np.maximum(.06, u)+v)
+            worst = np.maximum(worst, [np.abs(toon[mask]-sphere_lut(lut, u)).max(),
+                                       np.abs(neural[mask]-body[:, None]).max()])
+    assert worst[0] < .02 and worst[1] < 1e-5, worst
+    return dict(sss_nominal_curvature=float(worst[0]), neural=float(worst[1]))
+
+
+@torch.no_grad()
+def reflectance(model, report, lut, count):
+    # Normal incidence, integrating the outgoing hemisphere. The SSS kernel
+    # is view-independent at the nominal unit sphere curvature of two.
+    v = (torch.arange(count)+.5)/count
+    front = params(model, report, 0, v.clamp_min(.06))[:, 2]
+    neural = float((2*v*front.square()/(1+v.clamp_min(.06))).double().mean())
+    return np.stack([sphere_lut(lut, 1.), np.full(3, neural)])
+
+
 def forward():
-    frames = read("forward", 2, 5, 3, 384, 384)
-    lit = frames[:, 1:]
-    direct = lit-frames[:, :1]
-    assert direct.min() >= -1e-5 and direct.mean((3, 4, 5)).min() > .001
-    assert (np.abs(lit[1]-lit[0]).max((2, 3, 4)) > .001).all()
-    luminance = (direct @ LUMA).mean((3, 4))
-    assert np.abs(direct[:, :, 0]-direct[:, :, 1]).max() > .01
-    gain = luminance[0, 0, 0]/luminance[0, 0]
-    metrics = dict(yaw=[15, 60, 110, 155], pitch=15, modes=["PBRToon", "PBRToonSSS", "Probe"],
-                   compression=[[0, 0], [.8, .35]], direct_frame_mean_y=luminance.tolist(),
-                   fixed_display_gain=gain.tolist())
-    shots = []
-    for mode, data in enumerate((lit, direct.clip(0), direct.clip(0))):
-        shots.append([[[picture(a*(gain[i] if mode == 2 else 1))
-                        for i, a in enumerate(pair)] for pair in style] for style in data])
+    frames = read("aligned", 5, 5, 384, 384)
+    assert not frames[0, 1:].any(), "Unlit contribution in scatter comparison"
+    mu, back, nv = np.moveaxis(frames[1:, 0], -1, 0)
+    assert (nv == nv[0]).all() and not (mu*back).any()
+    raw = frames[1:, 1:].reshape(4, 2, 2, 384, 384, 3).swapaxes(0, 1)
+    back_max = 0.
+    for light, pose in enumerate(raw.swapaxes(0, 1)):
+        assert (back[light] > 0).any() and (mu[light] > 0).any()
+        back_max = max(back_max, float(pose[:, :, back[light] > 0].max()))
+        assert not pose[:, :, mu[light] == 0].any(), "Nonzero response outside front hemisphere"
+        assert (pose[:, :, mu[light] > .01].min() > 0)
+    assert (np.abs(raw[1]-raw[0]).max((2, 3, 4)) > .01).all()
+    model, report = load()
+    lut = np.fromfile(GPU/"aligned-lut.bin", "<f2").reshape(128, 128, 4)[..., :3].astype(float)
+    rho = reflectance(model, report, lut, 8192)
+    np.testing.assert_allclose(rho, reflectance(model, report, lut, 4096), atol=1e-6)
+    # Fixed material absorption only. No exposure fit to any image, pose or style.
+    attenuation = .25/rho
+    assert (attenuation > 0).all() and (attenuation <= 1).all()
+    matched = raw*attenuation[:, None, None, :]
+    assert (matched <= raw).all()
+    shots, means = [], []
+    for data in (matched, raw):
+        means.append((data @ LUMA).mean((3, 4)).tolist())
+        shots.append([[[picture(a) for a in pair] for pair in style] for style in data])
+    metrics = dict(device=(GPU/"aligned.txt").read_text(), yaw=[15, 60, 110, 155], pitch=15,
+                   modes=["PBRToon SSS", "Neural Slab Front"], compression=[[0, 0], [.8, 0]],
+                   sss_distance=.3, sss_weight=1, target_reflectance=.25, raw_reflectance=rho.tolist(),
+                   material_attenuation=attenuation.tolist(), display_gain=[1, 1],
+                   transmission=False, specular=False, ambient=False, unlit_max=float(frames[0, 1:].max()),
+                 back_pixels=(back > 0).sum((1, 2)).tolist(), back_max=back_max,
+                 front_max_error=check_front(model, report, lut, raw, mu, nv),
+                   views=["matched", "raw"], direct_frame_mean_y=means)
     return metrics, shots
 
 
-def publish():
-    fresh()
+def publish(reuse_timing=False):
+    fresh(reuse_timing)
     result, data = validate()
-    result["timing"] = benchmark(result["device"])
+    if reuse_timing:
+        previous = json.loads((OUT/"validation.json").read_text())
+        assert previous["device"] == result["device"], "Run ForwardComparison.Run on the current device"
+        result["timing"] = previous["timing"]
+        stats, _ = timing_blocks(OUT/"timing.csv", TIMED, ())
+        assert stats == result["timing"]["stats"]
+    else:
+        result["timing"] = benchmark(result["device"])
     result["forward"], data["shots"] = forward()
+    assert result["forward"]["device"] == result["device"]
     views = read("views", 4, 11, 4, 128, 128)
     assert views.mean((3, 4, 5)).min() > .001
     data["skies"] = [NAMES[i] for i in MULTI]
@@ -197,8 +266,11 @@ def publish():
     html = template.replace("__DATA__", json.dumps(dict(**data, **result), separators=(",", ":"), allow_nan=False))
     (OUT/"compare.html").write_text(html, encoding="utf8")
     (OUT/"validation.json").write_text(json.dumps(result, indent=2, allow_nan=False)+"\n")
-    (OUT/"timing.csv").write_text((GPU/"timing.csv").read_text())
+    if not reuse_timing:
+        (OUT/"timing.csv").write_text((GPU/"timing.csv").read_text())
 
 
 if __name__ == "__main__":
-    publish()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reuse-timing", action="store_true", help="Keep the published full-material benchmark")
+    publish(parser.parse_args().reuse_timing)
