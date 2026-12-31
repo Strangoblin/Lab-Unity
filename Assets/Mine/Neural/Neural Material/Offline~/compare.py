@@ -21,7 +21,7 @@ def load_network(path=WEIGHTS, outputs=3, features=5, hidden=16):
     if len(flat) != sum(p.numel() for p in net.parameters()) or not torch.equal(flat.half().float(), flat):
         raise ValueError("Unexpected weight count or precision")
     for layer in net[::2]:
-        width = 3 if layer is net[-1] else 4
+        width = min(outputs, 3) if layer is net[-1] else 4
         size = (layer.in_features+1)*layer.out_features
         rows = flat[:size].view(-1, layer.in_features+1, width).transpose(1, 2).reshape(layer.out_features, -1)
         layer.bias.copy_(rows[:, 0])

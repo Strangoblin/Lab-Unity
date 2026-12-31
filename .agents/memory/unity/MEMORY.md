@@ -19,6 +19,7 @@
 
 | 日期 | 任务与证据 |
 |---|---|
+| 2026-12-31 | [Neural Material L3 单层通用散射、物性拟合与风格控制](2026-12-31-neural-material-l3.md) |
 | 2026-12-30 | [Neural Material L2 椭球体积散射](2026-12-30-neural-material-l2.md) · [Neural Material L1.5 物性调节](2026-12-30-neural-material-l15.md) · [Neural Material L1 三层散射与 LUT 对照](2026-12-30-neural-material-l1.md) · [Neural Material 薄层 L0 拟合与 GPU 对照](2026-12-30-neural-material-l0.md) · [CurveManager 实时手绘、实例与扫掠分离、四组场景原型](2026-12-30-curve-manager.md) |
 | 2026-12-29 | [SSC 局部高度、固定峰位、侵蚀与四点遮光](2026-12-29-ssc-local-height.md) · [PBRScene 接入 SSVGI，移除烘焙漫射采样](2026-12-29-pbrscene-ssvgi.md) · [Glitter 分簇光照的 Metal 修复](2026-12-29-glitter-cluster.md) |
 | 2026-12-28 | [Mist 单层输运与清雾回填](2026-12-28-mist-single.md) · [地表与障碍的 LightMode 选择](2026-12-28-mist-height-passes.md) · [VGI 并入 SSGIFeature](2026-12-28-ssgi-vgi-integration.md) · [正式点烘焙器与测试入口清理](2026-12-28-ssvgi-production-baker.md) · [表面点 LOD 与双向缓冲](2026-12-28-ssvgi-spatial-buffer.md) · [增点斑纹诊断](2026-12-28-ssvgi-lod-spots.md) · [静态接收与自动绑定](2026-12-28-ssvgi-static-setup.md) · [分层静态缓存与 Hybrid](2026-12-28-ssvgi-static-gi.md) · [网格与包围盒失配](2026-12-28-ssvgi-visibility.md) |
