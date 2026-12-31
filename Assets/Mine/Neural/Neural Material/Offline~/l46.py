@@ -62,6 +62,27 @@ def coefficients(rgb, d, w):
     return np.stack([b.ravel() @ flux for b in basis])
 
 
+def higher_basis(x, y, z):
+    """Real degree-three and degree-four harmonics in the shader's order."""
+    z2, a, b = z*z, x*x-y*y, 2*x*y
+    c, s = x*a-y*b, y*a+x*b
+    return (z*(5*z2-3), x*(5*z2-1), y*(5*z2-1), a*z, b*z, c, s,
+            35*z2*z2-30*z2+3, x*z*(7*z2-3), y*z*(7*z2-3),
+            a*(7*z2-1), b*(7*z2-1), c*z, s*z, a*a-b*b, 2*a*b)
+
+
+def higher_coefficients(rgb, d, w):
+    # Reciprocal sphere averages of squared basis functions.
+    scales = np.array([7/4, 21/8, 21/8, 105/4, 105/4, 35/8, 35/8,
+                       9/64, 45/8, 45/8, 45/16, 45/16, 315/8, 315/8, 315/64, 315/64])
+    flux = (rgb*w[:, :, None]).reshape(-1, 3)
+    raw = np.stack([b.ravel() @ flux for b in higher_basis(*d.transpose(2, 0, 1))])
+    bands = raw*scales[:, None]
+    # RMS per degree over all directions in units of mean scene luminance.
+    energy = (bands @ LUMA)**2/scales
+    return bands, np.sqrt([energy[:7].sum(), energy[7:].sum()])
+
+
 def representative(d, flux):
     direction = (flux @ LUMA) @ d
     return np.array([direction/np.linalg.norm(direction), 4*flux.sum(0)])
@@ -104,6 +125,11 @@ def classify(rgb, d, w):
     atlas = np.zeros((4, 41, 4))
     atlas[0, :9, :3] = coefficients(rgb, d, w)
     atlas[1:, :9, :3] = coefficients(background, d, w)
+    # Row zero has no explicit emitters. L4.8 reuses the unoccupied texels
+    # for residual radiance, keeping the original full-sky SH in columns 0–8.
+    bands, rms = higher_coefficients(background, d, w)
+    atlas[0, 9:25, :3] = bands
+    atlas[0, 1:3, 3] = rms
     for row in (1, 2, 3):
         taps = []
         for axis, area, rms, _ in sources:
@@ -111,7 +137,8 @@ def classify(rgb, d, w):
         atlas[row, 0, 3] = len(taps)
         if taps:
             atlas[row, 9:9+2*len(taps), :3] = np.array(taps).reshape(-1, 3)
-    summed = atlas[:, 0, :3]+atlas[:, 10::2, :3].sum(1)/4
+    summed = atlas[:, 0, :3].copy()
+    summed[1:] += atlas[1:, 10::2, :3].sum(1)/4
     assert np.allclose(summed, atlas[0, 0, :3], atol=1e-10)
     details = [dict(degrees=rms, fraction=f, direction=axis[0].tolist(),
                     samples=len(area) if rms > 3 else 1) for axis, area, rms, f in sources]

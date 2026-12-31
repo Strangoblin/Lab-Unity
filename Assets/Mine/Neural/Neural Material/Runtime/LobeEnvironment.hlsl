@@ -2,14 +2,15 @@
 #define NEURAL_LOBE_ENVIRONMENT_INCLUDED
 #include "L45Weights.hlsl"
 #include "LightRouting.hlsl"
+#include "JointRouting.hlsl"
 
 static const float3 kWindow = float3(.5, 0, -.8660254);
 
 // ════════════════════════════════════════════════════════════
-//  BodyMoments — integrate styled K against P0, P1, P2 of the original
+//  BodyMoments — integrate styled K against P0 through P4 of the original
 //  light cosine. Art changes the kernel, never the incoming light directions.
 // ════════════════════════════════════════════════════════════
-float3 BodyMoments(float3 coeff, float nv, float sharpness)
+float3 BodyMoments(float3 coeff, float nv, float sharpness, out float2 high)
 {
     float4 u = float4(.06943184, .33000948, .66999052, .93056816);
     float k = 1-clamp(sharpness, 0, .98);
@@ -18,6 +19,8 @@ float3 BodyMoments(float3 coeff, float nv, float sharpness)
     float4 f = coeff.x*(1-t)*(1-t)+2*coeff.y*t*(1-t)+coeff.z*t*t;
     float4 w = float4(.34785485, .65214515, .65214515, .34785485);
     float4 response = f*f*a/(max(.06,a)+nv);
+    float4 u2 = u*u;
+    high = float2(dot(w*u*(5*u2-3)*.5,response),dot(w*((35*u2-30)*u2+3)*.125,response));
     return float3(dot(w,response),dot(w*u,response),dot(w*(1.5*u*u-.5),response));
 }
 
@@ -28,7 +31,7 @@ float3 BodyMoments(float3 coeff, float nv, float sharpness)
 float3 DiffuseSky(float3 n)
 {
     float3 result = 0;
-    UNITY_BRANCH if (_Sky > 6.5) result = BackgroundSH(n,2.0/3.0,.25);
+    UNITY_BRANCH if (_Sky > 6.5) result = BackgroundSH(n,2.0/3.0,.25,float2(0,-1.0/24));
     else if (_Sky < .5) result = max(0, EvaluateAmbientProbe(n));
     else if (_Sky < 1.5) result = 1;
     else if (_Sky < 2.5 || _Sky > 5.5)
@@ -41,13 +44,15 @@ float3 DiffuseSky(float3 n)
 //  BodySky — the classified table stores radiance SH. Unity's native
 //  probe already contains diffuse convolution and keeps its original path.
 // ════════════════════════════════════════════════════════════
-float3 BodySky(float3 axis, float3 moments)
+float3 BodySky(float3 axis, float3 coeff, float nv, float sharpness)
 {
+    float2 high;
+    float3 moments = BodyMoments(coeff,nv,sharpness,high);
     float3 light = 0;
     UNITY_BRANCH if (_Sky > 6.5 && _BodySH > .5)
     {
         float2 bands = moments.yz/max(1e-12,moments.x);
-        light = BackgroundSH(axis,bands.x,bands.y);
+        light = BackgroundSH(axis,bands.x,bands.y,high/max(1e-12,moments.x));
     }
     else light = DiffuseSky(axis);
     return moments.x*light;
@@ -67,7 +72,9 @@ float3 FilterSky(float3 mean, float3 pos, float2 uv)
     UNITY_BRANCH if (_Sky > 6.5)
     {
         float a = saturate(len);
-        result = BackgroundSH(axis,a,2*a*a/(3-a*a));
+        // Heat kernel approximation for higher bands, A_l = a^(l(l+1)/2).
+        float a4 = a*a*a*a;
+        result = BackgroundSH(axis,a,2*a*a/(3-a*a),a4*a*a*float2(1,a4));
     }
     else if (_Sky < .5)
     {
@@ -117,8 +124,8 @@ float3 FilteredEnvironment(LobeParams p, float3x3 frame, float3 v, float3 pos, f
 {
     float3 n = frame[2];
     float3 bodyAxis = mul(BodyAxisTS(),frame);
-    float3 body = BodySky(bodyAxis,BodyMoments(p.front,v.z,_FrontSharpness))
-                + BodySky(-bodyAxis,BodyMoments(p.back,v.z,_BackSharpness));
+    float3 body = BodySky(bodyAxis,p.front,v.z,_FrontSharpness)
+                + BodySky(-bodyAxis,p.back,v.z,_BackSharpness);
     float s, c;
     sincos(radians(_PeakRotation),s,c);
     float3 t = c*frame[0]+s*frame[1];
@@ -168,9 +175,10 @@ float3 FilteredEnvironment(LobeParams p, float3x3 frame, float3 v, float3 pos, f
 float3 LobeEnvironment(LobeParams p, float3x3 frame, float3 v, float3 pos, float2 uv)
 {
     float3 result = 0;
-    UNITY_BRANCH if (_Sky > 6.5) result = ExplicitSources(p,frame,v);
+    UNITY_BRANCH if (_Sky > 6.5) result = RoutedSources(p,frame,v);
     else if (_Sky > 3.5) result = KnownWindow(p,frame,v);
-    UNITY_BRANCH if (_Sky < 3.5 || _Sky > 5.5) result += FilteredEnvironment(p,frame,v,pos,uv);
+    UNITY_BRANCH if ((_Sky < 3.5 || _Sky > 5.5) && _Sweep < 2.5)
+        result += FilteredEnvironment(p,frame,v,pos,uv);
     return result;
 }
 
