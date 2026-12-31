@@ -6,16 +6,19 @@
 static const float3 kWindow = float3(.5, 0, -.8660254);
 
 // ════════════════════════════════════════════════════════════
-//  BodyEnergy — integral of K/pi in one hemisphere. Azimuth cancels pi.
+//  BodyMoments — integrate styled K against P0, P1, P2 of the original
+//  light cosine. Art changes the kernel, never the incoming light directions.
 // ════════════════════════════════════════════════════════════
-float BodyEnergy(float3 coeff, float nv, float sharpness)
+float3 BodyMoments(float3 coeff, float nv, float sharpness)
 {
     float4 u = float4(.06943184, .33000948, .66999052, .93056816);
     float k = 1-clamp(sharpness, 0, .98);
     float4 a = u*rsqrt(u*u+k*k*(1-u*u));
     float4 t = sqrt(a);
     float4 f = coeff.x*(1-t)*(1-t)+2*coeff.y*t*(1-t)+coeff.z*t*t;
-    return dot(float4(.34785485, .65214515, .65214515, .34785485), f*f*a/(max(.06,a)+nv));
+    float4 w = float4(.34785485, .65214515, .65214515, .34785485);
+    float4 response = f*f*a/(max(.06,a)+nv);
+    return float3(dot(w,response),dot(w*u,response),dot(w*(1.5*u*u-.5),response));
 }
 
 // ════════════════════════════════════════════════════════════
@@ -32,6 +35,22 @@ float3 DiffuseSky(float3 n)
         result = float3(.5,.55,.6)+float3(.4,.15,-.35)*(2.0/3.0)*dot(n,float3(0,.8,-.6));
     else result = float3(12,7,3)*(2.0/75.0)*saturate(dot(n,kWindow));
     return result;
+}
+
+// ════════════════════════════════════════════════════════════
+//  BodySky — the classified table stores radiance SH. Unity's native
+//  probe already contains diffuse convolution and keeps its original path.
+// ════════════════════════════════════════════════════════════
+float3 BodySky(float3 axis, float3 moments)
+{
+    float3 light = 0;
+    UNITY_BRANCH if (_Sky > 6.5 && _BodySH > .5)
+    {
+        float2 bands = moments.yz/max(1e-12,moments.x);
+        light = BackgroundSH(axis,bands.x,bands.y);
+    }
+    else light = DiffuseSky(axis);
+    return moments.x*light;
 }
 
 // ════════════════════════════════════════════════════════════
@@ -97,8 +116,9 @@ float3 KnownWindow(LobeParams p, float3x3 frame, float3 v)
 float3 FilteredEnvironment(LobeParams p, float3x3 frame, float3 v, float3 pos, float2 uv)
 {
     float3 n = frame[2];
-    float3 body = BodyEnergy(p.front,v.z,_FrontSharpness)*DiffuseSky(n)
-                + BodyEnergy(p.back,v.z,_BackSharpness)*DiffuseSky(-n);
+    float3 bodyAxis = mul(BodyAxisTS(),frame);
+    float3 body = BodySky(bodyAxis,BodyMoments(p.front,v.z,_FrontSharpness))
+                + BodySky(-bodyAxis,BodyMoments(p.back,v.z,_BackSharpness));
     float s, c;
     sincos(radians(_PeakRotation),s,c);
     float3 t = c*frame[0]+s*frame[1];
