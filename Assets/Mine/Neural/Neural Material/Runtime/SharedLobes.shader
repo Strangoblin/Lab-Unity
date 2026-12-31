@@ -13,6 +13,7 @@ Shader "Lab/Neural Material/Shared Lobes L4"
         _PeakWidth ("Peak Width", Range(0.3,2.5)) = 1
         _PeakRotation ("Tangent Rotation (degrees)", Range(-90,90)) = 0
         _SheenPower ("Sheen Exponent Scale", Range(0.2,3)) = 1
+        _BodyTilt ("Body Normal Slope (T / B)", Vector) = (0,0,0,0)
         _FrontSharpness ("Body Front Compression", Range(0,0.98)) = 0
         _BackSharpness ("Body Back Compression", Range(0,0.98)) = 0
         _Smoothness ("SSGI Smoothness", Range(0,1)) = 0
@@ -26,6 +27,7 @@ Shader "Lab/Neural Material/Shared Lobes L4"
         [NoScaleOffset] _LightTable ("Baked Light Table", 2D) = "black" {}
         [IntRange] _SkyIndex ("Panorama Index", Range(0,8)) = 0
         [Enum(FullSH,0,Centers,1,Adaptive,2,Four,3)] _Integrator ("Integrator", Float) = 2
+        [ToggleUI] _BodySH ("Use Body Response for SH", Float) = 0
         [Header(Validation)]
         [ToggleUI] _Sweep ("UV Lobe Sweep", Float) = 0
     }
@@ -41,12 +43,12 @@ Shader "Lab/Neural Material/Shared Lobes L4"
     #include "L4Codes.hlsl"
 
     CBUFFER_START(UnityPerMaterial)
-        float4 _Code, _Tint, _Gain;
+        float4 _Code, _Tint, _Gain, _BodyTilt;
         float _Preset, _BodyFraction, _PeakWidth, _PeakRotation;
         float _SheenPower, _FrontSharpness, _BackSharpness, _Smoothness, _Sweep;
         float _Environment, _Sky, _PeakSamples, _DirectWeight, _SkyWeight;
         float4 _LightTable_TexelSize;
-        float _SkyIndex, _Integrator;
+        float _SkyIndex, _Integrator, _BodySH;
     CBUFFER_END
 
     struct LobeAttributes
@@ -88,9 +90,9 @@ Shader "Lab/Neural Material/Shared Lobes L4"
     }
 
     // ════════════════════════════════════════════════════════════
-    //  PrepareLobes — decode before the light loop. Splice uses two codes.
+    //  DecodeMaterial — view cosine is always measured in the mesh frame.
     // ════════════════════════════════════════════════════════════
-    LobeParams PrepareLobes(float nv)
+    LobeParams DecodeMaterial(float nv)
     {
         int choice = (int)_Preset;
         float4 code = choice == 6 ? _Code : L4Preset(choice == 5 ? 2 : choice);
@@ -102,22 +104,39 @@ Shader "Lab/Neural Material/Shared Lobes L4"
             p.back = body.back * sqrt(saturate(_BodyFraction));
             p.gain *= 1.0-saturate(_BodyFraction);
         }
+        return p;
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  PrepareLobes — edit a copy after decoding, before either integrator.
+    // ════════════════════════════════════════════════════════════
+    LobeParams PrepareLobes(float nv)
+    {
+        LobeParams p = DecodeMaterial(nv);
         p.shape.xy /= max(.3, _PeakWidth);
         p.shape.w *= max(.2, _SheenPower);
         return p;
     }
 
     // ════════════════════════════════════════════════════════════
-    //  LobeResponse — rotate the highlight in tangent space without changing N.
+    //  BodyAxisTS — an optional shading normal reserved for body response.
+    //  Geometric V, TBN, visibility, depth and shadow passes stay unchanged.
+    // ════════════════════════════════════════════════════════════
+    float3 BodyAxisTS()
+    {
+        return normalize(float3(_BodyTilt.xy,1));
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  LobeResponse — compress toward each light without replacing N or L.
     // ════════════════════════════════════════════════════════════
     float3 LobeResponse(LobeParams p, float3 l, float3 v)
     {
         float s, c;
         sincos(radians(_PeakRotation), s, c);
-        float2x2 rotation = float2x2(c,s,-s,c);
-        l.xy = mul(rotation, l.xy);
-        v.xy = mul(rotation, v.xy);
-        return max(0.0, _Gain.xyz)*EvaluateLobes(p,l,v,float2(_FrontSharpness,_BackSharpness));
+        float mu = dot(BodyAxisTS(),l);
+        float styled = SlabStyleCosine(mu,_FrontSharpness,_BackSharpness);
+        return max(0.0, _Gain.xyz)*EvaluateLobes(p,l,v,styled,float2(c,s));
     }
 
     // ════════════════════════════════════════════════════════════

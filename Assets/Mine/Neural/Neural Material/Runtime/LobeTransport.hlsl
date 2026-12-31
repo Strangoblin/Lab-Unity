@@ -32,13 +32,14 @@ LobeParams DecodeLobes(float4 code, float nv)
 
 // ════════════════════════════════════════════════════════════
 //  EvaluateLobes — local TBN, light and view point out of the surface.
-//  Return separate body, peak and sheen terms including projected area.
+//  Only the body sees the artistic cosine. Rotate peak slopes only, so
+//  sheen and the half vector are independent of the highlight orientation.
 // ════════════════════════════════════════════════════════════
-float3 EvaluateLobes(LobeParams p, float3 l, float3 v, float2 sharpness)
+float3 EvaluateLobes(LobeParams p, float3 l, float3 v, float bodyCosine, float2 peakAxis)
 {
-    float a = abs(SlabStyleCosine(l.z, sharpness.x, sharpness.y));
+    float a = abs(bodyCosine);
     float t = sqrt(a);
-    float3 c = l.z >= 0 ? p.front : p.back;
+    float3 c = bodyCosine >= 0 ? p.front : p.back;
     float b = dot(c, float3((1-t)*(1-t), 2*t*(1-t), t*t));
     float body = b*b*a/(max(.06,a)+v.z);
 
@@ -46,7 +47,7 @@ float3 EvaluateLobes(LobeParams p, float3 l, float3 v, float2 sharpness)
     float len = max(length(h), 1e-6);
     h /= len;
     float u = saturate(l.z);
-    float2 slope = h.xy*p.shape.xy;
+    float2 slope = float2(dot(h.xy,peakAxis),dot(h.xy,float2(-peakAxis.y,peakAxis.x)))*p.shape.xy;
     float d = dot(slope,slope)+h.z*h.z;
     float peak = p.gain.x/((u+(1-u)*p.shape.z)*max(1e-7,d*d));
     float sheen = p.gain.y*pow(max(1-h.z*h.z, 1.0/128.0),p.shape.w)/(u+v.z-u*v.z);
