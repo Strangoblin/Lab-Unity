@@ -1,6 +1,7 @@
 #ifndef NEURAL_LOBE_ENVIRONMENT_INCLUDED
 #define NEURAL_LOBE_ENVIRONMENT_INCLUDED
 #include "L45Weights.hlsl"
+#include "LightRouting.hlsl"
 
 static const float3 kWindow = float3(.5, 0, -.8660254);
 
@@ -23,11 +24,14 @@ float BodyEnergy(float3 coeff, float nv, float sharpness)
 // ════════════════════════════════════════════════════════════
 float3 DiffuseSky(float3 n)
 {
-    if (_Sky < .5) return max(0, EvaluateAmbientProbe(n));
-    if (_Sky < 1.5) return 1;
-    if (_Sky < 2.5 || _Sky > 5.5)
-        return float3(.5,.55,.6)+float3(.4,.15,-.35)*(2.0/3.0)*dot(n,float3(0,.8,-.6));
-    return float3(12,7,3)*(2.0/75.0)*saturate(dot(n,kWindow));
+    float3 result = 0;
+    UNITY_BRANCH if (_Sky > 6.5) result = BackgroundSH(n,2.0/3.0,.25);
+    else if (_Sky < .5) result = max(0, EvaluateAmbientProbe(n));
+    else if (_Sky < 1.5) result = 1;
+    else if (_Sky < 2.5 || _Sky > 5.5)
+        result = float3(.5,.55,.6)+float3(.4,.15,-.35)*(2.0/3.0)*dot(n,float3(0,.8,-.6));
+    else result = float3(12,7,3)*(2.0/75.0)*saturate(dot(n,kWindow));
+    return result;
 }
 
 // ════════════════════════════════════════════════════════════
@@ -37,21 +41,31 @@ float3 DiffuseSky(float3 n)
 // ════════════════════════════════════════════════════════════
 float3 FilterSky(float3 mean, float3 pos, float2 uv)
 {
-    if (_Sky > .5 && _Sky < 1.5) return 1;
-    if ((_Sky > 1.5 && _Sky < 2.5) || _Sky > 5.5)
-        return float3(.5,.55,.6)+float3(.4,.15,-.35)*dot(mean,float3(0,.8,-.6));
-    float len = max(length(mean), 1e-5);
+    float len = max(length(mean), 1e-6);
     float3 axis = mean/len;
     float r = clamp(len, .01, .995);
-    if (_Sky < .5)
+    float3 result = 0;
+    UNITY_BRANCH if (_Sky > 6.5)
+    {
+        float a = saturate(len);
+        result = BackgroundSH(axis,a,2*a*a/(3-a*a));
+    }
+    else if (_Sky < .5)
     {
         float roughness = saturate(max(.5+2*(.8674-r), .8+4*(.7255-r)));
-        return GlossyEnvironmentReflection(axis,pos,roughness,1,uv,true);
+        result = GlossyEnvironmentReflection(axis,pos,roughness,1,uv,true);
     }
-    float k = r*(3-r*r)/(1-r*r);
-    float h = max(length(k*axis+75*kWindow), 1e-4);
-    float integral = (k/h)*exp(min(0,h-k-75))*(1-exp(-2*h))/(1-exp(-2*k));
-    return float3(12,7,3)*integral;
+    else if (_Sky < 1.5) result = 1;
+    else if (_Sky < 2.5 || _Sky > 5.5)
+        result = float3(.5,.55,.6)+float3(.4,.15,-.35)*dot(mean,float3(0,.8,-.6));
+    else
+    {
+        float k = r*(3-r*r)/(1-r*r);
+        float h = max(length(k*axis+75*kWindow), 1e-4);
+        float integral = (k/h)*exp(min(0,h-k-75))*(1-exp(-2*h))/(1-exp(-2*k));
+        result = float3(12,7,3)*integral;
+    }
+    return result;
 }
 
 // ════════════════════════════════════════════════════════════
@@ -134,7 +148,8 @@ float3 FilteredEnvironment(LobeParams p, float3x3 frame, float3 v, float3 pos, f
 float3 LobeEnvironment(LobeParams p, float3x3 frame, float3 v, float3 pos, float2 uv)
 {
     float3 result = 0;
-    UNITY_BRANCH if (_Sky > 3.5) result = KnownWindow(p,frame,v);
+    UNITY_BRANCH if (_Sky > 6.5) result = ExplicitSources(p,frame,v);
+    else if (_Sky > 3.5) result = KnownWindow(p,frame,v);
     UNITY_BRANCH if (_Sky < 3.5 || _Sky > 5.5) result += FilteredEnvironment(p,frame,v,pos,uv);
     return result;
 }
@@ -148,6 +163,20 @@ float3 EnvironmentSweep(float2 uv)
     float s, c;
     sincos(2*PI*uv.x,s,c);
     float3 v = float3(float2(c,s)*sqrt(1-nv*nv),nv);
-    return LobeEnvironment(PrepareLobes(nv),float3x3(1,0,0, 0,1,0, 0,0,-1),v,0,uv);
+    float3x3 frame = float3x3(1,0,0, 0,1,0, 0,0,-1);
+    if (_Sky > 6.5)
+    {
+        // Uniform solid angle for N. Permute the view independently of N.
+        float y = 2*uv.y-1;
+        float r = sqrt(1-y*y);
+        float3 n = float3(r*s,y,-r*c);
+        float3 t = float3(c,0,s);
+        float2 q = frac(float2(5*uv.x+8*uv.y,3*uv.x+5*uv.y));
+        nv = .06+.94*q.y;
+        sincos(2*PI*q.x,s,c);
+        v = float3(float2(c,s)*sqrt(1-nv*nv),nv);
+        frame = float3x3(t,cross(n,t),n);
+    }
+    return LobeEnvironment(PrepareLobes(nv),frame,v,0,uv);
 }
 #endif

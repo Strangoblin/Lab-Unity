@@ -59,7 +59,7 @@ namespace Lab.Neural
                             mat.SetFloat("_SheenPower", mode == 3 ? 2.5f : 1);
                             mat.SetFloat("_FrontSharpness", mode == 4 ? .8f : 0);
                             mat.SetFloat("_Sweep", 1);
-                            Graphics.Blit(Texture2D.whiteTexture, target, mat, 0);
+                            NeuralMaterialCheck.BlitSweep(mat, target);
                             Read(target, pixels, scans);
                             mat.SetFloat("_Sweep", 0);
                             camera.orthographic = true;
