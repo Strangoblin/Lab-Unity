@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>L4.8 · 材质与光照对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111517;color:#f1f1eb;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1100px,94%);margin:26px auto 56px}header,nav,.row,.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,.row{justify-content:space-between}
+header{font:12px ui-monospace,monospace;color:#9da9ad}b,.mint{color:#8fe0c5}header b{letter-spacing:2px}
+h1{font-size:clamp(24px,3.5vw,36px);margin:15px 0}h2{font-size:18px;margin:0 0 6px}p,small{color:#aebbbd}p{margin:7px 0 14px}small{display:block;font-size:13px}strong{color:#ffbe85}
+button,select{font:inherit;color:#e3e9eb;background:#1d262a;border:1px solid #36464a;border-radius:7px;padding:7px 12px;cursor:pointer}button:hover,select:hover{border-color:#8fe0c5}button[aria-pressed=true]{background:#8fe0c5;color:#122422;border-color:#8fe0c5;font-weight:bold}
+nav{border-bottom:1px solid #344247;padding-bottom:16px;gap:8px}section{padding-top:18px}.tools{gap:9px}label{color:#abbabe;font-size:14px}select{max-width:100%}input{accent-color:#8fe0c5}
+.pair,.quad,.columns{display:grid;gap:16px;margin:16px 0;grid-template-columns:repeat(2,1fr)}.quad{grid-template-columns:repeat(4,1fr)}
+figure{margin:0;background:#1b2327;border-radius:10px;overflow:hidden}figure img{display:block;width:100%;aspect-ratio:1;object-fit:contain;background:black}
+.pair img{height:min(45vh,414px)}figcaption{display:flex;justify-content:space-between;gap:8px;padding:10px 14px;align-items:center;flex-wrap:wrap}figcaption span{font-size:13px;color:#b3c1c5}
+.box{background:#192125;border-radius:10px;padding:18px;min-width:0}.columns{grid-template-columns:1.32fr 1fr}
+#panorama{border-radius:7px;width:132px}.wrap{overflow:auto}table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;font-size:14px}td,th{border-bottom:1px solid #303c40;padding:8px}td:first-child,th:first-child{text-align:left}th{font-weight:400;color:#aebbba}tr:last-child td{border:none}
+svg{display:block;width:100%;margin:12px 0}#frame{width:100%}.bar{height:7px;background:#87d6be;border-radius:2px}.bars{width:36%}.dim{color:#b3c1c5}.hint{margin-top:14px;border-left:2px solid #8fe0c5;padding-left:12px}a{color:#8fe0c5}
+@media(max-width:750px){.columns{grid-template-columns:1fr}.quad{grid-template-columns:1fr 1fr}.pair,.quad{gap:8px}.pair img{height:auto}main{margin:16px auto}figcaption{padding:8px;font-size:13px}button,select{padding:6px 8px}nav{font-size:13px}.bars{min-width:70px}.box{padding:12px}}
+</style>
+<main>
+<header><b>NEURAL MATERIAL　/　L4.8</b><span id="device"></span></header>
+<h1>材质与光照对照</h1>
+<nav><button>同场画面</button><button>环境积分</button><button>动态选源</button><button>渲染耗时</button></nav>
+<section>
+<div class="row"><div class="tools">
+<select id="baseline" aria-label="PBRToon 配置"><option>基础组</option><option selected>SSS + 各向异性</option></select>
+<select id="light" aria-label="主灯方向"><option>15° · 正面</option><option selected>60° · 斜侧</option><option>110° · 侧逆</option><option>155° · 逆光</option></select>
+<select id="style" aria-label="散射压缩"><option>中性</option><option selected>压缩 0.8 / 0.35</option></select>
+<select id="exposure" aria-label="显示方式"><option>主灯 + 原生探针</option><option>仅主灯增量</option><option>主灯增量 · 固定增益</option></select></div>
+<button id="blind">随机隐藏名称</button></div>
+<div class="pair" id="pair"></div>
+<p id="note"></p>
+<div class="hint">同一白色球、透视相机、方向光和 URP 环境。切换光向，观察明暗交界、高光形状与背光层次。两边使用同一显示曲线 x / (1 + x) 和 sRGB 编码。</div>
+<p id="settings">PBRToon 开启 CelToon，粗糙度 0.5，关闭描边与轮廓光。基础组无 SSS 和各向异性，增强组用项目 SSS LUT，散射距离 0.3、权重 0.5、各向异性 0.8。Neural 使用薄层与拉丝拼接，散射占比 0.55。两者未做材质拟合，不能据此判定通用画质优劣。</p>
+</section>
+<section hidden>
+<div class="row"><div class="tools"><select id="sky" aria-label="HDR 环境"></select>
+<select id="preset" aria-label="材质与风格"></select>
+<label><input type="checkbox" id="diff"> 与 Adaptive 的绝对差 ×20</label></div><img id="panorama" alt="当前全景"></div>
+<div id="quad" class="quad"></div>
+<div class="wrap box"><h2>所选条件下的相对误差</h2><table id="errors"></table></div>
+<p>球体为高阶背景读回。差图在线性 RGB 中计算，右列保留 Adaptive。表中 NRMSE 使用 256 组法线和视线，与同一材质的 HDR 原图积分比较。Adaptive 也有近似误差。</p>
+<div class="hint">四张竞争环境合并后，JointBudget 改善了亮源积分。整图误差的主要改善来自背景高阶项。其余五张环境的两种预算模式均回退到 Adaptive。</div>
+</section>
+<section hidden>
+<div class="tools"><select id="track" aria-label="参数轨迹"><option>散射法线斜率</option><option>拉丝旋转角</option></select><span class="dim" id="trajectory"></span></div>
+<div class="columns"><div class="box"><h2>换源误差最大的相邻帧</h2>
+<small id="where"></small><svg id="graph" viewBox="0 0 510 212" aria-label="亮度随参数变化的曲线"></svg>
+<input type="range" min="0" max="128" id="frame" aria-label="扫描帧"><small id="values"></small></div>
+<div class="box"><h2>相邻帧残差</h2><div class="wrap"><table id="motion"></table></div>
+<p id="switches"></p><small>先减去 Adaptive 的同帧响应，再取相邻帧差的绝对值和 RGB 最大值。换源列只计 JointBudget 切换编号的区间，数值为线性强度。</small></div></div>
+<p>四张环境各 256 组固定查询，单独读出目标分量的显式亮源。曲线显示亮度，最坏区间按 RGB 最大残差选取。仅测试参数连续变化，未覆盖移动探针、相机或遮挡。</p>
+</section>
+<section hidden>
+<h2>单相机同步请求 · 2048 × 2048</h2><p id="pipeline"></p>
+<div class="box wrap"><table id="times"></table></div>
+<p>预热每种配置 20 次，六轮轮换并反转顺序。每块再预热 8 次，采集 12 次。区间为六个块中位数的范围。计时包含提交、渲染等待和 1 像素回读，无法分离纯 GPU 时间。</p>
+<div class="hint">同场材质对照看 PBRToon、PBRToonSSS 和 Probe。分类环境使用 brown_photostudio_02，L2 与 L4 表示背景球谐的最高阶数。各行工作量和画质不同。<a href="timing.csv">本次样本</a> · <a href="timing-first.csv">首次 11 组采集</a> · <a href="timing-pilot.csv">早期 10 组试测</a></div>
+</section>
+</main>
+<script>
+const d=__DATA__, $=id=>document.getElementById(id), idx=id=>$(id).selectedIndex
+const pct=x=>(100*x).toFixed(2)+'%', num=x=>x.toFixed(4)
+$('device').textContent=d.device
+const tabs=[...document.querySelectorAll('nav button')]
+function show(i){
+ tabs.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+ document.querySelectorAll('section').forEach((s,j)=>s.hidden=i!==j)
+}
+tabs.forEach((b,i)=>b.onclick=()=>show(i))
+function figure(src,title,info=''){return '<figure><img alt="'+title+'" src="'+src+'"><figcaption>'+title+'<span>'+info+'</span></figcaption></figure>'}
+let hidden=false,order=[0,1]
+function paired(){
+ const e=idx('exposure'),s=idx('style'),l=idx('light'),f=d.forward
+ const base=idx('baseline')
+ $('pair').innerHTML=order.map(k=>k===0?base:2).map((i,j)=>figure(d.shots[e][s][l][i],hidden?'AB'[j]:['PBRToon','PBRToon · SSS','Neural · Splice'][i],
+ hidden?'':'主灯均值 Y　'+num(f.direct_frame_mean_y[s][l][i]))).join('')
+ $('settings').hidden=hidden
+ $('note').textContent=['原曝光，包含各自对同一探针的积分。','逐像素减去各自的关灯帧，保留主灯增量。','仅在中性 15° 下匹配主灯均值，其余角度沿用固定增益。'+(hidden?'':' PBRToon ×'+f.fixed_display_gain[base].toFixed(3)+'，Neural ×'+f.fixed_display_gain[2].toFixed(3)+'。')][e]+(hidden?'':' 均值按原始线性全帧计算，包含黑底。')
+}
+$('blind').onclick=()=>{
+ hidden=!hidden
+ if(hidden)order=Math.random()<.5?[1,0]:[0,1]
+ $('blind').textContent=hidden?'揭晓名称':'随机隐藏名称'
+ paired()
+}
+const names=['Centers','LightBudget','JointBudget','Adaptive']
+const row=(a,tag='td')=>'<tr>'+a.map(x=>'<'+tag+'>'+x+'</'+tag+'>').join('')+'</tr>'
+d.skies.forEach(x=>$('sky').add(new Option(x)))
+d.cases.forEach(([m,e])=>$('preset').add(new Option(m+' · '+(e===0?'中性':e===7?'联合编辑':'窄峰 45°'))))
+$('sky').selectedIndex=2
+$('preset').selectedIndex=9
+function sky(){
+ const i=idx('sky'),j=idx('preset'),diff=$('diff').checked
+ $('panorama').src=d.hdr[i]
+ $('quad').innerHTML=names.map((name,k)=>figure((diff&&k<3?d.errors:d.views)[i][j][k],name,pct(d.high[i][j][k]))).join('')
+ $('errors').innerHTML=row(['背景',...names],'th')+row(['二阶',...d.low[i][j].map(pct)])+row(['按需三至四阶',...d.high[i][j].map(pct)])
+}
+const colors=['#8fe0c5','#ffba7b','#a2aefb'], lines=['joint','light','adaptive']
+function trace(reset){
+ const peak=idx('track'),t=d.motion[peak?'peak':'body'],w=t.worst_switch
+ if(reset)$('frame').value=w.step
+ const f=+$('frame').value,x=i=>8+494*i/128,max=Math.max(...lines.flatMap(k=>w[k])),y=v=>190-170*v/max
+ $('trajectory').textContent=(peak?'−90° 至 90°':'−0.5 至 0.5')+'　·　129 帧'
+ $('where').textContent=w.sky+'　/　查询 '+w.query+'　/　帧 '+(w.step-1)+' → '+w.step
+ $('graph').innerHTML='<rect x="'+x(w.step-1)+'" y="10" width="4" height="180" fill="#fff3"/>'+
+ lines.map((k,i)=>'<polyline fill="none" stroke="'+colors[i]+'" stroke-width="2" points="'+w[k].map((v,j)=>x(j)+','+y(v)).join(' ')+'"/>').join('')+
+ '<path d="M'+x(f)+' 10v180" stroke="#fff"/><text x="8" y="207" fill="#9da9ad">0</text><text x="475" y="207" fill="#9da9ad">128</text>'
+ $('values').innerHTML='帧 '+f+'　选源 '+w.selected[f]+'<br>'+lines.map((k,i)=>'<span style="color:'+colors[i]+'">'+k+' '+num(w[k][f])+'</span>').join('　')
+ const a=t.strides['1']
+ $('motion').innerHTML=row(['模式','P99','换源 P99','换源峰值'],'th')+['light','joint'].map(k=>row([k,num(a[k].p99),num(a[k].switch_p99),num(a[k].switch_max)])).join('')
+ $('switches').textContent=a.count.toLocaleString()+' 个区间中有 '+a.switches+' 次换源。'
+}
+function timing(){
+ const t=d.timing, ceiling=Math.max(...Object.values(t.stats).map(x=>x.p95))
+ $('pipeline').textContent=t.pipeline+'　·　主灯 60°　·　毫秒'
+ $('times').innerHTML=row(['配置','中位数','相对长度','P95','块间范围'],'th')+Object.entries(t.stats).map(([name,v])=>row([name,v.median.toFixed(3),
+ '<div class="bar" style="width:'+pct(v.median/ceiling)+'"></div>',v.p95.toFixed(3),Math.min(...v.blocks).toFixed(3)+' – '+Math.max(...v.blocks).toFixed(3)])).join('')
+ $('times').rows[0].cells[2].className='bars'
+}
+for(const i of ['baseline','light','style','exposure'])$(i).onchange=paired
+for(const i of ['sky','preset','diff'])$(i).onchange=sky
+$('track').onchange=()=>trace(true)
+$('frame').oninput=()=>trace(false)
+show(0);paired();sky();trace(true);timing()
+</script>
+</html>

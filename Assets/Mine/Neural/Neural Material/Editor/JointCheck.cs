@@ -45,13 +45,7 @@ namespace Lab.Neural
                 mat.SetVector("_Gain", Vector4.one);
                 NeuralMaterialCheck.WithSphere(mat, (camera, sphere, key, target, pixels) =>
                 {
-                    var renderers = UniversalRenderPipeline.asset.rendererDataList;
-                    int index = -1;
-                    for (int i = 0; i < renderers.Length; ++i)
-                        if (renderers[i] && renderers[i].name == "ToonOutlineDemoRenderer") index = i;
-                    if (index < 0) throw new InvalidOperationException("Missing isolated Forward+ renderer");
-                    camera.GetUniversalAdditionalCameraData().SetRenderer(index);
-                    camera.farClipPlane = 5;
+                    SelectRenderer(camera);
                     key.enabled = false;
                     using var low = File.Create(Folder + "/low.bin");
                     using var scans = File.Create(Folder + "/scans.bin");
@@ -106,6 +100,7 @@ namespace Lab.Neural
                             }
                         }
                     }
+                    Motion(mat, target, pixels);
                 }, 128);
                 NeuralMaterialCheck.CheckShader(mat.shader);
                 string device = $"{Application.unityVersion} / {SystemInfo.graphicsDeviceType} / {SystemInfo.graphicsDeviceName}";
@@ -115,6 +110,47 @@ namespace Lab.Neural
             finally
             {
                 UnityEngine.Object.DestroyImmediate(mat);
+            }
+        }
+
+        internal static void SelectRenderer(Camera camera)
+        {
+            var renderers = UniversalRenderPipeline.asset.rendererDataList;
+            int index = -1;
+            for (int i = 0; i < renderers.Length; ++i)
+                if (renderers[i] && renderers[i].name == "ToonOutlineDemoRenderer") index = i;
+            if (index < 0) throw new InvalidOperationException("Missing isolated Forward+ renderer");
+            camera.GetUniversalAdditionalCameraData().SetRenderer(index);
+            camera.farClipPlane = 5;
+        }
+
+        // Hold every query fixed while crossing source boundaries. Read only the
+        // edited component's explicit sources so the common sky cannot hide jumps.
+        static void Motion(Material mat, RenderTexture target, Texture2D pixels)
+        {
+            using var stream = File.Create(Folder + "/motion.bin");
+            foreach (int sky in new[] { 0, 5, 6, 8 })
+            foreach (bool body in new[] { true, false })
+            {
+                mat.SetFloat("_SkyIndex", sky);
+                mat.SetFloat("_Preset", body ? 0 : 2);
+                StyleCheck.Style(mat, 0);
+                mat.SetVector("_Gain", body ? new Vector4(1,0,0,0) : new Vector4(0,1,0,0));
+                mat.SetFloat("_FrontSharpness", body ? .8f : 0);
+                mat.SetFloat("_BackSharpness", body ? .35f : 0);
+                mat.SetFloat("_PeakWidth", body ? 1 : .65f);
+                for (int step = -64; step <= 64; ++step)
+                {
+                    float t = step / 64f;
+                    if (body) mat.SetVector("_BodyTilt", new Vector4(.5f*t, 0, 0, 0));
+                    else mat.SetFloat("_PeakRotation", 90*t);
+                    foreach (int mode in new[] { 4, 2, 5 })
+                    {
+                        mat.SetFloat("_Integrator", mode);
+                        Sweep(mat, target, pixels, stream, 3);
+                    }
+                    Sweep(mat, target, pixels, stream, 4);
+                }
             }
         }
 
