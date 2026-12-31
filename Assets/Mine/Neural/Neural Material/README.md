@@ -1,5 +1,24 @@
 # Neural Material · 薄层材质
 
+## L4.8 分量选源与高阶背景（阶段存档）
+
+[Unity 材质](Runtime/JointL48.mat) · [前向选源](Runtime/JointRouting.hlsl) · [数值报告](Offline~/results/L48/report.json) · [验证入口](Editor/JointCheck.cs)
+
+沿用 L4.7 的解码、真实几何与艺术控制分层。Classified 环境里有多个四簇亮源时，先积所有中心，再给每个材质分量一次四簇修正。LightBudget 依据亮度通量乘角宽平方排序。JointBudget 再分别估计散射明暗交界、高光方向和绒面响应的敏感度。前两名分数差低于第一名的 12% 时平滑减弱修正。只有零个或一个四簇亮源时，两种预算模式均复用 Adaptive。
+
+Use Background SH 3-4 独立控制扣除亮源后的背景。在表第零行空位存 16 个 RGB 系数和两阶亮度 RMS。散射按响应积分 P3、P4，高光和绒面用均值向量长度的六次、十次幂近似。滤波后的各阶 RMS 在 0.005 到 0.02 间平滑启用。旧材质默认关闭，FullSH 和原生探针不使用这项扩展。
+
+| 四张多宽光源图的 NRMSE | Centers | LightBudget | JointBudget | Adaptive |
+|---|---:|---:|---:|---:|
+| 仅提取亮源 | 6.88% | 2.78% | 2.26% | 1.51% |
+| 整图，二阶背景 | 6.53% | 6.17% | 6.20% | 6.22% |
+| 整图，按需高阶背景 | 5.53% | 4.95% | 4.93% | 4.94% |
+| 每分量方向求值次数 | 4 | 8 | 8 | 10 或 16 |
+
+九张静态 HDR，每张 11 组材质风格 × 256 组法线与视线，参考为同一解码材质的原图逐像素积分。表中仅汇总索引 0、5、6、8。小型摄影棚的亮源误差从 2.32% 升到 2.48%。整图收益主要来自高阶背景，增加了读取和计算，方向数不能代替 GPU 计时。隔离扫描的非目标分量和选择编号最大变化均为 0。
+
+复跑沿用 L4.6 环境和原图。运行 Tools → Neural Material → Check L4.8，再执行 `python -B Offline~/l48.py` 和 `python -B Offline~/compare_l48.py`。原图与读回缓存不入库。后续补交互对照、动态稳定性和 GPU 耗时测试。
+
 ## L4.7 散射法线与风格正交
 
 [风格对照与高光偏移曲线](Offline~/results/L47/compare.html) · [分量读回](Offline~/results/L47/report.json) · [Unity 材质](Runtime/StyleL47.mat) · [验证入口](Editor/StyleCheck.cs)

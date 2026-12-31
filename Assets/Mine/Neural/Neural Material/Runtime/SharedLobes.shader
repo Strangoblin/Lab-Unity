@@ -26,7 +26,8 @@ Shader "Lab/Neural Material/Shared Lobes L4"
         [Header(Classified HDR L4_6)]
         [NoScaleOffset] _LightTable ("Baked Light Table", 2D) = "black" {}
         [IntRange] _SkyIndex ("Panorama Index", Range(0,8)) = 0
-        [Enum(FullSH,0,Centers,1,Adaptive,2,Four,3)] _Integrator ("Integrator", Float) = 2
+        [Enum(FullSH,0,Centers,1,Adaptive,2,Four,3,LightBudget,4,JointBudget,5)] _Integrator ("Integrator", Float) = 2
+        [ToggleUI] _DetailSH ("Use Background SH 3-4", Float) = 0
         [ToggleUI] _BodySH ("Use Body Response for SH", Float) = 0
         [Header(Validation)]
         [ToggleUI] _Sweep ("UV Lobe Sweep", Float) = 0
@@ -48,7 +49,7 @@ Shader "Lab/Neural Material/Shared Lobes L4"
         float _SheenPower, _FrontSharpness, _BackSharpness, _Smoothness, _Sweep;
         float _Environment, _Sky, _PeakSamples, _DirectWeight, _SkyWeight;
         float4 _LightTable_TexelSize;
-        float _SkyIndex, _Integrator, _BodySH;
+        float _SkyIndex, _Integrator, _BodySH, _DetailSH;
     CBUFFER_END
 
     struct LobeAttributes

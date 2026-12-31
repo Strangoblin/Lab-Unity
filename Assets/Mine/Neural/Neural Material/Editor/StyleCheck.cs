@@ -156,7 +156,7 @@ namespace Lab.Neural
             }
         }
 
-        static void Style(Material m, int edit)
+        internal static void Style(Material m, int edit)
         {
             // State 8 repeats neutral. States 9 and 10 isolate the combined edits
             // of a single lobe for comparison against state 7 (all edits).

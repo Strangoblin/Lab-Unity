@@ -90,7 +90,7 @@ def edge_checks():
     rgb = np.ones_like(d)
     for test in (rgb, rgb*0):
         table, bg, lights = classify(test, d, w)
-        assert not lights and np.array_equal(bg, test) and np.allclose(table, table[0])
+        assert not lights and np.array_equal(bg, test) and np.allclose(table[:, :9, :3], table[0, :9, :3])
     # Bright spots across the longitude seam must remain one emitter after rolling.
     rgb[29:34, :3] = [80, 10, 3]
     rgb[29:34, -3:] = [80, 10, 3]
@@ -131,7 +131,8 @@ def validate():
     result = dict(device=(OUT/"gpu/device.txt").read_text(), sky={}, pooled={}, initial={}, holdout={}, checks=edge_checks())
     for i, sky in enumerate(skies):
         table = tables[i]
-        energy = table[:, 0, :3]+table[:, 10::2, :3].sum(1)/4
+        energy = table[:, 0, :3].copy()
+        energy[1:] += table[1:, 10::2, :3].sum(1)/4
         delta = float(abs(energy-energy[0]).max())
         assert delta < 1e-6
         if not sky["lights"]:
