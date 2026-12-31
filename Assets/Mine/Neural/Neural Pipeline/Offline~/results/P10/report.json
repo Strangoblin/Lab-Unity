@@ -1,0 +1,2108 @@
+{
+  "source": "Neural Opaque/Offline~/results/L48/gpu/aligned.bin",
+  "sha256": "1b1bd1f2f87316182aeab0848bceb9604714133df3a8b65f44eaa6708a70baf3",
+  "frames": [
+    "球面 · 15°",
+    "球面 · 60°",
+    "球面 · 110°",
+    "球面 · 155°",
+    "茶壶 · 侧光",
+    "茶壶 · 逆光"
+  ],
+  "channels": [
+    "light",
+    "forward",
+    "view",
+    "edge",
+    "wash_mean",
+    "grain",
+    "paper",
+    "stroke1",
+    "stroke2"
+  ],
+  "foreground": [
+    92568,
+    92568,
+    92568,
+    92568,
+    40683,
+    40683
+  ],
+  "evaluation_pixels": 8192,
+  "evaluation_seed": 101,
+  "train_frames": [
+    0,
+    1
+  ],
+  "train_controls": [
+    [
+      0.5,
+      0.5,
+      0.5
+    ],
+    [
+      1.0,
+      0.5,
+      0.5
+    ],
+    [
+      0.5,
+      1.0,
+      0.5
+    ],
+    [
+      0.5,
+      0.5,
+      1.0
+    ],
+    [
+      0.0,
+      0.5,
+      0.5
+    ],
+    [
+      0.5,
+      0.0,
+      0.5
+    ],
+    [
+      0.5,
+      0.5,
+      0.0
+    ]
+  ],
+  "test_controls": [
+    [
+      0.8500000238418579,
+      0.8999999761581421,
+      0.8500000238418579
+    ],
+    [
+      0.15000000596046448,
+      0.20000000298023224,
+      0.30000001192092896
+    ],
+    [
+      0.25,
+      0.800000011920929,
+      0.949999988079071
+    ],
+    [
+      0.75,
+      0.25,
+      0.05000000074505806
+    ]
+  ],
+  "inside": [
+    [
+      0.6000000238418579,
+      0.6499999761581421,
+      0.6000000238418579
+    ],
+    [
+      0.4000000059604645,
+      0.3499999940395355,
+      0.4000000059604645
+    ],
+    [
+      0.44999998807907104,
+      0.6499999761581421,
+      0.6499999761581421
+    ],
+    [
+      0.550000011920929,
+      0.3499999940395355,
+      0.3499999940395355
+    ]
+  ],
+  "groups": {
+    "seen_default": [
+      0,
+      1
+    ],
+    "seen_mix": [
+      0,
+      1
+    ],
+    "light_inside": [
+      2,
+      3
+    ],
+    "light_default": [
+      2,
+      3
+    ],
+    "light_mix": [
+      2,
+      3
+    ],
+    "shape_mix": [
+      4,
+      5
+    ],
+    "palette_swap": [
+      2,
+      3
+    ]
+  },
+  "controls": [
+    "shadow_area",
+    "shadow_density",
+    "mark_opacity"
+  ],
+  "width": 24,
+  "steps": 2400,
+  "seeds": [
+    17,
+    31,
+    53
+  ],
+  "styles": {
+    "cel": {
+      "name": "二分",
+      "width": 0.045,
+      "palette": [
+        [
+          0.99,
+          0.55,
+          0.19
+        ],
+        [
+          0.24,
+          0.055,
+          0.145
+        ],
+        [
+          0.028,
+          0.012,
+          0.055
+        ],
+        [
+          1,
+          0.96,
+          0.68
+        ]
+      ]
+    },
+    "cut": {
+      "name": "硬朗分面",
+      "width": 0.16,
+      "palette": [
+        [
+          0.42,
+          0.88,
+          0.85
+        ],
+        [
+          0.035,
+          0.12,
+          0.29
+        ],
+        [
+          0.007,
+          0.013,
+          0.059
+        ],
+        [
+          1,
+          0.94,
+          0.75
+        ]
+      ]
+    },
+    "wash": {
+      "name": "水彩",
+      "width": 0.53,
+      "palette": [
+        [
+          1,
+          0.82,
+          0.58
+        ],
+        [
+          0.17,
+          0.32,
+          0.55
+        ],
+        [
+          0.15,
+          0.035,
+          0.125
+        ],
+        [
+          1,
+          0.98,
+          0.92
+        ]
+      ]
+    },
+    "hatch": {
+      "name": "排线",
+      "width": 0.49,
+      "palette": [
+        [
+          0.98,
+          0.9,
+          0.69
+        ],
+        [
+          0.4,
+          0.34,
+          0.265
+        ],
+        [
+          0.019,
+          0.029,
+          0.049
+        ],
+        [
+          1,
+          0.99,
+          0.925
+        ]
+      ]
+    }
+  },
+  "results": {
+    "cel": {
+      "fixed": [
+        {
+          "seen_default": 0.04254146474083762,
+          "seen_mix": 0.16497287454987325,
+          "light_inside": 0.17681686599298027,
+          "light_default": 0.09003940914242241,
+          "light_mix": 0.38469619665394067,
+          "shape_mix": 0.31484398216659365,
+          "control": [
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 8598,
+              "active_steps": 16193,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 1609,
+              "active_steps": 117736,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 600,
+              "active_steps": 24592,
+              "direction": 0.0
+            }
+          ],
+          "palette_swap": 0.5415674641276149
+        },
+        {
+          "seen_default": 0.0568830869671217,
+          "seen_mix": 0.16949960948155457,
+          "light_inside": 0.21442194972918366,
+          "light_default": 0.1526455435023079,
+          "light_mix": 0.4025448098441776,
+          "shape_mix": 0.3075487015524724,
+          "control": [
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 8598,
+              "active_steps": 16193,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 1609,
+              "active_steps": 117736,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 600,
+              "active_steps": 24592,
+              "direction": 0.0
+            }
+          ],
+          "palette_swap": 0.5482886326903719
+        },
+        {
+          "seen_default": 0.05972637324418135,
+          "seen_mix": 0.1688196020691209,
+          "light_inside": 0.2295138437413332,
+          "light_default": 0.17453316670595648,
+          "light_mix": 0.40769657819562155,
+          "shape_mix": 0.30898681910428,
+          "control": [
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 8598,
+              "active_steps": 16193,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 1609,
+              "active_steps": 117736,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 600,
+              "active_steps": 24592,
+              "direction": 0.0
+            }
+          ],
+          "palette_swap": 0.6303100670565364
+        }
+      ],
+      "conditioned": [
+        {
+          "seen_default": 0.08247285885414012,
+          "seen_mix": 0.09324824285723739,
+          "light_inside": 0.09334445939721064,
+          "light_default": 0.09063553235570769,
+          "light_mix": 0.11687835727236581,
+          "shape_mix": 0.12705423686256073,
+          "control": [
+            {
+              "change_error": 0.4474470030890321,
+              "gain": 1.0420340281982619,
+              "quiet_rmse": 0.09814042839805628,
+              "quiet_pixels": 8598,
+              "active_steps": 16193,
+              "direction": 0.9918483295251035
+            },
+            {
+              "change_error": 0.09088888078124162,
+              "gain": 0.9765229761051397,
+              "quiet_rmse": 0.011768313634589602,
+              "quiet_pixels": 1609,
+              "active_steps": 117736,
+              "direction": 0.9993375008493579
+            },
+            {
+              "change_error": 0.5342136948412375,
+              "gain": 0.6948240538533648,
+              "quiet_rmse": 0.013009838143281485,
+              "quiet_pixels": 600,
+              "active_steps": 24592,
+              "direction": 0.9088728041639558
+            }
+          ],
+          "palette_swap": 0.5658289495339542
+        },
+        {
+          "seen_default": 0.0722539859195273,
+          "seen_mix": 0.08628776141805473,
+          "light_inside": 0.22394150904897805,
+          "light_default": 0.2138299481849792,
+          "light_mix": 0.2781483232003871,
+          "shape_mix": 0.1849847296637042,
+          "control": [
+            {
+              "change_error": 0.49913661626607997,
+              "gain": 1.1276044525327191,
+              "quiet_rmse": 0.11876510470218245,
+              "quiet_pixels": 8598,
+              "active_steps": 16193,
+              "direction": 0.9597974433397147
+            },
+            {
+              "change_error": 0.181922704888134,
+              "gain": 1.0789582631069754,
+              "quiet_rmse": 0.012293257529111408,
+              "quiet_pixels": 1609,
+              "active_steps": 117736,
+              "direction": 0.9983182713868316
+            },
+            {
+              "change_error": 0.7259555661738252,
+              "gain": 1.0197753421170945,
+              "quiet_rmse": 0.04719922796578899,
+              "quiet_pixels": 600,
+              "active_steps": 24592,
+              "direction": 0.7480074821080026
+            }
+          ],
+          "palette_swap": 0.561387773055058
+        },
+        {
+          "seen_default": 0.08550704734352,
+          "seen_mix": 0.09707041967861578,
+          "light_inside": 0.10922640287681762,
+          "light_default": 0.09349008930692435,
+          "light_mix": 0.1912150031816062,
+          "shape_mix": 0.14937132765231462,
+          "control": [
+            {
+              "change_error": 0.3492780986044326,
+              "gain": 1.002299332640066,
+              "quiet_rmse": 0.07138973138536961,
+              "quiet_pixels": 8598,
+              "active_steps": 16193,
+              "direction": 0.9961711850799728
+            },
+            {
+              "change_error": 0.09505307095543418,
+              "gain": 1.0261549979898819,
+              "quiet_rmse": 0.017828137537145867,
+              "quiet_pixels": 1609,
+              "active_steps": 117736,
+              "direction": 0.9992270843242509
+            },
+            {
+              "change_error": 1.7956806363126618,
+              "gain": 1.9555965784049663,
+              "quiet_rmse": 0.19303271946947453,
+              "quiet_pixels": 600,
+              "active_steps": 24592,
+              "direction": 0.7710637605725439
+            }
+          ],
+          "palette_swap": 0.5482797221177492
+        }
+      ],
+      "layers": [
+        {
+          "seen_default": 0.04323815047417577,
+          "seen_mix": 0.04103334033718854,
+          "light_inside": 0.03704423714461903,
+          "light_default": 0.04016489599434949,
+          "light_mix": 0.045078273894525005,
+          "shape_mix": 0.1318790136866134,
+          "control": [
+            {
+              "change_error": 0.1341908902269788,
+              "gain": 1.0178277007947165,
+              "quiet_rmse": 0.01522642758208266,
+              "quiet_pixels": 8598,
+              "active_steps": 16193,
+              "direction": 0.9662199715926635
+            },
+            {
+              "change_error": 0.05062240145851096,
+              "gain": 0.9681690172262237,
+              "quiet_rmse": 0.0004631386676986891,
+              "quiet_pixels": 1609,
+              "active_steps": 117736,
+              "direction": 0.9994564109533193
+            },
+            {
+              "change_error": 0.2960544431867843,
+              "gain": 1.0069787792154945,
+              "quiet_rmse": 0.031291175392275154,
+              "quiet_pixels": 600,
+              "active_steps": 24592,
+              "direction": 0.9189980481457385
+            }
+          ],
+          "palette_swap": 0.03397647209590754,
+          "layer_rmse": [
+            0.02279839028613511,
+            0.058495926013411234,
+            0.008962160238339767
+          ]
+        },
+        {
+          "seen_default": 0.05437117684786167,
+          "seen_mix": 0.05516311529023625,
+          "light_inside": 0.030160023467887074,
+          "light_default": 0.02844437370226274,
+          "light_mix": 0.08550435752127111,
+          "shape_mix": 0.12595692944993372,
+          "control": [
+            {
+              "change_error": 0.6245605683562794,
+              "gain": 1.204265805109925,
+              "quiet_rmse": 0.1538478699010982,
+              "quiet_pixels": 8598,
+              "active_steps": 16193,
+              "direction": 0.9610325449268202
+            },
+            {
+              "change_error": 0.03355266216161043,
+              "gain": 0.9779112952353561,
+              "quiet_rmse": 0.00017615289096785847,
+              "quiet_pixels": 1609,
+              "active_steps": 117736,
+              "direction": 0.9994564109533193
+            },
+            {
+              "change_error": 0.25363601825274634,
+              "gain": 0.9804341326564704,
+              "quiet_rmse": 0.02200791486282483,
+              "quiet_pixels": 600,
+              "active_steps": 24592,
+              "direction": 0.9931685100845804
+            }
+          ],
+          "palette_swap": 0.024940894943086902,
+          "layer_rmse": [
+            0.08140984293052576,
+            0.04817750478169971,
+            0.007518927413507882
+          ]
+        },
+        {
+          "seen_default": 0.04580791603264176,
+          "seen_mix": 0.04617079065815938,
+          "light_inside": 0.06061403054953361,
+          "light_default": 0.03978404092961879,
+          "light_mix": 0.1483733879818824,
+          "shape_mix": 0.17209964809092798,
+          "control": [
+            {
+              "change_error": 0.7027813779934082,
+              "gain": 1.2597773671553385,
+              "quiet_rmse": 0.1684422424741545,
+              "quiet_pixels": 8598,
+              "active_steps": 16193,
+              "direction": 0.8635212746248379
+            },
+            {
+              "change_error": 0.04360920213110175,
+              "gain": 0.9906963286978206,
+              "quiet_rmse": 0.0010145610868656787,
+              "quiet_pixels": 1609,
+              "active_steps": 117736,
+              "direction": 0.9985730787524632
+            },
+            {
+              "change_error": 0.1652642522975137,
+              "gain": 0.9617553476576967,
+              "quiet_rmse": 0.005944794548787954,
+              "quiet_pixels": 600,
+              "active_steps": 24592,
+              "direction": 1.0
+            }
+          ],
+          "palette_swap": 0.03145062843568808,
+          "layer_rmse": [
+            0.08172261250820839,
+            0.01802412868849802,
+            0.004219927986175343
+          ]
+        }
+      ],
+      "rgb_layers": [
+        {
+          "seen_default": 0.05325472440711848,
+          "seen_mix": 0.05829994757389121,
+          "light_inside": 0.03376661247344935,
+          "light_default": 0.021365954184869966,
+          "light_mix": 0.08344932412816233,
+          "shape_mix": 0.0921623475263187,
+          "control": [
+            {
+              "change_error": 0.1919498317016777,
+              "gain": 0.9835158142931194,
+              "quiet_rmse": 0.008524433652091937,
+              "quiet_pixels": 8598,
+              "active_steps": 16193,
+              "direction": 0.8950781201753845
+            },
+            {
+              "change_error": 0.023027480239867115,
+              "gain": 0.992003308683769,
+              "quiet_rmse": 0.0004152659221031237,
+              "quiet_pixels": 1609,
+              "active_steps": 117736,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.22066293265370288,
+              "gain": 0.9815924142626435,
+              "quiet_rmse": 0.007380021234648027,
+              "quiet_pixels": 600,
+              "active_steps": 24592,
+              "direction": 0.9258295380611581
+            }
+          ],
+          "palette_swap": 0.01904721958301554,
+          "layer_rmse": [
+            0.02540256713141773,
+            0.03887365706323727,
+            0.00647547752672587
+          ]
+        },
+        {
+          "seen_default": 0.07028734235804915,
+          "seen_mix": 0.07286239844313834,
+          "light_inside": 0.06637729944036559,
+          "light_default": 0.06289909928219066,
+          "light_mix": 0.08996390094209605,
+          "shape_mix": 0.11513451308676971,
+          "control": [
+            {
+              "change_error": 0.4794884135798459,
+              "gain": 1.1382336125509258,
+              "quiet_rmse": 0.10052076938080881,
+              "quiet_pixels": 8598,
+              "active_steps": 16193,
+              "direction": 0.9544247514358056
+            },
+            {
+              "change_error": 0.08788184045176775,
+              "gain": 0.9293467750141808,
+              "quiet_rmse": 0.00037270116073986523,
+              "quiet_pixels": 1609,
+              "active_steps": 117736,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.37035095409061214,
+              "gain": 1.0205236791843781,
+              "quiet_rmse": 0.028617459371099427,
+              "quiet_pixels": 600,
+              "active_steps": 24592,
+              "direction": 0.9934938191281718
+            }
+          ],
+          "palette_swap": 0.03658681263890196,
+          "layer_rmse": [
+            0.07426518072498904,
+            0.07718498005410124,
+            0.04687835210957178
+          ]
+        },
+        {
+          "seen_default": 0.05077880327097808,
+          "seen_mix": 0.06239392248380524,
+          "light_inside": 0.041162884553184884,
+          "light_default": 0.030823778223455386,
+          "light_mix": 0.0912591096655972,
+          "shape_mix": 0.1535946087452555,
+          "control": [
+            {
+              "change_error": 0.5343730790667136,
+              "gain": 1.1649501741095862,
+              "quiet_rmse": 0.12080699661499256,
+              "quiet_pixels": 8598,
+              "active_steps": 16193,
+              "direction": 0.9240412523930093
+            },
+            {
+              "change_error": 0.06457587387935092,
+              "gain": 0.9512530098459465,
+              "quiet_rmse": 0.004897155216412034,
+              "quiet_pixels": 1609,
+              "active_steps": 117736,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.4415745918711559,
+              "gain": 1.0294342382931743,
+              "quiet_rmse": 0.041083423836199034,
+              "quiet_pixels": 600,
+              "active_steps": 24592,
+              "direction": 0.9879635653871177
+            }
+          ],
+          "palette_swap": 0.028996908589208982,
+          "layer_rmse": [
+            0.07443930895552775,
+            0.08795118427059584,
+            0.016733054963443784
+          ]
+        }
+      ]
+    },
+    "cut": {
+      "fixed": [
+        {
+          "seen_default": 0.029181691776420333,
+          "seen_mix": 0.10982473197389175,
+          "light_inside": 0.1678029733616853,
+          "light_default": 0.07225121378770012,
+          "light_mix": 0.3476154689733331,
+          "shape_mix": 0.25684934177756646,
+          "control": [
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 6000,
+              "active_steps": 46224,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 958,
+              "active_steps": 123144,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 55840,
+              "direction": 0.0
+            }
+          ],
+          "palette_swap": 0.5280200856280608
+        },
+        {
+          "seen_default": 0.05339028224213713,
+          "seen_mix": 0.11734788963246956,
+          "light_inside": 0.2007338170244907,
+          "light_default": 0.12914693768506516,
+          "light_mix": 0.368060103521464,
+          "shape_mix": 0.26386990330564397,
+          "control": [
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 6000,
+              "active_steps": 46224,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 958,
+              "active_steps": 123144,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 55840,
+              "direction": 0.0
+            }
+          ],
+          "palette_swap": 0.5617220892680034
+        },
+        {
+          "seen_default": 0.05448357713465211,
+          "seen_mix": 0.11709396379574843,
+          "light_inside": 0.27699672682830095,
+          "light_default": 0.2391779219423691,
+          "light_mix": 0.39385809667368166,
+          "shape_mix": 0.26960003046554165,
+          "control": [
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 6000,
+              "active_steps": 46224,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 958,
+              "active_steps": 123144,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 55840,
+              "direction": 0.0
+            }
+          ],
+          "palette_swap": 0.5913736203793565
+        }
+      ],
+      "conditioned": [
+        {
+          "seen_default": 0.050119829470235924,
+          "seen_mix": 0.061952241102875845,
+          "light_inside": 0.19725642171708765,
+          "light_default": 0.20608914074846207,
+          "light_mix": 0.19754361977250867,
+          "shape_mix": 0.1564482837166152,
+          "control": [
+            {
+              "change_error": 0.5579751436914736,
+              "gain": 1.0672647361530163,
+              "quiet_rmse": 0.1859947019483219,
+              "quiet_pixels": 6000,
+              "active_steps": 46224,
+              "direction": 0.9818059882312219
+            },
+            {
+              "change_error": 0.27023028047968783,
+              "gain": 0.8838936378411716,
+              "quiet_rmse": 0.040965452801027015,
+              "quiet_pixels": 958,
+              "active_steps": 123144,
+              "direction": 0.9991960631455856
+            },
+            {
+              "change_error": 0.9643400410672075,
+              "gain": 0.9084807926794487,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 55840,
+              "direction": 0.7938753581661891
+            }
+          ],
+          "palette_swap": 0.5732180551555337
+        },
+        {
+          "seen_default": 0.06469785116612611,
+          "seen_mix": 0.0958420835982875,
+          "light_inside": 0.17619551437113476,
+          "light_default": 0.16157190623166096,
+          "light_mix": 0.23657689903942694,
+          "shape_mix": 0.18023327442681686,
+          "control": [
+            {
+              "change_error": 0.5294126890184145,
+              "gain": 1.0757585796641902,
+              "quiet_rmse": 0.18322707922159825,
+              "quiet_pixels": 6000,
+              "active_steps": 46224,
+              "direction": 0.9946131879543094
+            },
+            {
+              "change_error": 0.13947736940653788,
+              "gain": 0.9919002187167122,
+              "quiet_rmse": 0.025696688477100313,
+              "quiet_pixels": 958,
+              "active_steps": 123144,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.7691306267256485,
+              "gain": 0.6330950634562554,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 55840,
+              "direction": 0.8288502865329513
+            }
+          ],
+          "palette_swap": 0.5807741464222238
+        },
+        {
+          "seen_default": 0.09038374177763969,
+          "seen_mix": 0.10143109260968308,
+          "light_inside": 0.14400567876862785,
+          "light_default": 0.13783878099210772,
+          "light_mix": 0.18747057412429585,
+          "shape_mix": 0.21586768000851664,
+          "control": [
+            {
+              "change_error": 0.5265013776646856,
+              "gain": 0.8642178438007588,
+              "quiet_rmse": 0.1444535181729453,
+              "quiet_pixels": 6000,
+              "active_steps": 46224,
+              "direction": 0.9977500865351333
+            },
+            {
+              "change_error": 0.2672096919789249,
+              "gain": 0.8344956384895601,
+              "quiet_rmse": 0.06462274154659438,
+              "quiet_pixels": 958,
+              "active_steps": 123144,
+              "direction": 0.9892808419411421
+            },
+            {
+              "change_error": 0.7558733295963261,
+              "gain": 0.9528341946983081,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 55840,
+              "direction": 0.8607270773638969
+            }
+          ],
+          "palette_swap": 0.5092539566889414
+        }
+      ],
+      "layers": [
+        {
+          "seen_default": 0.0677356095755936,
+          "seen_mix": 0.06433292506154081,
+          "light_inside": 0.23900967635228185,
+          "light_default": 0.24781233304346803,
+          "light_mix": 0.22086905288731948,
+          "shape_mix": 0.1879587619995642,
+          "control": [
+            {
+              "change_error": 0.5489589802734,
+              "gain": 1.171231470232075,
+              "quiet_rmse": 0.16639743441502233,
+              "quiet_pixels": 6000,
+              "active_steps": 46224,
+              "direction": 0.9281542056074766
+            },
+            {
+              "change_error": 0.28616561302877935,
+              "gain": 0.856745116153418,
+              "quiet_rmse": 0.012676032361096566,
+              "quiet_pixels": 958,
+              "active_steps": 123144,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.3906089563565219,
+              "gain": 0.9133444413667735,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 55840,
+              "direction": 0.9908309455587393
+            }
+          ],
+          "palette_swap": 0.18578152922765034,
+          "layer_rmse": [
+            0.13109386726795053,
+            0.0984377344376435,
+            0.034794886210518086
+          ]
+        },
+        {
+          "seen_default": 0.03855797013518868,
+          "seen_mix": 0.041083360456524706,
+          "light_inside": 0.35271129780222427,
+          "light_default": 0.36318241081141067,
+          "light_mix": 0.3206075752601165,
+          "shape_mix": 0.20506844793973764,
+          "control": [
+            {
+              "change_error": 0.46469377479036245,
+              "gain": 1.080549147982835,
+              "quiet_rmse": 0.1540488599266396,
+              "quiet_pixels": 6000,
+              "active_steps": 46224,
+              "direction": 0.9651912426445137
+            },
+            {
+              "change_error": 0.340192778923922,
+              "gain": 0.8152346555917718,
+              "quiet_rmse": 0.009877421032672848,
+              "quiet_pixels": 958,
+              "active_steps": 123144,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.46136579894382906,
+              "gain": 0.8131076471303191,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 55840,
+              "direction": 0.9928366762177651
+            }
+          ],
+          "palette_swap": 0.26961236589828663,
+          "layer_rmse": [
+            0.1419508745418625,
+            0.11665722305926197,
+            0.133934574666256
+          ]
+        },
+        {
+          "seen_default": 0.04082403169504563,
+          "seen_mix": 0.04900771063105486,
+          "light_inside": 0.20346513544966882,
+          "light_default": 0.2058933589024134,
+          "light_mix": 0.22440139435066583,
+          "shape_mix": 0.13706646794491126,
+          "control": [
+            {
+              "change_error": 0.48987808458878673,
+              "gain": 0.9236251491864295,
+              "quiet_rmse": 0.10674131927408732,
+              "quiet_pixels": 6000,
+              "active_steps": 46224,
+              "direction": 0.854404638283143
+            },
+            {
+              "change_error": 0.2015135486883291,
+              "gain": 0.9143608546505194,
+              "quiet_rmse": 0.014638283955952637,
+              "quiet_pixels": 958,
+              "active_steps": 123144,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.4781637815293091,
+              "gain": 0.8564110359994697,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 55840,
+              "direction": 0.9991404011461318
+            }
+          ],
+          "palette_swap": 0.15517246256044975,
+          "layer_rmse": [
+            0.10676409516894526,
+            0.12589123047754014,
+            0.08169016100664915
+          ]
+        }
+      ],
+      "rgb_layers": [
+        {
+          "seen_default": 0.029819966167009392,
+          "seen_mix": 0.03292228942256526,
+          "light_inside": 0.2632433946304752,
+          "light_default": 0.26826466267217025,
+          "light_mix": 0.24566519896304082,
+          "shape_mix": 0.14414220681145487,
+          "control": [
+            {
+              "change_error": 0.4748898680790919,
+              "gain": 0.8785591852421489,
+              "quiet_rmse": 0.12155919561128951,
+              "quiet_pixels": 6000,
+              "active_steps": 46224,
+              "direction": 0.8321651090342679
+            },
+            {
+              "change_error": 0.3141317947676094,
+              "gain": 0.9273072567498742,
+              "quiet_rmse": 0.0033031250932123875,
+              "quiet_pixels": 958,
+              "active_steps": 123144,
+              "direction": 0.9506269083349574
+            },
+            {
+              "change_error": 0.46872902401600985,
+              "gain": 0.8453529652415509,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 55840,
+              "direction": 0.9378223495702006
+            }
+          ],
+          "palette_swap": 0.20147408739358247,
+          "layer_rmse": [
+            0.16174245955998665,
+            0.111771132109008,
+            0.04607453791253042
+          ]
+        },
+        {
+          "seen_default": 0.030985814647512343,
+          "seen_mix": 0.03426589801493189,
+          "light_inside": 0.0755794584725357,
+          "light_default": 0.07725671261259288,
+          "light_mix": 0.08396074081122441,
+          "shape_mix": 0.1254179396710682,
+          "control": [
+            {
+              "change_error": 0.28616707671172364,
+              "gain": 0.9957879099590294,
+              "quiet_rmse": 0.07752146619321684,
+              "quiet_pixels": 6000,
+              "active_steps": 46224,
+              "direction": 0.9929257528556594
+            },
+            {
+              "change_error": 0.10065732677892478,
+              "gain": 1.0039959607280045,
+              "quiet_rmse": 0.008490954314296155,
+              "quiet_pixels": 958,
+              "active_steps": 123144,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.5596797836709658,
+              "gain": 0.7196117644389781,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 55840,
+              "direction": 0.960028653295129
+            }
+          ],
+          "palette_swap": 0.06958157904957492,
+          "layer_rmse": [
+            0.07316861446426554,
+            0.1538363681490691,
+            0.02974867287585336
+          ]
+        },
+        {
+          "seen_default": 0.022156293325297068,
+          "seen_mix": 0.02665905869651041,
+          "light_inside": 0.06890541620219012,
+          "light_default": 0.06337396947404517,
+          "light_mix": 0.11004644263418506,
+          "shape_mix": 0.13270301449351615,
+          "control": [
+            {
+              "change_error": 0.36310416888471325,
+              "gain": 0.8832664548555148,
+              "quiet_rmse": 0.08875428175953112,
+              "quiet_pixels": 6000,
+              "active_steps": 46224,
+              "direction": 0.9047680858428522
+            },
+            {
+              "change_error": 0.07217706462250364,
+              "gain": 1.0131731908921315,
+              "quiet_rmse": 0.006746021714046207,
+              "quiet_pixels": 958,
+              "active_steps": 123144,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.42007285980657283,
+              "gain": 0.8010330291683799,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 55840,
+              "direction": 0.9674785100286533
+            }
+          ],
+          "palette_swap": 0.056372848862842856,
+          "layer_rmse": [
+            0.0824370405485877,
+            0.11747571711334866,
+            0.024942072222412466
+          ]
+        }
+      ]
+    },
+    "wash": {
+      "fixed": [
+        {
+          "seen_default": 0.016578266434874155,
+          "seen_mix": 0.08570861484618482,
+          "light_inside": 0.11569815874366098,
+          "light_default": 0.06933578667951318,
+          "light_mix": 0.21709249724960133,
+          "shape_mix": 0.16837013293572053,
+          "control": [
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 109754,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131016,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 4601,
+              "active_steps": 38168,
+              "direction": 0.0
+            }
+          ],
+          "palette_swap": 0.4233708558197754
+        },
+        {
+          "seen_default": 0.021662971013221063,
+          "seen_mix": 0.08692716707079641,
+          "light_inside": 0.11336741873563283,
+          "light_default": 0.06610996049029037,
+          "light_mix": 0.2172004265028919,
+          "shape_mix": 0.16445127687343594,
+          "control": [
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 109754,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131016,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 4601,
+              "active_steps": 38168,
+              "direction": 0.0
+            }
+          ],
+          "palette_swap": 0.4267998367904645
+        },
+        {
+          "seen_default": 0.02039121109934972,
+          "seen_mix": 0.08654774725287472,
+          "light_inside": 0.12791994584449776,
+          "light_default": 0.0881504697009147,
+          "light_mix": 0.2234079262981227,
+          "shape_mix": 0.16747054892197047,
+          "control": [
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 109754,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131016,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 4601,
+              "active_steps": 38168,
+              "direction": 0.0
+            }
+          ],
+          "palette_swap": 0.4164226839835615
+        }
+      ],
+      "conditioned": [
+        {
+          "seen_default": 0.023409872193116465,
+          "seen_mix": 0.03251668802362849,
+          "light_inside": 0.06060407858222311,
+          "light_default": 0.057290979691220656,
+          "light_mix": 0.07912752340526706,
+          "shape_mix": 0.06264475579467002,
+          "control": [
+            {
+              "change_error": 0.5795732901131039,
+              "gain": 1.350942244342514,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 109754,
+              "direction": 0.999043315050021
+            },
+            {
+              "change_error": 0.22649487206933877,
+              "gain": 0.8402738050280361,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131016,
+              "direction": 0.9948479575013739
+            },
+            {
+              "change_error": 0.7143733622986217,
+              "gain": 0.8776035462387556,
+              "quiet_rmse": 0.0442731453975506,
+              "quiet_pixels": 4601,
+              "active_steps": 38168,
+              "direction": 0.741013414378537
+            }
+          ],
+          "palette_swap": 0.4645008394289349
+        },
+        {
+          "seen_default": 0.026588147816889732,
+          "seen_mix": 0.02951377675188617,
+          "light_inside": 0.0946430530573827,
+          "light_default": 0.08829990784508704,
+          "light_mix": 0.12722801810196135,
+          "shape_mix": 0.07953143503054116,
+          "control": [
+            {
+              "change_error": 0.5208008873416151,
+              "gain": 1.2887546463018156,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 109754,
+              "direction": 0.9907247116278223
+            },
+            {
+              "change_error": 0.22236081919855216,
+              "gain": 0.8440963089518969,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131016,
+              "direction": 0.9887876289918789
+            },
+            {
+              "change_error": 0.9561330968085466,
+              "gain": 1.1841571130252275,
+              "quiet_rmse": 0.08480149927283445,
+              "quiet_pixels": 4601,
+              "active_steps": 38168,
+              "direction": 0.7193460490463215
+            }
+          ],
+          "palette_swap": 0.48382618335924105
+        },
+        {
+          "seen_default": 0.025048301552656665,
+          "seen_mix": 0.03769951303865311,
+          "light_inside": 0.08865174610111815,
+          "light_default": 0.08747468943995695,
+          "light_mix": 0.09941524925591373,
+          "shape_mix": 0.07339303060168881,
+          "control": [
+            {
+              "change_error": 0.39234363441095926,
+              "gain": 1.1621477841710224,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 109754,
+              "direction": 0.9968839404486397
+            },
+            {
+              "change_error": 0.3629333941541714,
+              "gain": 0.6857976168559141,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131016,
+              "direction": 0.9920086096354643
+            },
+            {
+              "change_error": 1.51287562513201,
+              "gain": 1.6404193157493838,
+              "quiet_rmse": 0.12460936576122807,
+              "quiet_pixels": 4601,
+              "active_steps": 38168,
+              "direction": 0.9666998532802348
+            }
+          ],
+          "palette_swap": 0.4544913876161779
+        }
+      ],
+      "layers": [
+        {
+          "seen_default": 0.007957785235378259,
+          "seen_mix": 0.00918251153045221,
+          "light_inside": 0.03743015369833113,
+          "light_default": 0.03747313539119093,
+          "light_mix": 0.03982585808590593,
+          "shape_mix": 0.05036554495965242,
+          "control": [
+            {
+              "change_error": 0.0598879400314915,
+              "gain": 1.0087807635551356,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 109754,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.052106394678189505,
+              "gain": 0.9751487606221032,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131016,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.30125888926975464,
+              "gain": 1.0109630598092407,
+              "quiet_rmse": 0.01711772796019363,
+              "quiet_pixels": 4601,
+              "active_steps": 38168,
+              "direction": 0.8675330119471809
+            }
+          ],
+          "palette_swap": 0.04994053938848844,
+          "layer_rmse": [
+            0.0161572910665795,
+            0.04717581658768855,
+            0.03541517480624034
+          ]
+        },
+        {
+          "seen_default": 0.006116213506199442,
+          "seen_mix": 0.006848542366161107,
+          "light_inside": 0.03139737059558579,
+          "light_default": 0.031465510379649654,
+          "light_mix": 0.03325391192736731,
+          "shape_mix": 0.04368646467782849,
+          "control": [
+            {
+              "change_error": 0.08487235361635957,
+              "gain": 1.0148917228753618,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 109754,
+              "direction": 0.9995717695938189
+            },
+            {
+              "change_error": 0.04487972212211553,
+              "gain": 0.9721264841743301,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131016,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.17862485637315687,
+              "gain": 0.9830288665965459,
+              "quiet_rmse": 0.012524621703672086,
+              "quiet_pixels": 4601,
+              "active_steps": 38168,
+              "direction": 0.9813456298469923
+            }
+          ],
+          "palette_swap": 0.04164819589007084,
+          "layer_rmse": [
+            0.027068449590719745,
+            0.028856461346646343,
+            0.028197816487012833
+          ]
+        },
+        {
+          "seen_default": 0.008126306609115397,
+          "seen_mix": 0.009432831833510902,
+          "light_inside": 0.038288864068171884,
+          "light_default": 0.03839208351270057,
+          "light_mix": 0.04033215383416971,
+          "shape_mix": 0.039760902766582965,
+          "control": [
+            {
+              "change_error": 0.04959791721735952,
+              "gain": 1.0001399184352637,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 109754,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.047351038798431166,
+              "gain": 0.9787937711245781,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131016,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.26250811199874946,
+              "gain": 0.9871171224791704,
+              "quiet_rmse": 0.008259899865841507,
+              "quiet_pixels": 4601,
+              "active_steps": 38168,
+              "direction": 0.8306434709704464
+            }
+          ],
+          "palette_swap": 0.05112567521905506,
+          "layer_rmse": [
+            0.01333658814149214,
+            0.04096621482321177,
+            0.03599671151408497
+          ]
+        }
+      ],
+      "rgb_layers": [
+        {
+          "seen_default": 0.005785163282089886,
+          "seen_mix": 0.006916244039740787,
+          "light_inside": 0.01897707690564514,
+          "light_default": 0.018956937737371567,
+          "light_mix": 0.021141255888213337,
+          "shape_mix": 0.04015403667109034,
+          "control": [
+            {
+              "change_error": 0.049711876633578955,
+              "gain": 0.9753989048819457,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 109754,
+              "direction": 0.9991617617581136
+            },
+            {
+              "change_error": 0.02899651916249745,
+              "gain": 1.0037926249091536,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131016,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.23692829656081107,
+              "gain": 0.9870666344328859,
+              "quiet_rmse": 0.0011324565846084656,
+              "quiet_pixels": 4601,
+              "active_steps": 38168,
+              "direction": 0.7927059316705093
+            }
+          ],
+          "palette_swap": 0.023881531749182203,
+          "layer_rmse": [
+            0.013211875313096852,
+            0.03720025528729344,
+            0.015959699351566457
+          ]
+        },
+        {
+          "seen_default": 0.011639199583036053,
+          "seen_mix": 0.013909780463021028,
+          "light_inside": 0.03797548569537444,
+          "light_default": 0.03772672223507162,
+          "light_mix": 0.041544063964633386,
+          "shape_mix": 0.0450564267658062,
+          "control": [
+            {
+              "change_error": 0.0900213400179392,
+              "gain": 0.9682077893012435,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 109754,
+              "direction": 0.9988064216338357
+            },
+            {
+              "change_error": 0.07125842938482789,
+              "gain": 0.9615552459077127,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131016,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.35238693620956496,
+              "gain": 1.001599515730421,
+              "quiet_rmse": 0.02214286523196445,
+              "quiet_pixels": 4601,
+              "active_steps": 38168,
+              "direction": 0.9935024103961434
+            }
+          ],
+          "palette_swap": 0.05345619725786011,
+          "layer_rmse": [
+            0.02107523758794677,
+            0.057507742592855605,
+            0.04607344006259289
+          ]
+        },
+        {
+          "seen_default": 0.007757532600752636,
+          "seen_mix": 0.00936632403793103,
+          "light_inside": 0.03561965261364129,
+          "light_default": 0.035723853087859456,
+          "light_mix": 0.03875912662979062,
+          "shape_mix": 0.046772713031598044,
+          "control": [
+            {
+              "change_error": 0.1366622233504475,
+              "gain": 1.040720178169412,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 109754,
+              "direction": 0.9998177742952421
+            },
+            {
+              "change_error": 0.04620959753064445,
+              "gain": 0.9829879241710151,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131016,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.3025887118644074,
+              "gain": 0.9545493714465869,
+              "quiet_rmse": 0.0042243232164465,
+              "quiet_pixels": 4601,
+              "active_steps": 38168,
+              "direction": 0.8903793753929994
+            }
+          ],
+          "palette_swap": 0.045731964536308845,
+          "layer_rmse": [
+            0.03739479867048975,
+            0.04814461567791712,
+            0.028015703937811682
+          ]
+        }
+      ]
+    },
+    "hatch": {
+      "fixed": [
+        {
+          "seen_default": 0.012868343785064866,
+          "seen_mix": 0.14046815088649647,
+          "light_inside": 0.17183956787860777,
+          "light_default": 0.10328015814522838,
+          "light_mix": 0.3446584109893143,
+          "shape_mix": 0.2651981960302963,
+          "control": [
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 111244,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131072,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 170,
+              "active_steps": 83360,
+              "direction": 0.0
+            }
+          ],
+          "palette_swap": 0.4600804927698471
+        },
+        {
+          "seen_default": 0.018454093035479797,
+          "seen_mix": 0.14127476648504314,
+          "light_inside": 0.16676714092083517,
+          "light_default": 0.09548536873669748,
+          "light_mix": 0.34221967804989833,
+          "shape_mix": 0.26665683062609485,
+          "control": [
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 111244,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131072,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 170,
+              "active_steps": 83360,
+              "direction": 0.0
+            }
+          ],
+          "palette_swap": 0.48752984751763545
+        },
+        {
+          "seen_default": 0.014698759239582611,
+          "seen_mix": 0.14076172724276492,
+          "light_inside": 0.189308351441387,
+          "light_default": 0.1301349839039967,
+          "light_mix": 0.3530330140621301,
+          "shape_mix": 0.2667770464893757,
+          "control": [
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 111244,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131072,
+              "direction": 0.0
+            },
+            {
+              "change_error": 1.0,
+              "gain": 0.0,
+              "quiet_rmse": 0.0,
+              "quiet_pixels": 170,
+              "active_steps": 83360,
+              "direction": 0.0
+            }
+          ],
+          "palette_swap": 0.4428259356474798
+        }
+      ],
+      "conditioned": [
+        {
+          "seen_default": 0.02584411358390323,
+          "seen_mix": 0.03774075576508711,
+          "light_inside": 0.07959838033778498,
+          "light_default": 0.07619021214902116,
+          "light_mix": 0.10196148779406675,
+          "shape_mix": 0.08316373907001799,
+          "control": [
+            {
+              "change_error": 0.2584963345125605,
+              "gain": 0.9784012557084288,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 111244,
+              "direction": 0.9748750494408687
+            },
+            {
+              "change_error": 0.2511712309653651,
+              "gain": 0.8028803391909121,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131072,
+              "direction": 0.998382568359375
+            },
+            {
+              "change_error": 0.262474485295783,
+              "gain": 0.8655456594006541,
+              "quiet_rmse": 0.0949123218188914,
+              "quiet_pixels": 170,
+              "active_steps": 83360,
+              "direction": 0.9540906909788868
+            }
+          ],
+          "palette_swap": 0.5124816055085778
+        },
+        {
+          "seen_default": 0.020104124972867177,
+          "seen_mix": 0.04252239912657773,
+          "light_inside": 0.1360199175387199,
+          "light_default": 0.1345652555076541,
+          "light_mix": 0.1574824993180554,
+          "shape_mix": 0.09210933986022099,
+          "control": [
+            {
+              "change_error": 0.25350814830308827,
+              "gain": 1.010695251412103,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 111244,
+              "direction": 0.9899949660206393
+            },
+            {
+              "change_error": 0.23627129954544676,
+              "gain": 0.8218798220364338,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131072,
+              "direction": 0.998809814453125
+            },
+            {
+              "change_error": 0.3103748576047512,
+              "gain": 0.9785554921220957,
+              "quiet_rmse": 0.2031733409461351,
+              "quiet_pixels": 170,
+              "active_steps": 83360,
+              "direction": 0.9196377159309022
+            }
+          ],
+          "palette_swap": 0.4642875977968025
+        },
+        {
+          "seen_default": 0.023249660303686956,
+          "seen_mix": 0.037667391280082244,
+          "light_inside": 0.08442430051236091,
+          "light_default": 0.0820846053360392,
+          "light_mix": 0.10900516497616587,
+          "shape_mix": 0.08249243481527953,
+          "control": [
+            {
+              "change_error": 0.5160938225740161,
+              "gain": 1.2587681521869076,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 111244,
+              "direction": 0.9998112257739743
+            },
+            {
+              "change_error": 0.21572778440172227,
+              "gain": 0.8509015706726806,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131072,
+              "direction": 0.9971847534179688
+            },
+            {
+              "change_error": 0.315569380599702,
+              "gain": 0.9111194567862356,
+              "quiet_rmse": 0.08454572566738174,
+              "quiet_pixels": 170,
+              "active_steps": 83360,
+              "direction": 0.9350167946257197
+            }
+          ],
+          "palette_swap": 0.5204095115208536
+        }
+      ],
+      "layers": [
+        {
+          "seen_default": 0.006694723859551582,
+          "seen_mix": 0.007785020344634902,
+          "light_inside": 0.14293954985868174,
+          "light_default": 0.14622194439707487,
+          "light_mix": 0.15133403438630585,
+          "shape_mix": 0.07107072556829279,
+          "control": [
+            {
+              "change_error": 0.09801338795354575,
+              "gain": 0.9967154840869441,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 111244,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.21296153610527524,
+              "gain": 0.8689237077140957,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131072,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.46113317323633013,
+              "gain": 1.1177860802897555,
+              "quiet_rmse": 0.4401305520933404,
+              "quiet_pixels": 170,
+              "active_steps": 83360,
+              "direction": 1.0
+            }
+          ],
+          "palette_swap": 0.12807057427218344,
+          "layer_rmse": [
+            0.03682166328743754,
+            0.29513812645455834,
+            0.0032691352617635885
+          ]
+        },
+        {
+          "seen_default": 0.009018449532868155,
+          "seen_mix": 0.010633331716896193,
+          "light_inside": 0.07895610520351445,
+          "light_default": 0.08016817372057053,
+          "light_mix": 0.08922604114096595,
+          "shape_mix": 0.054010531017179,
+          "control": [
+            {
+              "change_error": 0.23686291866731138,
+              "gain": 1.1270188232594902,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 111244,
+              "direction": 0.9999730322534249
+            },
+            {
+              "change_error": 0.2095875868644866,
+              "gain": 0.8451487725785587,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131072,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.3483025528843155,
+              "gain": 1.1044253697181827,
+              "quiet_rmse": 0.31013152298582064,
+              "quiet_pixels": 170,
+              "active_steps": 83360,
+              "direction": 0.9989443378119002
+            }
+          ],
+          "palette_swap": 0.07523917709805106,
+          "layer_rmse": [
+            0.09521741980310264,
+            0.20563816638438737,
+            0.010690288848475168
+          ]
+        },
+        {
+          "seen_default": 0.008529908807328915,
+          "seen_mix": 0.00990214983373715,
+          "light_inside": 0.07420542885859258,
+          "light_default": 0.07567990499879634,
+          "light_mix": 0.07948703435039146,
+          "shape_mix": 0.0434086799088436,
+          "control": [
+            {
+              "change_error": 0.1597097549114485,
+              "gain": 1.0736173680030932,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 111244,
+              "direction": 0.9999550537557081
+            },
+            {
+              "change_error": 0.15260387548386606,
+              "gain": 0.8893451624979452,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131072,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.27304001875686634,
+              "gain": 1.0521297967168244,
+              "quiet_rmse": 0.2415454999300855,
+              "quiet_pixels": 170,
+              "active_steps": 83360,
+              "direction": 0.9999040307101728
+            }
+          ],
+          "palette_swap": 0.06989380233908996,
+          "layer_rmse": [
+            0.0636514343984135,
+            0.16827686849597612,
+            0.013085788019910538
+          ]
+        }
+      ],
+      "rgb_layers": [
+        {
+          "seen_default": 0.006522487492311242,
+          "seen_mix": 0.007931922943941,
+          "light_inside": 0.023241622238127455,
+          "light_default": 0.023724300694332512,
+          "light_mix": 0.024915735316601646,
+          "shape_mix": 0.029115936632405137,
+          "control": [
+            {
+              "change_error": 0.0927892789641942,
+              "gain": 1.0168226915398413,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 111244,
+              "direction": 0.9999101075114163
+            },
+            {
+              "change_error": 0.03163412997263186,
+              "gain": 0.9925174780160566,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131072,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.05981922495765704,
+              "gain": 0.9882304587015166,
+              "quiet_rmse": 0.0016284944086025735,
+              "quiet_pixels": 170,
+              "active_steps": 83360,
+              "direction": 0.9906909788867563
+            }
+          ],
+          "palette_swap": 0.024819707759459967,
+          "layer_rmse": [
+            0.028582979025993105,
+            0.039118329523178494,
+            0.009371227020140743
+          ]
+        },
+        {
+          "seen_default": 0.010718074345867456,
+          "seen_mix": 0.012834418417176512,
+          "light_inside": 0.10367451861151991,
+          "light_default": 0.10599695506698069,
+          "light_mix": 0.11017667935314594,
+          "shape_mix": 0.0560486956774101,
+          "control": [
+            {
+              "change_error": 0.09563684256576696,
+              "gain": 1.0189767395536822,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 111244,
+              "direction": 0.9978515695228507
+            },
+            {
+              "change_error": 0.17661284640764924,
+              "gain": 0.872281349712789,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131072,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.3536705441654583,
+              "gain": 1.084596005107329,
+              "quiet_rmse": 0.3069590578214112,
+              "quiet_pixels": 170,
+              "active_steps": 83360,
+              "direction": 0.9980806142034548
+            }
+          ],
+          "palette_swap": 0.09381914260083815,
+          "layer_rmse": [
+            0.046002049239856777,
+            0.22456107574868328,
+            0.014112828433463433
+          ]
+        },
+        {
+          "seen_default": 0.009620023398992615,
+          "seen_mix": 0.011732375033170973,
+          "light_inside": 0.1415014343627954,
+          "light_default": 0.14422201471353097,
+          "light_mix": 0.15622171747075242,
+          "shape_mix": 0.07482523798905992,
+          "control": [
+            {
+              "change_error": 0.1809218345819561,
+              "gain": 1.0573122444377978,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 111244,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.2743403302781614,
+              "gain": 0.7857824812560502,
+              "quiet_rmse": null,
+              "quiet_pixels": 0,
+              "active_steps": 131072,
+              "direction": 1.0
+            },
+            {
+              "change_error": 0.5402341782269616,
+              "gain": 1.2029631129461282,
+              "quiet_rmse": 0.4209557228713163,
+              "quiet_pixels": 170,
+              "active_steps": 83360,
+              "direction": 0.9881957773512476
+            }
+          ],
+          "palette_swap": 0.12652253992923876,
+          "layer_rmse": [
+            0.09797236682636827,
+            0.3249140426690326,
+            0.0159918423464351
+          ]
+        }
+      ]
+    }
+  }
+}

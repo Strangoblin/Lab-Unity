@@ -1,5 +1,7 @@
 # Neural Pipeline · P0 前向渲染之后，网络还应该做什么？
 
+**P1.0 艺术控制实验** · [交互调参和四种画法](Offline~/results/P10/compare.html) · [分层学习与仅成图监督对照](P10.md)
+
 [交互对比](Offline~/results/P0/compare.html) · [指标与输入摘要](Offline~/results/P0/report.json) · [复现实验](Offline~/p0.py) · [Neural Opaque](../Neural%20Opaque/README.md) · [Neural Transparent](../Neural%20Transparent/README.md)
 
 **先按像素归属决定谁能改画面，再按信号来源决定在哪一步改。** 对明确标记的风格化表面，可以覆盖指定着色分量。对已经有低成本估计的空间光照，优先重建稀疏的差值。解析式或缓存已经能解决的部分继续留在材质端。只有当管线方案确实省掉了上游工作，才有机会改善整帧性价比。

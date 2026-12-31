@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P1.0 · 可编辑的神经着色</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5f0;color:#242c2b;font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif;--accent:#006958;--rule:#dcded7}
+main{max-width:1440px;margin:auto;padding:18px 4vw 50px}
+header,.line,nav,.bar,label,figcaption{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+a,small,.num,b,output{color:var(--accent)}a{text-decoration:none}a:hover{text-decoration:underline}
+header{font:600 12px/2 monospace;letter-spacing:1px;border-bottom:1px solid var(--rule);padding-bottom:12px}
+h1{font-size:clamp(24px,2.3vw,34px);margin:18px 0 0;letter-spacing:-.5px}h2{font-size:19px;margin:0}
+p{color:#5b625f;margin:6px 0 13px}.line{margin:20px 0 12px}small,.num{font:600 13px monospace}small{letter-spacing:1px}
+button,select{font:inherit;color:inherit;cursor:pointer;border:1px solid #cfd2ca;border-radius:7px;background:#fff;padding:6px 11px;max-width:100%}
+button:hover,select:hover{border-color:var(--accent)}button.active{color:white;background:var(--accent);border-color:var(--accent)}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+nav button{display:flex;align-items:center;gap:12px;padding:4px 12px;font-weight:650;font-size:16px}
+nav canvas{width:80px;height:62px;object-fit:cover}
+.bar{justify-content:flex-start;gap:8px}
+.controls{background:#fff;padding:13px 18px;border:1px solid var(--rule);border-radius:10px;display:grid;grid-template-columns:repeat(3,1fr);gap:25px;margin-top:12px}
+label{font-weight:600}output{font-variant-numeric:tabular-nums}
+input{display:block;width:100%;accent-color:var(--accent);margin:6px 0 2px;cursor:pointer}
+.gallery{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:14px 0 8px}
+figure{margin:0;min-width:0}figcaption{font-weight:650;gap:3px;padding:5px 0}figcaption span{font-weight:400;color:#66746b;font-size:12px}
+figure canvas{display:block;width:100%;aspect-ratio:1;background:#fefdfa;border:1px solid var(--rule);border-radius:8px;cursor:zoom-in}
+.zoom{display:grid;grid-template-columns:1.12fr 1fr;gap:clamp(20px,3vw,55px);border-top:1px solid var(--rule);margin-top:20px;padding-top:6px}
+.triptych{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;white-space:nowrap}
+td,th{text-align:right;padding:8px;border-bottom:1px solid var(--rule)}
+th{color:#666d66;font-weight:500;font-size:13px}
+td:first-child,th:first-child{text-align:left;padding-left:0}
+td em{display:block;font-size:11px;color:#747b76;font-style:normal}
+td.best{font-weight:700;color:var(--accent);background:#e4eee5}
+tr.selected{background:#edede5}section{border-top:1px solid var(--rule);margin:16px 0 0;padding-top:2px}
+.scroll{overflow:auto}dialog{color:inherit;background:#f6f5f0;border:0;border-radius:12px;max-width:95vw;padding:18px}dialog::backdrop{background:#172520ab}
+dialog canvas{display:block;background:white;width:min(68vh,80vw);margin:10px auto}
+#status{font-size:12px;color:#697569}details{margin-top:18px}summary{cursor:pointer}
+@media(max-width:920px){nav{grid-template-columns:1fr 1fr}nav button{padding:3px 6px;font-size:14px;gap:6px}nav canvas{width:64px;height:50px}.zoom{grid-template-columns:1fr}.gallery{grid-template-columns:repeat(3,1fr)}.controls{gap:12px;padding:9px}}
+@media(max-width:560px){.gallery{grid-template-columns:1fr 1fr}.gallery figure:first-child{grid-column:1/-1;width:65%;margin:auto}.controls{font-size:13px}main{padding:10px 3vw 35px}td,th{padding:6px}figcaption{font-size:12px}.triptych{gap:5px}header{letter-spacing:0}}
+</style>
+<main>
+<header><span>UNITY LAB　 /　 NEURAL PIPELINE　 /　 P1.0</span><div class="bar"><a href="../../../P10.md">实验说明 ↗</a>　<a href="report.json">数据 ↗</a>　<a href="../P0/compare.html">P0 ↗</a></div></header>
+<h1>把明暗、笔触和留白分开学</h1>
+<p>在同一张前向底图上改变画法。拖动滑杆，观察四条路线能否跟随教师变化。A 固定在默认风格，C 和 D 可单独查看绘画层。</p>
+<nav id="styles" aria-label="绘画风格"></nav>
+<div class="line">
+<div class="bar">
+<select id="scene" aria-label="场景"></select><select id="seed" aria-label="初始化种子"></select><select id="preset" aria-label="控制组合"><option>默认参数</option><option>浓墨 · 大暗面</option><option>轻染 · 小暗面</option><option>小暗面 · 重笔</option><option>大暗面 · 淡笔</option><option disabled>手动</option></select>
+<select id="palette" aria-label="换色板"><option value="">原色板</option><option value="cel">杏黄</option><option value="cut">青蓝</option><option value="wash">烟紫</option><option value="hatch">褐墨</option></select>
+<button id="reset">复位</button>
+</div><div class="bar"><span id="status">准备中…</span><button id="error">绝对误差 × 3</button></div>
+</div>
+<div class="controls" id="controls"></div>
+<div class="gallery" id="gallery"></div>
+<p id="explain"></p><p id="warning" hidden>换色只作用于教师和 C、D 的合成器。A、B 未训练换色输入，保留原色。下方调参响应仍按原色板统计。</p>
+<div class="zoom">
+<div><div class="line"><h2>绘画层</h2><select id="layer" aria-label="绘画层来源"><option value="0">规则教师</option><option value="3">C　分层监督</option><option value="4" selected>D　仅成图监督</option></select></div>
+<div class="triptych" id="fields"></div><p>越白表示数值越高。三个滑杆只参与后续合成，层图保持不变。点击任意画面可放大。</p></div>
+<div><div class="line"><h2>调参响应</h2><select id="axis" aria-label="调参测试"><option>暗面范围</option><option>暗部浓度</option><option>笔触强度</option></select></div>
+<div class="scroll"><table><thead><tr><th>路线</th><th>变化误差 ↓</th><th>幅度比</th><th>方向命中 ↑</th><th>静区漂移 ↓</th></tr></thead><tbody id="controlsTable"></tbody></table></div>
+<p>留出球面上逐项扫描 9 档，另两项固定 50%。理想幅度比为 1。无静区时显示「—」。固定输出即使没有漂移，也无法跟随调节。</p></div>
+</div>
+<section>
+<div class="line"><h2>跨风格对照　<small>NRMSE ↓</small></h2><select id="group" aria-label="评估组">
+<option value="light_mix">留出光向 × 外推组合</option><option value="light_inside">留出光向 × 内插组合</option><option value="light_default">留出光向 × 默认参数</option>
+<option value="palette_swap">留出光向 × 更换另三套色板</option>
+<option value="seen_mix">训练光向 × 外推组合</option><option value="seen_default">训练光向 × 默认参数</option>
+<option value="shape_mix">茶壶场景 × 外推组合</option></select></div>
+<div class="scroll"><table><thead><tr><th>风格</th><th>A　固定 RGB</th><th>B　参数 RGB</th><th>C　分层监督</th><th>D　仅成图监督</th></tr></thead><tbody id="summary"></tbody></table></div>
+<p>上表为 3 个种子的中位数，下方小字为最小值至最大值。统计使用每帧固定的 8,192 个前景像素。上方图像旁显示当前种子、当前滑杆和全前景的实时误差。</p>
+<details><summary>如何理解四条路线和证据范围</summary><p>每种风格独立训练。A 直接学默认画面。B 把三个参数拼入网络。C 用教师给出的三个绘画层训练。D 只能看到不同控制下的成图，通过已知合成函数反向传播。C、D 使用同一色板和合成规则。四个目标均为程序规则，纸纹和线纹来自输入，未使用手绘数据。茶壶是 CPU 合成的几何压力测试。预览在浏览器用保存的权重运行，颜色用 sRGB 显示，统计在线性域完成。</p></details>
+</section>
+<dialog id="modal"><div class="line"><h2 id="caption"></h2><button id="close">关闭</button></div><canvas id="large" width="384" height="384"></canvas></dialog>
+</main>
+<script>
+const data=/*PAYLOAD*/null;
+const R=data.report, names=Object.keys(R.styles), $=s=>document.getElementById(s);
+const titles=["规则教师","A　固定 RGB","B　参数 RGB","C　分层监督","D　仅成图监督"];
+const keys=["fixed","conditioned","layers","rgb_layers"], side=384;
+let style="cel", cache={}, state, errors=false, updateId=0;
+const pct=x=>(x*100).toFixed(2)+"%", median=a=>a.slice().sort((x,y)=>x-y)[1], clip=x=>Math.max(0,Math.min(1,x));
+const curve=Float32Array.from({length:4096},(_,i)=>{const x=i/4095;return 255*(x<=.0031308?12.92*x:1.055*x**(1/2.4)-.055)});
+function setup(){
+ $("scene").innerHTML=R.frames.map(x=>"<option>"+x+"</option>").join("");$("scene").selectedIndex=4;
+ $("seed").innerHTML=R.seeds.map(x=>"<option>种子 "+x+"</option>").join("");
+ for(const s of names){
+  const b=document.createElement("button");b.id=s;b.innerHTML='<canvas width="384" height="384"></canvas>'+R.styles[s].name;
+  b.onclick=()=>{style=s;refresh()};$("styles").append(b);
+ }
+ $("controls").innerHTML=["暗面范围","暗部浓度","笔触强度"].map((name,i)=>'<div><label for="knob'+i+'">'+name+'<output id="out'+i+'"></output></label><input type="range" min="0" max="100" value="50" id="knob'+i+'"></div>').join("");
+ const add=(id,labels)=>{ $(id).innerHTML=labels.map(t=>'<figure><canvas width="384" height="384" tabindex="0" aria-label="放大'+t+'"></canvas><figcaption>'+t+'<span></span></figcaption></figure>').join("") };
+ add("gallery",titles);add("fields",["明暗分布","笔触覆盖","纸白保留"]);
+ for(const c of document.querySelectorAll("figure canvas")){
+  c.onclick=()=>{$("caption").textContent=c.nextSibling.textContent;$("large").getContext("2d").drawImage(c,0,0);$("modal").showModal()};
+  c.onkeydown=e=>{if(e.key==="Enter")c.click()};
+ }
+ $("close").onclick=()=>$("modal").close();
+ $("scene").onchange=$("seed").onchange=refresh;
+ $("axis").onchange=$("group").onchange=tables;
+ $("layer").onchange=layers;
+ $("preset").onchange=()=>{const a=[R.train_controls[0],...R.test_controls,...R.inside][$("preset").selectedIndex];a.forEach((v,i)=>$("knob"+i).value=Math.round(v*100));schedule()};
+ R.inside.forEach((k,i)=>$("preset").add(new Option("内插组合 "+(i+1)),5+i));
+ $("palette").onchange=schedule;
+ $("reset").onclick=()=>{$("palette").value="";$("preset").selectedIndex=0;$("preset").onchange()};
+ $("error").onclick=()=>{errors=!errors;$("error").classList.toggle("active",errors);schedule()};
+ for(const e of document.querySelectorAll("input"))e.oninput=()=>{$("preset").selectedIndex=9;schedule()};
+}
+async function load(i){
+ if(cache[i])return cache[i];
+ const packed=Uint8Array.from(atob(data.frames[i]),c=>c.charCodeAt(0));
+ const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream("deflate"));
+ const buffer=await new Response(stream).arrayBuffer();
+ const mask=new Uint8Array(buffer,0,side*side/8), n=R.foreground[i], index=new Int32Array(n);
+ for(let j=0,k=0;j<side*side;j++)if(mask[j>>3]&(1<<(j&7)))index[k++]=4*j;
+ const raw=new Uint16Array(buffer,mask.length), x=new Float32Array(n*9), h=names.map(()=>new Float32Array(n*3));
+ for(let k=0;k<21;k++){
+  const dst=k<9?x:h[Math.floor((k-9)/3)],step=k<9?9:3;
+  for(let j=0,sum=0;j<n;j++){sum=(sum+raw[k*n+j])&65535;dst[j*step+k%step]=sum/65535}
+ }
+ return cache[i]={n,index,x,h};
+}
+function show(canvas,frame,values,ref=null,channel=-1){
+ const ctx=canvas.getContext("2d"), img=ctx.createImageData(side,side), pixels=img.data;
+ let err=0,total=0;
+ for(let j=0;j<frame.n;j++){
+  const pos=frame.index[j];pixels[pos+3]=255;
+  for(let c=0;c<3;c++){
+   const q=3*j+c;let v=values[channel<0?q:3*j+channel];
+   if(ref){const d=v-ref[q];err+=d*d;total+=ref[q]*ref[q];if(errors)v=3*Math.abs(d)}
+   pixels[pos+c]=curve[Math.round(4095*clip(v))];
+  }
+ }
+ ctx.putImageData(img,0,0);return Math.sqrt(err/(total||1));
+}
+function paint(s,h,knobs,colors=s){
+ const {width}=R.styles[s], [lit,dark,ink,white]=R.styles[colors].palette, out=new Float32Array(h.length);
+ for(let i=0;i<h.length;i+=3){
+  const t=clip(.5+(h[i]-.5+.4*(knobs[0]-.5))/(2*width));
+  const a=(.38+.62*knobs[1])*t*t*(3-2*t), b=h[i+1]*knobs[2],r=h[i+2];
+  for(let k=0;k<3;k++){
+   const base=lit[k]+a*(dark[k]-lit[k]),color=base+b*(ink[k]-base);
+   out[i+k]=color+r*(white[k]-color);
+  }
+ }
+ return out;
+}
+function prepare(model){
+ return model.map(v=>Float32Array.from(v.flat()));
+}
+function predict(frame,params,knobs,offset=0){
+ const [w,b,v,c,u,d]=params, n=frame.n, x=frame.x, out=new Float32Array(n*3);
+ const size=b.length, first=new Float32Array(size), second=new Float32Array(size), bias=b.slice();
+ if(knobs)for(let k=0;k<3;k++)for(let j=0;j<size;j++)bias[j]+=w[(9+k)*size+j]*knobs[k];
+ for(let i=0;i<n;i++){
+  first.set(bias);second.set(c);
+  for(let k=0;k<9;k++){const a=x[9*i+k];for(let j=0;j<size;j++)first[j]+=w[k*size+j]*a}
+  for(let k=0;k<size;k++)if(first[k]>0){const a=first[k];for(let j=0;j<size;j++)second[j]+=v[k*size+j]*a}
+  for(let j=0;j<3;j++){
+   let a=d[j]+offset;
+   for(let k=0;k<size;k++)a+=u[k*3+j]*Math.max(0,second[k]);
+   out[3*i+j]=clip(a)
+  }
+ }
+ return out;
+}
+function tables(){
+ const group=$("group").value,axis=$("axis").selectedIndex;
+ $("summary").innerHTML=names.map(s=>{
+  const vals=keys.map(k=>R.results[s][k].map(r=>r[group])), best=Math.min(...vals.map(median));
+  return '<tr class="'+(s===style?'selected':'')+'"><td>'+R.styles[s].name+'</td>'+vals.map(v=>'<td class="'+(median(v)===best?'best':'')+'">'+pct(median(v))+'<em>'+pct(Math.min(...v))+' – '+pct(Math.max(...v))+'</em></td>').join('')+'</tr>';
+ }).join("");
+ $("controlsTable").innerHTML=keys.map((k,i)=>{
+  const a=R.results[style][k].map(r=>r.control[axis]);
+  const mid=key=>median(a.map(c=>c[key]));
+  return '<tr><td>'+titles[i+1].slice(0,1)+'</td><td>'+pct(mid("change_error"))+'</td><td>'+mid("gain").toFixed(2)+'</td><td>'+pct(mid("direction"))+'</td><td>'+(a[0].quiet_rmse===null?'—':mid("quiet_rmse").toFixed(5))+'</td></tr>';
+ }).join("");
+}
+function layers(){
+ if(!state)return;
+ const src=Number($("layer").value);
+ document.querySelectorAll("#fields canvas").forEach((canvas,j)=>show(canvas,state.frame,state.raw[src],null,j));
+}
+let pending=0;
+function schedule(){
+ for(let i=0;i<3;i++)$("out"+i).textContent=$("knob"+i).value+'%';
+ cancelAnimationFrame(pending);pending=requestAnimationFrame(render);
+}
+function render(){
+ if(!state)return;
+ const {frame,raw,params,s}=state, knobs=[0,1,2].map(i=>Number($("knob"+i).value)/100);
+ const palette=$("palette").value||s;
+ $("warning").hidden=palette===s;
+ const target=paint(s,raw[0],knobs,palette);
+ const result=[target,raw[1],predict(frame,params[1],knobs),paint(s,raw[3],knobs,palette),paint(s,raw[4],knobs,palette)];
+ document.querySelectorAll("#gallery canvas").forEach((canvas,j)=>{
+  let e=show(canvas,frame,result[j],j?target:null);
+  canvas.nextSibling.querySelector("span").textContent=j?pct(e):"参考";
+ });
+ $("status").textContent=errors?"显示误差":"线性 RGB → sRGB";
+}
+async function refresh(){
+ const id=++updateId, i=$("scene").selectedIndex,seed=$("seed").selectedIndex,s=style;
+ state=null;$("status").textContent="计算中…";
+ names.forEach(k=>$(k).classList.toggle("active",k===s));
+ tables();
+ const frame=await load(i);if(id!==updateId)return;
+ const params=data.models[s][seed].map(prepare);
+ const raw=[frame.h[names.indexOf(s)],predict(frame,params[0]),null,predict(frame,params[2],null,.5),predict(frame,params[3],null,.5)];
+ state={frame,raw,params,s};
+ $("explain").textContent=(i<2?"训练光向":i<4?"留出光向":"留出几何 · 离线程序场景")+"　/　"+R.styles[s].name+"　·　"+[
+ "明暗场决定分界，笔触强调外缘，留白保留高光。",
+ "明暗场分成多个色阶，硬切边缘放大小幅预测偏差。",
+ "低频铺色配合纸纹、颗粒与边界积色，未模拟流体。",
+ "两组方向线纹由明暗控制覆盖率，暗面形成交叉排线。"
+ ][names.indexOf(s)];
+ layers();schedule();
+}
+async function boot(){
+ setup();
+ const f=await load(4);
+ names.forEach((s,i)=>show($(s).querySelector("canvas"),f,paint(s,f.h[i],[.55,.86,.88])));
+ await refresh();
+}
+boot().catch(e=>{$("status").textContent="加载失败，请用新版 Edge 或 Chrome 打开";console.error(e)});
+</script>
+</html>

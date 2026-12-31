@@ -8,6 +8,7 @@
 
 ## 当前上下文
 
+- [Neural Pipeline P1.0](2027-01-01-neural-pipeline-p10.md) 对比四种绘画风格与四种训练方法，记录排线静区漂移和硬朗分面的种子差异。
 - [Neural Pipeline P0](2027-01-01-neural-pipeline-p0.md) 记录 ANR 7.5 视频、前向读回消融与透明排序，尚无运行时收益结论。
 - [Neural Opaque 目录与金属亮边](2027-01-01-neural-opaque.md) 记录不透明材质入口、迁移回归与 PBRToon 掠射差异。
 - [Neural Opaque L5 掠射角对照](2027-01-01-neural-material-l5-ggx.md) 已分离视向、解码与遮蔽误差。新模型只验证了直接光，未替换运行时材质。

@@ -61,26 +61,27 @@ def features(x, kind, guide):
     return np.concatenate(f, axis=-1)
 
 
-def fit(x, y, seed):
-    # Two 16-wide ReLU layers; identical minibatches for all ablations.
+def fit(x, y, seed, *, width=16, steps=1200, gradient=None):
+    """Two ReLU layers. A custom loss returns the gradient w.r.t. raw output."""
     rng = np.random.default_rng(seed)
     params = []
-    for a, b in ((x.shape[1], 16), (16, 16), (16, y.shape[1])):
+    for a, b in ((x.shape[1], width), (width, width), (width, y.shape[1])):
         params.extend([(rng.standard_normal((a, b)) * np.sqrt(1/a)).astype('f'),
                        np.zeros(b, 'f')])
     w, b, v, c, u, d = params
     m, s = [[np.zeros_like(p) for p in params] for _ in range(2)]
     indices = np.random.default_rng(seed)
-    for t in range(1, 1201):
+    for t in range(1, steps+1):
         idx = indices.integers(len(x), size=512)
         a = x[idx]
         h = np.maximum(a @ w + b, 0)
         k = np.maximum(h @ v + c, 0)
-        e = (k @ u + d - y[idx]) / len(a)
+        raw = k @ u + d
+        e = (raw-y[idx] if gradient is None else gradient(raw, y[idx], idx)) / len(a)
         dk = (e @ u.T) * (k > 0)
         dh = (dk @ v.T) * (h > 0)
         grads = (a.T @ dh, dh.sum(0), h.T @ dk, dk.sum(0), k.T @ e, e.sum(0))
-        lr = (.004 if t <= 900 else .001) * np.sqrt(1-.999**t) / (1-.9**t)
+        lr = (.004 if t <= steps*3//4 else .001) * np.sqrt(1-.999**t) / (1-.9**t)
         for i, (p, g) in enumerate(zip(params, grads)):
             m[i] = .9*m[i] + .1*g
             s[i] = .999*s[i] + .001*g*g
