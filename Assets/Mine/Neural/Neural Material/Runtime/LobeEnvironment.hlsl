@@ -1,0 +1,153 @@
+#ifndef NEURAL_LOBE_ENVIRONMENT_INCLUDED
+#define NEURAL_LOBE_ENVIRONMENT_INCLUDED
+#include "L45Weights.hlsl"
+
+static const float3 kWindow = float3(.5, 0, -.8660254);
+
+// ════════════════════════════════════════════════════════════
+//  BodyEnergy — integral of K/pi in one hemisphere. Azimuth cancels pi.
+// ════════════════════════════════════════════════════════════
+float BodyEnergy(float3 coeff, float nv, float sharpness)
+{
+    float4 u = float4(.06943184, .33000948, .66999052, .93056816);
+    float k = 1-clamp(sharpness, 0, .98);
+    float4 a = u*rsqrt(u*u+k*k*(1-u*u));
+    float4 t = sqrt(a);
+    float4 f = coeff.x*(1-t)*(1-t)+2*coeff.y*t*(1-t)+coeff.z*t*t;
+    return dot(float4(.34785485, .65214515, .65214515, .34785485), f*f*a/(max(.06,a)+nv));
+}
+
+// ════════════════════════════════════════════════════════════
+//  DiffuseSky — SH is already cosine filtered. The synthetic window
+//  uses its solid angle times the cosine at the window center.
+// ════════════════════════════════════════════════════════════
+float3 DiffuseSky(float3 n)
+{
+    if (_Sky < .5) return max(0, EvaluateAmbientProbe(n));
+    if (_Sky < 1.5) return 1;
+    if (_Sky < 2.5 || _Sky > 5.5)
+        return float3(.5,.55,.6)+float3(.4,.15,-.35)*(2.0/3.0)*dot(n,float3(0,.8,-.6));
+    return float3(12,7,3)*(2.0/75.0)*saturate(dot(n,kWindow));
+}
+
+// ════════════════════════════════════════════════════════════
+//  FilterSky — the mean vector encodes both direction and angular spread.
+//  For probes, approximate the GGX mip by its cosine-weighted mean.
+//  For a synthetic SG window, convolve two spherical Gaussians analytically.
+// ════════════════════════════════════════════════════════════
+float3 FilterSky(float3 mean, float3 pos, float2 uv)
+{
+    if (_Sky > .5 && _Sky < 1.5) return 1;
+    if ((_Sky > 1.5 && _Sky < 2.5) || _Sky > 5.5)
+        return float3(.5,.55,.6)+float3(.4,.15,-.35)*dot(mean,float3(0,.8,-.6));
+    float len = max(length(mean), 1e-5);
+    float3 axis = mean/len;
+    float r = clamp(len, .01, .995);
+    if (_Sky < .5)
+    {
+        float roughness = saturate(max(.5+2*(.8674-r), .8+4*(.7255-r)));
+        return GlossyEnvironmentReflection(axis,pos,roughness,1,uv,true);
+    }
+    float k = r*(3-r*r)/(1-r*r);
+    float h = max(length(k*axis+75*kWindow), 1e-4);
+    float integral = (k/h)*exp(min(0,h-k-75))*(1-exp(-2*h))/(1-exp(-2*k));
+    return float3(12,7,3)*integral;
+}
+
+// ════════════════════════════════════════════════════════════
+//  KnownWindow — isolated SG with concentration 75. Match its solid angle
+//  and mean cosine with a symmetric ring. No probe contains this source.
+// ════════════════════════════════════════════════════════════
+float3 KnownWindow(LobeParams p, float3x3 frame, float3 v)
+{
+    float3 parts = 0;
+    if (_Sky < 4.5)
+        parts = LobeResponse(p,mul(frame,kWindow),v);
+    else
+    {
+        const float z = 1-1.0/75;
+        float r = sqrt(1-z*z);
+        float3 center = z*mul(frame,kWindow);
+        float3 x = r*mul(frame,float3(.8660254,0,.5));
+        float3 y = r*mul(frame,float3(0,1,0));
+        parts = .25*(LobeResponse(p,center+x,v)+LobeResponse(p,center-x,v)
+                    +LobeResponse(p,center+y,v)+LobeResponse(p,center-y,v));
+    }
+    return float3(12,7,3)*(2.0/75.0)*(parts.x+parts.y+parts.z);
+}
+
+// ════════════════════════════════════════════════════════════
+//  FilteredEnvironment — model inputs depend on shape and view only.
+//  Directions are transformed back through the rotated material frame.
+// ════════════════════════════════════════════════════════════
+float3 FilteredEnvironment(LobeParams p, float3x3 frame, float3 v, float3 pos, float2 uv)
+{
+    float3 n = frame[2];
+    float3 body = BodyEnergy(p.front,v.z,_FrontSharpness)*DiffuseSky(n)
+                + BodyEnergy(p.back,v.z,_BackSharpness)*DiffuseSky(-n);
+    float s, c;
+    sincos(radians(_PeakRotation),s,c);
+    float3 t = c*frame[0]+s*frame[1];
+    float3 b = c*frame[1]-s*frame[0];
+    float2 xy = mul(float2x2(c,s,-s,c),v.xy);
+    float3x3 axes = float3x3(xy.x < 0 ? -t : t, xy.y < 0 ? -b : b, n);
+    float4 shape = log2(p.shape);
+    float4 a, d, e, h;
+    EnvPeak(float4((shape.xyz-float3(1,2,-1))*.5,2*abs(xy.x)-1),
+            2*float2(abs(xy.y),v.z)-1, a,d,e);
+    EnvSheen(float2(shape.w/3,2*v.z-1),h);
+    float3 w = exp2(clamp(float3(a.x,d.x,e.x),-24,8))*p.gain.x/(p.shape.x*p.shape.y);
+    // Enforce reflection symmetry at the axes to avoid seams from finite fitting error.
+    float2 blend = saturate(abs(xy)/.035);
+    float2 pair = lerp(w.xz, w.zx, .5*(1-blend.x));
+    w.xz = pair;
+    float3 middle = .5*(a.yzw+e.yzw*float3(-1,1,1));
+    a.yzw = lerp(middle,a.yzw,blend.x);
+    e.yzw = lerp(middle*float3(-1,1,1),e.yzw,blend.x);
+    d.y *= blend.x;
+    a.z *= blend.y;
+    d.z *= blend.y;
+    e.z *= blend.y;
+    float3 peak = 0;
+    // A fixed tangent split can create false anisotropy for near-circular peaks.
+    bool split = _PeakSamples > 2 || (_PeakSamples < .5 && p.shape.y > 1.5*p.shape.x);
+    UNITY_BRANCH if (!split)
+    {
+        float total = w.x+w.y+w.z;
+        float3 mu = (w.x*a.yzw+w.y*d.yzw+w.z*e.yzw)/max(total,1e-12);
+        peak = total*FilterSky(mul(mu,axes),pos,uv);
+    }
+    else
+    {
+        peak = w.x*FilterSky(mul(a.yzw,axes),pos,uv)
+             + w.y*FilterSky(mul(d.yzw,axes),pos,uv)
+             + w.z*FilterSky(mul(e.yzw,axes),pos,uv);
+    }
+    float3 along = (v.x*frame[0]+v.y*frame[1])/max(.035,length(v.xy));
+    float3 sheen = p.gain.y*exp2(clamp(h.x,-24,8))*FilterSky(h.y*along+h.w*n,pos,uv);
+    return body*max(0,_Gain.x)+peak*max(0,_Gain.y)+sheen*max(0,_Gain.z);
+}
+
+// ════════════════════════════════════════════════════════════
+//  LobeEnvironment — only combine disjoint light sources.
+// ════════════════════════════════════════════════════════════
+float3 LobeEnvironment(LobeParams p, float3x3 frame, float3 v, float3 pos, float2 uv)
+{
+    float3 result = 0;
+    UNITY_BRANCH if (_Sky > 3.5) result = KnownWindow(p,frame,v);
+    UNITY_BRANCH if (_Sky < 3.5 || _Sky > 5.5) result += FilteredEnvironment(p,frame,v,pos,uv);
+    return result;
+}
+
+// ════════════════════════════════════════════════════════════
+//  EnvironmentSweep — T=X, B=Y, N=-Z. Vary view azimuth and cosine.
+// ════════════════════════════════════════════════════════════
+float3 EnvironmentSweep(float2 uv)
+{
+    float nv = .06+.94*uv.y;
+    float s, c;
+    sincos(2*PI*uv.x,s,c);
+    float3 v = float3(float2(c,s)*sqrt(1-nv*nv),nv);
+    return LobeEnvironment(PrepareLobes(nv),float3x3(1,0,0, 0,1,0, 0,0,-1),v,0,uv);
+}
+#endif

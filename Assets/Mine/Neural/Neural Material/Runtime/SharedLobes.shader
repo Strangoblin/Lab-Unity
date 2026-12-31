@@ -16,12 +16,21 @@ Shader "Lab/Neural Material/Shared Lobes L4"
         _FrontSharpness ("Body Front Compression", Range(0,0.98)) = 0
         _BackSharpness ("Body Back Compression", Range(0,0.98)) = 0
         _Smoothness ("SSGI Smoothness", Range(0,1)) = 0
+        [Header(Environment L4_5)]
+        [Toggle(_LOBE_ENVIRONMENT)] _Environment ("Environment", Float) = 0
+        [Enum(URP,0,White,1,Gradient,2,Window,3,WindowCenter,4,WindowRing,5,Hybrid,6)] _Sky ("Source", Float) = 0
+        [Enum(Auto,0,One,1,Three,3)] _PeakSamples ("Peak Samples", Float) = 0
+        _DirectWeight ("Direct", Range(0,2)) = 1
+        _SkyWeight ("Environment Intensity", Range(0,2)) = 1
         [Header(Validation)]
         [ToggleUI] _Sweep ("UV Lobe Sweep", Float) = 0
     }
 
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+    #if defined(_LOBE_ENVIRONMENT)
+        #define _SCREENSPACEREFLECTIONS_OFF 1
+    #endif
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"
     #include "LobeTransport.hlsl"
@@ -31,6 +40,7 @@ Shader "Lab/Neural Material/Shared Lobes L4"
         float4 _Code, _Tint, _Gain;
         float _Preset, _BodyFraction, _PeakWidth, _PeakRotation;
         float _SheenPower, _FrontSharpness, _BackSharpness, _Smoothness, _Sweep;
+        float _Environment, _Sky, _PeakSamples, _DirectWeight, _SkyWeight;
     CBUFFER_END
 
     struct LobeAttributes
@@ -126,12 +136,19 @@ Shader "Lab/Neural Material/Shared Lobes L4"
         return LobeResponse(PrepareLobes(nv),l,v);
     }
 
+    #if defined(_LOBE_ENVIRONMENT)
+        #include "LobeEnvironment.hlsl"
+    #endif
+
     // ════════════════════════════════════════════════════════════
     //  Frag — one shared view-dependent parameter set for Forward and Forward+.
     // ════════════════════════════════════════════════════════════
     float4 Frag(LobeVaryings input) : SV_Target
     {
         UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+        #if defined(_LOBE_ENVIRONMENT)
+            if (_Sweep > 1.5) return float4(EnvironmentSweep(input.uv),1);
+        #endif
         if (_Sweep > .5) return float4(LobeSweep(input.uv),1);
         float3 view = GetWorldSpaceNormalizeViewDir(input.positionWS);
         float3 n = normalize(input.normalWS);
@@ -166,6 +183,10 @@ Shader "Lab/Neural Material/Shared Lobes L4"
                 Light lamp = GetAdditionalLight(lightIndex,input.positionWS,mask,true);
                 color += LobeLight(p,lamp,frame,v);
             LIGHT_LOOP_END
+        #endif
+        #if defined(_LOBE_ENVIRONMENT)
+            color = color*_DirectWeight + _SkyWeight*LobeEnvironment(p,frame,v,input.positionWS,
+                GetNormalizedScreenSpaceUV(input.positionCS));
         #endif
         return float4(MixFog(color*_Tint.rgb,input.fog),1);
     }
@@ -211,6 +232,10 @@ Shader "Lab/Neural Material/Shared Lobes L4"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
+            #pragma shader_feature_local_fragment _LOBE_ENVIRONMENT
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_ATLAS
             #pragma multi_compile_fog
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
