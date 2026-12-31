@@ -86,7 +86,26 @@ GGX 宽度 2.5 时，未补偿的 24 个方向能量均超过 1，最大为 2.78
 
 现有 [SharedLobes](Runtime/SharedLobes.shader) 已有 DecodeMaterial、PrepareLobes 和 LobeResponse 的边界。上表是后续设计建议。当前增益在分量求值时生效，最终 Tint 作用于合成结果。L4 的拟合目标包含经验近似，尚未证明互易性、能量守恒或任意编辑后的物理有效性。
 
-### 同场对照能说明什么
+### 彩色反射 · 同一着色模型下替换散射求值
+
+[对比页](Offline~/results/L48/compare.html) 默认复现 60° 白色主灯下的风格化反射。**两者在正常显示下接近一致。** 与同一扩散模型的高采样积分比较，专用 RGB 网络在本次四个角度、两种风格下都比项目的 128² 半精度 LUT 误差小。这只能说明它更接近该积分，尚未证明审美或性能优势。
+
+[对照 Shader](Editor/AlignedScatter.shader) 固定白色非金属、粗糙度滑块 0.5（实际 0.55）、各向异性 0.8、散射距离 0.3 和权重 0.5。两边共用 PBRToon 法线采样、包裹漫反射、菲涅耳和 Spec_Unity 高光。同步提亮将正背压缩设为 0.8 和 0.35，只改变漫反射及散射的方向余弦，显示增益均为 1。关闭压缩仍保留包裹漫反射。无环境光、补光和透射项。默认保留沿表面扩散及包裹光形成的暗侧红褐色，严格截断选项对三份线性读回统一遮掉着色法线 N·L ≤ 0 的像素。带跨界散射的模型不能解释为严格局部的物理 BRDF。
+
+[训练脚本](Offline~/fit_scatter.py) 在有符号余弦和散射范围的 161 × 17 网格上计算 1024 点环形高斯积分，RGB 半径为 (1, 0.35, 0.2)。[专用网络](Runtime/ScatterRGB.hlsl) 用 32 个 tanh 单元、线性跳连和 RGB 输出拟合连续响应。网络不读 LUT、截图或灯光角度标签。训练范围为距离乘曲率 0.45 至 0.75，球体读回为 0.5844 至 0.6187。仅在对照 Shader 中接入，未改 L4 薄层解码或 L5 材质。换散射半径或超出训练范围时需要重新验证。
+
+| 同步提亮，保留跨界散射 | PBRToon 对积分 NRMSE | Neural 对积分 NRMSE | 两图 RGB 完全一致的球体像素 |
+|---|---:|---:|---:|
+| 15° | 0.01398% | 0.00090% | 98.44% |
+| 60° | 0.01541% | 0.00111% | 98.26% |
+| 110° | 0.01679% | 0.00211% | 98.03% |
+| 155° | 0.01460% | 0.00760% | 97.82% |
+
+Unity 额外读回 45 帧，包括原版 PBRToon、隔离主灯的 LUT 路径、网络、逐像素 1024 点积分和几何诊断。原版减去关灯帧后与隔离路径最大绝对差 1.67e−6。NRMSE 用线性 RGB 差值的 L2 范数除以积分结果的 L2 范数。60° 提亮组全帧平均 Y 分别为 0.43175 和 0.43180。共用显示曲线后，四个角度和两档压缩的 8 位图逐通道最大差为 1 个色阶。误差图将各自相对积分的线性绝对差放大 1000 倍。
+
+另在 5397 个错开训练网格的输入上单测散射分量。以 4096 点积分为准，网络 RMSE 为 1.89e−5，项目 LUT 双线性采样为 1.42e−4，2048 点与 4096 点积分间为 7.59e−8。复现时可直接使用已导出的权重。运行 `python -B Offline~/fit_scatter.py` 会重训并覆盖权重，带 `--check-lut` 则只重训复核，需已有本轮 Unity 导出的 LUT。
+
+### 正面散射 · 原 L4 薄层对照
 
 [采集代码](Editor/ForwardComparison.cs) 与 [散射对照 Shader](Editor/AlignedScatter.shader) 只比较正面散射。两边共用直径 1 的球、顶点处理、法线、透视相机和强度 1 的白色方向光。主灯俯仰 15°，水平角可选 15°、60°、110° 和 155°。默认无风格化，可同步打开正面压缩 0.8。压缩只改变散射求值的余弦。双方均关闭透射、高光、绒面、环境光、补光和提亮。
 
@@ -153,7 +172,7 @@ Unity 6000.7.1f1，RTX 5070，D3D12，PC_RPAsset 的 ToonOutlineDemoRenderer，�
 
 ### 复跑与回归
 
-只更新散射对照时，在已有同设备的有效静态、动态、参考缓存和计时存档下，执行 **Tools → Neural Material → Compare L4.8 aligned scatter**（`Lab.Neural.ForwardComparison.CaptureAligned`），再运行 `python -B Offline~/compare_l48.py --reuse-timing`。完整复跑按下列步骤进行。
+只更新彩色反射和正面散射对照时，在已有同设备的有效静态、动态、参考缓存和计时存档下，执行 **Tools → Neural Material → Compare L4.8 aligned scatter**（`Lab.Neural.ForwardComparison.CaptureAligned`），再运行 `python -B Offline~/compare_l48.py --reuse-timing`。完整复跑按下列步骤进行。
 
 1. 沿用 L4.6 的 Python 3.12、依赖及九张 HDR 原图。缺图时运行 `python -B Offline~/l46.py --fetch`。跨平台分簇时将方向点积保留 12 位小数再按种子顺序打破平局。九张表共 5,904 个值逐项复现，无需修改存档数据。
 2. 依次运行 **Tools → Neural Material → Check L4.8** 和 **Compare L4.8 Forward**。批处理入口为 `Lab.Neural.JointCheck.Run` 与 `Lab.Neural.ForwardComparison.Run`，需要图形设备。前者也可换成 `Lab.Neural.JointCheck.Regression` 连续读回 L4.8 至 L4。

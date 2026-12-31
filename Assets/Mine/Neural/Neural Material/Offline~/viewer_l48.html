@@ -21,8 +21,21 @@ svg{display:block;width:100%;margin:12px 0}#frame{width:100%}.bar{height:7px;bac
 <main>
 <header><b>NEURAL MATERIAL　/　L4.8</b><span id="device"></span></header>
 <h1>材质与光照对照</h1>
-<nav><button>同场画面</button><button>环境积分</button><button>动态选源</button><button>渲染耗时</button></nav>
+<nav><button>彩色反射</button><button>正面散射</button><button>环境积分</button><button>动态选源</button><button>渲染耗时</button></nav>
 <section>
+<div class="row"><div class="tools">
+<select id="yaw" aria-label="主灯方向"><option>15° · 正面</option><option selected>60° · 斜侧</option><option>110° · 侧逆</option><option>155° · 逆光</option></select>
+<select id="toon" aria-label="反射风格"><option>无压缩</option><option selected>同步提亮 · 0.8 / 0.35</option></select>
+<select id="gate" aria-label="表面散射范围"><option>保留跨界散射</option><option>严格截断背光</option></select>
+<label><input type="checkbox" id="residual"> 积分误差 ×1000</label></div>
+<button id="shuffle">随机隐藏名称</button></div>
+<p>白色主灯 ×1　·　彩色散射 50%　·　粗糙度 0.5　·　各向异性 0.8　·　无透射、环境光或补光</p>
+<div class="pair" id="rgb"></div>
+<div id="score" class="hint"></div>
+<p id="region"></p>
+<small id="method">PBRToon 查 128² 半精度表，Neural 用 32 个隐藏单元预测 RGB 散射。两边共用包裹漫反射、菲涅耳和高光。NRMSE 对照逐像素 1024 点积分，越低越接近该积分模型。均值 Y 包含黑底，显示共用 x / (1 + x) 与 sRGB 编码。</small>
+</section>
+<section hidden>
 <div class="row"><div class="tools">
 <select id="material" aria-label="材质反射率"><option>正入射反射率 · 统一为 0.25</option><option>原始响应 · 白色材质</option></select>
 <select id="light" aria-label="主灯方向"><option>15° · 正面</option><option selected>60° · 斜侧</option><option>110° · 侧逆</option><option>155° · 逆光</option></select>
@@ -70,6 +83,26 @@ function show(i){
 }
 tabs.forEach((b,i)=>b.onclick=()=>show(i))
 function figure(src,title,info=''){return '<figure><img alt="'+title+'" src="'+src+'"><figcaption>'+title+'<span>'+info+'</span></figcaption></figure>'}
+let masked=false, sides=[0,1]
+function reflection(){
+ const l=idx('yaw'),s=idx('toon'),g=idx('gate'),diff=$('residual').checked
+ const r=d.reflection.by_yaw_style_mask[l][s][g],images=d.reflection_shots[l][s][g][+diff]
+ const fine=x=>(100*x).toFixed(5)+'%'
+ $('rgb').innerHTML=sides.map((i,j)=>figure(images[i],masked?'AB'[j]:['PBRToon · SSS LUT','Neural · RGB 散射'][i],
+ masked?'':(diff?'绝对误差 ×1000':'Y '+r.mean_y[i].toFixed(5))+'　NRMSE '+fine(r.vs_integral[i]))).join('')
+ $('score').hidden=$('method').hidden=masked
+ $('score').textContent=diff?'两图分别减去同一份 1024 点积分，线性 RGB 逐通道取绝对值，再统一放大 1000 倍。越暗越接近积分。':
+ '两幅原图在'+(g?'受光面':'球体内')+'有 '+pct(r.identical_pixels)+' 的像素完全相同，每通道最多相差 '+r.max_code+' 个 8 位色阶。两者线性 RGB 相对误差 '+fine(r.vs_pbr)+'。'
+ $('region').textContent=(g?'按着色法线将 N·L ≤ 0 的区域清零，同时截断跨界扩散和包裹光。':'保留表面扩散和包裹光在明暗交界外形成的红褐色过渡。两边都没有透射项。')+
+ (s?' 正背压缩只作用于漫反射及其散射，高光使用真实光向。':' 关闭方向压缩，仍保留双方共同的包裹漫反射。')
+}
+$('shuffle').onclick=()=>{
+ masked=!masked
+ if(masked)sides=Math.random()<.5?[1,0]:[0,1]
+ $('shuffle').textContent=masked?'揭晓名称':'随机隐藏名称'
+ reflection()
+}
+for(const id of ['yaw','toon','gate','residual'])$(id).onchange=reflection
 let hidden=false,order=[0,1]
 function paired(){
  const e=idx('material'),s=idx('style'),l=idx('light'),f=d.forward
@@ -123,6 +156,6 @@ for(const i of ['material','light','style'])$(i).onchange=paired
 for(const i of ['sky','preset','diff'])$(i).onchange=sky
 $('track').onchange=()=>trace(true)
 $('frame').oninput=()=>trace(false)
-show(0);paired();sky();trace(true);timing()
+show(0);reflection();paired();sky();trace(true);timing()
 </script>
 </html>

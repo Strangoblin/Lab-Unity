@@ -1,10 +1,13 @@
 """Validate JointCheck, ForwardComparison and l48.py. Keep the original Metal checkpoint."""
 import argparse
+import base64
+import io
 import json
 from pathlib import Path
 
 import numpy as np
 import torch
+from PIL import Image
 
 from compare import png
 from compare_l4 import load, params
@@ -29,8 +32,9 @@ def fresh(reuse_timing):
     captures = [
         (["device.txt", "motion.bin", "scans.bin", "views.bin", "choices.bin", "low.bin", "isolation.bin"],
          common + [ROOT/"Editor/StyleCheck.cs", ROOT/"Editor/LightRoutingImporter.cs"]),
-        (["aligned.txt", "aligned.bin", "aligned-lut.bin"], common + [ROOT/"Editor/ForwardComparison.cs",
-         ROOT/"Editor/AlignedScatter.shader", *toon.glob("PBRToon*.hlsl"),
+        (["aligned.txt", "aligned.bin", "aligned-lut.bin", "reflection.bin"], common + [ROOT/"Editor/ForwardComparison.cs",
+         ROOT/"Editor/AlignedScatter.shader", ROOT/"Runtime/ScatterRGB.hlsl", *toon.glob("PBRToon*.hlsl"),
+         toon/"PBRToon.shader", ROOT.parents[1]/"Special/HLSL/RenderProcessor/PBRFunction.hlsl",
          ROOT.parents[1]/"Special/HLSL/RenderProcessor/SSSFunction.hlsl", ROOT.parents[2]/"Textures/SSS_LUT.asset"]),
         (["reference.npy"], [ATLAS, ROOT/"Runtime/L4Weights.hlsl", ROOT/"Offline~/results/L4/fit.json",
          *(ROOT/"Offline~"/s for s in ("l48.py", "l46.py", "compare_l46.py", "compare_l47.py"))])]
@@ -243,6 +247,66 @@ def forward():
     return metrics, shots
 
 
+def reflection():
+    frames = read("reflection", 5, 9, 384, 384)
+    spread, mu, back = np.moveaxis(frames[1:, 0], -1, 0)
+    mask = spread[0] > 0
+    assert (spread == spread[0]).all() and not (mu*back).any()
+    bounds = [float(spread[0][mask].min()), float(spread.max())]
+    assert .45 <= bounds[0] <= bounds[1] <= .75, "Outside the RGB network's training domain"
+    # The fourth material is the actual PBRToon shader with its probe. Check
+    # its light-on minus light-off against the isolated direct light path.
+    renders = frames[:, 1:].reshape(5, 2, 4, 384, 384, 3)
+    assert not renders[0, :, :3].any()
+    direct = renders[1:]-renders[0]
+    drift = float(np.abs(direct[:, :, 0]-direct[:, :, 3]).max())
+    assert drift < 1e-5 and direct.min() >= -1e-6
+    assert (np.abs(direct[:, 0]-direct[:, 1]).max((2, 3, 4)) > .01).all()
+
+    def encoded(source):
+        with Image.open(io.BytesIO(base64.b64decode(source.split(",")[1]))) as im:
+            return np.asarray(im, dtype=np.int16)[::-1]
+
+    def assess(trio, active):
+        # Compare to the same 1024-sample integral, in linear space before display.
+        pbr, neural, ref = trio
+        delta = np.abs(trio[:2]-ref)
+        def relative(d, baseline):
+            return float(np.linalg.norm(d[active])/np.linalg.norm(baseline[active]))
+        pictures = [picture(x) for x in (pbr, neural)]
+        codes = np.abs(encoded(pictures[0])-encoded(pictures[1]))[active]
+        row = dict(mean_y=(trio @ LUMA).mean((1, 2)).tolist(),
+                   vs_integral=[relative(d, ref) for d in delta],
+                   vs_pbr=relative(neural-pbr, pbr), max_rgb=float(np.abs(pbr-neural).max()),
+                   max_code=int(codes.max()), identical_pixels=float((codes == 0).all(1).mean()))
+        # Keep both error panels on one scale. No gain on the original pair.
+        errors = [picture(d*1000) for d in delta]
+        return row, [pictures, errors]
+
+    samples, shots = [], []
+    for light, poses in enumerate(direct):
+        rows, images = [], []
+        for pose in poses:
+            trio = pose[:3]
+            front = mu[light] > 0
+            assert (front & mask).any() and (back[light] > 0).any()
+            assert not trio[:, ~mask].any()
+            clipped = trio*front[..., None]
+            assert not clipped[:, ~front].any()
+            full, full_images = assess(trio, mask)
+            strict, strict_images = assess(clipped, front)
+            rows.append([full, strict])
+            images.append([full_images, strict_images])
+        samples.append(rows)
+        shots.append(images)
+    assert max(case[0]["vs_pbr"] for light in samples for case in light) < .001
+    return dict(variants=["PBRToon LUT", "Neural RGB", "SSS_Integrate"], samples=1024,
+                yaw=[15, 60, 110, 155], pitch=15, compression=[[0, 0], [.8, .35]],
+                masks=["surface", "front_only"], sss_weight=.5, distance=.3, profile=[1, .35, .2],
+                roughness=.5, anisotropy=.8, metallic=0, transmission=False, gain=1,
+                spread=bounds, production_drift=drift, by_yaw_style_mask=samples), shots
+
+
 def publish(reuse_timing=False):
     fresh(reuse_timing)
     result, data = validate()
@@ -255,6 +319,7 @@ def publish(reuse_timing=False):
     else:
         result["timing"] = benchmark(result["device"])
     result["forward"], data["shots"] = forward()
+    result["reflection"], data["reflection_shots"] = reflection()
     assert result["forward"]["device"] == result["device"]
     views = read("views", 4, 11, 4, 128, 128)
     assert views.mean((3, 4, 5)).min() > .001

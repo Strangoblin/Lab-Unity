@@ -125,7 +125,7 @@ namespace Lab.Neural
             return request;
         }
 
-        // The scatter A/B uses neither the benchmark materials nor their ambient/specular terms.
+        // Keep the front-only ablation and the full direct reflection test on the same geometry.
         [MenuItem("Tools/Neural Material/Compare L4.8 aligned scatter")]
         public static void CaptureAligned()
         {
@@ -136,22 +136,33 @@ namespace Lab.Neural
                 throw new InvalidDataException("Invalid aligned scatter inputs");
             Directory.CreateDirectory(Folder);
             var previous = RenderTexture.active;
-            var materials = new Material[5];
+            var toon = Shader.Find("Render/PBRToon");
+            if (!toon) throw new InvalidOperationException("Missing PBRToon");
+            string[] variants = { "_RGB_LUT", "_RGB_NETWORK", "_RGB_INTEGRAL", "Production" };
+            var materials = new Material[6 + 2 * variants.Length];
             try
             {
                 for (int i = 0; i < materials.Length; ++i)
                 {
-                    var m = materials[i] = new Material(shader);
-                    m.SetTexture("_SSSLut", lut);
+                    bool rgb = i >= 6;
+                    bool styled = i == 3 || i == 4 || i >= 6 + variants.Length;
+                    string variant = rgb ? variants[(i - 6) % variants.Length] : null;
+                    bool production = variant == "Production";
+                    var m = materials[i] = new Material(production ? toon : shader);
+                    if (production) Configure(m, 10);
+                    if (i < 5 || variant == "_RGB_LUT") m.SetTexture("_SSSLut", lut);
                     m.SetTexture("_AOTex", Texture2D.whiteTexture);
                     m.SetFloat("_EnableSSS", 1);
-                    m.SetFloat("_SSSWeight", 1);
+                    m.SetFloat("_SSSWeight", rgb ? .5f : 1);
                     m.SetFloat("_SSSScatter", .3f);
-                    m.SetFloat("_ToonSharpnessFront", i >= 3 ? .8f : 0);
-                    m.SetFloat("_ToonSharpnessBack", 0);
+                    m.SetFloat("_ToonSharpnessFront", styled ? .8f : 0);
+                    m.SetFloat("_ToonSharpnessBack", rgb && styled ? .35f : 0);
                     if (i == 0) m.EnableKeyword("_SCATTER_FRAME");
                     if (i == 2 || i == 4) m.EnableKeyword("_SCATTER_NEURAL");
-                    if (i >= 3) m.EnableKeyword("ENABLE_CELTOON");
+                    if (i == 5) m.EnableKeyword("_RGB_SPREAD");
+                    if (rgb && !production) m.EnableKeyword(variant);
+                    if (styled) m.EnableKeyword("ENABLE_CELTOON");
+                    else m.DisableKeyword("ENABLE_CELTOON");
                     ShaderUtil.CompilePass(m, m.FindPass("Forward"), true);
                 }
                 NeuralMaterialCheck.CheckShader(shader);
@@ -167,23 +178,25 @@ namespace Lab.Neural
                     var request = Request(camera, target);
                     var mesh = sphere.GetComponent<Renderer>();
                     using var stream = File.Create(Folder + "aligned.bin");
+                    using var reflection = File.Create(Folder + "reflection.bin");
                     foreach (int yaw in new[] { -1, 15, 60, 110, 155 })
                     {
                         key.enabled = yaw >= 0;
                         key.intensity = 1;
                         key.transform.rotation = Quaternion.Euler(15, yaw, 0);
-                        foreach (var m in materials)
+                        for (int i = 0; i < materials.Length; ++i)
                         {
-                            mesh.sharedMaterial = m;
+                            mesh.sharedMaterial = materials[i];
                             RenderPipeline.SubmitRenderRequest(camera, request);
                             RenderTexture.active = target;
                             pixels.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0, false);
                             byte[] data = pixels.GetRawTextureData();
-                            stream.Write(data, 0, data.Length);
+                            (i < 5 ? stream : reflection).Write(data, 0, data.Length);
                         }
                     }
                 }, 384);
                 NeuralMaterialCheck.CheckShader(shader);
+                NeuralMaterialCheck.CheckShader(toon);
                 File.WriteAllBytes(Folder + "aligned-lut.bin", lut.GetRawTextureData());
             }
             finally
