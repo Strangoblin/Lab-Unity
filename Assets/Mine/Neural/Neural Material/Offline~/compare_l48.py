@@ -120,30 +120,36 @@ def motion(candidates):
     return result
 
 
-def benchmark(device):
-    hardware, pipeline = (GPU/"forward.txt").read_text().splitlines()
-    assert hardware == device
-    raw = np.genfromtxt(GPU/"timing.csv", delimiter=",", names=True, dtype=None, encoding="utf8")
-    assert len(raw) == 6*len(TIMED)*12 and set(raw["mode"]) == set(TIMED)
+def timing_blocks(path, labels, pairs):
+    raw = np.genfromtxt(path, delimiter=",", names=True, dtype=None, encoding="utf8")
+    assert len(raw) == 6*len(labels)*12 and set(raw["mode"]) == set(labels)
     assert all(np.isfinite(raw[k]).all() and raw[k].min() > 0 for k in ("submit_ms", "wall_ms", "center_green"))
     assert (raw["wall_ms"] >= raw["submit_ms"]).all()
-    blocks = raw.reshape(6, len(TIMED), 12)
+    blocks = raw.reshape(6, len(labels), 12)
     assert (blocks["round"] == np.arange(6)[:, None, None]).all()
-    assert (blocks["block"] == np.arange(len(TIMED))[None, :, None]).all()
+    assert (blocks["block"] == np.arange(len(labels))[None, :, None]).all()
     assert (blocks["index"] == np.arange(12)).all()
     assert (blocks["mode"] == blocks["mode"][:, :, :1]).all()
     assert (blocks["mode"][::2] == blocks["mode"][1::2, ::-1]).all()
-    assert (np.sort(blocks["mode"][:, :, 0], 1) == sorted(TIMED)).all()
+    assert (np.sort(blocks["mode"][:, :, 0], 1) == sorted(labels)).all()
     stats, changes = {}, {}
-    for mode in TIMED:
+    for mode in labels:
         rows = raw[raw["mode"] == mode]
         wall = rows["wall_ms"]
         stats[mode] = dict(median=float(np.median(wall)), p95=float(np.quantile(wall, .95)),
             blocks=np.median(wall.reshape(6, 12), 1).tolist(),
             center_range=[float(rows["center_green"].min()), float(rows["center_green"].max())])
-    for a, b in (("PBRToon","Probe"), ("PBRToonSSS","Probe"), ("Direct","Probe"), ("AdaptiveL2","AdaptiveL4"),
-                 ("JointL2","JointL4"), ("LightL4","JointL4"), ("AdaptiveL4","JointL4")):
+    for a, b in pairs:
         changes[b+" vs "+a] = (np.array(stats[b]["blocks"])/stats[a]["blocks"]-1).tolist()
+    return stats, changes
+
+
+def benchmark(device):
+    hardware, pipeline = (GPU/"forward.txt").read_text().splitlines()
+    assert hardware == device
+    pairs = (("PBRToon","Probe"), ("PBRToonSSS","Probe"), ("Direct","Probe"), ("AdaptiveL2","AdaptiveL4"),
+             ("JointL2","JointL4"), ("LightL4","JointL4"), ("AdaptiveL4","JointL4"))
+    stats, changes = timing_blocks(GPU/"timing.csv", TIMED, pairs)
     return dict(pipeline=pipeline, metric="SubmitRenderRequest through 1px ReadPixels, ms",
                 size=2048, prime=20, warmup=8, samples=12, rounds=6, state_restored=True,
                 camera=dict(position=[0, 0, -2], vertical_fov=32, aspect=1, far=5, post=False, msaa=False),

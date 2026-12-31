@@ -29,17 +29,19 @@ def reference(x):
     return d*f*u*.5/(u*g(v)+v*g(u))
 
 
-def response(model, report, preset, u, v, phi, psi, width=1.):
+def response(model, report, preset, u, v, phi, psi, width=1., normalize=False):
     # K includes the projected light cosine. Clamp the viewer as in Forward.
     view = v.clamp_min(.06) if preset >= 0 else v
     front = angles(u, view, phi, psi)
     if preset < 0:
         return torch.stack((reference(front), torch.zeros_like(u)))
     p = params(model, report, preset, view)
+    if normalize:
+        p[:, 6] /= width  # lobes() squares this raw coefficient
     return torch.stack([lobes(p, x, width) for x in (front, angles(-u, view, phi, psi))])
 
 
-def furnace(model, report, preset, n, width=1.):
+def furnace(model, report, preset, n, width=1., normalize=False):
     # Integrate dOmega/pi separately for the two sides of an aligned symmetric sheet.
     a, b = np.polynomial.legendre.leggauss(n)
     u = torch.tensor((a+1)/2, dtype=torch.float32).repeat_interleave(2*n)
@@ -51,8 +53,8 @@ def furnace(model, report, preset, n, width=1.):
     rows = []
     for v, phi in tests:
         x, y = v.expand_as(u), phi.expand_as(u)
-        fixed_view = response(model, report, preset, u, x, y, psi, width)
-        fixed_light = response(model, report, preset, x, u, y+psi, -psi, width)
+        fixed_view = response(model, report, preset, u, x, y, psi, width, normalize)
+        fixed_light = response(model, report, preset, x, u, y+psi, -psi, width, normalize)
         assert fixed_view.min() >= 0 and fixed_light.min() >= 0
         # With incident cosine v fixed, remove v from K and project the outgoing u.
         rows.append(torch.stack((fixed_view @ w, fixed_light @ (w*u/x))))
@@ -71,13 +73,16 @@ def reciprocity(model, report, preset):
 
 def physical(model, report):
     output = {}
-    tests = [(name, i, 1.) for i, name in enumerate(("smith_ggx", *PRESETS), -1)]
-    for name, preset, width in tests+[("ggx_width_1.6", 1, 1.6), ("ggx_width_2.5", 1, 2.5)]:
-        coarse, fine = [furnace(model, report, preset, n, width) for n in (96, 192)]
+    tests = [(name, i, 1., False) for i, name in enumerate(("smith_ggx", *PRESETS), -1)]
+    tests += [(f"ggx_width_{w}"+("_normalized" if norm else ""), 1, w, norm)
+              for w in (.3, 1.6, 2.5) for norm in (False, True)]
+    for name, preset, width, norm in tests:
+        order = 384 if width < .5 else 192
+        coarse, fine = [furnace(model, report, preset, n, width, norm) for n in (order//2, order)]
         delta = float((fine-coarse).abs().max())
         assert delta < .001 and fine.isfinite().all(), (name, delta)
         sums = fine.sum(-1)
-        row = dict(max_white=float(sums[:, 0].max()), max_energy=float(sums[:, 1].max()),
+        row = dict(order=order, max_white=float(sums[:, 0].max()), max_energy=float(sums[:, 1].max()),
                    above_one=int((sums[:, 1] > 1).sum()), convergence=delta,
                    white_and_energy_front_back=fine.tolist())
         if width == 1:
@@ -87,6 +92,7 @@ def physical(model, report):
     assert output["smith_ggx"]["reciprocity"]["relative"] < 1e-5
     assert output["smith_ggx"]["max_energy"] < 1
     assert all(output[name]["above_one"] == 0 for name in PRESETS)
+    assert all(v["above_one"] == 0 for k, v in output.items() if k.endswith("_normalized"))
     return output
 
 

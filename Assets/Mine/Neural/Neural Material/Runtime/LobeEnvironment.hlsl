@@ -116,6 +116,46 @@ float3 KnownWindow(LobeParams p, float3x3 frame, float3 v)
     return float3(12,7,3)*(2.0/75.0)*(parts.x+parts.y+parts.z);
 }
 
+#if defined(_LOBE_MOMENTS)
+    TEXTURE2D(_MomentTable);
+    SAMPLER(sampler_MomentTable);
+#endif
+
+// ════════════════════════════════════════════════════════════
+//  EnvironmentMoments — cache only unedited preset shapes. Splicing
+//  changes the body and gains, retaining the brushed peak and sheen.
+// ════════════════════════════════════════════════════════════
+void EnvironmentMoments(float4 shape, float2 xy, float nv,
+                        out float4 a, out float4 d, out float4 e, out float4 h)
+{
+    a = d = e = h = 0;
+    #if defined(_LOBE_MOMENTS)
+        int preset = (int)_Preset;
+        UNITY_BRANCH if (preset >= 0 && preset <= 5 && _PeakWidth == 1 && _SheenPower == 1
+                         && all(_MomentTable_TexelSize.zw == float2(64,640)))
+        {
+            float theta = acos(saturate(nv))/acos(.06);
+            float phi = atan2(abs(xy.y),max(abs(xy.x),1e-7))*(2/PI);
+            float tile = preset == 5 ? 2 : preset;
+            float2 pixel = .5 + saturate(float2(theta,phi))*float2(63,31);
+            pixel.y += tile*128;
+            float2 uv = pixel*_MomentTable_TexelSize.xy;
+            const float2 stepUV = float2(0,32.0/640.0);
+            a = SAMPLE_TEXTURE2D_LOD(_MomentTable,sampler_MomentTable,uv,0);
+            d = SAMPLE_TEXTURE2D_LOD(_MomentTable,sampler_MomentTable,uv+stepUV,0);
+            e = SAMPLE_TEXTURE2D_LOD(_MomentTable,sampler_MomentTable,uv+2*stepUV,0);
+            h = SAMPLE_TEXTURE2D_LOD(_MomentTable,sampler_MomentTable,uv+3*stepUV,0);
+        }
+        else
+    #endif
+    {
+        float4 code = log2(shape);
+        EnvPeak(float4((code.xyz-float3(1,2,-1))*.5,2*abs(xy.x)-1),
+                2*float2(abs(xy.y),nv)-1,a,d,e);
+        EnvSheen(float2(code.w/3,2*nv-1),h);
+    }
+}
+
 // ════════════════════════════════════════════════════════════
 //  FilteredEnvironment — model inputs depend on shape and view only.
 //  Directions are transformed back through the rotated material frame.
@@ -132,11 +172,8 @@ float3 FilteredEnvironment(LobeParams p, float3x3 frame, float3 v, float3 pos, f
     float3 b = c*frame[1]-s*frame[0];
     float2 xy = mul(float2x2(c,s,-s,c),v.xy);
     float3x3 axes = float3x3(xy.x < 0 ? -t : t, xy.y < 0 ? -b : b, n);
-    float4 shape = log2(p.shape);
     float4 a, d, e, h;
-    EnvPeak(float4((shape.xyz-float3(1,2,-1))*.5,2*abs(xy.x)-1),
-            2*float2(abs(xy.y),v.z)-1, a,d,e);
-    EnvSheen(float2(shape.w/3,2*v.z-1),h);
+    EnvironmentMoments(p.shape,xy,v.z,a,d,e,h);
     float3 w = exp2(clamp(float3(a.x,d.x,e.x),-24,8))*p.gain.x/(p.shape.x*p.shape.y);
     // Enforce reflection symmetry at the axes to avoid seams from finite fitting error.
     float2 blend = saturate(abs(xy)/.035);

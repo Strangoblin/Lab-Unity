@@ -56,7 +56,7 @@ namespace Lab.Neural
                     var mesh = sphere.GetComponent<Renderer>();
                     Capture(camera, mesh, key, materials, target, pixels);
                     key.transform.rotation = Quaternion.Euler(15, 60, 0);
-                    Measure(camera, mesh, materials);
+                    Measure(camera, mesh, materials, Cases, Folder);
                 }, 384);
                 foreach (var m in materials) NeuralMaterialCheck.CheckShader(m.shader);
             }
@@ -144,7 +144,7 @@ namespace Lab.Neural
         }
 
         // L1 synchronization boundary. Rotate and reverse whole blocks in pairs.
-        static void Measure(Camera camera, Renderer mesh, Material[] materials)
+        internal static void Measure(Camera camera, Renderer mesh, Material[] materials, string[] labels, string folder)
         {
             const int size = 2048;
             var target = RenderTexture.GetTemporary(size, size, 24, RenderTextureFormat.ARGBHalf,
@@ -172,9 +172,9 @@ namespace Lab.Neural
                         clock.Stop();
                         double wall = clock.Elapsed.TotalMilliseconds;
                         float green = sample.GetPixel(0, 0).g;
-                        if (!(green > 0 && green < 65504)) throw new InvalidDataException(Cases[i]);
+                        if (!(green > 0 && green < 65504)) throw new InvalidDataException(labels[i]);
                         if (round >= 0 && j >= 0) rows.AppendLine(FormattableString.Invariant(
-                            $"{round},{block},{Cases[i]},{j},{submit:F6},{wall:F6},{green:F8}"));
+                            $"{round},{block},{labels[i]},{j},{submit:F6},{wall:F6},{green:F8}"));
                     }
                 }
             }
@@ -184,7 +184,7 @@ namespace Lab.Neural
                 RenderTexture.ReleaseTemporary(target);
                 Object.DestroyImmediate(sample);
             }
-            File.WriteAllText(Folder + "timing.csv", rows.ToString());
+            File.WriteAllText(folder + "timing.csv", rows.ToString());
         }
     }
 }

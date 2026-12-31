@@ -21,8 +21,22 @@ namespace Lab.Neural
         internal static void BakeTransport(string level, string name, string shaderName, string source,
             int width, int height, TextureFormat format)
         {
-            string path = Runtime + name + ".asset";
             var raw = File.ReadAllBytes($"{Root}/Offline~/results/{level}/{source}");
+            var atlas = BakeTexture(name, raw, width, height, format);
+            string materialPath = Runtime + "ThinLayer" + level + ".mat";
+            if (!AssetDatabase.LoadAssetAtPath<Material>(materialPath))
+            {
+                var shader = AssetDatabase.LoadAssetAtPath<Shader>(Runtime + shaderName + ".shader");
+                var sample = new Material(shader);
+                sample.SetTexture("_Transport", atlas);
+                NeuralMaterialCheck.SelectMode(sample, 1);
+                AssetDatabase.CreateAsset(sample, materialPath);
+            }
+        }
+
+        internal static Texture2D BakeTexture(string name, byte[] raw, int width, int height, TextureFormat format)
+        {
+            string path = Runtime + name + ".asset";
             int stride = format == TextureFormat.RGBAHalf ? 8 : 4;
             if (raw.Length != width * height * stride) throw new InvalidDataException("Unexpected LUT size");
             var atlas = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
@@ -39,15 +53,7 @@ namespace Lab.Neural
             EditorUtility.SetDirty(atlas);
             AssetDatabase.SaveAssetIfDirty(atlas);
 
-            string materialPath = Runtime + "ThinLayer" + level + ".mat";
-            if (!AssetDatabase.LoadAssetAtPath<Material>(materialPath))
-            {
-                var shader = AssetDatabase.LoadAssetAtPath<Shader>(Runtime + shaderName + ".shader");
-                var sample = new Material(shader);
-                sample.SetTexture("_Transport", atlas);
-                NeuralMaterialCheck.SelectMode(sample, 1);
-                AssetDatabase.CreateAsset(sample, materialPath);
-            }
+            return atlas;
         }
 
         public static void BakeAndCheck()

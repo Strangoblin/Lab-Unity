@@ -11,6 +11,7 @@ Shader "Lab/Neural Material/Shared Lobes L4"
         [Header(Independent Controls)]
         _Gain ("Body / Peak / Sheen", Vector) = (1,1,1,0)
         _PeakWidth ("Peak Width", Range(0.3,2.5)) = 1
+        [ToggleUI] _NormalizePeak ("Compensate Peak Width (L5)", Float) = 0
         _PeakRotation ("Tangent Rotation (degrees)", Range(-90,90)) = 0
         _SheenPower ("Sheen Exponent Scale", Range(0.2,3)) = 1
         _BodyTilt ("Body Normal Slope (T / B)", Vector) = (0,0,0,0)
@@ -29,6 +30,9 @@ Shader "Lab/Neural Material/Shared Lobes L4"
         [Enum(FullSH,0,Centers,1,Adaptive,2,Four,3,LightBudget,4,JointBudget,5)] _Integrator ("Integrator", Float) = 2
         [ToggleUI] _DetailSH ("Use Background SH 3-4", Float) = 0
         [ToggleUI] _BodySH ("Use Body Response for SH", Float) = 0
+        [Header(Preset Moments L5)]
+        [Toggle(_LOBE_MOMENTS)] _UseMoments ("Use Cached Preset Moments", Float) = 0
+        [NoScaleOffset] _MomentTable ("Preset Moment Table", 2D) = "black" {}
         [Header(Validation)]
         [ToggleUI] _Sweep ("UV Lobe Sweep", Float) = 0
     }
@@ -50,6 +54,8 @@ Shader "Lab/Neural Material/Shared Lobes L4"
         float _Environment, _Sky, _PeakSamples, _DirectWeight, _SkyWeight;
         float4 _LightTable_TexelSize;
         float _SkyIndex, _Integrator, _BodySH, _DetailSH;
+        float4 _MomentTable_TexelSize;
+        float _UseMoments, _NormalizePeak;
     CBUFFER_END
 
     struct LobeAttributes
@@ -114,7 +120,10 @@ Shader "Lab/Neural Material/Shared Lobes L4"
     LobeParams PrepareLobes(float nv)
     {
         LobeParams p = DecodeMaterial(nv);
-        p.shape.xy /= max(.3, _PeakWidth);
+        float width = max(.3, _PeakWidth);
+        p.shape.xy /= width;
+        // Preserve the GGX distribution prefactor for a two-axis slope dilation.
+        if (_NormalizePeak > .5) p.gain.x /= width*width;
         p.shape.w *= max(.2, _SheenPower);
         return p;
     }
@@ -259,6 +268,7 @@ Shader "Lab/Neural Material/Shared Lobes L4"
             #pragma fragment Frag
             #pragma multi_compile_instancing
             #pragma shader_feature_local_fragment _LOBE_ENVIRONMENT
+            #pragma shader_feature_local_fragment _LOBE_MOMENTS
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_ATLAS
