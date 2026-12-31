@@ -1,0 +1,264 @@
+Shader "Lab/Neural Material/Shared Lobes L4"
+{
+    Properties
+    {
+        [Header(Shared Decoder)]
+        [Enum(Slab,0,GGX,1,Brushed,2,Sheen,3,SingleCodeMix,4,Splice,5,Custom,6)]
+        _Preset ("Response", Float) = 5
+        _Code ("Custom Code", Vector) = (0.735157,-0.004662,0.284808,0.151101)
+        _BodyFraction ("Splice Body Fraction", Range(0,1)) = 0.55
+        _Tint ("Tint", Color) = (1,1,1,1)
+        [Header(Independent Controls)]
+        _Gain ("Body / Peak / Sheen", Vector) = (1,1,1,0)
+        _PeakWidth ("Peak Width", Range(0.3,2.5)) = 1
+        _PeakRotation ("Tangent Rotation (degrees)", Range(-90,90)) = 0
+        _SheenPower ("Sheen Exponent Scale", Range(0.2,3)) = 1
+        _FrontSharpness ("Body Front Compression", Range(0,0.98)) = 0
+        _BackSharpness ("Body Back Compression", Range(0,0.98)) = 0
+        _Smoothness ("SSGI Smoothness", Range(0,1)) = 0
+        [Header(Validation)]
+        [ToggleUI] _Sweep ("UV Lobe Sweep", Float) = 0
+    }
+
+    HLSLINCLUDE
+    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"
+    #include "LobeTransport.hlsl"
+    #include "L4Codes.hlsl"
+
+    CBUFFER_START(UnityPerMaterial)
+        float4 _Code, _Tint, _Gain;
+        float _Preset, _BodyFraction, _PeakWidth, _PeakRotation;
+        float _SheenPower, _FrontSharpness, _BackSharpness, _Smoothness, _Sweep;
+    CBUFFER_END
+
+    struct LobeAttributes
+    {
+        float4 positionOS : POSITION;
+        float3 normalOS : NORMAL;
+        float4 tangentOS : TANGENT;
+        float2 uv : TEXCOORD0;
+        UNITY_VERTEX_INPUT_INSTANCE_ID
+    };
+
+    struct LobeVaryings
+    {
+        float4 positionCS : SV_POSITION;
+        float3 positionWS : TEXCOORD0;
+        float3 normalWS : TEXCOORD1;
+        float4 tangentWS : TEXCOORD2;
+        float2 uv : TEXCOORD3;
+        float fog : TEXCOORD4;
+        UNITY_VERTEX_OUTPUT_STEREO
+    };
+
+    // ════════════════════════════════════════════════════════════
+    //  Vert — the brushed response follows the mesh tangent.
+    // ════════════════════════════════════════════════════════════
+    LobeVaryings Vert(LobeAttributes input)
+    {
+        LobeVaryings o = (LobeVaryings)0;
+        UNITY_SETUP_INSTANCE_ID(input);
+        UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+        o.positionWS = TransformObjectToWorld(input.positionOS.xyz);
+        o.positionCS = TransformWorldToHClip(o.positionWS);
+        o.normalWS = TransformObjectToWorldNormal(input.normalOS);
+        o.tangentWS = float4(TransformObjectToWorldDir(input.tangentOS.xyz, false),
+                             input.tangentOS.w * GetOddNegativeScale());
+        o.uv = input.uv;
+        o.fog = ComputeFogFactor(o.positionCS.z);
+        return o;
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  PrepareLobes — decode before the light loop. Splice uses two codes.
+    // ════════════════════════════════════════════════════════════
+    LobeParams PrepareLobes(float nv)
+    {
+        int choice = (int)_Preset;
+        float4 code = choice == 6 ? _Code : L4Preset(choice == 5 ? 2 : choice);
+        LobeParams p = DecodeLobes(code, nv);
+        UNITY_BRANCH if (choice == 5)
+        {
+            LobeParams body = DecodeLobes(L4Preset(0), nv);
+            p.front = body.front * sqrt(saturate(_BodyFraction));
+            p.back = body.back * sqrt(saturate(_BodyFraction));
+            p.gain *= 1.0-saturate(_BodyFraction);
+        }
+        p.shape.xy /= max(.3, _PeakWidth);
+        p.shape.w *= max(.2, _SheenPower);
+        return p;
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  LobeResponse — rotate the highlight in tangent space without changing N.
+    // ════════════════════════════════════════════════════════════
+    float3 LobeResponse(LobeParams p, float3 l, float3 v)
+    {
+        float s, c;
+        sincos(radians(_PeakRotation), s, c);
+        float2x2 rotation = float2x2(c,s,-s,c);
+        l.xy = mul(rotation, l.xy);
+        v.xy = mul(rotation, v.xy);
+        return max(0.0, _Gain.xyz)*EvaluateLobes(p,l,v,float2(_FrontSharpness,_BackSharpness));
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  LobeLight — one inexpensive directional evaluation per light.
+    // ════════════════════════════════════════════════════════════
+    float3 LobeLight(LobeParams p, Light lamp, float3x3 frame, float3 v)
+    {
+        float3 l = mul(frame, SafeNormalize((float3)lamp.direction));
+        float3 parts = LobeResponse(p,l,v);
+        return (parts.x+parts.y+parts.z)*lamp.color*lamp.distanceAttenuation*lamp.shadowAttenuation;
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  LobeSweep — return each lobe in a separate channel for verification.
+    // ════════════════════════════════════════════════════════════
+    float3 LobeSweep(float2 uv)
+    {
+        float u = 2*uv.x-1;
+        float nv = .06+.94*uv.y;
+        float3 v = float3(float2(cos(.35),sin(.35))*sqrt(saturate(1-nv*nv)),nv);
+        float3 l = float3(float2(-1,0)*sqrt(saturate(1-u*u)),u);
+        return LobeResponse(PrepareLobes(nv),l,v);
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  Frag — one shared view-dependent parameter set for Forward and Forward+.
+    // ════════════════════════════════════════════════════════════
+    float4 Frag(LobeVaryings input) : SV_Target
+    {
+        UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+        if (_Sweep > .5) return float4(LobeSweep(input.uv),1);
+        float3 view = GetWorldSpaceNormalizeViewDir(input.positionWS);
+        float3 n = normalize(input.normalWS);
+        n = dot(n,view) < 0 ? -n : n;
+        float3 t = input.tangentWS.xyz - n*dot(n,input.tangentWS.xyz);
+        if (dot(t,t) < 1e-8)
+            t = cross(abs(n.y) < .99 ? float3(0,1,0) : float3(1,0,0), n);
+        t = normalize(t);
+        float3 b = cross(n,t)*(input.tangentWS.w < 0 ? -1 : 1);
+        float3x3 frame = float3x3(t,b,n);
+        float3 v = mul(frame,view);
+        v.z = clamp(v.z,.06,1);
+        v.xy *= sqrt(saturate(1-v.z*v.z)/max(dot(v.xy,v.xy),1e-10));
+        LobeParams p = PrepareLobes(v.z);
+        Light key = GetMainLight(TransformWorldToShadowCoord(input.positionWS,false),true,false);
+        float3 color = LobeLight(p,key,frame,v);
+        #if defined(_ADDITIONAL_LIGHTS)
+            InputData inputData = (InputData)0;
+            inputData.positionWS = input.positionWS;
+            inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
+            half4 mask = half4(1,1,1,1);
+            #if USE_CLUSTER_LIGHT_LOOP
+                UNITY_LOOP for (uint lightIndex=0; lightIndex<min(URP_FP_DIRECTIONAL_LIGHTS_COUNT,MAX_VISIBLE_LIGHTS); ++lightIndex)
+                {
+                    CLUSTER_LIGHT_LOOP_SUBTRACTIVE_LIGHT_CHECK
+                    Light lamp = GetAdditionalLight(lightIndex,input.positionWS,mask,true);
+                    color += LobeLight(p,lamp,frame,v);
+                }
+            #endif
+            uint count = GetAdditionalLightsCount();
+            LIGHT_LOOP_BEGIN(count)
+                Light lamp = GetAdditionalLight(lightIndex,input.positionWS,mask,true);
+                color += LobeLight(p,lamp,frame,v);
+            LIGHT_LOOP_END
+        #endif
+        return float4(MixFog(color*_Tint.rgb,input.fog),1);
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  FragNormals — unstyled camera normals and optional SSGI smoothness.
+    // ════════════════════════════════════════════════════════════
+    half4 FragNormals(LobeVaryings input) : SV_Target
+    {
+        UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+        float3 v = GetWorldSpaceNormalizeViewDir(input.positionWS);
+        float3 n = normalize(input.normalWS);
+        half smoothness = 0;
+        #if defined(_WRITE_SMOOTHNESS)
+            smoothness = _Smoothness;
+        #endif
+        return half4(PackNormalWSToTexture(dot(n,v) < 0.0 ? -n : n), smoothness);
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  FragDepth — emit device depth.
+    // ════════════════════════════════════════════════════════════
+    float FragDepth(LobeVaryings input) : SV_Target
+    {
+        return input.positionCS.z;
+    }
+    #include "Packages/com.unity.render-pipelines.universal/Shaders/ShadowCasterPass.hlsl"
+    ENDHLSL
+
+    SubShader
+    {
+        Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Geometry" "RenderType"="Opaque" }
+        Cull Off
+        ZTest LEqual
+        ZWrite On
+
+        Pass
+        {
+            Name "Forward"
+            Tags { "LightMode"="UniversalForwardOnly" }
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma multi_compile_instancing
+            #pragma multi_compile_fog
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode"="DepthOnly" }
+            ColorMask R
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment FragDepth
+            #pragma multi_compile_instancing
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode"="DepthNormalsOnly" }
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment FragNormals
+            #pragma multi_compile_instancing
+            #pragma multi_compile _ _WRITE_SMOOTHNESS
+            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode"="ShadowCaster" }
+            ColorMask 0
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex ShadowPassVertex
+            #pragma fragment ShadowPassFragment
+            #pragma multi_compile_instancing
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            ENDHLSL
+        }
+    }
+}
