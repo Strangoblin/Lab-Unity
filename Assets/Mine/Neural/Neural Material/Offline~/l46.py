@@ -96,7 +96,9 @@ def split(d, flux):
         cost = weights*(1-(d @ np.array(centers).T).max(1))
         centers.append(d[cost.argmax()])
     for _ in range(10):
-        index = (d @ np.array(centers).T).argmax(1)
+        # Symmetric texels can be equidistant to within BLAS roundoff.
+        # Resolve numerical ties by seed order before updating cluster flux.
+        index = np.round(d @ np.array(centers).T, 12).argmax(1)
         samples = [representative(d[index == i], flux[index == i]) for i in np.unique(index)]
         centers = [s[0] for s in samples]
     return np.array(samples)
