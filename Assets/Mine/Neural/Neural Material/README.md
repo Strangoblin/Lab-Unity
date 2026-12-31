@@ -1,5 +1,46 @@
 # Neural Material · 薄层材质
 
+## L4.6 按光照分布选择积分方式
+
+[九张 HDR 环境对照](Offline~/results/L46/compare.html) · [定量报告](Offline~/results/L46/report.json) · [Unity 材质](Runtime/LightRoutingL46.mat) · [分类与烘焙](Offline~/l46.py) · [前向积分](Runtime/LightRouting.hlsl)
+
+给带切线的网格赋 LightRoutingL46。默认在小型摄影棚下只看拉丝的环境光。保持 Source 为 Classified，切换 Panorama Index 和 Integrator，再调整 Peak Rotation 或 Peak Width。选择 Spruit 日出可观察极窄光源，阴天图可检查没有独立亮源时的退化行为。Direct 默认 0，调高即可叠加场景灯，需避免灯光与已拍入全景的光源重复。
+
+| 索引 | 全景 | 自动方向数 | 整图 SH | 全部中心 | 自动分类 | 全部四点 |
+|---:|---|---:|---:|---:|---:|---:|
+| 0 | [小型摄影棚](https://polyhaven.com/a/studio_small_09) | 10 | 21.41% | 5.88% | 5.02% | 5.02% |
+| 1 | [草地日出](https://polyhaven.com/a/spruit_sunrise) | 1 | 37.48% | 2.68% | 2.68% | 2.68% |
+| 2 | [阴天](https://polyhaven.com/a/overcast_soil) | 0 | 5.90% | 5.90% | 5.90% | 5.90% |
+| 3 | [威尼斯日落](https://polyhaven.com/a/venice_sunset) | 4 | 11.91% | 8.43% | 8.06% | 8.06% |
+| 4 | [晴空与太阳](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | 1 | 31.01% | 2.07% | 2.07% | 2.08% |
+| 5 | [多灯摄影棚](https://polyhaven.com/a/poly_haven_studio) | 10 | 15.40% | 7.20% | 7.27% | 7.27% |
+| 6 | [棕色摄影棚](https://polyhaven.com/a/brown_photostudio_02) | 16 | 23.16% | 6.51% | 6.47% | 6.47% |
+| 7 | [工业区夕阳](https://polyhaven.com/a/industrial_sunset_02) | 4 | 14.46% | 10.20% | 9.34% | 9.34% |
+| 8 | [林间坡地](https://polyhaven.com/a/forest_slope) | 16 | 12.13% | 7.30% | 6.88% | 6.88% |
+
+### 光照数据与材质解码
+
+1. 离线按立体角加权，将线性全景归一到平均亮度 1，原始均值保存在表中。经度中心朝 −Z，向右转向 +X，顶部为 +Y。对超过均值 3 倍的像素按八邻域分组，经度接缝相连。仅提取超过阈值的部分，按原 RGB 比例从背景扣除。
+2. 按超额能量排序，保留占全景能量至少 1%、亮度加权均方根角宽不超过 18° 的前四个区域。其余留在背景中。角宽 ≤3° 时取加权中心，较宽的亮区用最多四个球面聚类方向，每个方向独立积分 RGB 通量。阈值与预算为首批六张图上的实验选择。
+3. 背景投影至实球谐 L0–L2，共九个 RGB 系数。FullSH 直接投影整张全景，Centers、Adaptive 和 Four 使用同一份扣除亮源的背景，只改变亮源方向数。纹理每行 41 个 RGBAFloat 元素，首个 alpha 记录方向数。九张图四种模式共 23,616 字节纹素数据。
+4. 前向 Pass 复用原 L4 材质解码，显式方向按 K 乘通量除以 π，K 已含投影。背景散射乘 Lambert 各阶卷积因子，高光和绒面沿用 L4.5 预测方向矩，按球面高斯近似二阶响应。未重训网络。Peak Samples 只影响背景高光分区。L4.6 使用静态烘焙表，未分类实时反射探针，未做局部遮挡或视差校正。
+
+### 验证与边界
+
+Unity 6000.7.1f1，Apple M2 Metal，180 组扫描与 180 帧正交相机。每个环境和材质组合取 256 组法线与视线，参考为原始 1024×512 图中所有像素中心逐个计算相同 L4 分布、按精确像素立体角加权。误差为合并线性 RGB 的 NRMSE，球体仅展示外观。表内每行合并薄层、GGX、拉丝、绒面与参数拼接。所有模式均使用同一背景求值实现，整图 SH 基线未涉及 URP 的原生探针预过滤。
+
+九张图合并的整图 SH、全部中心、自动分类、全部四点分别为 22.49%、6.57%、6.25%、6.26%，显式方向总数为 0、20、62、80。主要收益来自亮源分离。追加三张验证图未调整阈值，自动分类与全部四点均用 36 个方向，合并误差 7.66%。最差组合为工业区夕阳的拉丝，自动误差 17.44%。未实测 GPU 时间，方向数不包含背景采样、表读取与网络成本。
+
+扣除亮源后重新合计的 RGB 通量按 4π 归一，最大绝对差 1.20e−7 以内。SH 截断及负值钳制仍会改变最终响应。三种显式积分器的差分与 CPU 逐方向求值最大差 1.44e−6 以内。另测黑图、白图、经度接缝与四分之一圈旋转。连续执行旧版检查时先清除临时 RT 的颜色和深度，防止前一场景的深度影响后续扫描。
+
+### 使用自有环境与复跑
+
+在本目录使用 Python 3.12 和 `Offline~/requirements.txt`，额外安装 `opencv-python-headless==5.1.0.95`。运行时材质与离线对照页无需 Python 或网络。
+
+- 自有环境可用 `python -B Offline~/l46.py first.hdr second.hdr --output Runtime/MyLights.l46sky`。支持 1–9 张线性浮点 2:1 全景。Unity 自动导入为数据纹理，在材质副本的 Baked Light Table 中指定，索引按输入顺序排列。超过表长会钳制到末项。使用原始曝光时需考虑归一使用的 mean。
+- 示例来自 [Poly Haven 的 CC0 资源](https://polyhaven.com/license)。`python -B Offline~/l46.py --fetch` 下载缺少的原图并按报告校验摘要，重建示例表。原图和原始读回仅保存在忽略的 `Offline~/results/L46/gpu/` 中。
+- 执行 **Tools → Neural Material → Check L4.6** 或 `Lab.Neural.LightRoutingCheck.Run`，然后执行 `python -B Offline~/compare_l46.py`。批处理可用 `Lab.Neural.LightRoutingCheck.Regression` 连续读回 L4.6、L4.5、L4。验证脚本使用固定示例和预设顺序。
+
 ## L4.5 同一材质的直射光与环境光
 
 [环境光对照页](Offline~/results/L45/compare.html) · [逐项误差](Offline~/results/L45/report.json) · [Unity 材质](Runtime/EnvironmentL45.mat) · [积分实现](Runtime/LobeEnvironment.hlsl)

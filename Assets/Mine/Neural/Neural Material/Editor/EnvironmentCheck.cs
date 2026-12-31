@@ -46,7 +46,7 @@ namespace Lab.Neural
                             mat.SetFloat("_PeakWidth", test == 5 ? 1.6f : 1);
                             mat.SetFloat("_FrontSharpness", test == 5 ? .8f : 0);
                             mat.SetFloat("_SheenPower", test == 5 ? 2.5f : 1);
-                            Graphics.Blit(Texture2D.whiteTexture, target, mat, 0);
+                            NeuralMaterialCheck.BlitSweep(mat, target);
                             Read(target, pixels, scans);
                         }
                         mat.SetFloat("_Sweep", 0);

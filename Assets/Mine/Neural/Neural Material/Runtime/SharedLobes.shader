@@ -18,10 +18,14 @@ Shader "Lab/Neural Material/Shared Lobes L4"
         _Smoothness ("SSGI Smoothness", Range(0,1)) = 0
         [Header(Environment L4_5)]
         [Toggle(_LOBE_ENVIRONMENT)] _Environment ("Environment", Float) = 0
-        [Enum(URP,0,White,1,Gradient,2,Window,3,WindowCenter,4,WindowRing,5,Hybrid,6)] _Sky ("Source", Float) = 0
+        [Enum(Lab.Neural.NeuralSkySource)] _Sky ("Source", Float) = 0
         [Enum(Auto,0,One,1,Three,3)] _PeakSamples ("Peak Samples", Float) = 0
         _DirectWeight ("Direct", Range(0,2)) = 1
         _SkyWeight ("Environment Intensity", Range(0,2)) = 1
+        [Header(Classified HDR L4_6)]
+        [NoScaleOffset] _LightTable ("Baked Light Table", 2D) = "black" {}
+        [IntRange] _SkyIndex ("Panorama Index", Range(0,8)) = 0
+        [Enum(FullSH,0,Centers,1,Adaptive,2,Four,3)] _Integrator ("Integrator", Float) = 2
         [Header(Validation)]
         [ToggleUI] _Sweep ("UV Lobe Sweep", Float) = 0
     }
@@ -41,6 +45,8 @@ Shader "Lab/Neural Material/Shared Lobes L4"
         float _Preset, _BodyFraction, _PeakWidth, _PeakRotation;
         float _SheenPower, _FrontSharpness, _BackSharpness, _Smoothness, _Sweep;
         float _Environment, _Sky, _PeakSamples, _DirectWeight, _SkyWeight;
+        float4 _LightTable_TexelSize;
+        float _SkyIndex, _Integrator;
     CBUFFER_END
 
     struct LobeAttributes

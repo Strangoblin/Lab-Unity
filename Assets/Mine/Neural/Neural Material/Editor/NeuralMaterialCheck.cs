@@ -108,6 +108,15 @@ namespace Lab.Neural
             });
         }
 
+        // Forward sweeps use ZTest LEqual. A pooled camera target can retain depth
+        // from a previous preview when multiple checks run in one Editor process.
+        internal static void BlitSweep(Material material, RenderTexture target)
+        {
+            RenderTexture.active = target;
+            GL.Clear(true, true, Color.clear);
+            Graphics.Blit(Texture2D.whiteTexture, target, material, 0);
+        }
+
         internal static void WithSphere(Material material,
             Action<Camera, GameObject, Light, RenderTexture, Texture2D> capture, int size = Width)
         {
