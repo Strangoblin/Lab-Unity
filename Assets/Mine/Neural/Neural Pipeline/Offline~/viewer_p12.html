@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多材质光照增强 · P1.2</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1740px;padding:22px 3vw 35px;background:#f2f1eb;color:#1c3448;font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+header,.row,nav,footer,.cap{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+header,.cap,footer{justify-content:space-between}header{margin-bottom:18px}
+h1{font:600 30px/1.4 SimSun,serif;letter-spacing:.05em;margin:4px 0}
+small,.num{font:600 12px/1.6 Consolas,monospace;color:#56778a;letter-spacing:.1em}
+button,select{font:inherit;color:inherit;cursor:pointer;background:transparent;padding:6px 12px;border:1px solid #becbd2;border-radius:6px}
+button:hover,select:hover{background:#dae6e8}button[aria-pressed=true]{background:#203d53;border-color:#203d53;color:white}
+main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;margin:12px 0;background:#d7dedf;border:1px solid #d7dedf;border-radius:12px;overflow:hidden}
+section{background:white}canvas{width:100%;height:auto;display:block}
+.live{touch-action:none;cursor:grab}.live:active{cursor:grabbing}
+.cap{padding:10px 14px 0;min-height:48px;font-size:14px}
+.cap select,.cap button{font-size:13px;padding:4px 8px}
+#status{color:#a04d26;margin-right:auto;font-size:14px}
+#controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px 32px;margin:20px 0}
+label{font-size:14px}output{float:right;font:15px Consolas,monospace;color:#306785}
+input{display:block;width:100%;margin:8px 0;accent-color:#2b5c77;cursor:pointer}
+aside{font-size:14px;border-top:1px solid #cbd3d5;color:#4e6372;padding:12px 0}
+a{color:#1f5a77;text-underline-offset:4px}footer{font-size:13px}
+#poses{margin-right:auto}
+@media(max-width:990px){main{grid-template-columns:1fr 1fr}section:last-child{grid-column:1/-1}section:last-child canvas{max-width:470px;margin:auto}
+#controls{grid-template-columns:1fr 1fr}body{padding:12px}button,select{font-size:13px;padding:6px 9px}}
+@media(max-width:580px){main{grid-template-columns:minmax(0,1fr)}.cap{min-height:36px;padding:6px 10px}h1{font-size:23px}#controls{gap:8px 16px}}
+</style>
+<header><div><small>NEURAL PIPELINE　/　P1.2</small><h1>多材质光照增强</h1></div><nav id="scenes"></nav></header>
+<div class="row"><nav id="poses"></nav><select id="seed" aria-label="种子"></select>
+<button id="sun">切换光向</button><button id="reset">复位</button></div>
+<main>
+<section><div class="cap"><select id="compare" aria-label="对照内容">
+<option value="forward">原始前向</option><option value="base">BaseColor</option>
+<option value="shared">不输入材质类别</option><option value="screen">屏幕坐标笔触</option>
+<option value="plain">关闭笔触</option><option value="phase">局部笔触分布</option>
+</select><small>01　对照</small></div>
+<canvas class="live" id="left" width="512" height="512"></canvas></section>
+<section><div class="cap"><b>网络增强 · 保留底色</b><small>02　推理</small></div>
+<canvas class="live" id="middle" width="512" height="512"></canvas></section>
+<section><div class="cap"><b id="refLabel">生成参考</b><button id="align">对齐参考机位</button></div>
+<canvas id="reference" width="512" height="512"></canvas></section>
+</main>
+<div class="row"><span id="status" role="status"></span><button id="step">相机 +10°</button><button id="spin">物体 +10°</button>
+<button id="rotate" aria-pressed="false">轮换底色</button></div>
+<div id="controls"></div>
+<aside>拖动左图或中图同步观察。右图是固定机位的生成参考。调整冷暖到 0 可单看明暗，增强到 0 恢复原图。轮换底色只改变前向材质，网络输入不变。灯塔使用三张全景和两张近景训练，庭院与观星台均未参与训练。</aside>
+<footer><span>线性 RGB　·　14 → 24 → 24 → 4　·　离线光栅</span>
+<nav><a href="overview.jpg">总览</a><a href="teacher.png">灯塔图版</a><a href="transfer_teacher.png">迁移参考</a>
+<a href="report.json">逐项数据</a><a href="prompts.md">生图提示词</a></nav></footer>
+<script>
+"use strict";
+const data=/*DATA*/null, $=id=>document.getElementById(id),R=data.report;
+/*JS*/
+const nets=Object.fromEntries(Object.entries(data.models).map(([k,list])=>[k,list.map(prepare)]));
+const read=id=>+$(id).value;
+const sliders=[["yaw","相机方位",-180,180,"°"],["pitch","相机俯角",-20,80,"°"],["turn","物体转角",-180,180,"°"],
+ ["strength","增强强度",0,100,"%"],["tint","光照冷暖",0,100,"%"],["brush","笔触强度",0,150,"%"]];
+const wrap=a=>(a%360+540)%360-180;
+const lut=Uint8Array.from({length:8193},(_,i)=>{
+ const a=i/8192;return Math.round(255*(a<.0031308?a*12.92:1.055*a**(1/2.4)-.055))
+});
+let scene,id,pose,light=0,rotated=false,drag,queued,wait,cache;
+const refs=data.refs.map(src=>{const img=new Image();img.src="data:image/png;base64,"+src;return img});
+const sourceLights=lights.map(l=>l.slice());
+function draw(canvas,f,rgb){
+ const img=new ImageData(f.cam.w,f.cam.h),buf=img.data;buf.fill(255);
+ for(let i=0;i<f.n;i++){
+  const k=f.index[i]*4;
+  for(let j=0;j<3;j++)buf[k+j]=lut[Math.round(8192*(rgb?rgb[i*3+j]:Math.min(1,Math.max(0,.5+f.marks[i]*.23))))];
+ }
+ canvas.width=f.cam.w;canvas.height=f.cam.h;
+ canvas.getContext("2d").putImageData(img,0,0)
+}
+function render(preview){
+ const size=preview?288:512,turn=read("turn"),ref=R.poses[id][pose];
+ const aligned=read("yaw")===ref[0]&&read("pitch")===ref[1]&&!turn&&!light&&!rotated;
+ $("status").textContent=(aligned?"参考机位已对齐":"右图保留原机位与光照")+"　·　"+(light?"右后光":"左前光")+"　·　"+size+" px";
+ const key=[read("yaw"),read("pitch"),turn,light,rotated,size].join();
+ if(!cache||cache.key!==key){
+  if(scene.sunKey!==turn){scene.light=null;scene.sunKey=turn}
+  lights[light]=[sourceLights[light][0]-turn,sourceLights[light][1]];
+  scene.colors=rotated?scene.palette.map(([r,g,b])=>[g,b,r]):scene.palette;
+  cache={key,f:surface(scene,[read("yaw")-turn,read("pitch"),light,ref[3]],size,size),raw:{}}
+ }
+ const f=cache.f,mode=$("compare").value;
+ const [a,t,b]=sliders.slice(3).map(([k])=>read(k)/100);
+ function raw(name){
+  const seed=read("seed");
+  return cache.raw[name+seed]??=infer(f,nets[name][seed],name==="shared")
+ }
+ const full=raw("material");
+ let left=f.forward;
+ if(mode==="base")left=f.base;
+ if(mode==="shared")left=compose(f,raw("shared"),a,t,b);
+ if(mode==="screen")left=compose(f,full,a,t,b,true);
+ if(mode==="plain")left=compose(f,full,a,t,0);
+ if(mode==="phase")left=null;
+ draw($("left"),f,left);
+ draw($("middle"),f,compose(f,full,a,t,b))
+}
+function refresh(quick=false){
+ for(const [name,,,,suffix] of sliders)$(name+"Value").value=read(name)+suffix;
+ $("rotate").setAttribute("aria-pressed",rotated);
+ cancelAnimationFrame(queued);clearTimeout(wait);
+ queued=requestAnimationFrame(()=>render(quick));
+ if(quick)wait=setTimeout(()=>refresh(),170)
+}
+function active(node,n){[...node.children].forEach((b,i)=>b.setAttribute("aria-pressed",i===n))}
+function buttons(node,titles,run){
+ node.replaceChildren(...titles.map((title,i)=>{
+  const btn=document.createElement("button");btn.textContent=title;btn.onclick=()=>run(i);return btn
+ }))
+}
+function align(){
+ const [y,p]=R.poses[id][pose];
+ $("yaw").value=y;$("pitch").value=p;$("turn").value=0;light=0;rotated=false;cache=null;refresh()
+}
+function setPose(i){
+ pose=i;active($("poses"),i);
+ $("refLabel").textContent=id?"生成参考 · 迁移验证":pose===5?"生成参考 · 留出视角":"生成参考 · 训练视角";
+ const j=id===2?i+3:i;
+ $("reference").getContext("2d").drawImage(refs[id?1:0],j%3*512,Math.floor(j/3)*512,512,512,0,0,512,512);
+ align()
+}
+function selectScene(i){
+ id=i;scene=makeScene(i);scene.palette=scene.colors;
+ active($("scenes"),i);
+ buttons($("poses"),i?["正面","斜俯视","背面"]:["正面","右侧","背面","塔身近景","岸边近景","留出 50°"],setPose);
+ setPose(i?0:5)
+}
+function defaults(){
+ $("compare").value="forward";$("seed").value=0;
+ sliders.slice(3).forEach(([key],i)=>$(key).value=Math.round(100*R.controls[i]))
+}
+for(const [key,title,min,max] of sliders){
+ const label=document.createElement("label");
+ label.innerHTML=title+'<output id="'+key+'Value"></output><input id="'+key+'" type="range" aria-label="'+title+'" min="'+min+'" max="'+max+'">';
+ $("controls").append(label);
+ $(key).oninput=()=>refresh(["yaw","pitch","turn"].includes(key))
+}
+$("seed").innerHTML=R.seeds.map((s,i)=>'<option value="'+i+'">种子 '+s+'</option>').join("");
+$("compare").onchange=$("seed").onchange=()=>refresh();
+$("align").onclick=align;
+$("reset").onclick=()=>{defaults();align()};
+$("sun").onclick=()=>{light=1-light;refresh()};
+$("rotate").onclick=()=>{rotated=!rotated;refresh()};
+for(const [btn,key] of [["step","yaw"],["spin","turn"]])
+ $(btn).onclick=()=>{$(key).value=wrap(read(key)+10);refresh()};
+for(const c of document.querySelectorAll(".live")){
+ c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,read("yaw"),read("pitch")]};
+ c.onpointermove=e=>{
+  if(!drag)return;
+  $("yaw").value=wrap(Math.round(drag[2]+(drag[0]-e.clientX)*200/c.clientWidth));
+  $("pitch").value=Math.round(drag[3]+(e.clientY-drag[1])*110/c.clientWidth);
+  refresh(true)
+ };
+ c.onlostpointercapture=()=>{drag=null;refresh()}
+}
+Promise.all(refs.map(r=>r.decode())).then(()=>{
+ defaults();buttons($("scenes"),R.scenes,selectScene);selectScene(0)
+}).catch(e=>{$("status").textContent="参考图载入失败";console.error(e)})
+</script>
+</html>
