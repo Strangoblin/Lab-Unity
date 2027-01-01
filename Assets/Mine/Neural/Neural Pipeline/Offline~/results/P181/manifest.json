@@ -1,0 +1,388 @@
+{
+ "scenes": [
+  "岬角灯塔",
+  "溪桥庭院",
+  "观星台"
+ ],
+ "poses": [
+  {
+   "id": 0,
+   "group": "source",
+   "scene": 0,
+   "pose": [
+    0,
+    19,
+    0,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "version": "P1.8.1",
+   "sha256": "77300aff644be46af3138c8036dae46350b2f28a7289a15f869061c22b674eb6"
+  },
+  {
+   "id": 1,
+   "group": "source",
+   "scene": 0,
+   "pose": [
+    106,
+    27,
+    0,
+    [
+     0,
+     2.42,
+     0,
+     10.35
+    ]
+   ],
+   "version": "P1.8.1",
+   "sha256": "5b06e01f588f16342305f46cd211855c41ad689c8e753088bf1d24987932e537"
+  },
+  {
+   "id": 2,
+   "group": "source",
+   "scene": 0,
+   "pose": [
+    -123,
+    38,
+    0,
+    [
+     0,
+     2.05,
+     0,
+     11.35
+    ]
+   ],
+   "version": "P1.8.1",
+   "sha256": "d417a5f5a9a78b0fc944cd7f3370e34f95a4eb10bf544beba68cc3f9a1527938"
+  },
+  {
+   "id": 3,
+   "group": "source",
+   "scene": 0,
+   "pose": [
+    0,
+    19,
+    2,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "version": "P1.8.1",
+   "sha256": "77c913fdd80d31d5f72eff2763661099ae55fa8dc4f223e0ff5e9747349b9fa3"
+  },
+  {
+   "id": 4,
+   "group": "source",
+   "scene": 0,
+   "pose": [
+    106,
+    27,
+    2,
+    [
+     0,
+     2.42,
+     0,
+     10.35
+    ]
+   ],
+   "version": "P1.8.1",
+   "sha256": "39685d7ef16f0491ade9d372abc7ef79359488b3e5209e8799a614aed0a18e79"
+  },
+  {
+   "id": 5,
+   "group": "source",
+   "scene": 0,
+   "pose": [
+    -123,
+    38,
+    2,
+    [
+     0,
+     2.05,
+     0,
+     11.35
+    ]
+   ],
+   "version": "P1.8.1",
+   "sha256": "eea62ed48a271569eda2dcf539c0cc90a333af84946ca59a99919db24014fb6c"
+  },
+  {
+   "id": 6,
+   "group": "source",
+   "scene": 0,
+   "pose": [
+    0,
+    19,
+    1,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "version": "P1.8.1",
+   "sha256": "3d6ac823a183cbdd8da0a3994a4d906a26398ba4e93fa6eea52703fc2db999c7"
+  },
+  {
+   "id": 7,
+   "group": "source",
+   "scene": 0,
+   "pose": [
+    106,
+    27,
+    1,
+    [
+     0,
+     2.42,
+     0,
+     10.35
+    ]
+   ],
+   "version": "P1.8.1",
+   "sha256": "0546fbe369f4f4de3e9331137511b630cf5af1b0557ce08bf0bbed1a4f58ad32"
+  },
+  {
+   "id": 8,
+   "group": "source",
+   "scene": 0,
+   "pose": [
+    -123,
+    38,
+    1,
+    [
+     0,
+     2.05,
+     0,
+     11.35
+    ]
+   ],
+   "version": "P1.8.1",
+   "sha256": "43db38667dcdfe680e931668c436edf16959a3b634d9aa5ceadb52ce01813c54"
+  },
+  {
+   "id": 9,
+   "group": "light",
+   "scene": 1,
+   "pose": [
+    0,
+    22,
+    0,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "version": "P1.8.1",
+   "sha256": "16f7476381d5ecf0560aadd2c7ba8077c6226c105ab2be493da54e688dc7bf66"
+  },
+  {
+   "id": 10,
+   "group": "light",
+   "scene": 1,
+   "pose": [
+    0,
+    22,
+    2,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "version": "P1.8.1",
+   "sha256": "de9e9bd74609ee24d1d5ecce8ee31b48f66a5fbc0377449633fa541cd6ba8a20"
+  },
+  {
+   "id": 11,
+   "group": "light",
+   "scene": 1,
+   "pose": [
+    0,
+    22,
+    3,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "version": "P1.8.1",
+   "sha256": "61fec9940fb6994788403c0f90bec04ca49f07244e764174852c8d2892acec7a"
+  },
+  {
+   "id": 12,
+   "group": "light",
+   "scene": 2,
+   "pose": [
+    0,
+    22,
+    0,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "version": "P1.8.1",
+   "sha256": "3dec50209e121fe8123102f7427e228ce403b787a5e736a89e956a81da3a3dce"
+  },
+  {
+   "id": 13,
+   "group": "light",
+   "scene": 2,
+   "pose": [
+    0,
+    22,
+    2,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "version": "P1.8.1",
+   "sha256": "47facac30aec657303b9be8d230926396214b0233fdde90f9f1c47379f51204b"
+  },
+  {
+   "id": 14,
+   "group": "light",
+   "scene": 2,
+   "pose": [
+    0,
+    22,
+    3,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "version": "P1.8.1",
+   "sha256": "eca498b85dc18dbfd7479fe1b94562b3661292c8649cc9a30d0500261385bb84"
+  },
+  {
+   "id": 15,
+   "group": "angle",
+   "scene": 1,
+   "pose": [
+    58,
+    35,
+    0,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "version": "P1.8.1",
+   "sha256": "1d54b3a2d86d3b44eb94bc321abb5f56c9141e3403001faddffaa488099aa1b9"
+  },
+  {
+   "id": 16,
+   "group": "angle",
+   "scene": 1,
+   "pose": [
+    -114,
+    29,
+    0,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "version": "P1.8.1",
+   "sha256": "4992966aa9dfa4e10c7791d4cac2fc102a7deeb1de0e154b5fe4db056a15d081"
+  },
+  {
+   "id": 17,
+   "group": "angle",
+   "scene": 2,
+   "pose": [
+    58,
+    35,
+    0,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "version": "P1.8.1",
+   "sha256": "acf8864937bca05c5d99a4dd645ae7c66a4c82b0f8172c1c117759532d421ac6"
+  },
+  {
+   "id": 18,
+   "group": "angle",
+   "scene": 2,
+   "pose": [
+    -114,
+    29,
+    0,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "version": "P1.8.1",
+   "sha256": "b38b123d0811b7be62b133bbc9ca2802b0c57bebff5970a5154a1f8c1553595a"
+  },
+  {
+   "id": 19,
+   "group": "cape",
+   "scene": 0,
+   "pose": [
+    50,
+    24,
+    0,
+    [
+     0,
+     2.52,
+     0,
+     11.2
+    ]
+   ],
+   "version": "P1.8.1",
+   "sha256": "952f28b4f7b0bb048b1aec97ce78e59b3e3d804e3e7b7f485e5ac1db6af8a5d7"
+  }
+ ],
+ "lights": [
+  [
+   -46,
+   42
+  ],
+  [
+   138,
+   28
+  ],
+  [
+   64,
+   34
+  ],
+  [
+   -14,
+   76
+  ]
+ ],
+ "source": "1931e80f99034b3e3cb708781aadf15e55edb467f6aac012d8f4c1f5a5808cb9"
+}

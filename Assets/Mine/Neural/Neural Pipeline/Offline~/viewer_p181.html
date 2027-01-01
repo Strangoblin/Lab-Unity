@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P1.8.1　晴日水粉 · 视觉复核</title>
+<style>
+/*BASE_STYLE*/
+body{background:#f5f3ee}
+h1{font:600 25px/1.5 "Microsoft YaHei",sans-serif;margin:3px 0}
+#scenes,#focus{margin-right:auto}
+.cap{padding:8px 14px;min-height:42px}
+.crop{overflow:hidden;cursor:crosshair}
+.crop>*{width:100%;height:auto;display:block;transform-origin:0 0}
+.gray .crop{filter:grayscale(1)}
+#art{aspect-ratio:1}
+main{margin:13px auto;max-width:1542px}
+select{max-width:100%}
+#note{flex:1;min-width:180px;padding:9px 12px;border-radius:6px;border:1px solid #bdcacb;background:#fff;font:inherit}
+#status{margin:10px 0}
+#features{margin:12px 0;gap:6px}
+#features button{padding:4px 10px;font-size:14px}
+#features button[aria-pressed=false]{text-decoration:line-through}
+footer{margin-top:22px}
+#blind{color:white;background:#954625;border-color:#954625}
+[hidden]{display:none!important}
+@media(max-width:990px){.crop>*{margin:auto;max-width:100%!important}.cap{font-size:13px}}
+@media(max-width:580px){.row{gap:7px}h1{font-size:20px}}
+</style>
+<header><div><small>NEURAL PIPELINE　　 /　　 P1.8.1</small><h1>晴日水粉　·　视觉复核</h1></div>
+<nav><button id="gray" aria-pressed="false">灰度查看</button><button id="whole">全景</button><button id="reset">恢复默认</button></nav></header>
+<div class="row"><nav id="scenes"></nav><select id="pose" aria-label="机位和光向"></select>
+<select id="compare" aria-label="左图对照"></select><button id="blind">隐藏版本并打乱</button></div>
+<main id="gallery">
+<section><div class="cap"><b id="aTitle"></b><small>01</small></div><div class="crop"><canvas id="a" width="512" height="512"></canvas></div></section>
+<section><div class="cap"><b id="bTitle"></b><small>02</small></div><div class="crop"><canvas id="b" width="512" height="512"></canvas></div></section>
+<section><div class="cap"><b>二维艺术参考</b><small>03</small></div><div class="crop"><img id="art" width="512" height="512" alt="原画参考"></div></section>
+</main>
+<div class="row"><nav id="focus"></nav><span>点图同步放大 2.5 倍</span></div>
+<nav id="features" aria-label="新版分量开关"></nav>
+<div id="status" aria-live="polite"></div>
+<div class="row"><input type="text" id="note" placeholder="记录你看到的差异，例如岩壁的暗面是否连贯" aria-label="本次观察">
+<button id="write">记下观察</button><button id="download" disabled>导出记录</button></div>
+<aside>先看全幅的受光主次，再用灰度看体积，最后检查局部材质和笔触。参考图有手绘形变。切换机位或方案会恢复图序。隐藏版名只随机排列两幅候选图。记录保存在本页内存，导出 JSON 可留存当时的机位、画法、显示状态和图序。</aside>
+<footer><span>512²　·　20 个固定预设　·　原前向与网格相同</span><nav><a href="overview.jpg">三景对照</a>
+<a href="variation.jpg">逆光与侧视</a><a href="../P18/compare.html">旧教师</a><a href="../../../P181.md">观察记录</a>
+<a href="manifest.json">数据清单</a></nav></footer>
+<script>
+"use strict";
+const data=/*DATA*/null,$=id=>document.getElementById(id);
+/*JS*/
+const choices={prior:"P1.8 原版",coarse:"新版 · 六类粗分",flat:"新版 · 关闭细笔与高光",forward:"原始前向"};
+for(const [k,title] of Object.entries(layers181))choices[k]="新版 · 关闭"+title;
+const crops=[
+ [["塔身",223,184],["岩岸",146,334],["帆船",375,328]],
+ [["花冠",145,155],["桥面",252,272],["水岸",276,364]],
+ [["镜筒",333,165],["地球仪",141,267],["底座",320,367]]
+];
+const lut=Uint8Array.from({length:65537},(_,i)=>{
+ const a=i/65536;return Math.round(255*(a<.0031308?12.92*a:1.055*a**(1/2.4)-.055))
+});
+let id,ref,scene,cache,blind=false,swap=false,point=null;
+const notes=[],gains={};
+function draw(canvas,rgb){
+ const image=new ImageData(512,512),{f}=cache;
+ image.data.fill(255);
+ for(let i=0;i<f.n;i++)for(let j=0;j<3;j++)
+  image.data[4*f.index[i]+j]=lut[Math.round(rgb[3*i+j]*65536)];
+ canvas.getContext("2d").putImageData(image,0,0)
+}
+function zoom(x,y){
+ point=x===undefined?null:[x,y];
+ const at=a=>Math.max(-150,Math.min(0,50-250*a/512));
+ for(const item of document.querySelectorAll(".crop>*"))
+  item.style.transform=point?"translate("+at(x)+"%,"+at(y)+"%) scale(2.5)":"none"
+}
+function comparison(){
+ const k=$("compare").value,{f,t,base}=cache;
+ if(k==="prior")return cache.prior;
+ if(k==="forward")return f.forward;
+ if(k==="coarse"){
+  cache.coarse??=prepare181(f,scene,true,base);
+  return compose181(f,cache.coarse,gains).y
+ }
+ return compose181(f,t,{...gains,...(k==="flat"?{paint:0,gleam:0}:{[k]:0})}).y
+}
+function render(){
+ const {f,t}=cache,k=$("compare").value;
+ const left=comparison(),right=compose181(f,t,gains).y;
+ cache.right=right;cache.left=left;
+ const title=Object.values(gains).includes(0)?"P1.8.1 · 自定义":"P1.8.1";
+ const names=[choices[k],title];
+ if(swap)names.reverse();
+ cache.names=names;
+ $("aTitle").textContent=blind?"候选 A":names[0];
+ $("bTitle").textContent=blind?"候选 B":names[1];
+ draw($("a"),swap?right:left);draw($("b"),swap?left:right);
+ $("blind").textContent=blind?"揭晓图序":"隐藏版本并打乱";
+ $("features").hidden=blind;
+ $("compare").disabled=blind;
+ $("compare").hidden=blind;
+ for(const button of $("features").children)button.setAttribute("aria-pressed",gains[button.value]!==0);
+ const same=left.every((v,i)=>v===right[i]);
+ $("status").textContent=blind?"先独立判断 A、B 哪幅更接近右图，记录理由后再揭晓。":
+   same?"当前两个候选相同。请开启对应分量，或换一个对照。":
+   "开关控制新版。选择关闭某项或六类粗分时，两个新版候选共享其余开关。"
+}
+function clearOrder(){blind=false;swap=false}
+function button(parent,label,k,fn){
+ const b=document.createElement("button");b.value=k;b.textContent=label;b.onclick=()=>fn(k);$(parent).append(b)
+}
+function choose(n){
+ ref=n;$("pose").value=n;clearOrder();zoom();
+ const {pose}=data.poses[n],f=enriched(scene,pose,512,512),base=prepare18(f,scene);
+ cache={f,base,t:prepare181(f,scene,false,base),prior:compose18(f,base).y};
+ $("art").src="data:image/png;base64,"+data.plates[n];
+ $("focus").replaceChildren();
+ if(pose[0]===0)for(const [label,x,y] of crops[id])button("focus",label,label,()=>zoom(x,y));
+ render()
+}
+function setScene(i){
+ id=i;scene=buildGeometry(id);
+ for(const b of $("scenes").children)b.setAttribute("aria-pressed",+b.value===id);
+ $("pose").replaceChildren();
+ for(const {id:n,scene:s,pose} of data.poses)if(id===s){
+  const light=["左前光","逆光","右前光","顶光"][pose[2]];
+  $("pose").add(new Option(String(n).padStart(2,"0")+"　"+pose[0]+"° / "+pose[1]+"°　"+light,n))
+ }
+ choose(+$("pose").value)
+}
+for(const [i,name] of data.scenes.entries())button("scenes",name,i,setScene);
+for(const [k,title] of Object.entries(choices))$("compare").add(new Option(title,k));
+for(const [k,title] of Object.entries(layers181)){
+ gains[k]=1;button("features",title,k,key=>{gains[key]=1-gains[key];clearOrder();render()})
+}
+$("pose").onchange=()=>choose(+$("pose").value);
+$("compare").onchange=()=>{clearOrder();render()};
+$("gray").onclick=()=>$("gray").setAttribute("aria-pressed",$("gallery").classList.toggle("gray"));
+$("whole").onclick=()=>zoom();
+for(const img of document.querySelectorAll(".crop>*"))img.onclick=e=>{
+ const box=img.getBoundingClientRect();
+ zoom(512*(e.clientX-box.left)/box.width,512*(e.clientY-box.top)/box.height)
+};
+$("blind").onclick=()=>{blind=!blind;if(blind)swap=Math.random()<.5;render()};
+$("reset").onclick=()=>{
+ for(const k of Object.keys(gains))gains[k]=1;
+ $("gallery").classList.remove("gray");$("gray").setAttribute("aria-pressed",false);
+ $("compare").value="prior";choose(ref)
+};
+$("write").onclick=()=>{
+ const value=$("note").value.trim();
+ if(!value){$("note").focus();return}
+ notes.push({ref,scene:data.scenes[id],pose:data.poses[ref].pose,variant:$("compare").value,
+   order:cache.names,blind,gains:{...gains},gray:$("gallery").classList.contains("gray"),point,note:value});
+ $("note").value="";$("download").disabled=false;$("download").textContent="导出记录 ("+notes.length+")"
+};
+$("download").onclick=()=>{
+ const link=document.createElement("a");
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(notes,null,2)],{type:"application/json"}));
+ link.download="P181-review.json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000)
+};
+setScene(0)
+</script></html>
