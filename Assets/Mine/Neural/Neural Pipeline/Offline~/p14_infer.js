@@ -23,16 +23,16 @@ function neighborhood(f,radii){
  return result
 }
 
-function evaluateColor(f,net,spec,controls,radii){
+function evaluateColor(f,net,spec,controls,radii,globalInputs=null){
  const [columns,head]=spec,[w,b,v,c,u,d]=net,width=b.length;
  const h=b.slice(),g=c.slice(),raw=new Float32Array(f.n*d.length);
- const around=columns.includes(17)?neighborhood(f,radii):null;
+ const around=!globalInputs&&columns.includes(17)?neighborhood(f,radii):null;
  for(let i=0;i<f.n;i++){
   h.set(b);g.set(c);
   for(let t=0;t<columns.length;t++){
    const k=columns[t];
    if(k<0)continue; // unused historical input
-   const a=k<3?f.forward[i*3+k]:k<17?f.x[i*stride+k-3]:around[i*6+k-17];
+   const a=k<3?f.forward[i*3+k]:k<17?f.x[i*stride+k-3]:globalInputs?globalInputs[k-17]:around[i*6+k-17];
    if(a)for(let j=0;j<width;j++)h[j]+=a*w[t*width+j]
   }
   for(let k=0;k<width;k++)if(h[k]>0){

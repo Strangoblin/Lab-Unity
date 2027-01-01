@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P1.6 · 光照教师与响应学习</title>
+<style>
+/*BASE_STYLE*/
+h1{font:600 26px/1.5 "Microsoft YaHei",sans-serif;letter-spacing:.02em}
+h2{font-size:17px;margin:19px 0 4px}
+p,footer{color:#4e6372;font-size:13px;margin:7px 0}
+nav,.row{gap:7px}#scenes,#poses{margin-right:auto}
+select{max-width:100%}#art{width:100%;height:auto;display:block}
+[hidden]{display:none!important}
+#stats{overflow:auto}table{width:100%;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;border-collapse:collapse;font-size:14px}
+td,th{padding:6px 11px;border-bottom:1px solid #d4dbd9}
+td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:#f2f1eb}
+td button{border:0;padding:0}tr.active,tr.active td:first-child{background:#d3e6e3}
+#controls{gap:10px 28px;margin:12px 0 16px}
+.cap small{color:#a04d26}
+footer{margin-top:22px}
+@media(max-width:990px){#art{max-width:470px;margin:auto}}
+</style>
+<header><div><small>NEURAL PIPELINE　/　 P1.6</small><h1>光照教师与响应学习</h1></div>
+<nav id="scenes"></nav><select id="seed" aria-label="随机种子"></select></header>
+<div class="row"><nav id="poses"></nav>
+<button id="palette" aria-pressed="false">轮换底色</button><button id="step">绕拍 +10°</button><button id="reset">重置画面</button></div>
+<main>
+<section><div class="cap"><select id="leftMode" aria-label="左图">
+<option value="forward">原始前向</option><option value="art">原艺术参考 · 固定</option>
+<option value="error">绝对误差 × 4</option><option value="direct">可见直射</option>
+<option value="base">BaseColor</option><option value="original">未校色教师</option></select><small>01　对照</small></div>
+<canvas class="live" id="left" width="512" height="512"></canvas><img id="art" hidden width="512" height="512" alt="原艺术参考"></section>
+<section><div class="cap"><select id="model" aria-label="网络"></select><small>02　网络</small></div>
+<canvas class="live" id="middle" width="512" height="512"></canvas></section>
+<section><div class="cap"><b id="target">受控教师</b><small>03　同步光照</small></div>
+<canvas class="live" id="right" width="512" height="512"></canvas></section>
+</main>
+<div class="row"><span id="status" role="status"></span>
+<select id="view" aria-label="输出显示"><option value="-1">最终颜色</option><option value="0">暗面</option><option value="1">受光面</option><option value="2">高光</option><option value="3">轮廓光</option></select>
+<button id="held">未训练参数</button><button id="calibrate" aria-pressed="false">灯塔校色</button><button id="compare">对照原画</button></div>
+<div id="controls"></div>
+<aside>拖动渲染图绕拍。右图随相机、灯光和艺术参数同步重算，原艺术参考固定。分量图为灰度，黑色表示零。区域网络对照软蒙版，响应网络对照带强度的光照分量。仅成图监督的无限制响应显示时截到 0–1。颜色网络没有独立分量，切换至该类网络会恢复最终颜色与原始光色。校色只改变合成系数，校色后高光系数接近零。</aside>
+<h2>固定验证集　/　光照迁移</h2>
+<p>点击方案名切换中图。统计使用默认受控教师、六个迁移画面和三个种子，不随滑杆变化。表中误差为 sRGB MAE，亮区 IoU 以线性亮度 0.5 划分。高光区按教师高光蒙版大于 0.5 选点。暗部为可见直射等于零的区域。五金像素从训练中排除。</p>
+<div id="stats"></div>
+<footer><span>光照分量监督　·　离线软件光栅　·　512²</span><nav>
+<a href="overview.jpg">总览</a><a href="train_forward.png">训练前向</a><a href="train_teacher.png">训练教师</a>
+<a href="test_teacher.png">验证教师</a><a href="responses.png">响应图</a><a href="../../../P16.md">阶段报告</a><a href="report.json">逐帧数据</a></nav></footer>
+<script>
+"use strict";
+const data=/*DATA*/null,R=data.report,$=id=>document.getElementById(id),read=id=>+$(id).value;
+/*JS*/
+const models=Object.fromEntries(Object.entries(data.models).map(([key,nets])=>[key,nets.map(prepare)]));
+const sliders=[["cut","明暗分界",-100,100],["shift","高光侧移",-100,100],["width","高光扩展",-100,100],
+              ["az","主光方位",-180,180],["el","主光仰角",4,88],["gain","增强强度",0,100]];
+const lut=Uint8Array.from({length:65537},(_,i)=>{
+ const v=i/65536;return Math.round(255*(v<.0031308?12.92*v:1.055*v**(1/2.4)-.055))
+});
+const wrap=a=>(a+540)%360-180;
+const clamp=a=>Math.max(0,Math.min(1,a));
+let scene,colors,ref,cache,rotated=false,calibrated=false,drag,queued,timer,yaw,pitch;
+function fields(key){return !["forward","delta","color"].includes(key)}
+function result(key,knobs){
+ const {f}=cache,seed=read("seed"),tint=calibrated?R.calibration.tint:R.contract.tint;
+ const baseKey=key==="guard"?"surface":key==="free"?"image":key;
+ if(key==="forward")return {y:f.forward};
+ const raw=lightNetwork(f,key,models[baseKey][seed],R.contract.specs[baseKey],knobs);
+ return fields(key)?{y:lightCompose(f,raw,tint),raw}:{y:raw}
+}
+function draw(id,rgb,map=null,ch=-1){
+ const {f}=cache,n=f.cam.w,canvas=$(id),img=new ImageData(n,n),buf=img.data;
+ const gain=id==="left"?1:read("gain")/100;
+ buf.fill(255);
+ for(let i=0;i<f.n;i++)for(let j=0;j<3;j++){
+  const p=3*i+j,k=4*f.index[i]+j;
+  if(ch>=0)buf[k]=255*clamp(map[4*i+ch]);
+  else if(id==="left"&&$("leftMode").value==="direct")buf[k]=255*f.x[stride*i+1];
+  else buf[k]=lut[Math.round(65536*clamp(f.forward[p]+gain*(rgb[p]-f.forward[p])))]
+ }
+ canvas.width=canvas.height=n;canvas.getContext("2d").putImageData(img,0,0)
+}
+function render(fast=false){
+ const n=fast?256:512,pose=R.frames[ref].pose,light=[read("az"),read("el")],mode=$("model").value;
+ const key=[ref,n,yaw,pitch,light,rotated].join();
+ if(cache?.key!==key){
+  if(lights[4]?.join()!==light.join()){scene.light=null;lights[4]=light}
+  scene.colors=rotated?colors.map(([r,g,b])=>[g,b,r]):colors;
+  cache={key,f:surface(scene,[yaw,pitch,4,pose[3]],n,n)}
+ }
+ const f=cache.f,knobs=["cut","shift","width"].map(k=>read(k)/100),ch=read("view");
+ const token=[mode,knobs,calibrated,read("seed")].join();
+ if(cache.token!==token){
+  const raw=lightTeacher(f,knobs);
+  cache.goal=lightCompose(f,raw,calibrated?R.calibration.tint:R.contract.tint);
+  cache.reference=mode==="region"?lightTeacher(f,knobs,true):raw;
+  cache.original=calibrated?lightCompose(f,raw,R.contract.tint):cache.goal;
+  cache.pred=result(mode,knobs);
+  cache.token=token
+ }
+ const {pred,goal}=cache,id=$("leftMode").value;
+ $("left").hidden=id==="art";$("art").hidden=id!=="art";
+ if(id!=="art"){
+  let rgb=id==="base"?f.base:id==="original"?cache.original:f.forward;
+  if(id==="error")rgb=Float32Array.from(goal,(v,i)=>4*Math.abs(v-pred.y[i])*read("gain")/100);
+  draw("left",rgb)
+ }
+ draw("middle",pred.y,pred.raw,ch);draw("right",goal,cache.reference,ch);
+ $("target").textContent=ch>=0?(mode==="region"?"教师区域":"教师响应"):(calibrated?"灯塔校色教师":"受控教师");
+ const aligned=!rotated&&yaw===pose[0]&&pitch===pose[1]&&light.join()===R.lights[pose[2]].join();
+ $("status").textContent=(aligned?"预设已对齐":"原画保持固定")+"　·　"+yaw+"° / "+pitch+"°"+(rotated?"　·　已换色":"")+(ch>=0?"　·　分量显示不受强度影响":"");
+ for(const tr of document.querySelectorAll("tr[data-key]"))tr.classList.toggle("active",tr.dataset.key===mode)
+}
+function refresh(fast=false){
+ const enabled=fields($("model").value);
+ if(!enabled){calibrated=false;$("view").value=-1}
+ $("view").disabled=$("calibrate").disabled=!enabled;
+ $("palette").setAttribute("aria-pressed",rotated);$("calibrate").setAttribute("aria-pressed",calibrated);
+ for(const [k] of sliders)$(k+"V").value=read(k)+(["el","az"].includes(k)?"°":"%");
+ clearTimeout(timer);cancelAnimationFrame(queued);queued=requestAnimationFrame(()=>render(fast));
+ if(fast)timer=setTimeout(()=>refresh(),180)
+}
+function highlight(id,n){for(const b of $(id).children)b.setAttribute("aria-pressed",+b.value===n)}
+function restore(){
+ const p=R.frames[ref].pose;
+ [yaw,pitch]=p;[$("az").value,$("el").value]=R.lights[p[2]];rotated=false;refresh()
+}
+function choose(i){
+ ref=i;highlight("poses",i);$("art").src="data:image/png;base64,"+data.plates[i];restore()
+}
+function button(parent,label,value,fn){
+ const b=document.createElement("button");b.textContent=label;b.value=value;b.onclick=()=>fn(value);$(parent).append(b)
+}
+function setScene(s){
+ scene=makeScene(s);colors=scene.colors;cache=null;highlight("scenes",s);
+ $("poses").replaceChildren();
+ R.frames.forEach(({scene,pose,group},i)=>{
+  if(scene!==s)return;
+  const title=group==="light"?["左前光","","右前光","顶光 · 留出"][pose[2]]:"机位 "+pose[0]+"°";
+  button("poses",title,i,choose)
+ });
+ choose(+$("poses").firstChild.value)
+}
+function table(){
+ const cols=[["mae","换光"],["top","顶光"],["angle","换角"],["metal","五金"],["glint","高光区"],
+ ["dark","暗部"],["held","未训练参数"],["recolor","换色"],["iou","亮区 IoU"],["mac","MAC"]];
+ let html="<table><thead><tr><th>输入 → 输出</th>"+cols.map(c=>"<th>"+c[1]+"</th>").join("")+"</tr></thead><tbody>";
+ for(const [k,title] of Object.entries(R.labels)){
+  const row=R.summary[k];
+  html+='<tr data-key="'+k+'"><td><button>'+title+'</button></td>'+
+   cols.map(([name])=>"<td>"+(name==="iou"?(100*row[name]).toFixed(1)+"%":row[name].toFixed(name==="mac"?0:2))+"</td>").join("")+"</tr>"
+ }
+ $("stats").innerHTML=html+"</tbody></table>";
+ for(const tr of document.querySelectorAll("tr[data-key]"))tr.querySelector("button").onclick=()=>{
+  $("model").value=tr.dataset.key;refresh();$("middle").scrollIntoView({block:"center"})
+ }
+}
+for(const [k,title,min,max] of sliders){
+ const label=document.createElement("label");
+ label.innerHTML=title+'<output id="'+k+'V"></output><input id="'+k+'" aria-label="'+title+'" type="range" min="'+min+'" max="'+max+'">';
+ $("controls").append(label);$(k).oninput=()=>refresh(["az","el"].includes(k))
+}
+$("gain").value=100;
+$("seed").innerHTML=R.seeds.map((s,i)=>'<option value="'+i+'">种子 '+s+'</option>').join("");
+$("model").innerHTML=Object.entries(R.labels).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join("");
+$("model").value="guard";
+for(const key of ["seed","model","leftMode","view"])$(key).onchange=()=>refresh();
+$("palette").onclick=()=>{rotated=!rotated;refresh()};
+$("reset").onclick=()=>{
+ for(const k of ["cut","shift","width"])$(k).value=0;
+ $("gain").value=100;$("view").value=-1;$("leftMode").value="forward";calibrated=false;restore()
+};
+$("held").onclick=()=>{["cut","shift","width"].forEach((k,i)=>$(k).value=100*R.held[i]);refresh()};
+$("calibrate").onclick=()=>{calibrated=!calibrated;refresh()};
+$("compare").onclick=()=>{$("reset").click();$("leftMode").value="art";$("model").value="guard";calibrated=true;refresh()};
+$("step").onclick=()=>{yaw=wrap(yaw+10);refresh()};
+for(const canvas of document.querySelectorAll(".live")){
+ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch]};
+ canvas.onpointermove=e=>{
+  if(!drag)return;
+  yaw=wrap(Math.round(drag[2]+(drag[0]-e.clientX)*200/canvas.clientWidth));
+  pitch=Math.max(-15,Math.min(80,Math.round(drag[3]+(e.clientY-drag[1])*110/canvas.clientWidth)));refresh(true)
+ };
+ canvas.onlostpointercapture=()=>{drag=null;refresh()}
+}
+table();for(const i of [1,2,0])button("scenes",R.scenes[i],i,setScene);
+setScene(1)
+</script></html>
