@@ -31,6 +31,29 @@ def verify(pw):
                     out=page.evaluate("""([ix,k])=>{const v=compose18(cache.f,cache.t,{[k]:0}).y;return ix.map(i=>Array.from(v.subarray(i*3,i*3+3)))}""",[ix.tolist(),k])
                     assert abs(pred-a['effect_'+k][ix]-np.asarray(out)).max()<3e-5
     print('Matched 20 frames max',peak,flush=True)
+    page.locator('#review').click()
+    assert page.evaluate('reviewing && $("az").disabled && !$("art").hidden')
+    for frame,part,gray,label in [(0,1,False,"coast"),(9,0,True,"canopy"),
+                                  (15,None,True,"garden"),(12,0,False,"scope")]:
+        page.evaluate("""n=>{setScene(data.poses[n].scene);choose(n);render()}""",frame)
+        page.evaluate("$('art').decode()")
+        if page.evaluate('$("pictures").classList.contains("gray")')!=gray:
+            page.locator('#gray').click()
+        if part is not None:
+            page.locator('#regions button').nth(part).click()
+        assert page.evaluate('$("art").style.transform===$("middle").style.transform')
+        if part is not None:
+            assert page.evaluate('$("middle").style.transform.includes("scale(2.5)")')
+        page.locator("#pictures").screenshot(path=p.OUT/("review_"+label+".jpg"),quality=94)
+    page.locator('#whole').click()
+    page.locator('#middle').click()
+    assert page.evaluate('$("middle").style.transform.includes("scale(2.5)")')
+    page.set_viewport_size({"width":390,"height":840})
+    assert page.evaluate("document.documentElement.scrollWidth")<=390
+    page.set_viewport_size({"width":1440,"height":900})
+    page.locator("#review").click()
+    assert page.evaluate('!reviewing && !$("az").disabled && $("middle").style.transform==="none"')
+    page.evaluate('setScene(0);choose(19);render()')
     page.locator('#palette').click()
     page.locator('#step').click()
     page.wait_for_timeout(500)

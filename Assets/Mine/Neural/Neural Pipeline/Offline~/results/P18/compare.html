@@ -44,26 +44,39 @@ label:first-child input{accent-color:var(--ochre)}
 footer{margin-top:16px}
 select{max-width:100%}
 @media(max-width:990px){#controls{grid-template-columns:repeat(2,minmax(0,1fr))}#art{max-width:470px;margin:auto}}
+main.review{grid-template-columns:repeat(2,minmax(0,1fr));max-width:1028px;margin:12px auto}
+.review section:first-child{display:none}
+.review section:last-child{grid-column:auto}
+.review #art,.review #middle{max-width:none;cursor:crosshair;touch-action:manipulation}
+.review.gray #art,.review.gray #middle{filter:grayscale(1)}
+.crop{overflow:hidden}
+#reviewBar,#finding{max-width:1028px;margin:12px auto;font-size:14px}
+#finding{color:#813d1c}
+@media(max-width:580px){.review .cap{font-size:12px}.review .cap small{display:none}}
 </style>
 <header><div><small>NEURAL PIPELINE　 /　 P1.8</small><h1>晴日水粉　·　三维风格化教师</h1></div>
-<nav><button id="save">保存中图 PNG</button><button id="reset">恢复预设</button></nav></header>
+<nav><button id="review" aria-pressed="false">对照原画</button><button id="save">保存中图 PNG</button><button id="reset">恢复预设</button></nav></header>
 <div class="row"><nav id="scenes"></nav><select id="pose" aria-label="机位与光照预设"></select>
 <button id="step">绕拍 +10°</button><button id="palette">轮换底色</button><button id="off">关闭增强</button></div>
-<main>
+<div id="reviewBar" class="row" hidden>
+<button id="whole">看全景</button><button id="gray" aria-pressed="false">灰度查看</button>
+<nav id="regions"></nav><span>点击任一图同步放大，换机位可检查侧面。</span></div>
+<main id="pictures">
 <section><div class="cap"><b>前向原图</b><small>01　输入</small></div><canvas id="left" class="live"></canvas></section>
-<section><div class="cap"><b>三维风格化教师</b><small>02　合成</small></div><canvas id="middle" class="live"></canvas></section>
+<section><div class="cap"><b>三维风格化教师</b><small>02　合成</small></div><div class="crop"><canvas id="middle" class="live"></canvas></div></section>
 <section><div class="cap"><select id="mode" aria-label="对照内容">
 <option value="art">二维艺术参考 · 固定</option><option value="off">关闭选中项</option>
 <option value="effect">关闭前后绝对差 ×3</option><option value="delta">该步增量绝对值 ×3</option>
 <option value="stage">截至该步</option><option value="normal">着色法线</option>
 <option value="mat">材质分类</option><option value="brush">表面笔触场</option>
-<option value="ink">高光蒙版</option></select><small>03　对照</small></div>
-<canvas id="right" class="live"></canvas><img id="art" width="512" height="512" alt="固定二维艺术参考"></section>
+<option value="ink">高光蒙版</option></select><b id="refLabel" hidden>二维艺术参考</b><small>03　对照</small></div>
+<canvas id="right" class="live"></canvas><div class="crop"><img id="art" width="512" height="512" alt="固定二维艺术参考"></div></section>
 </main>
+<p id="finding" hidden></p>
 <div class="row"><div id="status" aria-live="polite"></div>
 <label>对照分量　<select id="layer"></select></label><button id="inspect">查看分量影响</button></div>
 <div id="controls"></div>
-<aside>拖动前向或合成图可以绕拍。切换预设会恢复机位和光向，保留分量设置。二维参考来自 P1.2 和 P1.3，始终固定，局部细节与网格会有偏差。<br>
+<aside>对照原画时锁定预设机位、配色和光向，分量滑杆仍生效。灰度只改变显示，保存 PNG 仍为全幅彩色。返回三图后，拖动前向或合成图可以绕拍。切换预设会恢复机位和光向，保留分量设置。二维参考来自 P1.2 和 P1.3，始终固定，局部细节与网格会有偏差。<br>
 右图的“该步增量”记录该项进入合成时的变化，“关闭前后绝对差”会重算后续步骤。两图均按当前总强度显示。法线、笔触场和蒙版显示教师内部信息。</aside>
 <p id="detail"></p>
 <footer><span>离线软件光栅　 /　 512²　 /　 无学生网络</span><nav>
@@ -793,6 +806,55 @@ const lut=Uint8Array.from({length:65537},(_,i)=>{
  const a=i/65536;return Math.round(255*(a<.0031308?12.92*a:1.055*a**(1/2.4)-.055))
 });
 let id,scene,colors,ref,yaw,pitch,drag,timer,queued,cache,rotated=false;
+let reviewing=false;
+const regions=[
+ [["塔身与屋顶",240,190],["岩岸与水面",151,341],["船帆与投影",375,337]],
+ [["树冠",146,168],["拱桥",244,285],["石岸与水面",255,361]],
+ [["镜筒",332,165],["地球仪",144,263],["底座与书本",337,355]]
+];
+function focusPair(x,y){
+ const scale=x===undefined?1:2.5;
+ for(const k of ["middle","art"]){
+  const style=$(k).style;
+  const offset=a=>Math.min(0,Math.max(1-scale,.5-scale*a/512))*100;
+  style.transformOrigin="0 0";
+  style.transform=scale===1?"none":"translate("+offset(x)+"%,"+offset(y)+"%) scale("+scale+")"
+ }
+}
+function reviewPose(){
+ focusPair();
+ $("regions").replaceChildren();
+ if(!reviewing)return;
+ if([0,9,12].includes(ref))for(const [label,x,y] of regions[id]){
+  const b=document.createElement("button");b.textContent=label;b.onclick=()=>focusPair(x,y);$("regions").append(b)
+ }
+ $("finding").textContent="先看亮暗大块能否读出形体，再看笔触是否顺着物体转折。"+
+   ["对照塔顶下方的暗带、岩壁的背光面和水波走向。","对照树冠亮面的连贯性、桥栏的明暗层次与桥下投影。","对照镜筒的长反光、黄铜接环与底座纹理的主次。"][id]+
+   "　右图有手绘形变，局部只比画法。"
+}
+function setReview(on){
+ reviewing=on;
+ $("pictures").classList.toggle("review",on);
+ $("review").setAttribute("aria-pressed",on);
+ $("review").textContent=on?"返回三图":"对照原画";
+ $("reviewBar").hidden=$("finding").hidden=$("refLabel").hidden=!on;
+ $("mode").hidden=$("inspect").hidden=$("layer").parentElement.hidden=on;
+ for(const k of ["az","el","step","palette"])$(k).disabled=on;
+ if(on){
+  rotated=false;$("mode").value="art";choose(ref)
+ }else{
+  $("pictures").classList.remove("gray");$("gray").setAttribute("aria-pressed",false);
+  focusPair();refresh()
+ }
+}
+$("review").onclick=()=>setReview(!reviewing);
+$("whole").onclick=()=>focusPair();
+$("gray").onclick=()=>$("gray").setAttribute("aria-pressed",$("pictures").classList.toggle("gray"));
+for(const k of ["middle","art"])$(k).onclick=e=>{
+ if(!reviewing)return;
+ const box=$(k).getBoundingClientRect();
+ focusPair(512*(e.clientX-box.left)/box.width,512*(e.clientY-box.top)/box.height)
+};
 const sliders=[["mix","总强度",0,100],...keys.map(k=>[k,layers18[k],0,150]),
                ["az","主光方位",-180,180],["el","主光仰角",5,85]];
 function draw(node,f,rgb,black=false){
@@ -847,7 +909,7 @@ function refresh(fast=false){
  if(fast)timer=setTimeout(()=>refresh(),170)
 }
 function choose(n){
- ref=n;$("pose").value=n;
+ ref=n;$("pose").value=n;reviewPose();
  const pose=data.poses[n].pose;
  [yaw,pitch]=pose;[$("az").value,$("el").value]=lights[pose[2]];
  $("art").src="data:image/png;base64,"+data.plates[n];refresh()
@@ -891,7 +953,7 @@ $("save").onclick=()=>{
  a.download="P18-"+id+"-"+yaw+"-"+pitch+".png";a.href=$("middle").toDataURL();a.click()
 };
 for(const canvas of document.querySelectorAll(".live")){
- canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch]};
+ canvas.onpointerdown=e=>{if(reviewing)return;canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch]};
  canvas.onpointermove=e=>{
   if(!drag)return;
   yaw=wrap(Math.round(drag[2]+(drag[0]-e.clientX)*200/canvas.clientWidth));
