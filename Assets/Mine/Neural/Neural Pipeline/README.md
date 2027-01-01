@@ -2,6 +2,8 @@
 
 **当前约定** · [两轮架构讨论、增强范围与对照设计](Enhancement.md)　保持材质 BaseColor 和零强度回退。允许读取前向 RGB、比较图像邻域与场景条件，也允许网络预测调色参数、残差或最终颜色候选。各阶段的输入和合成限制只在对应实验内有效。
 
+**P1.4 前向增强的输入与输出** · [交互对照与换色验证](Offline~/results/P14/compare.html) · [12 种新组合与冻结基线](P14.md) · [迁移总览](Offline~/results/P14/overview.jpg)
+
 **P1.3 几何特征与重打光** · [查看部件、法线、深度并切换主光](Offline~/results/P13/compare.html) · [特征组合与光照覆盖实验](P13.md)
 
 **P1.2 多材质光照增强** · [原始前向、增强与生成参考](Offline~/results/P12/compare.html) · [底色、跨场景迁移和三维笔触验证](P12.md)

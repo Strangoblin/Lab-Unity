@@ -102,7 +102,7 @@ def sheet(name):
     return image.reshape(2,S,3,S,3).transpose(0,2,1,3,4).reshape(6,S,S,3)
 
 
-def training_rows():
+def training_samples():
     frames=[]
     shots=[*VIEWS[:3],*TRAIN]
     images=np.concatenate([p12.sheet("teacher")[:3],sheet("train_teacher")])
@@ -116,11 +116,16 @@ def training_rows():
     quality=[]
     for group in [frames[:3],frames[3:6],frames[6:]]:
         quality.extend(p12.consensus(group)[0])
-    samples=[]
     for i,(f,q) in enumerate(zip(frames,quality)):
         groups=f.x[:,8:].argmax(1)
         p=q.astype(float)/np.sqrt(np.bincount(groups)[groups])
         ix=np.random.default_rng(530+i).choice(len(q),16384,p=p/p.sum())
+        yield f,ix
+
+
+def training_rows():
+    samples=[]
+    for f,ix in training_samples():
         samples.append(np.column_stack([a[ix] for a in (f.full,f.routed,f.labels,f.rgb,f.truth)]))
     return np.stack(samples).astype('f')
 
