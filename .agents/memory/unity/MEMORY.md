@@ -8,6 +8,7 @@
 
 ## 当前上下文
 
+- [Neural Pipeline P1.7](2027-01-01-neural-pipeline-p17.md) 三层教师职责与自由组合，分项及合并高光、笔形坐标与跨场景验证。
 - [Neural Pipeline P1.6](2027-01-01-neural-pipeline-p16.md) 制作同像素光照教师，验证区域、强度、成图、艺术参数与灯塔校色。
 - [Neural Pipeline P1.5](2027-01-01-neural-pipeline-p15.md) 比较调色、稳定外观、随光变化、细节的独立与联合学习，检查教师分解可靠性。
 - [Neural Pipeline P1.4](2027-01-01-neural-pipeline-p14.md) 对照 RGB、表面与邻域到调色、残差和最终颜色，检查换色、换光与迁移。

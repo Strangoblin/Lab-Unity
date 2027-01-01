@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>可选高光教师 · P1.7</title>
+<style>
+/*BASE_STYLE*/
+h1{font:600 26px/1.5 "Microsoft YaHei",sans-serif;letter-spacing:.03em}
+h2{font-size:17px;margin:18px 0 6px}p,footer{color:#4e6372;font-size:13px;margin:8px 0}
+nav,.row{gap:7px}#scenes,#poses{margin-right:auto}
+#styles button[aria-pressed=true]{background:#996034;border-color:#996034}
+.cap small{color:#996034}select{max-width:100%}
+#art{display:block;width:100%;height:auto}
+[hidden]{display:none!important}
+#controls{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 28px;margin:12px 0}
+#stats{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums;font-size:14px}
+th,td{padding:6px 9px;border-bottom:1px solid #d4dbd9}
+th:first-child,td:first-child{position:sticky;left:0;background:#f2f1eb;text-align:left}
+td button{padding:0;border:none;font-size:14px}
+tr.active,tr.active td:first-child{background:#d3e6e3}
+footer{margin-top:24px}
+@media(max-width:990px){#controls{grid-template-columns:repeat(2,minmax(0,1fr))}#art{max-width:470px;margin:auto}}
+</style>
+<header><div><small>NEURAL PIPELINE　 /　 P1.7</small><h1>可选高光教师</h1></div>
+<nav id="styles"></nav><select id="seed" aria-label="随机种子"></select></header>
+<div class="row"><nav id="scenes"></nav><button id="palette">轮换底色</button>
+<button id="step">相机 +10°</button><button id="reset">重置</button></div>
+<main>
+<section><div class="cap"><select id="leftMode" aria-label="左图对照"><option value="base">无高光底图</option><option value="art">艺术参考 · 固定</option><option value="forward">原始前向</option><option value="diff">高光误差 × 4</option></select><small>01　对照</small></div>
+<canvas id="left" class="live" width="512" height="512"></canvas><img id="art" hidden width="512" height="512" alt="固定艺术参考"></section>
+<section><div class="cap"><select id="model" aria-label="训练方案"></select><small>02　预测</small></div>
+<canvas id="middle" class="live" width="512" height="512"></canvas></section>
+<section><div class="cap"><b id="title"></b><small>03　高光教师</small></div>
+<canvas id="right" class="live" width="512" height="512"></canvas></section>
+</main>
+<div class="row"><nav id="poses"></nav><button id="off">关闭高光</button><button id="held">未训练参数</button>
+<select id="view" aria-label="显示内容"><option value="color">最终颜色</option><option value="mask">独立蒙版</option><option value="add">纯高光层</option></select></div>
+<div id="controls"></div>
+<div id="status"></div>
+<aside>金色断笔有主笔与碎光两项，冰蓝弧光仅一项。关闭高光回到同一底图。合并监督和圆形基线只用第一种颜色，无法单独控制碎光。拖动场景绕拍，右图随之重算；原艺术参考只对应预设。法线球用于检查笔形，不参与训练和统计。</aside>
+<h2>迁移表现　/　默认设置</h2>
+<p>点击切换中图。区域交并比 IoU 以任意分量超过 0.1 为准。高光 MAE 仅统计教师选中的像素，整图 MAE 含所有前景。侧移误差比较滑杆从 −55% 到 +55% 的画面变化。MAC 仅计网络，教师可以直接查表。表格固定为离线统计。</p>
+<div id="stats"></div>
+<footer><span>512²　·　同机位底图和蒙版</span><nav>
+<a href="gold.jpg">金色断笔</a><a href="moon.jpg">冰蓝弧光</a><a href="base.png">底图</a><a href="gold_mask.png">双色蒙版</a><a href="moon_mask.png">单层蒙版</a><a href="../../../P17.md">报告</a><a href="report.json">数据</a></nav></footer>
+<script>
+"use strict";
+const data=/*DATA*/null,R=data.report,$=id=>document.getElementById(id),read=id=>+$(id).value;
+/*JS*/
+const models={},tables={};
+for(const s of Object.keys(R.styles)){
+ models[s]=Object.fromEntries(Object.entries(data.models[s]).map(([k,nets])=>[k,nets.map(prepare)]));
+ tables[s]=Uint8Array.from(atob(data.tables[s]),c=>c.charCodeAt(0))
+}
+const lut=Uint8Array.from({length:65537},(_,i)=>{
+ const v=i/65536;return Math.round(255*(v<.0031308?12.92*v:1.055*v**(1/2.4)-.055))
+});
+let s="gold",id,scene,colors,rotated=false,ref,yaw,pitch,cache,drag,timer,queued;
+const wrap=a=>(a+540)%360-180;
+const sliders=[["shift","高光侧移",-100,100],["size","笔形缩放",-100,100],["main","主笔",0,150],["accent","碎光",0,150]];
+function draw(node,rgb,mask){
+ const f=cache.f,n=f.cam.w,img=new ImageData(n,n),buf=img.data,canvas=$(node);
+ if(!mask)buf.fill(255);else for(let k=3;k<buf.length;k+=4)buf[k]=255;
+ for(let i=0;i<f.n;i++)for(let j=0;j<3;j++){
+  const a=Math.min(1,rgb[i*3+j]);
+  buf[f.index[i]*4+j]=mask&&$("view").value==="mask"?a*255:lut[Math.round(a*65536)]
+ }
+ canvas.width=canvas.height=n;canvas.getContext("2d").putImageData(img,0,0)
+}
+function render(fast=false){
+ const n=fast?256:512,pose=data.poses[ref].pose,key=[id,ref,yaw,pitch,rotated,n].join(),probe=id===3;
+ if(cache?.key!==key){
+  let f,light;
+  if(probe){
+   const [a,b]=R.lights[pose[2]].map(rad);
+   light=[Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b)];
+   f=sphere17(n,light,rotated)
+  }else{
+   scene.colors=rotated?colors.map(([r,g,b])=>[g,b,r]):colors;
+   f=enriched(scene,[yaw,pitch,pose[2],pose[3]],n,n);
+   light=scene.sun.n
+  }
+  cache={key,f,chart:chart17(f,light),under:under17(f)}
+ }
+ const {f,under,chart}=cache,k=$("model").value,knobs=[read("shift")/100,read("size")/100];
+ const seed=read("seed"),tag=[s,k,knobs,seed].join();
+ if(cache.tag!==tag){
+  cache.tag=tag;cache.pred=ink17(f,chart,s,k,seed,knobs);cache.goal=ink17(f,chart,s,"target",seed,knobs)
+ }
+ const merged=k==="merged"||k==="round",v=$("view").value;
+ const gains=[read("main")/100,read(merged?"main":"accent")/100];
+ const pred=mix17(f,under,s,cache.pred,gains,v),goal=mix17(f,under,s,cache.goal,gains,v);
+ const left=$("leftMode").value;
+ $("art").hidden=left!=="art";$("left").hidden=left==="art";
+ if(left!=="art")draw("left",left==="diff"?Float32Array.from(goal,(a,i)=>4*Math.abs(pred[i]-a)):left==="base"?under:f.forward,left==="diff");
+ draw("middle",pred,v!=="color");draw("right",goal,v!=="color");
+ $("title").textContent=R.styles[s].title+(v==="color"?"":" · 分量");
+ $("status").textContent=(probe?"连续法线球":(yaw===pose[0]&&pitch===pose[1]&&!rotated?"预设机位与配色":"固定参考未同步"))+
+  (rotated?"　·　已换色":"")+"　·　"+n+" px"+(merged?"　·　仅整体控制":"");
+ for(const tr of document.querySelectorAll("tr[data-key]"))tr.classList.toggle("active",tr.dataset.key===k)
+}
+function refresh(fast=false){
+ const combined=["merged","round"].includes($("model").value);
+ $("accent").parentElement.hidden=combined||R.styles[s].layers.length<2;
+ $("mainText").textContent=combined?"高光总量":R.styles[s].layers[0].title;
+ for(const [k] of sliders)$(k+"V").value=read(k)+"%";
+ $("palette").setAttribute("aria-pressed",rotated);
+ $("off").textContent=read("main")===0&&read("accent")===0?"恢复高光":"关闭高光";
+ clearTimeout(timer);cancelAnimationFrame(queued);queued=requestAnimationFrame(()=>render(fast));
+ if(fast)timer=setTimeout(()=>refresh(),170)
+}
+function markButton(id,n){for(const b of $(id).children)b.setAttribute("aria-pressed",b.value===String(n))}
+function button(node,label,value,fn){
+ const b=document.createElement("button");b.textContent=label;b.value=value;b.onclick=()=>fn(value);$(node).append(b)
+}
+function choose(i){
+ ref=i;markButton("poses",i);[yaw,pitch]=data.poses[i].pose;
+ $("art").src="data:image/png;base64,"+data.plates[i];refresh()
+}
+function setScene(index){
+ id=index;rotated=false;cache=null;markButton("scenes",id);
+ if(id!==3){scene=buildGeometry(id);colors=scene.colors}
+ $("step").disabled=id===3;$("leftMode").options[1].disabled=id===3;
+ if(id===3&&$("leftMode").value==="art")$("leftMode").value="base";
+ $("poses").replaceChildren();
+ data.poses.forEach(({scene,pose,group},i)=>{
+  if(id===3?i>2:scene!==id)return;
+  button("poses",group==="light"?["左前光","","右前光","顶光"][pose[2]]:"机位 "+pose[0]+"°",i,choose)
+ });
+ choose(+$("poses").firstChild.value)
+}
+function setStyle(key){
+ s=key;markButton("styles",s);
+ const old=$("model").value,stats=data.scores[s];
+ $("model").innerHTML=Object.keys(stats).map(k=>'<option value="'+k+'">'+data.labels[k]+'</option>').join("");
+ $("model").value=old in stats?old:"atlas";
+ let html="<table><thead><tr><th>方法</th><th>换光 IoU</th><th>换角 IoU</th><th>未训练参数 IoU</th><th>高光 MAE</th><th>整图 MAE</th><th>侧移误差</th><th>MAC</th></tr></thead><tbody>";
+ for(const [k,v] of Object.entries(stats)){
+  const pct=a=>(100*a).toFixed(1)+"%";
+  html+='<tr data-key="'+k+'"><td><button>'+data.labels[k]+'</button></td>'+
+    [pct(v.iou),pct(v.angle),pct(v.held_iou),v.ink.toFixed(2),v.mae.toFixed(2),pct(v.shift),v.mac].map(t=>"<td>"+t+"</td>").join("")+"</tr>"
+ }
+ $("stats").innerHTML=html+"</tbody></table>";
+ for(const tr of document.querySelectorAll("tr[data-key]"))tr.querySelector("button").onclick=()=>{
+  $("model").value=tr.dataset.key;refresh();$("middle").scrollIntoView({block:"center"})
+ };
+ refresh()
+}
+for(const [k,title,min,max] of sliders){
+ const label=document.createElement("label");
+ label.innerHTML='<span id="'+k+'Text">'+title+'</span><output id="'+k+'V"></output><input id="'+k+'" aria-label="'+title+'" type="range" min="'+min+'" max="'+max+'" value="'+(min===0?100:0)+'">';
+ $("controls").append(label);$(k).oninput=()=>refresh()
+}
+$("seed").innerHTML=R.seeds.map((v,i)=>'<option value="'+i+'">种子 '+v+'</option>').join("");
+for(const k of ["view","seed","model","leftMode"])$(k).onchange=()=>refresh();
+$("step").onclick=()=>{yaw=wrap(yaw+10);refresh()};
+$("held").onclick=()=>{$("shift").value=55;$("size").value=-40;refresh()};
+$("palette").onclick=()=>{rotated=!rotated;refresh()};
+$("off").onclick=()=>{$("main").value=$("accent").value=read("main")===0&&read("accent")===0?100:0;refresh()};
+$("reset").onclick=()=>{
+ $("shift").value=$("size").value=0;$("main").value=$("accent").value=100;
+ $("view").value="color";$("leftMode").value="base";rotated=false;choose(ref)
+};
+for(const canvas of document.querySelectorAll(".live")){
+ canvas.onpointerdown=e=>{if(id!==3){canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch]}};
+ canvas.onpointermove=e=>{
+  if(!drag)return;
+  yaw=wrap(Math.round(drag[2]+(drag[0]-e.clientX)*200/canvas.clientWidth));
+  pitch=Math.max(-15,Math.min(80,Math.round(drag[3]+(e.clientY-drag[1])*110/canvas.clientWidth)));refresh(true)
+ };
+ canvas.onlostpointercapture=()=>{drag=null;refresh()}
+}
+for(const i of [2,1,0,3])button("scenes",i===3?"法线球":data.scenes[i],i,setScene);
+for(const [k,v] of Object.entries(R.styles))button("styles",v.title,k,setStyle);
+setStyle("gold");setScene(2)
+</script></html>

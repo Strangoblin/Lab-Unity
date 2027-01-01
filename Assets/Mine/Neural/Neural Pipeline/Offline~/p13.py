@@ -76,7 +76,7 @@ def capture(scene,pose):
     cmd="""
     const obj=buildGeometry(%d), f=enriched(obj,%s,%d,%d);
     process.stdout.write(JSON.stringify([f.cam,obj.objects.length-1])+'\\n');
-    for(const a of [f.depth,f.full,f.routed,f.forward,f.marks,f.base,f.ids,f.role,f.slot])process.stdout.write(Buffer.from(a.buffer));
+    for(const a of [f.depth,f.full,f.routed,f.forward,f.marks,f.base,f.ids,f.role,f.slot,f.normal])process.stdout.write(Buffer.from(a.buffer));
     """%(scene,json.dumps(pose),S,S)
     head,_,buf=subprocess.check_output(["node","-"],input=(JS+cmd).encode()).partition(b"\n")
     cam,objects=json.loads(head)
@@ -88,12 +88,14 @@ def capture(scene,pose):
     offset=4*(S*S+41*n)
     ids=np.frombuffer(buf,"<u4",n,offset)
     role,slot=np.frombuffer(buf,"u1",2*n,offset+4*n).reshape(2,n)
+    normal=np.frombuffer(buf,"<f4",3*n,offset+6*n).reshape(n,3)
     assert np.isfinite(block).all() and ids.min()>0 and ids.max()<=objects
     full=full.reshape(n,30)
+    assert np.isfinite(normal).all() and np.allclose(normal[:,1],full[:,2])
     assert np.array_equal(full[:,20:26].argmax(1),role)
     return SimpleNamespace(mask=mask,depth=depth,cam=cam,ids=ids,role=role,objects=objects,
         x=full[:,:14],full=full,routed=routed.reshape(n,4),rgb=rgb.reshape(n,3),marks=marks,base=base.reshape(n,3),
-        slot=slot,crease=maximum_filter(depth,3)-minimum_filter(depth,3)>.105)
+        slot=slot,normal=normal,crease=maximum_filter(depth,3)-minimum_filter(depth,3)>.105)
 
 
 def sheet(name):
