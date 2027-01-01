@@ -4,6 +4,8 @@
 
 **当前约定** · [两轮架构讨论、增强范围与对照设计](Enhancement.md)　保持材质 BaseColor 和零强度回退。允许读取前向 RGB、比较图像邻域与场景条件，也允许网络预测调色参数、残差或最终颜色候选。各阶段的输入和合成限制只在对应实验内有效。
 
+**P1.8 三维风格化教师** · [晴日水粉交互对照](Offline~/results/P18/compare.html) · [配对数据、分层定义和验证](P18.md) · [三景总览](Offline~/results/P18/overview.jpg) · [逐项关闭](Offline~/results/P18/layers.jpg)
+
 **P1.7 按画法选择高光教师** · [主笔、碎光与弧光对照](Offline~/results/P17/compare.html) · [教师组合、坐标与迁移验证](P17.md) · [金色断笔](Offline~/results/P17/gold.jpg) · [冰蓝弧光](Offline~/results/P17/moon.jpg)
 
 **P1.6 受控光照教师** · [调节明暗分界、高光偏向与范围](Offline~/results/P16/compare.html) · [制作、分量监督、校色与迁移结果](P16.md) · [受控教师和原画总览](Offline~/results/P16/overview.jpg)

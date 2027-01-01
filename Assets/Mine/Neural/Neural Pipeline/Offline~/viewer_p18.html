@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>晴日水粉 · 三维风格化教师 P1.8</title>
+<style>
+/*BASE_STYLE*/
+[hidden]{display:none!important}
+:root{--ochre:#a45023}
+body{background:#f4f2ed}
+h1{font:600 25px/1.5 "Microsoft YaHei",sans-serif}
+header{margin-bottom:14px}
+#scenes,#pose{margin-right:auto}
+#palette[aria-pressed=true],#off[aria-pressed=true]{background:var(--ochre);border-color:var(--ochre)}
+#art{width:100%;height:auto;display:block}
+#controls{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 26px;margin:18px 0}
+label{display:block}label:first-child{color:var(--ochre);font-weight:bold}
+label:first-child input{accent-color:var(--ochre)}
+#status{font-size:13px}
+.cap small{color:var(--ochre)}
+#detail{margin:10px 0 0;color:#486271;font-size:14px}
+footer{margin-top:16px}
+select{max-width:100%}
+@media(max-width:990px){#controls{grid-template-columns:repeat(2,minmax(0,1fr))}#art{max-width:470px;margin:auto}}
+</style>
+<header><div><small>NEURAL PIPELINE　 /　 P1.8</small><h1>晴日水粉　·　三维风格化教师</h1></div>
+<nav><button id="save">保存中图 PNG</button><button id="reset">恢复预设</button></nav></header>
+<div class="row"><nav id="scenes"></nav><select id="pose" aria-label="机位与光照预设"></select>
+<button id="step">绕拍 +10°</button><button id="palette">轮换底色</button><button id="off">关闭增强</button></div>
+<main>
+<section><div class="cap"><b>前向原图</b><small>01　输入</small></div><canvas id="left" class="live"></canvas></section>
+<section><div class="cap"><b>三维风格化教师</b><small>02　合成</small></div><canvas id="middle" class="live"></canvas></section>
+<section><div class="cap"><select id="mode" aria-label="对照内容">
+<option value="art">二维艺术参考 · 固定</option><option value="off">关闭选中项</option>
+<option value="effect">关闭前后绝对差 ×3</option><option value="delta">该步增量绝对值 ×3</option>
+<option value="stage">截至该步</option><option value="normal">着色法线</option>
+<option value="mat">材质分类</option><option value="brush">表面笔触场</option>
+<option value="ink">高光蒙版</option></select><small>03　对照</small></div>
+<canvas id="right" class="live"></canvas><img id="art" width="512" height="512" alt="固定二维艺术参考"></section>
+</main>
+<div class="row"><div id="status" aria-live="polite"></div>
+<label>对照分量　<select id="layer"></select></label><button id="inspect">查看分量影响</button></div>
+<div id="controls"></div>
+<aside>拖动前向或合成图可以绕拍。切换预设会恢复机位和光向，保留分量设置。二维参考来自 P1.2 和 P1.3，始终固定，局部细节与网格会有偏差。<br>
+右图的“该步增量”记录该项进入合成时的变化，“关闭前后绝对差”会重算后续步骤。两图均按当前总强度显示。法线、笔触场和蒙版显示教师内部信息。</aside>
+<p id="detail"></p>
+<footer><span>离线软件光栅　 /　 512²　 /　 无学生网络</span><nav>
+<a href="overview.jpg">三景总览</a><a href="layers.jpg">逐项关闭</a>
+<a href="source.jpg">灯塔九视图</a><a href="transfer.jpg">异景换光</a>
+<a href="../../../P18.md">实验记录</a><a href="report.json">配对清单与统计</a></nav></footer>
+<script>
+"use strict";
+const data=/*DATA*/null,$=id=>document.getElementById(id),read=id=>+$(id).value;
+/*JS*/
+const keys=Object.keys(layers18),wrap=a=>(a+540)%360-180;
+const lut=Uint8Array.from({length:65537},(_,i)=>{
+ const a=i/65536;return Math.round(255*(a<.0031308?12.92*a:1.055*a**(1/2.4)-.055))
+});
+let id,scene,colors,ref,yaw,pitch,drag,timer,queued,cache,rotated=false;
+const sliders=[["mix","总强度",0,100],...keys.map(k=>[k,layers18[k],0,150]),
+               ["az","主光方位",-180,180],["el","主光仰角",5,85]];
+function draw(node,f,rgb,black=false){
+ const n=f.cam.w,img=new ImageData(n,n),buf=img.data,canvas=$(node);
+ if(!black)buf.fill(255);else for(let k=3;k<buf.length;k+=4)buf[k]=255;
+ for(let i=0;i<f.n;i++)for(let j=0;j<3;j++)
+  buf[f.index[i]*4+j]=lut[Math.round(clamp18(rgb[i*3+j])*65536)];
+ canvas.width=canvas.height=n;canvas.getContext("2d").putImageData(img,0,0)
+}
+function compare(f,t,g,mode,key){
+ const palette=[[.07,.55,.78],[.46,.38,.31],[.18,.46,.19],[.8,.27,.14],[.93,.58,.12],[.36,.13,.09]];
+ if(mode==="normal")return Float32Array.from(f.normal,v=>.5+.5*v);
+ if(mode==="mat")return Float32Array.from(f.forward,(_,i)=>palette[t.material[Math.floor(i/3)]][i%3]);
+ if(mode==="brush")return Float32Array.from(f.forward,(_,i)=>.42+.29*t.brush[Math.floor(i/3)]);
+ if(mode==="ink")return Float32Array.from(f.forward,(_,i)=>i%3===2?0:t.ink[Math.floor(i/3)*2+i%3]);
+ if(mode==="delta"){
+  const {delta}=compose18(f,t,g,true);
+  return Float32Array.from(delta[keys.indexOf(key)],v=>3*g.mix*Math.abs(v))
+ }
+ const modified={...g};
+ if(mode==="stage")for(const k of keys.slice(keys.indexOf(key)+1))modified[k]=0;
+ else modified[key]=0;
+ const alt=compose18(f,t,modified).y;
+ return mode==="effect"?Float32Array.from(alt,(v,i)=>3*Math.abs(v-cache.y[i])):alt
+}
+function render(fast=false){
+ const n=fast?256:512,{pose,group}=data.poses[ref],az=read("az"),el=read("el");
+ const tag=[ref,yaw,pitch,az,el,rotated,n].join();
+ if(cache?.tag!==tag){
+  lights[4]=[az,el];scene.light=null;
+  scene.colors=rotated?colors.map(([r,g,b])=>[g,b,r]):colors;
+  const f=enriched(scene,[yaw,pitch,4,pose[3]],n,n);
+  cache={tag,f,t:prepare18(f,scene)};draw("left",f,f.forward)
+ }
+ const {f,t}=cache,mode=$("mode").value,key=$("layer").value;
+ const g=Object.fromEntries(["mix",...keys].map(k=>[k,read(k)/100]));
+ cache.y=compose18(f,t,g).y;draw("middle",f,cache.y);
+ $("art").hidden=mode!=="art";$("right").hidden=mode==="art";
+ if(mode!=="art")draw("right",f,compare(f,t,g,mode,key),["delta","effect","ink","brush"].includes(mode));
+ const paired=yaw===pose[0]&&pitch===pose[1]&&!rotated&&lights[pose[2]].join()===[az,el].join();
+ $("status").textContent=(group==="source"?"灯塔源组":"验证组")+"　·　相机 "+yaw+"° / "+pitch+"°　·　"+
+   (paired?"对应参考预设":"与固定参考的条件不同")+(rotated?"　·　已换色":"")+"　·　"+n+" px";
+ $("palette").setAttribute("aria-pressed",rotated);$("off").setAttribute("aria-pressed",!g.mix);
+ $("off").textContent=g.mix?"关闭增强":"开启增强";
+ $("detail").textContent=mode==="mat"?"青蓝 · 水面　灰褐 · 石材　绿 · 植被　橙红 · 涂装　黄 · 五金　棕 · 木材":
+   mode==="ink"?"红色为主笔，绿色为碎光。高光蒙版在半角向量定义的局部坐标中采样。":
+   "七项分量仅描述当前画法。局部归零会跳过该步，总强度归零精确返回原前向。";
+ for(const [k] of sliders)$(k+"V").textContent=read(k)+(["az","el"].includes(k)?"°":"%")
+}
+function refresh(fast=false){
+ clearTimeout(timer);cancelAnimationFrame(queued);queued=requestAnimationFrame(()=>render(fast));
+ if(fast)timer=setTimeout(()=>refresh(),170)
+}
+function choose(n){
+ ref=n;$("pose").value=n;
+ const pose=data.poses[n].pose;
+ [yaw,pitch]=pose;[$("az").value,$("el").value]=lights[pose[2]];
+ $("art").src="data:image/png;base64,"+data.plates[n];refresh()
+}
+function setScene(i){
+ id=i;scene=buildGeometry(id);colors=scene.colors;cache=null;
+ for(const b of $("scenes").children)b.setAttribute("aria-pressed",+b.value===id);
+ $("pose").replaceChildren();
+ for(const {id:n,scene:s,pose,group} of data.poses){
+  if(s!==i)continue;
+  const light=["左前光","逆光","右前光","顶光"][pose[2]];
+  $("pose").add(new Option((group==="cape"?"留出 · ":"")+pose[0]+"° / "+pose[1]+"°　"+light,n))
+ }
+ choose(read("pose"))
+}
+for(const [k,title,min,max] of sliders){
+ const label=document.createElement("label");
+ label.innerHTML=title+'<output id="'+k+'V"></output><input type="range" id="'+k+'" aria-label="'+title+'" min="'+min+'" max="'+max+'" value="100">';
+ $("controls").append(label);$(k).oninput=()=>refresh(k==="az"||k==="el");
+ if(keys.includes(k))$("layer").add(new Option(title,k))
+}
+for(const [i,name] of data.scenes.entries()){
+ const b=document.createElement("button");b.textContent=name;b.value=i;b.onclick=()=>setScene(i);$("scenes").append(b)
+}
+$("pose").onchange=()=>choose(read("pose"));
+$("mode").onchange=()=>refresh();
+$("layer").onchange=()=>{
+ if(!["off","effect","delta","stage"].includes($("mode").value))$("mode").value="effect";
+ refresh()
+};
+$("inspect").onclick=()=>{$("mode").value="effect";refresh()};
+$("step").onclick=()=>{yaw=wrap(yaw+10);refresh()};
+$("palette").onclick=()=>{rotated=!rotated;refresh()};
+$("off").onclick=()=>{$("mix").value=read("mix")?0:100;refresh()};
+$("reset").onclick=()=>{
+ for(const k of ["mix",...keys])$(k).value=100;
+ rotated=false;$("mode").value="art";$("layer").value="surface";choose(ref)
+};
+$("save").onclick=()=>{
+ render();const a=document.createElement("a");
+ a.download="P18-"+id+"-"+yaw+"-"+pitch+".png";a.href=$("middle").toDataURL();a.click()
+};
+for(const canvas of document.querySelectorAll(".live")){
+ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch]};
+ canvas.onpointermove=e=>{
+  if(!drag)return;
+  yaw=wrap(Math.round(drag[2]+(drag[0]-e.clientX)*200/canvas.clientWidth));
+  pitch=Math.max(-10,Math.min(80,Math.round(drag[3]+(e.clientY-drag[1])*110/canvas.clientWidth)));refresh(true)
+ };
+ canvas.onlostpointercapture=()=>{drag=null;refresh()}
+}
+$("layer").value="surface";setScene(0)
+</script></html>
