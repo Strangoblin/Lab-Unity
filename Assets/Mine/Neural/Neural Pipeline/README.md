@@ -1,5 +1,7 @@
 # Neural Pipeline · P0 前向渲染之后，网络还应该做什么？
 
+**P1.1 单材质三维风格化** · [青釉刻纹同步绕拍](Offline~/results/P11/compare.html) · [二维色稿训练和三维迁移](P11.md) · [P1.0 冻结权重绕拍基线](P10Views.md)
+
 **P1.0 艺术控制实验** · [交互调参和四种画法](Offline~/results/P10/compare.html) · [分层学习与仅成图监督对照](P10.md)
 
 [交互对比](Offline~/results/P0/compare.html) · [指标与输入摘要](Offline~/results/P0/report.json) · [复现实验](Offline~/p0.py) · [Neural Opaque](../Neural%20Opaque/README.md) · [Neural Transparent](../Neural%20Transparent/README.md)

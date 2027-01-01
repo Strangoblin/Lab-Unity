@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>青釉刻纹 · Neural Pipeline P1.1</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#f3f2eb;color:#163d3c;font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;max-width:1560px;padding:26px 4vw 36px}
+header,nav,.row,.bar,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.bar,footer{justify-content:space-between}small,.tag{font:600 12px/1.6 Consolas,monospace;letter-spacing:.13em;color:#487771}
+h1{font:600 30px/1.4 "Songti SC",SimSun,serif;letter-spacing:.05em;margin:3px 0}
+h1 span{font:400 15px "Microsoft YaHei",sans-serif;letter-spacing:0;color:#64827b;margin-left:14px}
+button,select{background:transparent;border:1px solid #c6d2c8;border-radius:6px;color:inherit;padding:7px 14px;font:inherit;cursor:pointer}
+button:hover,select:hover{background:#e5ede3}button[aria-pressed=true]{background:#145b53;color:#fff;border-color:#145b53}
+nav{gap:6px}main{display:grid;grid-template-columns:1fr 1fr;gap:2px;background:#d7dfd6;border:1px solid #d7dfd6;border-radius:12px;overflow:hidden;margin:20px 0 12px}
+section{position:relative;background:linear-gradient(#fff,#f8f9f5);min-width:0}
+.bar{padding:13px 17px 3px;min-height:52px;font-size:14px}
+.bar select{padding:4px 9px;font-size:14px}
+canvas{width:100%;height:auto;display:block;cursor:grab;touch-action:none}
+canvas:active{cursor:grabbing}
+#tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 32px;margin:18px 0}
+label{font-size:14px}output{float:right;font:15px Consolas,monospace;color:#14786c}
+input{display:block;width:100%;margin:9px 0 2px;accent-color:#157668;cursor:pointer}
+article{border-top:1px solid #c9d5cd;display:flex;align-items:center;gap:26px;margin-top:22px;padding:18px 0}
+article img{display:block;width:180px}article p{margin:5px 0;font-size:14px;color:#52716c;max-width:750px}
+a{color:#106a5b;text-underline-offset:4px}footer{font-size:13px}
+#info{color:#54756d;font-size:13px;margin-right:auto}
+#reset{border:0;text-decoration:underline;text-underline-offset:4px}
+@media(max-width:820px){body{padding:14px}main{grid-template-columns:1fr}.bar{padding:6px 10px;min-height:36px}
+#tools{grid-template-columns:1fr 1fr;gap:12px}h1{font-size:23px}h1 span{font-size:13px}article{flex-wrap:wrap;gap:8px}
+button,select{font-size:13px;padding:6px 9px}small{font-size:10px}}
+</style>
+<header>
+<div><small>NEURAL PIPELINE　/　P1.1</small><h1>青釉刻纹<span>二维色稿 · 单材质三维迁移</span></h1></div>
+<nav id="scenes" aria-label="测试对象"></nav>
+</header>
+<main>
+<section><div class="bar"><select id="baseline" aria-label="左侧对照">
+<option value="screen">屏幕刻纹 · 同权重</option><option value="forward">原始灰模</option>
+<option value="gray">网络 · 仅灰度</option><option value="lighting">网络 · 灰度与光照</option>
+<option value="no_view">网络 · 去掉视角特征</option>
+<option value="bare">同权重 · 关闭刻纹</option></select><small>01　对照</small></div>
+<canvas id="left" width="768" height="480" aria-label="对照图，可拖动"></canvas></section>
+<section><div class="bar"><b>物体空间刻纹</b><small>02　网络输出</small></div>
+<canvas id="right" width="768" height="480" aria-label="三维风格化，可拖动"></canvas></section>
+</main>
+<div class="row"><span id="info" role="status">拖动画面同步绕拍。改变物体转角，观察刻纹与高光。</span>
+<select id="seed" aria-label="训练种子"></select><button id="step">绕拍 +10°</button>
+<button id="light">切换光向</button><button id="reset">复位</button></div>
+<div id="tools"></div>
+<article>
+<img id="pair" alt="留出的原图与艺术图配对">
+<div><b>二维参考　/　留出样本 01</b>
+<p>左图是中性灰色球，右图是带青海波刻纹的目标色稿。网络从 8 组光向的 24 对二维图学习，未见过页面里的任何网格。光向、圆盘几何和刻纹蒙版由实验提供。</p>
+<p>将左侧切到「同权重 · 关闭刻纹」可单看釉面。五个对象各自作为一个刚体，所有部件共用同一材质。切换模型或相机后，等拖动结束即可查看完整分辨率。</p></div>
+</article>
+<footer><span>离线软件光栅　·　线性 RGB　·　9 → 24 → 24 → 3</span>
+<div class="row"><a href="train.png">训练图版</a><a href="test.png">留出图版</a><a href="held.jpg">色稿拟合与误差</a><a href="overview.jpg">总览</a><a href="report.json">数据</a></div></footer>
+<script>
+"use strict";
+const data=/*DATA*/null, $=id=>document.getElementById(id), clip=x=>Math.min(1,Math.max(0,x));
+/*JS*/
+const tile=Uint8Array.from(atob(data.tile),c=>c.charCodeAt(0)), R=data.report;
+const nets=Object.fromEntries(Object.entries(data.models).map(([name,list])=>[name,list.map(prepare)]));
+const lut=Uint8Array.from({length:8193},(_,i)=>{
+ const x=i/8192;
+ return Math.round(255*(x<.0031308?12.92*x:1.055*x**(1/2.4)-.055))
+});
+const controls=[
+ ["yaw","相机方位",-180,180,18,"°"],["pitch","俯角",-25,80,19,"°"],["turn","物体转角",-180,180,0,"°"],
+ ["sun","主光方位",-180,180,-42,"°"],["elev","主光仰角",5,85,42,"°"],["strength","刻纹强度",0,100,75,"%"]
+];
+const read=id=>+$(id).value;
+let scene,drag,queued,settle;
+function draw(canvas,f,rgb,w,h){
+ const image=new ImageData(w,h),buf=image.data;
+ for(let i=0;i<f.n;i++){
+  const k=4*f.index[i];
+  for(let j=0;j<3;j++)buf[k+j]=lut[Math.round(clip(rgb?rgb[3*i+j]:f.x[9*i])*8192)];
+  buf[k+3]=255
+ }
+ canvas.width=w;canvas.height=h;canvas.getContext("2d").putImageData(image,0,0)
+}
+function evaluate(f,method,w,h,amount){
+ const model=(nets[method]||nets.surface)[read("seed")];
+ if(method==="surface")return predict(f,model,null);
+ const g={n:f.n,x:f.x.slice()},keep=method==="gray"?1:6;
+ for(let i=0;i<f.n;i++){
+  if(method==="no_view"){g.x.fill(0,9*i+2,9*i+4);continue}
+  g.x.fill(0,9*i+keep,9*i+9);
+  if(method==="screen"){
+   const k=f.index[i],scale=R.period*f.cam.scale;
+   stamp(tile,(k%w-w/2)/scale,(Math.floor(k/w)-h/2)/scale,g.x,9*i+6,amount)
+  }
+ }
+ return predict(g,model,null)
+}
+function render(preview){
+ const [w,h]=preview?[384,240]:R.size,amount=read("strength")/100;
+ const f=sampleFrame(scene,read("yaw"),read("pitch"),read("sun"),read("elev"),read("turn"),w,h,tile,amount,R.period);
+ const m=$("baseline").value;
+ draw($("left"),f,m==="forward"?null:evaluate(f,m,w,h,amount),w,h);
+ draw($("right"),f,evaluate(f,"surface",w,h,amount),w,h)
+}
+function update(preview=false){
+ for(const [id,,,,,suffix] of controls)$(id+"Value").value=read(id)+suffix;
+ cancelAnimationFrame(queued);clearTimeout(settle);
+ queued=requestAnimationFrame(()=>render(preview));
+ if(preview)settle=setTimeout(()=>update(),170)
+}
+function choose(i){
+ scene=assembly(i);
+ [...$("scenes").children].forEach((b,j)=>b.setAttribute("aria-pressed",j===i));
+ update()
+}
+for(const [id,title,min,max,value,suffix] of controls){
+ const label=document.createElement("label");
+ label.innerHTML=title+'<output id="'+id+'Value"></output><input id="'+id+'" aria-label="'+title+'" type="range" min="'+min+'" max="'+max+'" value="'+value+'">';
+ $("tools").append(label);$(id).oninput=()=>update(true)
+}
+$("seed").innerHTML=R.seeds.map((s,i)=>'<option value="'+i+'">种子 '+s+'</option>').join("");
+$("seed").onchange=$("baseline").onchange=()=>update();
+R.scenes.forEach((name,i)=>{
+ const b=document.createElement("button");b.textContent=name;b.onclick=()=>choose(i);$("scenes").append(b)
+});
+const wrap=a=>((a%360+540)%360)-180;
+$("step").onclick=()=>{$("yaw").value=wrap(read("yaw")+10);update()};
+$("light").onclick=()=>{
+ const pose=read("sun")===R.poses.relight[2]?R.poses.base:R.poses.relight;
+ $("sun").value=pose[2];$("elev").value=pose[3];update()
+};
+$("reset").onclick=()=>{
+ for(const [id,,,,value] of controls)$(id).value=value;
+ $("baseline").value="screen";$("seed").value=0;update()
+};
+for(const c of [$("left"),$("right")]){
+ c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,read("yaw"),read("pitch")]};
+ c.onpointermove=e=>{
+  if(!drag)return;
+  $("yaw").value=wrap(Math.round(drag[2]+(drag[0]-e.clientX)*230/c.clientWidth));
+  $("pitch").value=Math.round(drag[3]+(e.clientY-drag[1])*160/c.clientWidth);
+  update(true)
+ };
+ c.onlostpointercapture=()=>{drag=null;update()}
+}
+$("pair").src="data:image/png;base64,"+data.pair;
+choose(0)
+</script></html>

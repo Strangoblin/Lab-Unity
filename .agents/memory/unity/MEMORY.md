@@ -8,6 +8,7 @@
 
 ## 当前上下文
 
+- [Neural Pipeline P1.1](2027-01-01-neural-pipeline-p11.md) 二维色球配对训练，单材质三维迁移、去视角对照和刻纹附着验证。
 - [P1.0 多场景绕拍](2027-01-01-neural-pipeline-views.md) 冻结 48 组权重，测跨视角误差、线纹漂移与三种子分歧。
 - [Neural Pipeline P1.0](2027-01-01-neural-pipeline-p10.md) 对比四种绘画风格与四种训练方法，记录排线静区漂移和硬朗分面的种子差异。
 - [Neural Pipeline P0](2027-01-01-neural-pipeline-p0.md) 记录 ANR 7.5 视频、前向读回消融与透明排序，尚无运行时收益结论。
