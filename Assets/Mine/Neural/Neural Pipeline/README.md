@@ -1,5 +1,7 @@
 # Neural Pipeline · P0 前向渲染之后，网络还应该做什么？
 
+**P1.3 几何特征与重打光** · [查看部件、法线、深度并切换主光](Offline~/results/P13/compare.html) · [特征组合与光照覆盖实验](P13.md)
+
 **P1.2 多材质光照增强** · [原始前向、增强与生成参考](Offline~/results/P12/compare.html) · [底色、跨场景迁移和三维笔触验证](P12.md)
 
 **P1.1 单材质三维风格化** · [青釉刻纹同步绕拍](Offline~/results/P11/compare.html) · [二维色稿训练和三维迁移](P11.md) · [P1.0 冻结权重绕拍基线](P10Views.md)

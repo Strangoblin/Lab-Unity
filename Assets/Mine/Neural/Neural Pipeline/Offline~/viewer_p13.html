@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>几何特征与重打光 · P1.3</title>
+<style>
+/*BASE_STYLE*/
+#inspect{min-height:35px;background:#e6e9e5;padding:7px 13px;border-radius:6px;font-size:14px}
+#legend{margin:8px 0;display:flex;gap:18px;flex-wrap:wrap;font-size:13px}
+i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px}
+#lights{margin-right:auto}
+select{max-width:100%}#stats{overflow:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right;font-size:14px}
+td,th{padding:6px 10px;border-bottom:1px solid #d3d9d7}th:first-child,td:first-child{text-align:left}
+tr.active{background:#dae6e8}td button{border:none;padding:0;font-size:14px}
+h2{font-size:17px;margin:18px 0 6px}footer{margin-top:22px}p{font-size:13px;color:#4e6372}
+</style>
+<header><div><small>NEURAL PIPELINE　/　P1.3</small><h1>几何特征与重打光</h1></div><nav id="scenes"></nav></header>
+<div class="row"><nav id="lights"></nav><select id="seed" aria-label="种子"></select><button id="reset">对齐参考机位</button></div>
+<main>
+<section><div class="cap"><select id="leftMode" aria-label="输入与对照">
+<option value="forward">原始前向</option><option value="base">BaseColor</option>
+<option value="ids">部件 ID</option><option value="role">形体特征 ID</option>
+<option value="surfaceN">原始法线</option><option value="artN">按形体调整的法线</option>
+<option value="z">深度近邻 · 前后跳变</option><option value="vis">半球可见度</option>
+<option value="shadow">受遮挡直射</option></select><small>01　对照</small></div>
+<canvas class="live" id="left" width="512" height="512"></canvas></section>
+<section><div class="cap"><select id="model" aria-label="特征组合"></select><small>02　网络</small></div>
+<canvas class="live" id="middle" width="512" height="512"></canvas></section>
+<section><div class="cap"><b>生成参考 · 固定机位</b><small>03　未训练</small></div>
+<canvas id="reference" width="512" height="512"></canvas></section></main>
+<div id="inspect">悬停左图或中图，查看每个部件的编号、材质与形体。拖动可绕拍。</div>
+<div id="legend"></div>
+<div class="row"><span id="status" role="status"></span><button id="step">相机 +10°</button><button id="compare">原始 / 调整法线</button></div>
+<div id="controls"></div>
+<aside>参考图只对应 0° 方位、22° 俯角和三个预设光向。可调两张渲染图的主光方位与仰角，右图保留最近一次预设。几何对照只改变增强网络的输入，前向、阴影和笔触继续使用原始几何。法线颜色按场景局部 XYZ 映射。深度图的红色表示邻域有更近的表面，蓝色表示邻域有更远的表面。</aside>
+<h2>特征对照　/　固定验证集</h2>
+<p>点击方案名切换中图。表格使用两场景、三个光向和全部种子的离线中位数，独立于当前滑杆。误差越低越好。换光方向一致率按直射变化超过 0.25 的内部对应点计算。</p>
+<div id="stats"></div>
+<footer><span>三角网格　·　局部坐标　·　线性光照增强</span>
+<nav><a href="overview.jpg">精简输入总览</a><a href="serial.jpg">分形体法线总览</a><a href="train_teacher.png">灯塔教师</a><a href="test_teacher.png">迁移参考</a>
+<a href="report.json">逐项数据</a><a href="prompts.md">生图提示词</a></nav></footer>
+<script>
+"use strict";
+const data=/*DATA*/null, $=id=>document.getElementById(id),R=data.report;
+/*JS*/
+const labels={p12:"P1.2 冻结",...R.labels},nets={};
+for(const [key,list] of Object.entries(data.models)){
+ nets[key]=list.map(net=>{
+  const weights=prepare(net);
+  if(key!=="p12")for(let i=0;i<channels;i++)if(!data.modes[key].includes(i))
+    weights[0].fill(0,i*weights[1].length,(i+1)*weights[1].length);
+  return weights
+ })
+}
+const materials=["水面","石材","植被","涂装","五金","木材"];
+const palette=["#e7b24c","#c36747","#259482","#535da0","#86b250","#c5729a"];
+const colors=palette.map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)));
+const read=id=>+$(id).value;
+const wrap=a=>(a%360+540)%360-180;
+const lut=Uint8Array.from({length:8193},(_,i)=>{
+ const a=i/8192;return Math.round(255*(a<.0031308?a*12.92:1.055*a**(1/2.4)-.055))
+});
+const sliders=[["yaw","相机方位",-180,180],["pitch","相机俯角",-20,80],["strength","增强强度",0,100,"%"],
+ ["sun","主光方位",-180,180],["elev","主光仰角",4,88],["brush","笔触强度",0,140,"%"]];
+let scene,id=1,ref=0,cache,drag,queued,settle;
+const plate=new Image();
+function network(f,key,seed){
+ if(key==="p12")return infer(f,nets.p12[seed],false);
+ if(key==="selected"){
+  const result=new Float32Array(f.n*4);
+  for(const type of new Set(R.choice.mapping)){
+   const raw=network(f,type,seed);
+   for(let i=0;i<f.n;i++)if(R.choice.mapping[f.role[i]]===type)
+    for(let j=0;j<4;j++)result[4*i+j]=raw[4*i+j]
+  }
+  return result
+ }
+ let x=f.full;
+ if(key==="serial"){
+  x=x.slice();
+  for(let i=0;i<f.n;i++)for(let k=0;k<4;k++)x[channels*i+26+k]=f.routed[i*4+k]
+ }
+ return inferWide({x,n:f.n},nets[key][seed],false)
+}
+function output(key){
+ const f=cache.f,seed=read("seed");
+ const raw=cache.raw[key+seed]??=network(f,key,seed);
+ return compose(f,raw,read("strength")/100,R.controls[1],read("brush")/100)
+}
+function draw(canvas,key){
+ const f=cache.f,size=f.cam.w,img=new ImageData(size,size),buf=img.data;
+ buf.fill(255);
+ const rgb=key==="base"?f.base:key==="forward"?f.forward:labels[key]?output(key):null;
+ for(let i=0;i<f.n;i++){
+  const k=f.index[i]*4,p=i*channels;
+  if(rgb){for(let j=0;j<3;j++)buf[k+j]=lut[Math.round(8192*rgb[3*i+j])]}
+  else if(key==="role")buf.set(colors[f.role[i]],k);
+  else if(key==="ids")for(let j=0;j<3;j++)buf[k+j]=125+103*rand2(f.ids[i],j);
+  else if(key==="z"){buf[k]=f.full[p+14]*400;buf[k+1]=12;buf[k+2]=f.full[p+15]*400}
+  else if(key==="surfaceN"||key==="artN"){
+   const n=key==="surfaceN"?f.normal:f.art;
+   for(let j=0;j<3;j++)buf[k+j]=(1+n[3*i+j])*127.5
+  }else buf[k]=buf[k+1]=buf[k+2]=255*f.full[p+(key==="shadow"?1:5)]
+ }
+ canvas.width=size;canvas.height=size;canvas.getContext("2d").putImageData(img,0,0)
+}
+function render(quick=false){
+ const size=quick?284:512,light=[read("sun"),read("elev")],pose=R.poses[3*(id-1)+ref];
+ if(scene.lastLight!==light.join()){
+  scene.lastLight=light.join();scene.light=null;lights[4]=light
+ }
+ const key=[id,read("yaw"),read("pitch"),light,size].join();
+ if(cache?.key!==key){
+  const f=enriched(scene,[read("yaw"),read("pitch"),4,pose[3]],size,size);
+  const pixels=new Int32Array(size*size).fill(-1);
+  f.index.forEach((k,i)=>pixels[k]=i);
+  cache={key,f,pixels,raw:{}}
+ }
+ const aligned=read("yaw")===0&&read("pitch")===22&&R.lights[pose[2]].join()===light.join();
+ $("status").textContent=(aligned?"光向与机位已对齐":"参考图保持固定")+"　·　"+size+" px　·　"+(scene.objects.length-1)+" 个部件";
+ draw($("left"),$("leftMode").value);draw($("middle"),$("model").value);
+ for(const r of document.querySelectorAll("tr[data-mode]"))r.classList.toggle("active",r.dataset.mode===$("model").value)
+}
+function refresh(quick=false){
+ for(const [k,,,,unit] of sliders)$(k+"Value").value=read(k)+(unit||"°");
+ clearTimeout(settle);cancelAnimationFrame(queued);
+ queued=requestAnimationFrame(()=>render(quick));if(quick)settle=setTimeout(()=>refresh(),170)
+}
+function inspect(e,canvas){
+ if(!cache)return;
+ const b=canvas.getBoundingClientRect(),f=cache.f,w=f.cam.w;
+ const i=cache.pixels[Math.floor((e.clientY-b.top)*w/b.height)*w+Math.floor((e.clientX-b.left)*w/b.width)];
+ if(!(i>=0)){$("inspect").textContent="悬停表面查看部件。拖动左图或中图可绕拍。";return}
+ const role=f.role[i],p=channels*i;
+ $("inspect").textContent="部件 #"+f.ids[i]+"　·　"+materials[slots[id][f.slot[i]]]+"　·　形体 "+role+" / "+routes[role]+
+ "　·　法线混合 "+Math.round(routeMix[role]*100)+"%　·　近景选型 "+labels[R.choice.mapping[role]]+
+ "　·　直射 "+f.full[p+1].toFixed(2)+"　·　半球可见度 "+f.full[p+5].toFixed(2)
+}
+function median(v){
+ const s=v.slice().sort((a,b)=>a-b),n=s.length;
+ return .5*(s[Math.floor(n/2)]+s[Math.floor((n-1)/2)])
+}
+function table(){
+ let html="<table><thead><tr><th>输入方案</th><th>换光 MAE</th><th>线性 NRMSE</th><th>其他角度 MAE</th><th>方向一致率</th><th>换光帧差误差 RMS</th></tr></thead><tbody>";
+ for(const [mode,title] of Object.entries({forward:"原始前向",...labels})){
+  const scores=(kind,i)=>median(R.frames.filter(f=>f.group===kind).flatMap(f=>f.values[mode].map(x=>x.score[i])));
+  const change=k=>median(R.relight.flatMap(f=>f.values[mode].map(x=>x[k])));
+  html+='<tr data-mode="'+mode+'"><td>'+(mode==="forward"?title:'<button data-key="'+mode+'">'+title+'</button>')+
+  '</td><td>'+scores("light",0).toFixed(2)+'</td><td>'+(scores("light",1)*100).toFixed(2)+'%</td><td>'+
+  scores("angle",0).toFixed(2)+'</td><td>'+(change("sign")*100).toFixed(2)+'%</td><td>'+change("change_error").toFixed(4)+'</td></tr>'
+ }
+ $("stats").innerHTML=html+"</tbody></table>";
+ for(const b of document.querySelectorAll("button[data-key]"))b.onclick=()=>{$("model").value=b.dataset.key;refresh();$("middle").scrollIntoView({block:"center"})}
+}
+function buttons(node,items,fn){
+ items.forEach((text,i)=>{const b=document.createElement("button");b.textContent=text;b.onclick=()=>fn(i);node.append(b)})
+}
+function active(key,n){[...$(key).children].forEach((b,i)=>b.setAttribute("aria-pressed",i===n))}
+function setLight(j){
+ ref=j;active("lights",ref);
+ const index=(id-1)*3+ref,source=R.lights[R.poses[index][2]];
+ $("sun").value=source[0];$("elev").value=source[1];
+ $("reference").getContext("2d").drawImage(plate,ref*512,(id-1)*512,512,512,0,0,512,512);
+ refresh()
+}
+function reset(){
+ $("yaw").value=0;$("pitch").value=22;setLight(ref)
+}
+function selectScene(i){
+ id=i+1;active("scenes",i);scene=buildGeometry(id);cache=null;reset()
+}
+for(const [key,title,min,max] of sliders){
+ const label=document.createElement("label");
+ label.innerHTML=title+'<output id="'+key+'Value"></output><input id="'+key+'" aria-label="'+title+'" type="range" min="'+min+'" max="'+max+'">';
+ $("controls").append(label);$(key).oninput=()=>refresh(key!=="strength"&&key!=="brush")
+}
+$("strength").value=85;$("brush").value=58;
+$("legend").innerHTML=routes.map((t,j)=>'<span><i style="background:'+palette[j]+'"></i> '+j+'　'+t+'</span>').join("");
+$("seed").innerHTML=R.seeds.map((s,i)=>'<option value="'+i+'">种子 '+s+'</option>').join("");
+const options=Object.entries(labels).map(([k,title])=>'<option value="'+k+'">'+title+'</option>').join("");
+$("model").innerHTML=options;$("model").value="direct";$("leftMode").insertAdjacentHTML("beforeend",options);
+for(const k of ["seed","model","leftMode"])$(k).onchange=()=>refresh();
+$("reset").onclick=reset;
+$("step").onclick=()=>{$("yaw").value=wrap(read("yaw")+10);refresh()};
+$("compare").onclick=()=>{$("leftMode").value=$("leftMode").value==="surfaceN"?"artN":"surfaceN";refresh()};
+for(const c of document.querySelectorAll(".live")){
+ c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,read("yaw"),read("pitch")];inspect(e,c)};
+ c.onpointermove=e=>{
+  if(!drag){inspect(e,c);return}
+  $("yaw").value=wrap(Math.round(drag[2]+(drag[0]-e.clientX)*200/c.clientWidth));
+  $("pitch").value=Math.round(drag[3]+(e.clientY-drag[1])*110/c.clientWidth);refresh(true)
+ };
+ c.onlostpointercapture=()=>{drag=null;refresh()}
+}
+plate.src="data:image/png;base64,"+data.teacher;
+plate.decode().then(()=>{
+ table();buttons($("scenes"),R.scenes.slice(1),selectScene);
+ buttons($("lights"),["左前光","右前光","顶光 · 留出"],setLight);selectScene(0)
+}).catch(e=>{$("status").textContent="载入失败";console.error(e)})
+</script></html>
