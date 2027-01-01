@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P1.0 · 多场景绕拍</title>
+<style>
+*{box-sizing:border-box}body{--green:#006952;--weak:#687369;--rule:#d9dfd6;color:#20342f;background:#f5f5ef;margin:0;font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1400px;margin:auto;padding:16px 3.5vw 60px}header,.row,nav,aside label,figcaption,.camera{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+header{font:600 12px monospace;letter-spacing:1px;padding-bottom:12px;border-bottom:1px solid var(--rule)}
+a,b,output{color:var(--green)}a{text-decoration:none}a:hover{text-decoration:underline}h1{font-size:clamp(24px,2vw,32px);margin:14px 0 2px}h2{font-size:18px;margin:16px 0 8px}p{color:var(--weak);margin:6px 0 12px}
+button,select{font:inherit;cursor:pointer;color:inherit;background:#fff;border:1px solid #cdd5ca;border-radius:7px;padding:6px 12px;max-width:100%}
+button:hover,select:hover{border-color:var(--green)}button.on{background:var(--green);color:white;border-color:var(--green)}
+button:focus-visible{outline:3px solid #efa755}select{padding:6px}
+.group{display:flex;gap:6px;flex-wrap:wrap;align-items:center}nav{margin:12px 0}
+#styles button::before{content:'';display:inline-block;width:13px;height:13px;border-radius:50%;vertical-align:-1px;margin-right:7px;background:var(--color);border:1px solid #ffffff94}
+.view{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,30%);gap:16px;align-items:stretch}
+aside,.stage{border:1px solid var(--rule);border-radius:12px;overflow:hidden;background:white}
+aside{padding:12px 16px;display:flex;flex-direction:column;justify-content:space-between;gap:12px}
+aside p{margin:0;font-size:13px}aside select{font-size:13px}aside label{font-size:13px;margin-top:4px}
+canvas{display:block;width:100%;height:auto;background:radial-gradient(ellipse at 48% 40%,#fffefa,#f1eee5)}
+figure{margin:0;min-width:0}figcaption{font-size:12px;padding:4px 0}
+#main{cursor:grab;touch-action:none}#main:active{cursor:grabbing}.holder{position:relative}
+.badge{position:absolute;top:13px;left:13px;border:1px solid #d5d8cc;color:#365148;background:#ffffffdf;pointer-events:none;padding:4px 10px;border-radius:6px;font-size:12px}
+#metric{left:auto;right:13px;font-variant-numeric:tabular-nums}
+.camera{padding:10px 14px;border-top:1px solid var(--rule);font-size:13px}
+.camera label{flex:1;display:flex;align-items:center;gap:6px;white-space:nowrap}
+output{font-weight:600;min-width:37px;text-align:right;font-variant-numeric:tabular-nums}input{width:100%;min-width:44px;margin:5px 0;accent-color:var(--green);cursor:pointer}
+#refs{display:grid;grid-template-columns:1fr 1fr;gap:8px}#refs canvas{cursor:pointer;border-radius:6px;border:1px solid var(--rule)}
+#modes{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}#modes button{font-size:13px;padding:6px 2px}
+#strip{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+#strip button{padding:0;overflow:hidden;font-size:12px}#strip canvas{border-bottom:1px solid var(--rule)}
+#strip span{display:block;padding:5px 0}#status{font-size:12px;color:#687369}
+#lens{height:23px}#lens[hidden]{display:none}
+section{border-top:1px solid var(--rule);margin-top:20px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}td,th{padding:9px;border-bottom:1px solid var(--rule)}th{font-weight:500;color:#687369}td:first-child,th:first-child{text-align:left}
+tr.active{background:#e3ede6}td small{display:block;color:var(--weak)}
+.scroll{overflow:auto}#info{font-size:13px;min-height:38px}#reset{font-size:12px;padding:3px 10px}
+@media(max-width:980px){.view{grid-template-columns:1fr}aside{display:grid;grid-template-columns:1fr 1fr;align-items:center}#strip{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:620px){main{padding:10px 3vw 40px}header{letter-spacing:0;font-size:11px}aside{display:flex;align-items:stretch;padding:12px}.camera label{flex:auto;width:100%}.camera{gap:3px}button{padding:6px 8px;font-size:13px}.badge{top:5px;left:5px;padding:2px 6px;font-size:11px}#metric{right:5px}#styles{display:grid;grid-template-columns:1fr 1fr;width:100%}#scenes{justify-content:space-between;width:100%}#scenes button{flex:auto}td,th{padding:7px}#main{min-height:0}}
+</style>
+<main>
+<header><span>UNITY LAB　/　NEURAL PIPELINE　/　P1.0</span><div class="group"><a href="overview.jpg">总览图 ↗</a><a href="../../../P10Views.md">绕拍报告 ↗</a><a href="../P10/compare.html">原实验 ↗</a><a href="report.json">数据 ↗</a></div></header>
+<div class="row"><h1>换个角度看画法</h1><span id="status">载入冻结权重…</span></div>
+<nav><div class="group" id="scenes"></div><div class="group" id="styles"></div></nav>
+<div class="view">
+<div class="stage">
+<div class="holder"><canvas id="main" width="768" height="480" aria-label="拖动画面旋转相机"></canvas>
+<div id="caption" class="badge"></div><div class="badge" id="metric"></div></div>
+<div class="camera">
+<label>方位<input type="range" id="yaw" min="-180" max="180" value="0"><output id="deg"></output></label>
+<label>俯角<input type="range" id="tilt" min="6" max="72" value="22"><output id="alt"></output></label>
+<button id="reset">正面</button>
+</div>
+</div>
+<aside>
+<div><div class="row"><b>同机位对照</b><span style="font-size:12px">拖动主图绕拍</span></div>
+<div id="refs"><figure><canvas id="source" width="768" height="480"></canvas><figcaption>前向底图</figcaption></figure>
+<figure><canvas id="teacher" width="768" height="480"></canvas><figcaption>规则教师</figcaption></figure></div></div>
+<div><div id="modes"></div><input aria-label="分屏位置" id="lens" type="range" min="0" max="100" value="50" hidden></div>
+<div>
+<label>原网络<select id="method"><option>A　固定 RGB</option><option>B　参数 RGB</option><option>C　分层监督</option><option selected>D　仅成图监督</option></select></label>
+<label>种子<select id="seed"></select></label>
+<label>世界光源<select id="light"><option>左前光 · −46°</option><option>右后光 · 138°</option></select></label>
+</div>
+<div><p id="info"></p><p>球面训练权重 · 默认参数 50% · 离线 3D</p></div>
+</aside>
+</div>
+<div class="row"><h2>同一网络 · 六个机位</h2><span id="angles">点击缩略图切换</span></div>
+<div id="strip"></div>
+<section><h2>固定机位测试</h2>
+<p>三套场景 × 八个机位 × 两组世界光源。表中为默认参数下全部机位、灯光和种子的误差中位数，随场景和路线切换。主图右上角单列当前前景的完整像素误差。</p>
+<div class="scroll"><table><thead><tr><th>画法</th><th>A 固定</th><th>B 参数</th><th>C 分层</th><th>D 成图</th><th>当前路线 · 分歧前 20% 的误差占比</th></tr></thead><tbody id="summary"></tbody></table></div>
+<p id="motion"></p>
+<p>分歧按同一像素上三个种子的预测方差计算。它可以提示局部风险，不能当成正确概率。底图的颜色只以亮度进入原网络。纸纹与排线固定在屏幕坐标，规则教师和网络都受影响。空白背景不计分。</p></section>
+</main>
+<script>
+const data=/*PAYLOAD*/null, R=data.report, W=768,H=480,knobs=R.knobs;
+const clip=x=>Math.max(0,Math.min(1,x)), $=id=>document.getElementById(id), pct=x=>(100*x).toFixed(2)+"%";
+const names=Object.keys(R.styles),srgb=Uint8Array.from({length:4096},(_,i)=>{const x=i/4095;return Math.round(255*(x<=.0031308?12.92*x:1.055*x**(1/2.4)-.055))});
+/*RASTER*/
+/*P10*/
+// Match the P1.0 spatial guides, including scipy.ndimage reflect borders.
+function blur(src,w,h,sigma){
+ const r=Math.round(4*sigma), kernel=Float64Array.from({length:2*r+1},(_,i)=>Math.exp(-.5*((i-r)/sigma)**2));
+ const total=kernel.reduce((a,b)=>a+b);for(let i=0;i<kernel.length;i++)kernel[i]/=total;
+ function pass(input,vertical){
+  const out=new Float32Array(input.length),n=vertical?h:w,step=vertical?w:1;
+  for(let i=0;i<input.length;i++){
+   const x=vertical?Math.floor(i/w):i%w;
+   let sum=0;
+   if(x>=r && x<n-r){
+    for(let k=0,j=i-step*r;k<kernel.length;k++,j+=step)sum+=input[j]*kernel[k]
+   }else for(let k=-r;k<=r;k++){
+    const j=x+k, q=j<0?-1-j:j>=n?2*n-1-j:j;
+    sum+=input[i+(q-x)*step]*kernel[k+r]
+   }
+   out[i]=sum;
+  }
+  return out
+ }
+ return pass(pass(src,true),false)
+}
+function frameFor(scene,yaw,pitch,light){
+ const {raw,rgb}=forwardView(scene,yaw,pitch,light,W,H),count=W*H;
+ const mask=new Float32Array(count),tone=mask.slice(),ink=mask.slice(),contrast=mask.slice();
+ let n=0;
+ for(let i=0;i<count;i++){
+  if(raw[4*i]>-90){mask[i]=1;n++}
+  tone[i]=.77*(.5+.5*raw[4*i+1])+.23*raw[4*i+3];
+ }
+ const mean=blur(tone.map((v,i)=>v*mask[i]),W,H,4),weight=blur(mask,W,H,4);
+ for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
+  let low=Infinity,high=-Infinity,t0=1,t1=0;
+  const i=y*W+x;
+  for(let j=-1;j<=1;j++)for(let k=i+j*W-1;k<=i+j*W+1;k++){
+   const z=raw[k*4];
+   low=Math.min(low,z);high=Math.max(high,z);t0=Math.min(t0,tone[k]);t1=Math.max(t1,tone[k]);
+  }
+  ink[i]=high-low>.105?1:0;
+  contrast[i]=(t1-t0)*1.8
+ }
+ const edge=blur(ink,W,H,.88),ix=new Int32Array(n),X=new Float32Array(n*9),original=new Float32Array(n*3);
+ for(let j=0,i=0;i<count;i++)if(mask[i]){
+  ix[j]=i;
+  X[j*9]=clip(.5+.5*raw[i*4+1]);X[j*9+1]=clip(raw[i*4+3]);X[j*9+2]=raw[i*4+2];
+  X[j*9+3]=clip(Math.max(edge[i]*2,contrast[i]));X[j*9+4]=clip(mean[i]/Math.max(weight[i],1e-5));
+  for(let k=0;k<4;k++)X[j*9+5+k]=texture[i*4+k]/65535;
+  for(let k=0;k<3;k++)original[3*j+k]=rgb[3*i+k];
+  j++
+ }
+ return {x:X,index:ix,n,original}
+}
+function ramp(a,b,x){const t=clip((x-a)/(b-a));return t*t*(3-2*t)}
+function reference(frame,s){
+ const x=frame.x,h=new Float32Array(frame.n*3);
+ for(let j=0,i=0;j<frame.n;j++,i+=9){
+  const l=x[i],tone=.77*l+.23*x[i+1],v=x[i+2],edge=x[i+3],avg=x[i+4],grain=x[i+5],paper=x[i+6],p=x[i+7],q=x[i+8],rim=ramp(.34,.08,v);
+  let d,m,r;
+  if(s==="cel"){
+   d=.885-.95*tone+.09*(1-v);m=Math.max(edge,.48*rim);r=.90*ramp(.86,.90,tone)*ramp(.995,.95,v);
+  }else if(s==="cut"){
+   const f=.47*tone+.27*v+.26*l;
+   d=.90-.28*ramp(.28,.33,f)-.38*ramp(.56,.61,f)-.17*ramp(.79,.83,f);
+   m=Math.max(edge,.90*ramp(.23,.15,v)+.42*ramp(.28,.24,f));
+   r=.8*ramp(.81,.84,f)*ramp(.99,.89,v)+.6*rim*l
+  }else if(s==="wash"){
+   const wet=.55*avg+.45*tone+.26*(paper-.5);
+   d=1.04-1.05*wet+.15*(grain-.5);
+   m=(.40*edge+.57*ramp(.12,.008,Math.abs(wet-.48))+.54*ramp(.41,.11,grain))*(1.1-.6*paper);
+   r=.78*ramp(.52,.94,wet)+.32*ramp(.63,.86,grain)
+  }else{
+   d=.97-.88*tone;m=Math.max(edge,p*ramp(.89,.53,tone),q*ramp(.50,.20,tone));r=.66*ramp(.70,.92,tone)*(1-grain)
+  }
+  h[3*j]=clip(d);h[3*j+1]=clip(m);h[3*j+2]=clip(r)
+ }
+ return paint(s,h,knobs)
+}
+function model(frame,s,m,k){
+ const params=nets[s][k][m],z=predict(frame,params,m===1?knobs:null,m>=2?.5:0);
+ return m<2?z:paint(s,z,knobs)
+}
+function imageDataFor(frame,c){
+ const image=new ImageData(W,H),p=image.data;
+ for(let j=0;j<frame.n;j++){
+  const i=frame.index[j]*4;
+  for(let k=0;k<3;k++)p[i+k]=srgb[Math.round(clip(c[3*j+k])*4095)];
+  p[i+3]=255
+ }
+ return image
+}
+function compare(frame,s,m,k){
+ const goal=reference(frame,s),output=model(frame,s,m,k);
+ let err=0,total=0;
+ for(let i=0;i<goal.length;i++){err+=(goal[i]-output[i])**2;total+=goal[i]**2}
+ return {goal,output,nrmse:Math.sqrt(err/total)}
+}
+function heat(diff){
+ const rgb=new Float32Array(diff.length);
+ for(let i=0;i<diff.length;i+=3){
+  const v=clip(Math.sqrt((diff[i]**2+diff[i+1]**2+diff[i+2]**2)/3)*3);
+  rgb[i]=.009+.98*clip(v*1.9)**2;rgb[i+1]=.016+.79*Math.max(0,2*v-1)**2;rgb[i+2]=.035+.11*(1-v);
+ }
+ return rgb
+}
+const nets=Object.fromEntries(names.map(s=>[s,data.weights[s].map(group=>group.map(prepare))]));
+const poses=[2,0,3,4,6,7], modes=["网络","前向","教师","分屏","误差","分歧"];
+let texture,scene,sceneId=0,style="cel",mode=0,frame,output,goal,lastKey="",thumbKey="",serial=0,drag,queued;
+const get=id=>$(id).selectedIndex;
+function median(values){const a=values.slice().sort((x,y)=>x-y);return (a[(a.length-1)>>1]+a[a.length>>1])/2}
+function tables(){
+ const rows=R.frames.filter(f=>f.scene===sceneId),m=get("method");
+ $("summary").innerHTML=names.map(s=>{
+  const a=rows.flatMap(f=>f.metrics[s].nrmse),share=median(rows.map(f=>f.metrics[s].high_spread_error_share[m]));
+  return '<tr class="'+(s===style?'active':'')+'"><td>'+R.styles[s].name+'</td>'+R.methods.map((_,i)=>'<td>'+pct(median(a.map(v=>v[i])))+'</td>').join("")+'<td>'+pct(share)+'</td></tr>'
+ }).join("");
+ const d=R.drift.find(f=>f.scene===sceneId&&f.light===get("light")).styles[style];
+ $("motion").textContent="固定 22° 俯角，方位 0° → 10°。对齐可见表面后，当前画法的教师 RGB 变化 RMS 为 "+d.teacher_change.toFixed(4)+"，仅将第二帧纸纹和线纹换回第一帧的影响为 "+d.carrier_change.toFixed(4)+"。当前模型相对教师的变化误差 RMS 为 "+d.delta_error[get("seed")][m].toFixed(4)+"。";
+}
+function buttons(id,items,fn){
+ items.forEach((s,i)=>{const b=document.createElement("button");b.textContent=s;b.onclick=()=>fn(i);$(id).append(b)})
+}
+function mark(id,j){[...$(id).children].forEach((b,i)=>{b.classList.toggle("on",i===j);b.setAttribute("aria-pressed",String(i===j))})}
+function show(id,frame,values){$(id).getContext("2d").putImageData(imageDataFor(frame,values),0,0)}
+function display(){
+ const m=get("method"),k=get("seed");
+ $("lens").hidden=mode!==3;mark("modes",mode);
+ $("caption").textContent=mode===3?"左 · 教师　右 · 网络":modes[mode]+"　/　"+R.styles[style].name;
+ $("info").textContent=[
+ "网络输出。相机独立旋转，世界光源、纸纹种子和物体保持固定。",
+ "原始三维几何、底色和主光投影。光照与遮挡随世界坐标计算。",
+ "以当前视角的九项特征执行 P1.0 规则，作为对照目标。",
+ "移动下方分割线比较同一像素。拖动主图仍可改变机位。",
+ "教师与当前预测的 RGB 均方根误差。暗蓝接近零，红至黄色表示误差增加。",
+ "三个种子的像素标准差。暖色位置对权重初始化更敏感，冷色也可能共同出错。"
+ ][mode];
+ if(mode<=2)show("main",frame,[output,frame.original,goal][mode]);
+ if(mode===3){
+  const x=Math.round(W*Number($("lens").value)/100),ctx=$("main").getContext("2d");
+  show("main",frame,output);if(x)ctx.putImageData(imageDataFor(frame,goal),0,0,0,0,x,H);
+  ctx.fillStyle="#006952";ctx.fillRect(x,0,2,H)
+ }
+ if(mode===4)show("main",frame,heat(output.map((x,i)=>x-goal[i])));
+ if(mode===5){
+  const a=R.seeds.map((_,j)=>j===k?output:model(frame,style,m,j));
+  const sd=output.map((x,i)=>Math.hypot(a[0][i]-a[1][i],a[1][i]-a[2][i],a[0][i]-a[2][i])/3);
+  show("main",frame,heat(sd))
+ }
+}
+function update(){
+ const y=+$("yaw").value,p=+$("tilt").value,light=get("light"),k=get("seed"),m=get("method");
+ const key=[sceneId,light,y,p].join();
+ if(key!==lastKey){frame=frameFor(scene,y,p,light);lastKey=key;show("source",frame,frame.original)}
+ const pair=compare(frame,style,m,k);goal=pair.goal;output=pair.output;
+ show("teacher",frame,goal);$("metric").textContent="网络 NRMSE "+pct(pair.nrmse);
+ mark("scenes",sceneId);mark("styles",names.indexOf(style));
+ mark("strip",poses.findIndex(i=>R.poses[i][0]===y&&R.poses[i][1]===p));
+ display();tables();
+ $("status").textContent="前景 "+frame.n.toLocaleString()+" px · "+W+" × "+H;
+ const next=[sceneId,style,m,k,light].join();
+ if(thumbKey!==next){thumbKey=next;thumbnails(++serial)}
+}
+function queue(){
+ $("deg").textContent=$("yaw").value+"°";$("alt").textContent=$("tilt").value+"°";
+ cancelAnimationFrame(queued);queued=requestAnimationFrame(update)
+}
+function setCamera(y,p){$("yaw").value=y;$("tilt").value=p;queue()}
+const minis=new Map();
+async function thumbnails(token){
+ const m=get("method"),seed=get("seed"),light=get("light");
+ $("angles").textContent="生成机位预览…";
+ for(let j=0;j<poses.length;j++){
+  await new Promise(r=>setTimeout(r,12));if(token!==serial)return;
+  const id=poses[j],key=[sceneId,light,id].join(),[y,p]=R.poses[id];
+  if(!minis.has(key)){
+   const f=frameFor(scene,y,p,light),ids=[],features=[];
+   for(let i=0;i<f.n;i++)if(f.index[i]%4===2&&Math.floor(f.index[i]/W)%4===2){
+    ids.push(Math.floor(f.index[i]/W/4)*(W/4)+Math.floor(f.index[i]%W/4));
+    for(let k=0;k<9;k++)features.push(f.x[i*9+k])
+   }
+   minis.set(key,{n:ids.length,index:ids,x:new Float32Array(features)})
+  }
+  const f=minis.get(key),output=model(f,style,m,seed),img=new ImageData(W/4,H/4);
+  for(let i=0;i<f.n;i++){
+   const n=f.index[i]*4;
+   for(let k=0;k<3;k++)img.data[n+k]=srgb[Math.round(clip(output[3*i+k])*4095)];
+   img.data[n+3]=255
+  }
+  $("mini"+j).getContext("2d").putImageData(img,0,0)
+ }
+ $("angles").textContent="点击缩略图切换"
+}
+async function boot(){
+ const stream=new Blob([Uint8Array.from(atob(data.texture),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("deflate"));
+ texture=new Uint16Array(await new Response(stream).arrayBuffer());
+ scene=buildScene(0);$("seed").innerHTML=R.seeds.map(k=>"<option>"+k+"</option>").join("");
+ buttons("scenes",R.scenes,i=>{sceneId=i;scene=buildScene(i);queue()});
+ buttons("styles",names.map(k=>R.styles[k].name),i=>{style=names[i];queue()});
+ [...$("styles").children].forEach((b,i)=>b.style.setProperty("--color",["#eba455","#68c2bd","#aaa2c2","#ab8b59"][i]));
+ buttons("modes",modes,i=>{mode=i;display()});
+ $("source").onclick=()=>{mode=1;display()};$("teacher").onclick=()=>{mode=2;display()};
+ $("lens").oninput=display;
+ poses.forEach((id,j)=>{
+  const btn=document.createElement("button"),[y,p]=R.poses[id];
+  btn.innerHTML='<canvas width="192" height="120" id="mini'+j+'"></canvas><span>'+(p===22?y+"°":"俯视 "+p+"°")+'</span>';
+  btn.onclick=()=>setCamera(y,p);$("strip").append(btn)
+ });
+ for(const name of ["light","seed","method"])$(name).onchange=queue;
+ $("yaw").oninput=$("tilt").oninput=queue;$("reset").onclick=()=>setCamera(0,22);
+ $("main").onpointerdown=e=>{
+  $("main").setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,+$("yaw").value,+$("tilt").value]
+ };
+ $("main").onpointermove=e=>{
+  if(!drag)return;
+  const a=drag[2]+(drag[0]-e.clientX)*240/$("main").clientWidth;
+  setCamera(Math.round(((a+540)%360)-180),Math.round(drag[3]+(e.clientY-drag[1])*.25))
+ };
+ $("main").onlostpointercapture=()=>{drag=null};queue()
+}
+boot().catch(e=>{$("status").textContent="载入失败，请用新版 Edge 或 Chrome 打开";console.error(e)});
+</script>
+</html>
