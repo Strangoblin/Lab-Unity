@@ -2,6 +2,8 @@
 
 **当前约定** · [两轮架构讨论、增强范围与对照设计](Enhancement.md)　保持材质 BaseColor 和零强度回退。允许读取前向 RGB、比较图像邻域与场景条件，也允许网络预测调色参数、残差或最终颜色候选。各阶段的输入和合成限制只在对应实验内有效。
 
+**P1.5 分项学习与联合学习** · [开关调色、稳定外观、随光变化和高频细节](Offline~/results/P15/compare.html) · [分解依据、教师可靠性和迁移结果](P15.md) · [分项总览](Offline~/results/P15/overview.jpg)
+
 **P1.4 前向增强的输入与输出** · [交互对照与换色验证](Offline~/results/P14/compare.html) · [12 种新组合与冻结基线](P14.md) · [迁移总览](Offline~/results/P14/overview.jpg)
 
 **P1.3 几何特征与重打光** · [查看部件、法线、深度并切换主光](Offline~/results/P13/compare.html) · [特征组合与光照覆盖实验](P13.md)

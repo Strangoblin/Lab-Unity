@@ -43,6 +43,7 @@ function evaluateColor(f,net,spec,controls,radii){
    raw[i*d.length+j]=a
   }
  }
+ if(head==="raw")return raw;
  if(head==="legacy")return compose(f,raw,...controls);
  const result=new Float32Array(f.forward.length);
  for(let p=0;p<result.length;p++){

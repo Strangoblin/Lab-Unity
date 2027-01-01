@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P1.5 · 分开学，还是一起学</title>
+<style>
+/*BASE_STYLE*/
+h1{font:600 26px/1.5 "Microsoft YaHei",sans-serif;letter-spacing:.02em}
+h2{font-size:17px;margin:21px 0 5px}
+p,footer{color:#4e6372;font-size:13px;margin:8px 0}
+nav,.row{gap:7px}#scenes,#tasks{margin-right:auto}
+select{max-width:100%}#reference{width:100%;display:block;height:auto}
+#controls{grid-template-columns:repeat(4,minmax(0,1fr));margin:10px 0 13px}
+#stats,#errors{overflow:auto}table{width:100%;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;border-collapse:collapse;font-size:14px}
+td,th{padding:6px 10px;border-bottom:1px solid #d4dbd9}
+td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:#f2f1eb}
+td button{border:0;padding:0}tr.active,tr.active td:first-child{background:#d3e6e3}
+#badge{color:#a04d26}#tasks button[aria-pressed=true]{background:#986138;border-color:#986138}
+footer{margin-top:20px}
+@media(max-width:990px){#reference{max-width:470px;margin:auto}#controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<header><div><small>NEURAL PIPELINE　 /　 P1.5</small><h1>分开学，还是一起学</h1></div>
+<nav id="scenes"></nav><nav id="lights"></nav><select id="seed" aria-label="随机种子"></select></header>
+<div class="row"><nav id="tasks"></nav><button id="palette" aria-pressed="false">轮换底色</button><button id="step">绕拍 +10°</button><button id="reset">对齐参考</button></div>
+<main>
+<section><div class="cap"><select id="leftMode" aria-label="左图方案"></select><small>01　对照</small></div><canvas id="left" class="live" width="512" height="512"></canvas></section>
+<section><div class="cap"><select id="model" aria-label="中图方案"></select><small>02　候选</small></div><canvas id="middle" class="live" width="512" height="512"></canvas></section>
+<section><div class="cap"><b id="target"></b><small id="badge"></small></div><img id="reference" width="512" height="512" alt="固定参考"></section>
+</main>
+<div class="row"><span id="status" role="status"></span><button id="pair">独立 / 同时</button><button id="order">逐项 / 同时</button><button id="loss">总和 / 分项</button><button id="old">旧模型 / 同时</button></div>
+<div id="controls"></div>
+<aside>点击单项，观察该项作用于原始前向的结果。拖动左图或中图绕拍。四个滑杆只对独立、同时和逐项监督生效，其他方案始终显示完整结果。右图单项为固定 100% 的分解目标，多项时显示原教师。稳定外观是同机位三光共同的局部变化，可能包含固定阴影和错位。细节来自高频差值，无法区分笔触和重绘误差。</aside>
+<h2>单项能否迁移</h2>
+<p>两个迁移场景，六张换光图。每项用预测误差的 RMS 除以该项目标的 RMS，取各图和种子的中位数。完全不修正为 100%，越低越好。仅监督总和的模型没有明确的单项含义。</p>
+<div id="errors"></div>
+<h2>完整画面</h2>
+<p>点击方案切换中图。末四行只加回一个独立小网络，仍对完整教师评分。两列亮区分别由教师、前向的线性亮度大于 0.5 定义。表格使用固定预设的 sRGB MAE，换色偏差和帧差在线性空间测量。乘加量仅计网络。</p>
+<div id="stats"></div>
+<footer><span>512²　·　离线推理　·　线性 RGB 相加后截断</span>
+<nav><a href="overview.jpg">分项总览</a><a href="../../../P15.md">阶段报告</a><a href="report.json">逐帧数据</a><a href="../P14/compare.html">输入与输出</a></nav></footer>
+<script>
+"use strict";
+const data=/*DATA*/null,R=data.report,$=id=>document.getElementById(id),read=id=>+$(id).value;
+/*JS*/
+const models=Object.fromEntries(Object.entries(data.models).map(([key,nets])=>[key,nets.map(prepare)]));
+const fields=["全局调色","稳定外观","随光变化","高频细节"],wrap=a=>(a+540)%360-180;
+const lut=Uint8Array.from({length:65537},(_,i)=>{
+ const v=i/65536;return Math.round(255*(v<.0031308?12.92*v:1.055*v**(1/2.4)-.055))
+});
+let scene,colors,ref,cache,rotated=false,drag,queued,timer,yaw,pitch;
+const weights=()=>R.parts.map(k=>read(k)/100);
+function layers(key){
+ const {f}=cache,seed=read("seed");
+ function run(k){
+  return evaluateColor(f,models[k][seed],[k==="H"?data.legacy:data.columns,k==="H"?"legacy":"raw"],data.controls)
+ }
+ if(key==="H"||key==="E")return run(key);
+ if(key==="split"||key==="wide")return R.parts.map(k=>run((key==="wide"?"wide_":"")+k));
+ const raw=run(key),parts=R.parts.map(()=>new Float32Array(f.forward.length));
+ for(let i=0;i<f.n;i++)for(let k=0;k<4;k++)for(let j=0;j<3;j++)parts[k][3*i+j]=raw[12*i+3*k+j];
+ return parts
+}
+function result(key){
+ const {f,images}=cache,rgb=f.forward;
+ if(key==="forward")return rgb;
+ const out=rgb.slice();
+ if(key==="grade"){
+  for(let p=0;p<out.length;p++)out[p]+=rgb[p]*R.grade[0][p%3]+R.grade[1][p%3]
+ }else{
+  const raw=images[key+read("seed")]??=layers(key);
+  if(key==="H")return raw;
+  if(key==="E")for(let p=0;p<out.length;p++)out[p]+=raw[p];
+  else{
+   const factors=key==="sum"?[1,1,1,1]:weights();
+   for(let k=0;k<4;k++)if(factors[k])for(let p=0;p<out.length;p++)out[p]+=factors[k]*raw[k][p]
+  }
+ }
+ for(let p=0;p<out.length;p++)out[p]=Math.max(0,Math.min(1,out[p]));
+ return out
+}
+function draw(id,key){
+ const {f}=cache,n=f.cam.w,canvas=$(id),img=new ImageData(n,n),buf=img.data,rgb=result(key);
+ buf.fill(255);
+ for(let i=0;i<f.n;i++)for(let j=0;j<3;j++)buf[4*f.index[i]+j]=lut[Math.round(65536*rgb[3*i+j])];
+ canvas.width=canvas.height=n;canvas.getContext("2d").putImageData(img,0,0)
+}
+function render(fast=false){
+ const n=fast?256:512,row=R.frames[ref],pose=row.pose;
+ const key=[n,ref,yaw,pitch,rotated].join();
+ if(cache?.key!==key){
+  scene.colors=rotated?colors.map(([r,g,b])=>[g,b,r]):colors;
+  cache={key,f:surface(scene,[yaw,pitch,pose[2],pose[3]],n,n),images:{}}
+ }
+ const aligned=!rotated&&yaw===pose[0]&&pitch===pose[1];
+ $("status").textContent=(aligned?"参考机位已对齐":"参考图保持固定")+(rotated?"　·　已换色":"")+"　·　"+yaw+"° / "+pitch+"°　·　"+n+" px";
+ draw("left",$("leftMode").value);draw("middle",$("model").value);
+ const a=weights(),k=$("model").value;
+ const active=k==="split"&&a.filter(v=>v>0).length===1?R.parts[a.findIndex(v=>v>0)]:k;
+ for(const tr of document.querySelectorAll("tr[data-key]"))tr.classList.toggle("active",tr.dataset.key===active)
+}
+function refresh(fast=false){
+ $("palette").setAttribute("aria-pressed",rotated);
+ clearTimeout(timer);cancelAnimationFrame(queued);queued=requestAnimationFrame(()=>render(fast));
+ if(fast)timer=setTimeout(()=>refresh(),180)
+}
+function highlight(id,n){for(const b of $(id).children)b.setAttribute("aria-pressed",+b.value===n)}
+function update(){
+ const a=weights(),one=a.filter(x=>x>0).length===1?a.findIndex(x=>x>0):-1;
+ R.parts.forEach((k,i)=>$(k+"V").value=read(k)+"%");
+ highlight("tasks",a.every(x=>x===1)?-1:one>=0&&a[one]===1?one:-2);
+ $("target").textContent=one<0?"原始生成参考":fields[one]+" · 分解目标";
+ $("badge").textContent=R.frames[ref].scene===0?"训练机位":"迁移验证";
+ const tag=ref+"/"+one;
+ if($("reference").dataset.key!==tag){
+  $("reference").dataset.key=tag;
+  $("reference").src="data:image/png;base64,"+data.plates[ref][one+1]
+ }
+ refresh()
+}
+function solo(k){
+ R.parts.forEach((p,i)=>$(p).value=k===-1||k===i?100:0);
+ if(k>=0&&!data.branches.includes($("model").value))$("model").value="joint";
+ update()
+}
+function restore(){[yaw,pitch]=R.frames[ref].pose;rotated=false;update()}
+function choose(i){ref=i;highlight("lights",i);restore()}
+function button(parent,label,value,fn){
+ const b=document.createElement("button");b.textContent=label;b.value=value;b.onclick=()=>fn(value);$(parent).append(b)
+}
+function setScene(s){
+ scene=makeScene(s);colors=scene.colors;cache=null;highlight("scenes",s);
+ $("lights").replaceChildren();
+ R.frames.forEach(({scene,pose},i)=>{
+  if(scene===s)button("lights",["左前光","右后光","右前光","顶光 · 留出"][pose[2]],i,choose)
+ });
+ choose(+$("lights").firstChild.value)
+}
+function pair(a,b){$("leftMode").value=a;$("model").value=b;solo(-1)}
+function table(id,keys,columns,values){
+ let html="<table><thead><tr><th>训练方式</th>"+columns.map(n=>"<th>"+n+"</th>").join("")+"</tr></thead><tbody>";
+ for(const k of keys){
+  const title=R.labels[k]||("仅 "+fields[R.parts.indexOf(k)]);
+  html+='<tr data-key="'+k+'"><td><button>'+title+'</button></td>'+
+   values(R.summary[k],k).map(v=>"<td>"+v+"</td>").join("")+"</tr>"
+ }
+ $(id).innerHTML=html+"</tbody></table>";
+ for(const tr of $(id).querySelectorAll("tr[data-key]"))tr.querySelector("button").onclick=()=>{
+  const i=R.parts.indexOf(tr.dataset.key);
+  $("model").value=i>=0?"split":tr.dataset.key;if(id==="stats")solo(i);else refresh();$("middle").scrollIntoView({block:"center"})
+ }
+}
+button("tasks","全部合成",-1,solo);
+R.parts.forEach((key,i)=>{
+ button("tasks",fields[i],i,solo);
+ const label=document.createElement("label");
+ label.innerHTML=fields[i]+'<output id="'+key+'V"></output><input id="'+key+'" aria-label="'+fields[i]+'" type="range" min="0" max="150" value="100">';
+ $("controls").append(label);$(key).oninput=update
+});
+$("seed").innerHTML=R.seeds.map((s,i)=>'<option value="'+i+'">种子 '+s+'</option>').join("");
+const options=Object.entries(R.labels).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join("");
+$("leftMode").innerHTML=$("model").innerHTML=options;
+$("leftMode").value="split";$("model").value="joint";
+for(const key of ["seed","leftMode","model"])$(key).onchange=()=>refresh();
+$("palette").onclick=()=>{rotated=!rotated;refresh()};$("reset").onclick=restore;
+$("step").onclick=()=>{yaw=wrap(yaw+10);refresh()};
+$("pair").onclick=()=>pair("split","joint");$("order").onclick=()=>pair("staged","joint");
+$("loss").onclick=()=>pair("sum","joint");$("old").onclick=()=>pair("H","joint");
+for(const canvas of document.querySelectorAll(".live")){
+ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch]};
+ canvas.onpointermove=e=>{
+  if(!drag)return;
+  yaw=wrap(Math.round(drag[2]+(drag[0]-e.clientX)*200/canvas.clientWidth));
+  pitch=Math.max(-15,Math.min(80,Math.round(drag[3]+(e.clientY-drag[1])*110/canvas.clientWidth)));refresh(true)
+ };
+ canvas.onlostpointercapture=()=>{drag=null;refresh()}
+}
+table("errors",data.branches,fields,row=>row.error.map(x=>(100*x).toFixed(1)+"%"));
+table("stats",[...Object.keys(R.labels),...R.parts],["训练","换光","顶光","换角","教师亮区","前向亮区","换色偏差","绕拍 Δ","换光 Δ 误差","MAC"],
+ (row,k)=>["train","mae","top","angle","bright","forward_bright","palette_error","orbit","change"].map((key,i)=>row[key].toFixed(i>=7?4:2)).concat(R.mac[k]??261));
+for(const i of [1,2,0])button("scenes",R.scenes[i],i,setScene);
+setScene(1)
+</script></html>
