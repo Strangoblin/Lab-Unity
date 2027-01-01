@@ -8,6 +8,7 @@
 
 ## 当前上下文
 
+- [Neural Pipeline 增强范围](2027-01-01-neural-pipeline-enhancement.md) 记录两轮架构讨论、前向 RGB 与底色边界、P1.4 对照设计。
 - [Neural Pipeline P1.3](2027-01-01-neural-pipeline-p13.md) 部件与形体 ID、法线和几何消融，三光训练与顶光留出验证。
 - [Neural Pipeline P1.2](2027-01-01-neural-pipeline-p12.md) 灯塔多视图生成教师、保留底色的多材质增强和两套迁移场景验证。
 - [Neural Pipeline P1.1](2027-01-01-neural-pipeline-p11.md) 二维色球配对训练，单材质三维迁移、去视角对照和刻纹附着验证。
