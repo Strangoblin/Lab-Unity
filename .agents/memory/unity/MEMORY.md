@@ -8,6 +8,7 @@
 
 ## 当前上下文
 
+- [Neural Pipeline 研究流程](2027-01-02-neural-pipeline-scope.md) 只研究风格化渲染。P2.0 逐级减少三维监督，P2.1 对照三条训练路线，P2.2 引入真实二维艺术教师。
 - [Neural Pipeline P1.10](2027-01-02-neural-pipeline-p110.md) 冻结 M，额外学习艺术高光。对照两点、三点、七点监督和端点直混，复核笔形轨迹与第四景。
 - [Neural Pipeline P1.9](2027-01-02-neural-pipeline-p19.md) 三维水粉教师与可复训学生。分开看网络调色和解析细节，复核换色、第四景与绕拍。
 - [Neural Pipeline P1.8.1](2027-01-01-neural-pipeline-p181.md) 以原画和视觉消融判断风格特征，改进三维教师，保留旧版与逆光、侧面对照。
@@ -22,7 +23,7 @@
 - [Neural Pipeline P1.1](2027-01-01-neural-pipeline-p11.md) 二维色球配对训练，单材质三维迁移、去视角对照和刻纹附着验证。
 - [P1.0 多场景绕拍](2027-01-01-neural-pipeline-views.md) 冻结 48 组权重，测跨视角误差、线纹漂移与三种子分歧。
 - [Neural Pipeline P1.0](2027-01-01-neural-pipeline-p10.md) 对比四种绘画风格与四种训练方法，记录排线静区漂移和硬朗分面的种子差异。
-- [Neural Pipeline P0](2027-01-01-neural-pipeline-p0.md) 记录 ANR 7.5 视频、前向读回消融与透明排序，尚无运行时收益结论。
+- [Neural Pipeline P0 历史调研](2027-01-01-neural-pipeline-p0.md) 保留 ANR 7.5 视频、前向读回与跨项目排序证据。旧候选路径不参与当前阶段编号。
 - [Neural Opaque 目录与金属亮边](2027-01-01-neural-opaque.md) 记录不透明材质入口、迁移回归与 PBRToon 掠射差异。
 - [Neural Opaque L5 掠射角对照](2027-01-01-neural-material-l5-ggx.md) 已分离视向、解码与遮蔽误差。新模型只验证了直接光，未替换运行时材质。
 - [SSVGI](../../../Assets/Mine/Scripts/SSVGIManager/README.md) 的 Vertex 和 Hybrid 统一由 SSGIFeature 调度，独立入口已移除。PBRScene 已移除运行时烘焙漫射采样。
