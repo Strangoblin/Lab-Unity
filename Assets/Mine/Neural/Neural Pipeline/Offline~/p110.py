@@ -51,11 +51,11 @@ def deploy():
     return "const wt="+json.dumps(weights(),separators=(",",":"))+";\n"
 
 
-def run(args,js=""):
+def run(args,js="",driver="p110_capture.js"):
     # Use p19.node's binary protocol. Interpose the extra pass at the single
     # P1.9 insertion point, without changing the historical source or weights.
     raw=subprocess.run(["node","-"],input=(script()+js+"\nconst args="+json.dumps(args)+";\n"+
-        p.text("p110_capture.js")).encode(),capture_output=True)
+        p.text(driver)).encode(),capture_output=True)
     if raw.returncode:
         raise RuntimeError(raw.stderr.decode(errors="replace")[-1400:])
     head,_,buf=raw.stdout.partition(b"\n")

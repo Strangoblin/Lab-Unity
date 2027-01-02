@@ -1,0 +1,1023 @@
+{
+ "source": "3b759fa3a128c5005eb23c4927def30d9404f0ba93cf24942c3aa4d39f1a194c",
+ "frames": [
+  {
+   "id": 0,
+   "scene": 0,
+   "group": "source",
+   "pose": [
+    0,
+    19,
+    0,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "灯塔源组",
+   "files": {
+    "000.png": "b58af4a050f09c40812de61f876648e819c9780bc6d0de0adc6bde66d4289b3d",
+    "015.png": "bb04e2480368a64f400c571292741ab5e9cae015bb23beb6dc6cc91f337a0374",
+    "035.png": "12d05868d93ea935c3d9c2bfef1b597ef7a64e6fa87440b2f04d429937661910",
+    "050.png": "69a0a34dd2cbc74cb47558fac4f3ad940ae46b8e80314bc1f47bfdd1efce3daf",
+    "065.png": "2fe5517953d55dcbe7f87d0f39c5fc86b9e5aa049caad20dde74837ffdc6987c",
+    "085.png": "94d594b56ac671ad07afa50f454919109a09b88a2d69eb37910707f912805a36",
+    "100.png": "1a775bc773902cf7da557bb387dbae3a7fd75de20de7e3f310d8ab746eef2f24",
+    "features.npz": "a45db6a9a7444e7190e0f6e046327c8a6cade7eb5a73c38853132fed3ec93965"
+   },
+   "points": 74388
+  },
+  {
+   "id": 1,
+   "scene": 0,
+   "group": "source",
+   "pose": [
+    106,
+    27,
+    0,
+    [
+     0,
+     2.42,
+     0,
+     10.35
+    ]
+   ],
+   "tag": "灯塔源组",
+   "files": {
+    "000.png": "995d3458d43e0178e028aa2d675b2fa56b27a45f17943ab82183d4f561b5ec82",
+    "015.png": "7491ec8a381718267de8242ae606c5dd58cb03aee360691c441cec2f333892cb",
+    "035.png": "d5e59d044e15dfcdf5b0dada71e07e4b13477be85f4b93ad95e1a284f0beb3e4",
+    "050.png": "e0ae07baaa6aff06531fd0a015104e6814c652b6f355a236d3d00ec4db413b99",
+    "065.png": "f80e9c7d4800fcf9a5fe5ee76d47f085077a982bf74a3c4bbb1f9e70cbdcd98f",
+    "085.png": "31e23e6ff245b37439324f6823d972bbae53306fac7ed3c3d027db3c6da92737",
+    "100.png": "419c780b769d8ae2004a481d889cdf5c188315abb4ee6cf874bd70ec74ece820",
+    "features.npz": "35c70281a936a2f7773e36b4f61b45bfeacfde6a01b9f58acc78b6906fb30257"
+   },
+   "points": 93128
+  },
+  {
+   "id": 2,
+   "scene": 0,
+   "group": "source",
+   "pose": [
+    -123,
+    38,
+    0,
+    [
+     0,
+     2.05,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "灯塔源组",
+   "files": {
+    "000.png": "bbecb04b40d087401ce5c84a6fcf9fe6f47c1ed65ef63a6c8cf083a058b112be",
+    "015.png": "f314679fba32a16c72e056612dcc206eeddf417961b2d17047557c36bd883138",
+    "035.png": "b5e768a88962864207d423124b25837d5d03098d531b55e4b0597fa0173c7809",
+    "050.png": "3c5a93ca63cf18f4249567f7a48e37aebcaed13a877f0ea880cdc98ffb615ec1",
+    "065.png": "4745126efc45bbb9624b6474453f23bd8e7c633b218899388caeb2b30e6318f2",
+    "085.png": "ea68924f9281ccaae824f91cf196dafcbfd55f0ea00f5b225a7bd8a0ad822876",
+    "100.png": "f4ad9c4f096a27775349746832e93a928b41c510b739804aef3d854a540d1c5a",
+    "features.npz": "960c307840852721179f82de9be3732746ac32b52aca61bc47b3823b26bcda96"
+   },
+   "points": 89709
+  },
+  {
+   "id": 3,
+   "scene": 0,
+   "group": "source",
+   "pose": [
+    0,
+    19,
+    2,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "灯塔源组",
+   "files": {
+    "000.png": "efd947d7185268644aef7ed3bf3a516021c988af85644486417c09edca667e05",
+    "015.png": "f732364531de445b1354b0168144038b0b2c90dcc2cccd439700006a10033be1",
+    "035.png": "b638a414d7ce3fba562d22cd4ea170fd71950994e882489c06d0f34809b9d5ac",
+    "050.png": "09e85a507f8a26b61b4c5d4f4a0d1f32c3338f9a09b6e9a89e6a0ee789e72d6a",
+    "065.png": "f49d7b48561862a8dee4cc4312c645d85a8cbda692f73299e3f6486a6904d7e1",
+    "085.png": "1090491b636ca4fad8ca5a4dba1f42e2a466899a052f4192e8c059ebf1722530",
+    "100.png": "bd3be162994abfc882ab59d8567d1625f00b87769d638fc3989bdc9a155f6984",
+    "features.npz": "ed0477551e80ca36aaa5c2a8881f997790b3fa83429f8d3b4bffe660997dc57e"
+   },
+   "points": 74388
+  },
+  {
+   "id": 4,
+   "scene": 0,
+   "group": "source",
+   "pose": [
+    106,
+    27,
+    2,
+    [
+     0,
+     2.42,
+     0,
+     10.35
+    ]
+   ],
+   "tag": "灯塔源组",
+   "files": {
+    "000.png": "b1a03c7720e2e39a275dff73f16735c79da21f38324517bded5c9cea080cbfa3",
+    "015.png": "a5149922415bb79ba705b1d8f796220fcad0a18ab21e2f15beb4f8cedc6d3976",
+    "035.png": "9eb0321aae3f9e3c4dc10dc8c7b9f62affb2349d528870e311e7ab2fbcb4891c",
+    "050.png": "40b326ab516fe28a2867b2ceb7a0612471d04dd3721e8003f2e74c9505da4be7",
+    "065.png": "2550152d073210405479bbdf0009bbe5932fd0b66eaac581b4797199975e5815",
+    "085.png": "16194b1cd9559e643e516f03294894f7df2fcf271b473d04a318f36dac25f52c",
+    "100.png": "af1ca20297db02266948b2f8de32cb183cfbbe635dac89ec02011a0f8daafb17",
+    "features.npz": "f9fd89851aef033369c91d1597faf4b82bd3c40ab84450d2b21753251aa29bb2"
+   },
+   "points": 93128
+  },
+  {
+   "id": 5,
+   "scene": 0,
+   "group": "source",
+   "pose": [
+    -123,
+    38,
+    2,
+    [
+     0,
+     2.05,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "灯塔源组",
+   "files": {
+    "000.png": "a96e2bf1f958fd05458b360db4363134c5b51b3abfc32bf787bd68dc5e13a671",
+    "015.png": "9425c001b246e15fb8367439570edf1df421cd01f06ae165c3bbb4794f706d28",
+    "035.png": "5b7df51d819f84dfc8b8ca42935600f40cc7238beff6991fc0b9618578a2227b",
+    "050.png": "9e8256c2d37dba8fc2d58e00e597897afb3740caae21a97b3ba11cad3c984059",
+    "065.png": "deb31e1334eca2568af87b4aad8a0914b6e31ebcbaea45392bcf7c39badb8780",
+    "085.png": "ee344c2aff3d47667906ef41e7d6d7c1d1aafb29829619358fcb142cd0fbf26c",
+    "100.png": "29be8325bc3e3cfd3485bddead5c7717db3009a0751396a59f4eb933284e9a05",
+    "features.npz": "3654101e0fab6192886fcad44123511129149a71c5402e065ef0dc7aafdca1cd"
+   },
+   "points": 89709
+  },
+  {
+   "id": 6,
+   "scene": 0,
+   "group": "source",
+   "pose": [
+    0,
+    19,
+    1,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "灯塔源组",
+   "files": {
+    "000.png": "ee827490027af65645a72b347e2552dcc0b903cee6846a0dfee129910d7766d3",
+    "015.png": "00b3941ef1901268d4195bfba209ec3768bf84f9263d47317d33b4970d3c934f",
+    "035.png": "3f9f0e5f2ae65ec7307252f6e8e66300fd203fb07d2aab3ee6622c096c8e8e90",
+    "050.png": "4c90cb69aee65d5eb225c75f8cfc1c8081f772b026c0d0587f2cfdc25f098629",
+    "065.png": "962feb1ce1d949a3be18b4b570a647427e83d9247cec546eb9cd942338c25180",
+    "085.png": "3ebb8478dd9e588de26da48e2c195ffb7da2e0573d0c21c21ba32ff79a36870d",
+    "100.png": "f46b516ce31c6ac1d39caf424d90e5958a0801781168880e43bccc6ccb6eb25b",
+    "features.npz": "1e5860335321f3e5080d4c0bc233a3498657cff51905602516594cad095fd888"
+   },
+   "points": 74388
+  },
+  {
+   "id": 7,
+   "scene": 0,
+   "group": "source",
+   "pose": [
+    106,
+    27,
+    1,
+    [
+     0,
+     2.42,
+     0,
+     10.35
+    ]
+   ],
+   "tag": "灯塔源组",
+   "files": {
+    "000.png": "04e6e6c9b2fa7562e7a5fbfc14ed0d2e2b1eeefde053fe471df97abcb1f98bdf",
+    "015.png": "15ee5345f1b8d161177a26b9b5f68b6fe2866455a4f8c4634406d795e11a8271",
+    "035.png": "46812a64f42c85600bdce92e12fba6823d39089be57432f5ae90805a5b314981",
+    "050.png": "624c8a6d9f2f7277ca716ebb42668675b53c420f8d2892d2c369ba3d9309bc48",
+    "065.png": "cfdfc1cac131170cae74562b41ca90fa69483ab0be5d7191961fb5c085c0fbd5",
+    "085.png": "f41f404d48c088e5395ae5da1121ff1bfd5904b506a9d61f82bb6d0d0315d449",
+    "100.png": "d1c1b7742a39ed4651d227d39dee9fc6588ba595e443418e00e2d8bdeddf2ccd",
+    "features.npz": "2a36b7587feed1a31b50c46ecacbd35130b8cbfde8e39e7613eb4f5d88124d9a"
+   },
+   "points": 93128
+  },
+  {
+   "id": 8,
+   "scene": 0,
+   "group": "source",
+   "pose": [
+    -123,
+    38,
+    1,
+    [
+     0,
+     2.05,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "灯塔源组",
+   "files": {
+    "000.png": "5578db39b2a891bf6a84f9430d9c17bfc921be4dc35010dc2661ec4a8a2eb400",
+    "015.png": "1842ce5e8518acd618e023e726d0ab219a06a5785c2d9ac412bfdf562111a6c6",
+    "035.png": "4380ab19e390fbe829193607feb3c4ad27d9865da00d4383629daeaff547aaa4",
+    "050.png": "cc2cdb81eb52a4961311d37489339c0824178f5286102de3ecd52db7f8bc734a",
+    "065.png": "97fd783ed55822385de927b88f3cb484f2f7ada55725bcb6a03ece5263e73fa6",
+    "085.png": "a9c46fb73edae2c712d1fdcd2db0088d3fd360166f20cc580c2ddc05497f6fce",
+    "100.png": "094ed52938acf391727c2231ba26c988d74429cadf0cafe416377014ccfa3b79",
+    "features.npz": "0dbeb86e5f93342fd5d7cc371a230d57041f44dac7182baa66645130b8f0e9f3"
+   },
+   "points": 89709
+  },
+  {
+   "id": 20,
+   "scene": 0,
+   "group": "extra",
+   "pose": [
+    29,
+    28,
+    0,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "7b280d6f4e89afc9ae1b3823b4e5f5aeb82f21310288a04c86dbd50f50fbe2b4",
+    "015.png": "93e780dc4a6f0ebda4aac097dfed0e0eba98ad9fb994c8933efdf4e997a88237",
+    "035.png": "61303becaeed28cb876ce2e5f2f48c400c5c947407b2b82b1b606d3021383727",
+    "050.png": "7033f2c74e47f9c152c388ddf421843dd37e10b389c372df6028a5e113ec68dd",
+    "065.png": "179a67579f044cfb40ef6a23c093f819c983cf30dbe9b58b3dd6eb6efc58b244",
+    "085.png": "1fbd5bf63842ef86548ea29783c81d34ecfcb0a890a1a0881f9be21143987abb",
+    "100.png": "7ca32cf4cd13cb858f2224573cb289216300e879e6002dfda10ca97902d5769c",
+    "features.npz": "36ff9e3565e7a03453915fcc470a2173fbccda0e8e23e9cb214748c4ce8d5f27"
+   },
+   "points": 85091
+  },
+  {
+   "id": 21,
+   "scene": 0,
+   "group": "extra",
+   "pose": [
+    -68,
+    18,
+    0,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "34984ae0d372e8f6d92446e2f7dc91ec45c6de8041f72cfdfe5e2db78fa9e9f4",
+    "015.png": "68f3985c13854dde0b8ab4fe7b62d9de8687607fa6d6b0a8be45965e59a323ae",
+    "035.png": "4fe856487bea5182b3f2180e779388cb39178ea2f3d08f74f4fc471546c6264f",
+    "050.png": "cc0474e01b62009db0f797bd01e1d670b4a7aff0a29b7115b97ae75dd9414240",
+    "065.png": "0701d7a267161fab11eba7fc829490368a1598c6d1fcacc8abc67e50ca76d1b3",
+    "085.png": "3fe3af6354ffeda6236e49811acbb0b3e7fe60ccf6a5ea3d6bfd0bee02c6f4e4",
+    "100.png": "0e26c3e76f00da045ee5a275ffa39d5ea9e61c3b6fbfdc272fece0be7394e1fc",
+    "features.npz": "2edf1d445c8b3830442796d81f2945d5faad6c0e5d7670c75c2e5d05802263d3"
+   },
+   "points": 61854
+  },
+  {
+   "id": 22,
+   "scene": 0,
+   "group": "extra",
+   "pose": [
+    148,
+    37,
+    0,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "4580ff61907dd555c1c57c0c9f3ca087675ecd368d58d5fb7063a54ec932d0e8",
+    "015.png": "36e4efc3ea36d5a7587a147306edfc8725c5a2f579b2d62cf774a7530dddb203",
+    "035.png": "3bf3c2b8bbe70a80b9ab73e05ee51c8148a4606a14bb1db44860a80cabac9ff2",
+    "050.png": "99c53c3d5fb40c3565329b2df95826909ba33ecc5e62e8b7a51efc54fcb6c541",
+    "065.png": "cc92c06b42ac9619f177d6fc56d57d3037bffdc88a21d63eb2d53d960b6be016",
+    "085.png": "e8c25524b4e1fd08fd65495cbd7ef83d107637ea93bb19af8d062174b0264886",
+    "100.png": "e032b21bd573bf8288ae052bfb1588008225c1e51583c942d07c797ff1f3ed52",
+    "features.npz": "e6e8218d53e69fe70e57b1cde963ab167ef2bce1babc846d656d85c33a46ce06"
+   },
+   "points": 91718
+  },
+  {
+   "id": 23,
+   "scene": 0,
+   "group": "extra",
+   "pose": [
+    29,
+    28,
+    2,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "cb2faa66b54469a37e2eafd6ddb5309d9969b659b1f1bb88196c9c0c3a01fb85",
+    "015.png": "154884ad339cba7f4c405721e2dc733839708e3e4d6a48b606002d30a41f4f41",
+    "035.png": "f22a8f69e0ca1842caeb6b3a64476f5623ae5b05d15f202812dee541c1eaf44f",
+    "050.png": "7ce8dc0a261846cf578837093b835753ec5cdc9b529367ad9762c7ecae94eba9",
+    "065.png": "3d5dfacd5c038518c5446c2ecbb4ef12c16886e485b48679be70a2d75b224091",
+    "085.png": "d692262c97264fec0b89bf73845d47e6cbde7888077e29b2f0a0b149d24a3d31",
+    "100.png": "eaf0dc2b4e4cb5070ee8f768fd2c43674b13fcc8de2fe708efe25ce7d298bd14",
+    "features.npz": "23ff80a6cdafa19564beaecb1252708b208cbd9dec6d46deab32822258b98fc4"
+   },
+   "points": 85091
+  },
+  {
+   "id": 24,
+   "scene": 0,
+   "group": "extra",
+   "pose": [
+    -68,
+    18,
+    2,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "c208ac30faaa15e50c0638a1f4c88d0f9d425cad543f7c9e54805d9bb8b0763e",
+    "015.png": "25bba940854ff35c7f32c103377602d12e14b299b3b47e33177966e21ceb4a7b",
+    "035.png": "661a4a3a946637f6fadf6dcc5431c6003617079b3e9d2da7afc7988c0d395481",
+    "050.png": "fc69372083bf33386d2bfa694e3413e5b40f059559797cdc4f89ec9c645e3e8c",
+    "065.png": "d54f78c759c2a5e8e58a544be67ac8c57f73153ed1513cc788e1289eb28b4ff9",
+    "085.png": "90a0443b2bd916acd9b9c6e04797a270cdd3fbb8abf8b9c8d13f97fdba74d085",
+    "100.png": "9369ea7c02d65f044cca3e87fea6284b939f8b45f214eb766d5ed8b98414244f",
+    "features.npz": "48cdbfd81fdfe21b2b5d3b4328e4b2579d3d5bc872b76799225f1b8220349809"
+   },
+   "points": 61854
+  },
+  {
+   "id": 25,
+   "scene": 0,
+   "group": "extra",
+   "pose": [
+    148,
+    37,
+    2,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "b95be09aa8877cfb225da15b78efb1d53b6f6639ec1e7bb26e0f12d95127f63e",
+    "015.png": "448e0ae7715deb8a74e3690c044aa4fdd848f67f8fbe28c5a35d3d776433617f",
+    "035.png": "28dd4ff32268f98759c3a4418cf564dc3437343bbe6bb84c1e5cccde8da4bcd7",
+    "050.png": "f3b1787aede60c83a5ee57bb264d088c1312430b4d0c39e4c36db7d5c7a66f8a",
+    "065.png": "9af07b14fe57eb71e90cef621d8a85f3b095e1cbcac05d134f3ac7d3ae7f3f6f",
+    "085.png": "d1069f0ff0a0dd732b58b6a2a24f5927e750ffc52f6312cf7e0f354154010753",
+    "100.png": "10a541800ad83e2054a5cee1cf92404ef9f6f8df96da3f0e0e5f880c02cd2eaa",
+    "features.npz": "cc3e549947a09f7d80ae96d68a48201e2c83e4a0b6bf53ed7bfeb6861f1dd571"
+   },
+   "points": 91718
+  },
+  {
+   "id": 26,
+   "scene": 0,
+   "group": "extra",
+   "pose": [
+    29,
+    28,
+    1,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "45f7e759bb7624113ef18679375503a12da50d83d242454c9a8b5aa7864bab2b",
+    "015.png": "5a61590f9b4c1e7a276ac1c8b1043fa74eaa5fc99b7e3680e1a8addbbdf54a2e",
+    "035.png": "9de7fb381e3137f4d82ca337721888953aa732879c732e87a23a726be32b3a0e",
+    "050.png": "ed98ab4261ac6138b55e8c98d841e272d4c3c564e7c8933a468c0e6552a38e0a",
+    "065.png": "abf1be2a32411fa5adc601d21a750e5168c266e1017d3b668cdd716c543c2057",
+    "085.png": "d362c01e9a9cec753e7903ec5cd3a07eafaa09a81a7b3ae7e00c32f9167b9372",
+    "100.png": "a6568ace574e6550662f29d4757a302e92aae35e3c19be09574d88260ddd9b53",
+    "features.npz": "f3cde341aae10e7a8ada9ddbb05c494eb924c3853b315dd90e28234414735865"
+   },
+   "points": 85091
+  },
+  {
+   "id": 27,
+   "scene": 0,
+   "group": "extra",
+   "pose": [
+    -68,
+    18,
+    1,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "09fe8212f3e3f2c760b6d59efa8033cbad3fda82bc9cc808d3af04551afff780",
+    "015.png": "863cb85e1c64335f20ac7b3ed056d313d00addfa898ab3e109c3c279dff3ef96",
+    "035.png": "0b4f25fd3eeee39a6db98faaa3e37659c2eeca2060ec394d7ea4f74af1d94cf6",
+    "050.png": "1400790700f2e5d389aacb449c66048320f65d3c6d01abf390fd85597b3fe41a",
+    "065.png": "687b715c0ff75f698dd11ab73b24a4ab764755a21b96e7f49c064d81a5d0be19",
+    "085.png": "fc80d7c3a7d5a3c0a6a6d391ad3fa3c59c8ab1444714f01389e2a348babc548b",
+    "100.png": "695d66c79f4701ba912760025da6a8b6c62e25377a4845c755cf60b70820c6c9",
+    "features.npz": "1147cb898a03632177af03c5a8ad5cbe83446696d201ce24b84febdbc3703ee0"
+   },
+   "points": 61854
+  },
+  {
+   "id": 28,
+   "scene": 0,
+   "group": "extra",
+   "pose": [
+    148,
+    37,
+    1,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "d3b2391650fa198719de264869465c8525c6dcc35713755762212e0a56762606",
+    "015.png": "f27660ad4bb921b9fa13f36a1943098ecacc0fd57ce0b37b3cb4006457dd84b4",
+    "035.png": "5481b45c03d5d4e2287ec1ffc059696596ffa2aea9a0c6533efc80d4206d7335",
+    "050.png": "e06b4fb237d77c54280d1a47a6be39c39c40cded377fb675034a25fb2eedd14c",
+    "065.png": "c19ead9ea518f8ec744b67fc0cef6da33c3cf81de3c6be7978be013a75090c9a",
+    "085.png": "f1ea9705d0b2ab835a4ded78bce677400cfe0dc205743cc76b47ef5527684806",
+    "100.png": "1e1f8688ed81f51915eaae03ed0dc9016412cb0f5f7b5ca582af36cd5cf17960",
+    "features.npz": "c76645d7266385c0c50b9ed559af4343c4979d0325de0e3b78d2b69bf34d67fa"
+   },
+   "points": 91718
+  },
+  {
+   "id": 29,
+   "scene": 1,
+   "group": "extra",
+   "pose": [
+    29,
+    28,
+    0,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "a4cf7e6e720bcd9d8dc8f2b6510714fb15afc2676283572e34434d500465c284",
+    "015.png": "ee178633b6a15681083af116ec70e9f32a9b98b20de6b60bf07473dfcd6c8050",
+    "035.png": "6ee2ab35e52e8057cf0b1b7cf2c30388353dd5d5405532a148c48d0a48d55691",
+    "050.png": "259f0db417a5621ef761a5842107379c3c8cf52d1a368c8d3ec90fe061576a01",
+    "065.png": "8ae521460a8bb5af1ed41a61b8a61a6fa41c82eafa69277b580a08950d4aa051",
+    "085.png": "58dd761c7af6504535c548469b16ea8f0262d9e9935791f6b5cc4570f871c46d",
+    "100.png": "ee281ac277ba50c79ed84952500532c647979615e101a309ce0a99a3ce5f07a9",
+    "features.npz": "15a93c13b6582d4127acea72c790a5a9ddd1f3cb0ffe62a7393b21d3c8580e8e"
+   },
+   "points": 111322
+  },
+  {
+   "id": 30,
+   "scene": 1,
+   "group": "extra",
+   "pose": [
+    -68,
+    18,
+    0,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "a5b6b4a037b63f5642502bd0521b8c9d32434d70b52aeb6daf68d02150780da6",
+    "015.png": "1d7e3a53f83e6db7ebd32fb380667586fcd4f01288a31159a40f0a6445d30a0b",
+    "035.png": "aaad169c626d12811f61b9a4ba2cb0282c339c0e6669c47fcd0f5f20aee4e7e3",
+    "050.png": "f7fa07892fe652aa40003ca90ddab6429937e90ca94b658275a86502a451c5c5",
+    "065.png": "8120e61adb67afd3d23c31a1c468babf5db3132674838eea429fddc96271351c",
+    "085.png": "9bfda2891ad6abf3964f9947718c716223d5821d7a1443abc1b405cd5ce81462",
+    "100.png": "9518234249bb29fc4e374217fe1bc277f9151186bfb2ec219378a54f2ddd1a2b",
+    "features.npz": "b6066fcce9ccae53881e738bf31ac2d70892bb5b9d58ecdca46e612ac6a30454"
+   },
+   "points": 80963
+  },
+  {
+   "id": 31,
+   "scene": 1,
+   "group": "extra",
+   "pose": [
+    148,
+    37,
+    0,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "3a8eda20537c390f1d5f78528e8959d11ee316465859637f608ba7b5c24c0890",
+    "015.png": "a0041070ab359e591d62f5b17dad6973ca4ea97a50acd51e37867a00aef6b6aa",
+    "035.png": "aee74356c2e167c9ec7df38d9169320152ef868fcfc098f0e523118510ef0947",
+    "050.png": "d4f1b8fa58658526154623b36d6d9ca9d69d61f896649565d7f3ea801ff212e1",
+    "065.png": "b9e3cfb839b329d73eb90fe4dc41e42407cef7a8052dac85520fa2a091b25beb",
+    "085.png": "59c030d69efcabdc955df5ce8303904ebd669f647e6349ffd07a86b12cfe0d63",
+    "100.png": "b6ad6d860047567cd4ffe13713c4c6bd0ea74d3ab9113bfeb31228704fce86c2",
+    "features.npz": "891fc30888b10f4082d86a7d0fc260e09f87d486d38ef9830041cbfa5af758ee"
+   },
+   "points": 115224
+  },
+  {
+   "id": 32,
+   "scene": 1,
+   "group": "extra",
+   "pose": [
+    29,
+    28,
+    2,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "f412df0fb19cd6d6b3e3f0bc3ee34613b3317a8b8ab2edf908c8e6e1a45b1cca",
+    "015.png": "c53fd175917fd6ef3b772264845a41a25ba13833e5f1cf8c7609445ce774dcd1",
+    "035.png": "92bcb8047a9b025d00f19e05b1e77095763c4d16b0a535d03b560f9d7cd625e3",
+    "050.png": "bfa5258d52d5f677a825a7ec80a824e80bc4a0404903eb0da732e0e02cc26381",
+    "065.png": "323c26d67febcc87e5c832f723630967f99b8341fa377dd8ebd62b6453678f5b",
+    "085.png": "2e3f60992b332f7466a80ab2bda3de102662cb2ac7e9c582cbac07d3ba4f2bfb",
+    "100.png": "a95ced614072c08dd49f2de138ed62235e044039fa272f22121ccad3e6dceb96",
+    "features.npz": "b238132cfe41130c1702bb90d0c79715a666f99a87b799f80864c8526a0d7fde"
+   },
+   "points": 111322
+  },
+  {
+   "id": 33,
+   "scene": 1,
+   "group": "extra",
+   "pose": [
+    -68,
+    18,
+    2,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "db88fe2776ebf880fc1487c3c3bb95db0ec75bc1e0072f6b6955563812725c21",
+    "015.png": "cce05480e9efbdbdde3b2faf3003af2862fa443aaa7ea23f799733825c9f6363",
+    "035.png": "145d1a0de2eb41f4fcda3666cd7e1bfb3e82648327ce9df04bef89aec2e42445",
+    "050.png": "0a0110121dd38ccedde53440bd44cf99ab0c94151f39d3acccdb67429002e5ae",
+    "065.png": "1df47ae113ccf82034a81b48a1cb020c10215cbc34a865d67813b7514a82edb5",
+    "085.png": "5250116a259008f91fffc497da5c4b9acc3dd9a7fe73a6993c2d23392af04fbb",
+    "100.png": "94ee41cb5215eb283ef45c534153d2ee4069f5b9be7cd5eb35ceb7e32301fb96",
+    "features.npz": "5c003306ba4f72a167a63b5609f26bb11bc54df8da5a2bf9b241201624ba6c66"
+   },
+   "points": 80963
+  },
+  {
+   "id": 34,
+   "scene": 1,
+   "group": "extra",
+   "pose": [
+    148,
+    37,
+    2,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "d1d4b4726bdbcf60b7da62a022b06ef0a01624d21c20149bb264010c9c31935c",
+    "015.png": "3f38915e2fbce21e61b87e3cbcf351e03d05f9bfb71e89c2d0b6b1b91e857082",
+    "035.png": "785dc85ebb7a197b00bc6bc9d6f40188e00daf77c08906663d8664edc833b802",
+    "050.png": "12547896c1ae8c05c4ac515128a115d4d1d3c1872fe89074f20e63dbf5e4c823",
+    "065.png": "dc7c065853fe9c4e5320943a7830ebe4df9a1f396af11d1be0f2af390943489c",
+    "085.png": "85558aad12197caaa6c739ff6e652b55fdb5d36bdac6f0a40785155c6c3c957d",
+    "100.png": "bc618ff91f676021d568007f4b90d9630bce5f422456e44117bf667fe277eefd",
+    "features.npz": "398e01d62e66a6e8a9a568267214cf14539002013103effeaee61bebf0ddb550"
+   },
+   "points": 115224
+  },
+  {
+   "id": 35,
+   "scene": 1,
+   "group": "extra",
+   "pose": [
+    29,
+    28,
+    1,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "ff6fdd31ef1fc33d7251c6d5eebc2be566bf9e674acad16e4747b9f5d758fdb0",
+    "015.png": "73a6505d6fa03075e64bf19b47f3dd343050081128b8ec4c325a77652d2f8e5b",
+    "035.png": "93f0af87c6afc309b31c231ea771e441a813f8604a29958161b06784798a7800",
+    "050.png": "52b9875b0f2509d3354ffb593d51688c95343e9b238a9e3338fe443e7e92694c",
+    "065.png": "ac48d06933ab3f8ef8ec334669d0921010234dbb278e075722c9a9ca8a86a47b",
+    "085.png": "c4488245964cc2a6e8dabb7a612fe5b1485239cfe7b45d538e55e8b68e21fd84",
+    "100.png": "1787038673e4ebc0df97429161cc3dfcc25834f2798b66ba39f4da873a1b9fe2",
+    "features.npz": "80aad6c3d27bfcb3c8a03b470c0f919241a8612c5d41712c09cc9351f3cc7fa5"
+   },
+   "points": 111322
+  },
+  {
+   "id": 36,
+   "scene": 1,
+   "group": "extra",
+   "pose": [
+    -68,
+    18,
+    1,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "4ad4ebd14fb49c22ab531853f73440ddba3c293f7800b28d22140c056b0ef5f4",
+    "015.png": "2cac06d906313e957c543ff2705d99342ec0cfa3c9a880e97954d1fa6b3b7e15",
+    "035.png": "99b4c8926407f96f00aa097ed87d832fb952f89c47d1f1259770cf96886ebe82",
+    "050.png": "3c075fc07b9b7d8f2e9498ce812e393afb3acdd1ac5432872e05519f3445c801",
+    "065.png": "15c2ddabfd17f24bee3270bda66184ec72e6235169e5c00ac19348f917b1121f",
+    "085.png": "7e81a765717c5b4c8421bf2c36194a782d117736b448808e36d5a2e68bc1404c",
+    "100.png": "b974d023432de9018a33a748594bc5bea9a0454b373a8b306bda97f51f6ed491",
+    "features.npz": "05b52fe82b96aa89ca1896233cbeffdec86b4edb60ac1c97b1410e60623fa48b"
+   },
+   "points": 80963
+  },
+  {
+   "id": 37,
+   "scene": 1,
+   "group": "extra",
+   "pose": [
+    148,
+    37,
+    1,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "184e01d9c7d332753b8e9b56074390c71d3c84af60d968afade2cb900c79919d",
+    "015.png": "8acd378855f35fd9e5c903f4914949408c067e142c7b555f04c9ed631738e370",
+    "035.png": "7a239862ba1122a3e213d2440ede7e1db82f899727c4f2963ba7a57ceb6dc732",
+    "050.png": "5ab1f5dc1f47f0b45b15f08e0b5f302c997a6866269e1807b6e2cc6cc838a12d",
+    "065.png": "5f6b9fcd69a5242c0ed0f49ad664a69d603baa8abf11ae78fed2a1bfd317c4eb",
+    "085.png": "4d21dccd489db672aa7e7f5f2c6f2da636cfcf16e9152c56d6bfd901c301cec4",
+    "100.png": "7cae924e2ac20726857029ea4baa660ca5a1e8eda211f99938514643d4b01897",
+    "features.npz": "80b0927d0a521658c310ec950785371992d29ec522a03b1aa4a9baf13d227a3e"
+   },
+   "points": 115224
+  },
+  {
+   "id": 38,
+   "scene": 2,
+   "group": "extra",
+   "pose": [
+    29,
+    28,
+    0,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "13cb2cd4ea2690389b05fbdb8bdf0a9cd7549151780f5af1437557219aebdd1a",
+    "015.png": "4dd1982316ffa505e4e70b928a75601e1ff5ba45b78793148f45dad896ab9a53",
+    "035.png": "571906ced2db2fa7267de490fbc6737e3861c185c689269f16a9b1e754b6cfbd",
+    "050.png": "ec50432e47b27cc73ff0f04dccc0f6b99d28ac4dad17aaea51035ee77e25577e",
+    "065.png": "a58e774e7d0c374b66b0e07683ad02c703fbaa63acb59b4b195869aafd429316",
+    "085.png": "433924514288bb45392996cabeaab06105282c6da6b8302375ce7b36d5044d1d",
+    "100.png": "726e330088b3abe35bc4960fc28038fddfcf69ddec1d26a8a5734cc0002157f4",
+    "features.npz": "48dd3ccd6a4d724cf826e87a45f0719d79de3aed1e0ea87ecccb0d64e70ccf22"
+   },
+   "points": 91219
+  },
+  {
+   "id": 39,
+   "scene": 2,
+   "group": "extra",
+   "pose": [
+    -68,
+    18,
+    0,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "2025be2e637fe2c85feea54a5b09b589dfdf011c2ceb5f34aa346642f10d19c3",
+    "015.png": "b7235608241a4ce61df609ba0216881fa04459d2957cc3eb0eeefd0785b3e072",
+    "035.png": "88f60b33e25f19bad246fd78a5808216fdd733d1f1fec079ce3ab8ae3cab2cb2",
+    "050.png": "36959d39cc470474bb159fa55eeab68ad5e86746dc35ae3916d94f74e00c151b",
+    "065.png": "8b43c836cdce081f9d17ae32542b95e4e998160f2273ed15d284778c44d68bef",
+    "085.png": "5bdc2019c82af3eb5143108f70662c80c2be7ee63ad5d36a35dd273aa1f74ed0",
+    "100.png": "3182421f4c2be6c66eb30706c67bf0c061e9fca394a18d26d58c787ee29d53d6",
+    "features.npz": "8a8787910e78271370c1acce8055164bf288bce84594fb8c1af7eabfb0174cba"
+   },
+   "points": 65920
+  },
+  {
+   "id": 40,
+   "scene": 2,
+   "group": "extra",
+   "pose": [
+    148,
+    37,
+    0,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "db5fd40be252353c17a55e045dfef41e57c3ec1527accf69dad9c5bfd5063dc0",
+    "015.png": "c1ad8eabf77cc5694e908a182be8514f63034bb301785295a6d20289483d4563",
+    "035.png": "58a5d3debeed60f3af8037ce731791ed24ffdc6afb58d2db7de7dbe9df2f3df1",
+    "050.png": "5ea7db2a1852be7b39fc13a85a6db8787e28896a2e2e4e83aa5ac81de8c160cd",
+    "065.png": "01c1fc6aa09b210d40f969e938c40e02edd29cc2c943faeeb1e74a1c5ab77669",
+    "085.png": "cdcec35f8c2675c28a402de4996246432decf6d8f78d6f23759e763dea1212ec",
+    "100.png": "e4f8036ebc36a24bf9e290b179421d7325398c0f3acccd72fa03cdc5ecb8dc9a",
+    "features.npz": "1f8fb238530b27cacebef912602e39fd21e856beb35a27c99bb0bd89be10efda"
+   },
+   "points": 99246
+  },
+  {
+   "id": 41,
+   "scene": 2,
+   "group": "extra",
+   "pose": [
+    29,
+    28,
+    2,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "fe16f77f9abccfd9258545ce27f2880192c62235638179cc637e431e24be62ef",
+    "015.png": "e7b8f0a67ac79c1ceeb813725a95deebfa5ddc11eac4a43c0a94b4501359bc52",
+    "035.png": "ef25b9c34374a142550991a83fcec98ed59eac130d50f6c8c25c64d0bce4ea07",
+    "050.png": "8cf96486cf6ae7def025719f8171ce29a035467d64ae633c19345e43ac701ed2",
+    "065.png": "4e638f5c526e83a9923e47af4506626b6aaa7d23aef1653858321a26c6969c97",
+    "085.png": "319a0f2a3c2d7bd1a56b726fc14548533bdcc9bbacd4e26d5789dfa9762c5175",
+    "100.png": "f40303b575f60b37e118ae990b2e3ea2bf711bf48409b72f8a316fa5110586e0",
+    "features.npz": "41da014f1da1086e5b3eba11daa52562ba3d79d5e811118f2e93452291acec08"
+   },
+   "points": 91219
+  },
+  {
+   "id": 42,
+   "scene": 2,
+   "group": "extra",
+   "pose": [
+    -68,
+    18,
+    2,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "a40ddd63b237f43fe82bc1e88494787721892f7e8f547347292e62915c423e66",
+    "015.png": "ba9594074b9f5f96f984174da5aa653cec585ac25ac655d2848f692f16ec74c5",
+    "035.png": "113bdc830e7937f083327b791dceb2d14e31d3270412c69abacaeab64e1c9c9d",
+    "050.png": "23799fce4fd5ecfc8eda4750785803c5caa217d5f9204e33038d036ab5ecbdea",
+    "065.png": "991f9f3e305937394225b00376060e3e805d830d2a810a84409457ad4df57027",
+    "085.png": "67e0e9a16a07f9a3ddaac81675498db8ac52e422d79b7239192b460360f896d6",
+    "100.png": "415718871f75a21ba9a7f445d1bbdf4daf06eadabeadd5994b8ec8de730af7b4",
+    "features.npz": "917963b09a60dd6c34cd85b3933a8bc92e90780514ac1fec7b5d30f02cd0fa18"
+   },
+   "points": 65920
+  },
+  {
+   "id": 43,
+   "scene": 2,
+   "group": "extra",
+   "pose": [
+    148,
+    37,
+    2,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "82e8344d1edaf0c4c5a61166f0b6ffebd93d2073f698e5be8b00b13f24d38994",
+    "015.png": "5eccfe9326c85ab35ddd25e9aef60fded667df096c011c2b7dcf973039082d30",
+    "035.png": "9554e9b383841dd4f9053c7f40ae0257e6abe9737031c177668ce6e82043b3c5",
+    "050.png": "268c48d0c9e5f3eea255816bc3638950e365e1212fc4da2a64dd0c288089d26e",
+    "065.png": "46f01bda2ea00ac6f153bcdc39f2294656251a13f89d2dfbcf5dfc5f3df87ad9",
+    "085.png": "b0e84cca9ae1a59b205a1a7310ffcc8278547ead2f5647429a62badfccfb0f9a",
+    "100.png": "6d4408236adb49f5bb64c2bebc045ff6113c6d2068648f45b8ce4e667b6820fc",
+    "features.npz": "dc24b7adc2db1fe5a9d226da240864428dc9eb7e0e82915d974e86bce8e3a95e"
+   },
+   "points": 99246
+  },
+  {
+   "id": 44,
+   "scene": 2,
+   "group": "extra",
+   "pose": [
+    29,
+    28,
+    1,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "22661c975c6a8fd9c00578303d394d03780205dcb6ad167ab8c898531631a061",
+    "015.png": "60cabd1b6c8548e8df389996625f6a686d7a297c5c288127736360f7d9fbc27a",
+    "035.png": "96c46852e024608d2cec67dd894cfbfa42cf68a6d6cf2604f868f7fdeb9ad28a",
+    "050.png": "cd55de972eb9f76c299dbbcca1adade470e4ccc98161aa5ca2221128501d24a5",
+    "065.png": "bee3be7ade62447dbd83c0b09fcb12477a72166addfaebc34cad3e81097fbd3f",
+    "085.png": "36eabcf284fa79128a00fefd93988cad40f433408e05d259db3eb1f4cfcef44d",
+    "100.png": "e1b395e7295dfa81224a0b45625ad43286d58bb3e11f063ab91cc1267d5ebe28",
+    "features.npz": "01de4258508ac821f874fb541cfc4913e6b0f21003b2aa1e938e578ac7b55137"
+   },
+   "points": 91219
+  },
+  {
+   "id": 45,
+   "scene": 2,
+   "group": "extra",
+   "pose": [
+    -68,
+    18,
+    1,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "a65b7c1c8d05f30284dcdc9d8d44f9c1c09a84651bce3267e0b2c4d60e2ff8e1",
+    "015.png": "d85a51987c40fc63e04c946cd577c9c104a760694534231466581ca220f9dda8",
+    "035.png": "0fe9b3e159082d3cfbf9489a160b4f4292a1c655361f14d5b04d059002ce1f23",
+    "050.png": "773e77c383f0d4f810a895341a5b446c5421c43dbb61f62b0debb51ddccac92f",
+    "065.png": "0f48bf314b099a391fc7710330427ca1385df7bf03ad8f32253bccfa4c6a7d0a",
+    "085.png": "a51d781e673870477aeec37065f5014d2de960fc97fd2493d11787c04a167634",
+    "100.png": "552eeff8a4277478d94eccc6a798b3b7d31414868ed171b686783ce71aa74cc2",
+    "features.npz": "6f7ebb4340b3c6ea16ace4db37058238bcdb733a7f7b975ed594fb6dec426493"
+   },
+   "points": 65920
+  },
+  {
+   "id": 46,
+   "scene": 2,
+   "group": "extra",
+   "pose": [
+    148,
+    37,
+    1,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "files": {
+    "000.png": "6ae292efee438a540df815e6b9d3bf4369425320269c7b1472e7037e3967b73c",
+    "015.png": "97731daf1f902d56e252e375ba68430b566f5a08392616e7c9bac22787ad51c0",
+    "035.png": "349d00c260a4efd6a1ee50dc58259d0be34cd72db47ff6b4792433c8fc29fa26",
+    "050.png": "1efac93e4772baac954e3577d52a166eb8f81ea985d64652be44be0f54ce27ce",
+    "065.png": "ba95d8d0dee8fd735750ff8f3a56bc7ec766798b066d53c154bc6a6fc91c7ea3",
+    "085.png": "226d3dc1be0affeaeb1c33a4c4b761fcf79e71e838038b268617ddbada57a0f8",
+    "100.png": "caa33a57eeb67a42f757c37a709aba9a2a936f1005f74d76a6f108aeb1662a61",
+    "features.npz": "e94ba47df4563a07d34d6a226944cc0c60ba9402fbecfd5b2978695eddeee5d8"
+   },
+   "points": 99246
+  }
+ ],
+ "steps": [
+  0,
+  15,
+  35,
+  50,
+  65,
+  85,
+  100
+ ],
+ "side": 512
+}
