@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>神经风格化渲染 · 离线回放</title>
+<style>
+:root{--ink:#153d3c;--teal:#14615d;--line:#ced8d3;--muted:#506b69;--ochre:#9a481b;--paper:#f6f6f1;
+ background:var(--paper);color:var(--ink);font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}
+body{margin:auto;max-width:1700px;padding:18px clamp(14px,3vw,50px) 28px}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit;accent-color:var(--teal);min-width:0;max-width:100%;cursor:pointer}
+button,select{border:1px solid var(--line);border-radius:7px;padding:5px 10px;height:35px;background:white}
+button{white-space:nowrap}
+button:hover,select:hover{border-color:#7ca59c;background:#edf4f0}
+button:disabled,input:disabled{opacity:.52;cursor:default}
+button[aria-pressed=true],#play{color:white;background:var(--teal);border-color:var(--teal)}
+#play[aria-pressed=true]{background:var(--ochre);border-color:var(--ochre)}
+:focus-visible{outline:3px solid #ac571e;outline-offset:2px}
+.row,header,nav,.choice,footer,.tool,.bar{display:flex;align-items:center;gap:8px}
+header,nav,footer,.bar{justify-content:space-between;flex-wrap:wrap}
+header{padding-bottom:14px;border-bottom:1px solid var(--line);gap:6px 20px}
+.brand{flex:1 1 550px;gap:14px}
+.brand svg{flex:none;width:46px;height:46px}
+h1{margin:0;font-size:clamp(20px,2vw,26px);line-height:1.35;letter-spacing:.02em;overflow-wrap:anywhere}
+small,.small,p,footer{margin:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+p{margin-top:3px}
+.bar{gap:7px 16px}
+nav{margin:13px 0 10px}
+nav .row,.tool{min-width:0;flex-wrap:wrap}
+#group{max-width:200px}
+#frame{width:min(30vw,430px);font-weight:600}
+#prev,#next{font-size:19px;line-height:1;padding:4px 10px}
+#play{min-width:97px}
+#counter{font:600 14px "Segoe UI",sans-serif;letter-spacing:.04em;color:var(--muted)}
+#frameNote{flex:1 1 390px}
+#scale{width:112px}
+output{font:600 14px "Segoe UI",sans-serif;min-width:42px;text-align:right}
+main{border:1px solid var(--line);border-radius:12px;background:var(--line);margin:10px auto;overflow:hidden}
+#cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px}
+article{min-width:0;background:white;display:flex;flex-direction:column}
+.choice{padding:10px 14px 0}
+.choice span{font:bold 14px "Segoe UI",sans-serif;color:var(--muted);padding:3px}
+.choice select{font-weight:600;flex:1}
+.choice output{color:var(--ochre)}
+.description{padding:4px 14px 9px}
+.crop{position:relative;overflow:hidden;aspect-ratio:1;background:#fff;user-select:none;cursor:zoom-in;touch-action:pan-y}
+.crop.zoom{cursor:grab;touch-action:none}
+.crop.zoom:active{cursor:grabbing}
+.crop:focus-visible{outline-offset:-4px}
+.crop:has(.absent){cursor:default}
+.paint,.image,.effect,img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.image{transform-origin:0 0}
+.absent{position:absolute;inset:0;background:#f8f8f5;display:grid;place-content:center;text-align:center;padding:16px;gap:6px;color:var(--muted)}
+.absent strong{font-size:17px;color:var(--ochre)}
+#slider{display:none;background:white}
+#slider .crop{margin:auto;width:min(100%,max(390px,66vh),850px)}
+#slider .row{justify-content:center;gap:18px;padding:6px 10px 12px}
+#slider .row span{font-size:13px;color:var(--muted);max-width:30%;overflow-wrap:anywhere}
+#split{width:min(350px,44%)}
+#handle{position:absolute;top:0;height:100%;width:42px;transform:translateX(-50%);display:grid;place-items:center;cursor:ew-resize;touch-action:none}
+#handle:before{content:"";width:2px;background:var(--teal);height:100%;box-shadow:0 0 0 1px #fff9}
+#handle span{position:absolute;background:var(--teal);color:white;border-radius:50%;border:2px solid white;font-size:18px;width:34px;height:34px;text-align:center;line-height:28px}
+main.wipe #cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+main.wipe article .crop{display:none}
+main.wipe #slider{display:block}
+#controls{margin-top:10px;padding:12px 0;border-block:1px solid var(--line)}
+#controls input{width:min(220px,40vw)}
+footer{gap:6px 24px;margin-top:11px}
+#status[data-error=true]{color:var(--ochre)}
+@media(max-width:960px){
+ #frame{width:clamp(180px,43vw,410px)}
+ .choice{padding:8px 8px 0;gap:4px}.choice select{padding-inline:5px}.description{padding:6px 10px}
+}
+@media(max-width:700px){
+ body{padding-top:12px}
+ header .brand{flex-basis:100%;gap:8px}
+ .brand svg{width:35px}
+ nav .row{flex:1 1 100%}
+ #frame{flex-basis:100%;order:2}
+ #group{max-width:100%;flex:1}
+ #cards,main.wipe #cards{grid-template-columns:minmax(0,1fr)}
+ .crop{width:min(100%,460px);margin:0 auto}
+ main.wipe .description{display:none}
+ main.wipe .choice{padding-bottom:8px}
+ #controls .tool{flex:1 1 100%}
+ #controls input{flex:1;min-width:64px}
+ #slider .row{gap:4px}
+}
+</style>
+<header>
+ <div class="brand row">
+  <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M3 33 17 8 31 33Z" fill="#2b7b72"/><path d="M13 35 28 12 44 35Z" fill="#144b4a"/><circle cx="36" cy="9" r="6" fill="#da8346"/><path d="M4 39 44 36 40 40 8 43Z" fill="#d89e59"/></svg>
+  <div><h1 id="title"></h1><p id="subtitle"></p></div>
+ </div>
+ <div class="row">
+  <button id="triptych" aria-pressed="true">三图并排</button>
+  <button id="wipe" aria-pressed="false">双图滑动</button>
+  <select id="pair" hidden aria-label="滑动对照列"><option value="01">A / B</option><option value="12">B / C</option><option value="02">A / C</option></select>
+  <button id="reset">重置</button>
+ </div>
+</header>
+<nav aria-label="回放">
+ <div class="row">
+  <select id="group" aria-label="分组"></select>
+  <select id="frame" aria-label="帧"></select>
+  <button id="prev" title="上一帧（←）" aria-label="上一帧">←</button>
+  <button id="next" title="下一帧（→）" aria-label="下一帧">→</button>
+  <span id="counter"></span>
+ </div>
+ <div class="row">
+  <button id="play" aria-pressed="false">▶ 播放绕拍</button>
+  <select id="speed" aria-label="播放速度"><option value="2">2 帧/秒</option><option value="5" selected>5 帧/秒</option><option value="10">10 帧/秒</option></select>
+ </div>
+</nav>
+<div class="bar">
+ <span class="small" id="frameNote"></span>
+ <div class="tool">
+  <label for="scale">同步缩放</label>
+  <input id="scale" type="range" min="1" max="6" step=".1" value="1">
+  <output for="scale" id="zoom">1.0×</output>
+  <button id="fit">全图</button>
+ </div>
+</div>
+<main id="gallery">
+ <div id="cards"></div>
+ <div id="slider">
+  <div class="crop" tabindex="0" aria-label="滑动对照，拖动中线或用下方滑块调节">
+   <div id="handle"><span>↔</span></div>
+  </div>
+  <div class="row"><span></span><input id="split" type="range" min="0" max="100" value="50" aria-label="左右分隔线"><span></span></div>
+ </div>
+</main>
+<div id="controls" class="bar">
+ <div class="tool">
+  <label for="strength">学生强度</label><input id="strength" type="range" min="0" max="100" value="100"><output id="percent" for="strength"></output>
+  <span id="targets" class="small"></span>
+ </div>
+ <div id="layers" class="tool" hidden>
+  <select id="layer" aria-label="调节单项"></select>
+  <input id="amount" type="range" min="0" max="100" value="100" aria-label="单项强度"><output id="level" for="amount"></output>
+ </div>
+ <small>预渲染成图按 sRGB 混合。学生强度为零时显示原前向。</small>
+</div>
+<footer>
+ <span>点击画面放大，拖动同步平移。用 ← → 逐帧查看。</span>
+ <span id="status" role="status"></span>
+</footer>
+<template id="card">
+ <article>
+  <div class="choice"><span></span><select></select><output></output></div>
+  <div class="crop" tabindex="0"></div>
+  <small class="description"></small>
+ </article>
+</template>
+<script>
+"use strict";
+const data={"title": "P2.1 · 三维监督怎样加入训练", "subtitle": "同架构 · 每条路线 14 000 步 · 切换右列查看三维教师", "methods": [{"key": "forward", "name": "原始前向", "note": "同一机位、相同几何和光照，零增强时显示此图。", "student": false}, {"key": "target", "name": "三维教师", "note": "P1.10 完整三维教师的最终成图。未使用二维水粉原画。", "student": false}, {"key": "few", "name": "纯二维 · 3 张", "note": "每景仅一张，14 000 步都只学习最终 RGB。", "student": true}, {"key": "pre", "name": "三维预训练 → 微调", "note": "前半段用 36 帧和分项标签，后半段仅用 3 张成图。", "student": true}, {"key": "joint", "name": "三维与二维联合", "note": "36 帧含分项监督，与 3 张成图逐批交替训练。", "student": true}, {"key": "preImages", "name": "扩量 → 微调", "note": "同样的预训练顺序，移除三维分项标签，只给最终 RGB。", "student": true}, {"key": "jointImages", "name": "扩量与少样本联合", "note": "同样的逐批交替顺序，移除三维分项标签，只给最终 RGB。", "student": true}], "frames": [{"name": "69 · 岬角灯塔", "group": "换角", "note": "机位 86° / 32°　光向 -46° / 42°　种子 17", "images": {"forward": "../P20/frames/69_forward.png", "target": "../P20/frames/69_target.png", "few": "../P20/frames/69_few.png", "pre": "frames/69_pre.png", "joint": "frames/69_joint.png", "preImages": "frames/69_preImages.png", "jointImages": "frames/69_jointImages.png"}}, {"name": "70 · 溪桥庭院", "group": "换角", "note": "机位 86° / 32°　光向 -46° / 42°　种子 17", "images": {"forward": "../P20/frames/70_forward.png", "target": "../P20/frames/70_target.png", "few": "../P20/frames/70_few.png", "pre": "frames/70_pre.png", "joint": "frames/70_joint.png", "preImages": "frames/70_preImages.png", "jointImages": "frames/70_jointImages.png"}}, {"name": "71 · 观星台", "group": "换角", "note": "机位 86° / 32°　光向 -46° / 42°　种子 17", "images": {"forward": "../P20/frames/71_forward.png", "target": "../P20/frames/71_target.png", "few": "../P20/frames/71_few.png", "pre": "frames/71_pre.png", "joint": "frames/71_joint.png", "preImages": "frames/71_preImages.png", "jointImages": "frames/71_jointImages.png"}}, {"name": "72 · 岬角灯塔", "group": "换光", "note": "机位 29° / 28°　光向 26° / 47°　种子 17", "images": {"forward": "../P20/frames/72_forward.png", "target": "../P20/frames/72_target.png", "few": "../P20/frames/72_few.png", "pre": "frames/72_pre.png", "joint": "frames/72_joint.png", "preImages": "frames/72_preImages.png", "jointImages": "frames/72_jointImages.png"}}, {"name": "73 · 溪桥庭院", "group": "换光", "note": "机位 29° / 28°　光向 26° / 47°　种子 17", "images": {"forward": "../P20/frames/73_forward.png", "target": "../P20/frames/73_target.png", "few": "../P20/frames/73_few.png", "pre": "frames/73_pre.png", "joint": "frames/73_joint.png", "preImages": "frames/73_preImages.png", "jointImages": "frames/73_jointImages.png"}}, {"name": "74 · 观星台", "group": "换光", "note": "机位 29° / 28°　光向 26° / 47°　种子 17", "images": {"forward": "../P20/frames/74_forward.png", "target": "../P20/frames/74_target.png", "few": "../P20/frames/74_few.png", "pre": "frames/74_pre.png", "joint": "frames/74_joint.png", "preImages": "frames/74_preImages.png", "jointImages": "frames/74_jointImages.png"}}, {"name": "53 · 岬角灯塔", "group": "换角与换光", "note": "机位 65° / 19°　光向 112° / 54°　种子 17", "images": {"forward": "../P20/frames/53_forward.png", "target": "../P20/frames/53_target.png", "few": "../P20/frames/53_few.png", "pre": "frames/53_pre.png", "joint": "frames/53_joint.png", "preImages": "frames/53_preImages.png", "jointImages": "frames/53_jointImages.png"}}, {"name": "54 · 岬角灯塔", "group": "换角与换光", "note": "机位 -42° / 33°　光向 -72° / 61°　种子 17", "images": {"forward": "../P20/frames/54_forward.png", "target": "../P20/frames/54_target.png", "few": "../P20/frames/54_few.png", "pre": "frames/54_pre.png", "joint": "frames/54_joint.png", "preImages": "frames/54_preImages.png", "jointImages": "frames/54_jointImages.png"}}, {"name": "55 · 岬角灯塔", "group": "换角与换光", "note": "机位 172° / 27°　光向 82° / 17°　种子 17", "images": {"forward": "../P20/frames/55_forward.png", "target": "../P20/frames/55_target.png", "few": "../P20/frames/55_few.png", "pre": "frames/55_pre.png", "joint": "frames/55_joint.png", "preImages": "frames/55_preImages.png", "jointImages": "frames/55_jointImages.png"}}, {"name": "56 · 岬角灯塔", "group": "换角与换光", "note": "机位 26° / 24°　光向 -153° / 24°　种子 17", "images": {"forward": "../P20/frames/56_forward.png", "target": "../P20/frames/56_target.png", "few": "../P20/frames/56_few.png", "pre": "frames/56_pre.png", "joint": "frames/56_joint.png", "preImages": "frames/56_preImages.png", "jointImages": "frames/56_jointImages.png"}}, {"name": "57 · 溪桥庭院", "group": "换角与换光", "note": "机位 65° / 19°　光向 112° / 54°　种子 17", "images": {"forward": "../P20/frames/57_forward.png", "target": "../P20/frames/57_target.png", "few": "../P20/frames/57_few.png", "pre": "frames/57_pre.png", "joint": "frames/57_joint.png", "preImages": "frames/57_preImages.png", "jointImages": "frames/57_jointImages.png"}}, {"name": "58 · 溪桥庭院", "group": "换角与换光", "note": "机位 -42° / 33°　光向 -72° / 61°　种子 17", "images": {"forward": "../P20/frames/58_forward.png", "target": "../P20/frames/58_target.png", "few": "../P20/frames/58_few.png", "pre": "frames/58_pre.png", "joint": "frames/58_joint.png", "preImages": "frames/58_preImages.png", "jointImages": "frames/58_jointImages.png"}}, {"name": "59 · 溪桥庭院", "group": "换角与换光", "note": "机位 172° / 27°　光向 82° / 17°　种子 17", "images": {"forward": "../P20/frames/59_forward.png", "target": "../P20/frames/59_target.png", "few": "../P20/frames/59_few.png", "pre": "frames/59_pre.png", "joint": "frames/59_joint.png", "preImages": "frames/59_preImages.png", "jointImages": "frames/59_jointImages.png"}}, {"name": "60 · 溪桥庭院", "group": "换角与换光", "note": "机位 26° / 24°　光向 -153° / 24°　种子 17", "images": {"forward": "../P20/frames/60_forward.png", "target": "../P20/frames/60_target.png", "few": "../P20/frames/60_few.png", "pre": "frames/60_pre.png", "joint": "frames/60_joint.png", "preImages": "frames/60_preImages.png", "jointImages": "frames/60_jointImages.png"}}, {"name": "61 · 观星台", "group": "换角与换光", "note": "机位 65° / 19°　光向 112° / 54°　种子 17", "images": {"forward": "../P20/frames/61_forward.png", "target": "../P20/frames/61_target.png", "few": "../P20/frames/61_few.png", "pre": "frames/61_pre.png", "joint": "frames/61_joint.png", "preImages": "frames/61_preImages.png", "jointImages": "frames/61_jointImages.png"}}, {"name": "62 · 观星台", "group": "换角与换光", "note": "机位 -42° / 33°　光向 -72° / 61°　种子 17", "images": {"forward": "../P20/frames/62_forward.png", "target": "../P20/frames/62_target.png", "few": "../P20/frames/62_few.png", "pre": "frames/62_pre.png", "joint": "frames/62_joint.png", "preImages": "frames/62_preImages.png", "jointImages": "frames/62_jointImages.png"}}, {"name": "63 · 观星台", "group": "换角与换光", "note": "机位 172° / 27°　光向 82° / 17°　种子 17", "images": {"forward": "../P20/frames/63_forward.png", "target": "../P20/frames/63_target.png", "few": "../P20/frames/63_few.png", "pre": "frames/63_pre.png", "joint": "frames/63_joint.png", "preImages": "frames/63_preImages.png", "jointImages": "frames/63_jointImages.png"}}, {"name": "64 · 观星台", "group": "换角与换光", "note": "机位 26° / 24°　光向 -153° / 24°　种子 17", "images": {"forward": "../P20/frames/64_forward.png", "target": "../P20/frames/64_target.png", "few": "../P20/frames/64_few.png", "pre": "frames/64_pre.png", "joint": "frames/64_joint.png", "preImages": "frames/64_preImages.png", "jointImages": "frames/64_jointImages.png"}}, {"name": "65 · 花湾测候台", "group": "新场景", "note": "机位 65° / 19°　光向 112° / 54°　种子 17", "images": {"forward": "../P20/frames/65_forward.png", "target": "../P20/frames/65_target.png", "few": "../P20/frames/65_few.png", "pre": "frames/65_pre.png", "joint": "frames/65_joint.png", "preImages": "frames/65_preImages.png", "jointImages": "frames/65_jointImages.png"}}, {"name": "66 · 花湾测候台", "group": "新场景", "note": "机位 -42° / 33°　光向 -72° / 61°　种子 17", "images": {"forward": "../P20/frames/66_forward.png", "target": "../P20/frames/66_target.png", "few": "../P20/frames/66_few.png", "pre": "frames/66_pre.png", "joint": "frames/66_joint.png", "preImages": "frames/66_preImages.png", "jointImages": "frames/66_jointImages.png"}}, {"name": "67 · 花湾测候台", "group": "新场景", "note": "机位 172° / 27°　光向 82° / 17°　种子 17", "images": {"forward": "../P20/frames/67_forward.png", "target": "../P20/frames/67_target.png", "few": "../P20/frames/67_few.png", "pre": "frames/67_pre.png", "joint": "frames/67_joint.png", "preImages": "frames/67_preImages.png", "jointImages": "frames/67_jointImages.png"}}, {"name": "68 · 花湾测候台", "group": "新场景", "note": "机位 26° / 24°　光向 -153° / 24°　种子 17", "images": {"forward": "../P20/frames/68_forward.png", "target": "../P20/frames/68_target.png", "few": "../P20/frames/68_few.png", "pre": "frames/68_pre.png", "joint": "frames/68_joint.png", "preImages": "frames/68_preImages.png", "jointImages": "frames/68_jointImages.png"}}], "defaults": ["few", "pre", "joint"], "base": "forward", "student": "joint", "orbit": ""};
+const $=id=>document.getElementById(id);
+const {frames,methods,defaults,base,student,orbit,layers=[]}=data;
+const groups=[...new Set(frames.map(f=>f.group))];
+const cards=defaults.map((key,i)=>{
+ const el=$("card").content.firstElementChild.cloneNode(true);
+ const pick=el.querySelector("select"),label="ABC"[i],crop=el.querySelector(".crop");
+ el.querySelector(".choice span").textContent=label;
+ pick.setAttribute("aria-label",label+" 列方法");
+ crop.setAttribute("aria-label",label+" 列画面，点击放大，拖动平移");
+ for(const m of methods)pick.add(new Option(m.name,m.key));
+ pick.onchange=render;
+ $("cards").append(el);
+ return {el,pick,crop,label,percent:el.querySelector("output")};
+});
+const wipeCrop=document.querySelector("#slider .crop");
+const orbitFrames=frames.filter(f=>f.group===orbit);
+let frame,sequence,playing=false,timer,version=0,zoom=1,x=0,y=0;
+$("title").textContent=document.title=data.title;
+$("subtitle").textContent=data.subtitle||"";
+$("group").add(new Option("全部帧",""));
+for(const group of groups)$("group").add(new Option(group,group));
+for(const layer of layers)$("layer").add(new Option(layer.name,layer.key));
+$("play").hidden=$("speed").hidden=orbitFrames.length<2;
+
+function populate(group,index){
+ $("group").value=group;
+ sequence=frames.filter(f=>!group||f.group===group);
+ $("frame").replaceChildren();
+ for(const f of sequence)$("frame").add(new Option((group?"":f.group+" · ")+f.name,frames.indexOf(f)));
+ $("frame").value=String(index??frames.indexOf(sequence[0]));
+ render();
+}
+function advance(d){
+ const i=(sequence.indexOf(frame)+d+sequence.length)%sequence.length;
+ $("frame").value=String(frames.indexOf(sequence[i]));
+ render();
+}
+function play(on){
+ playing=on;
+ clearTimeout(timer);
+ $("play").setAttribute("aria-pressed",on);
+ $("play").textContent=on?"Ⅱ 暂停绕拍":"▶ 播放绕拍";
+ if(on)populate(orbit,frame.group===orbit?frames.indexOf(frame):undefined);
+}
+$("group").onchange=()=>{play(false);populate($("group").value)};
+$("frame").onchange=()=>{play(false);render()};
+$("prev").onclick=()=>{play(false);advance(-1)};
+$("next").onclick=()=>{play(false);advance(1)};
+$("play").onclick=()=>play(!playing);
+document.addEventListener("keydown",e=>{
+ if(e.target.matches("select,input,.crop")||e.altKey||e.ctrlKey||e.metaKey)return;
+ if(["ArrowLeft","ArrowRight"].includes(e.key)){
+  e.preventDefault();play(false);advance(e.key==="ArrowLeft"?-1:1);
+ }
+});
+function mode(wipe){
+ $("triptych").setAttribute("aria-pressed",!wipe);
+ $("wipe").setAttribute("aria-pressed",wipe);
+ $("pair").hidden=!wipe;
+ $("gallery").classList.toggle("wipe",wipe);
+ render();
+}
+$("pair").onchange=render;
+$("triptych").onclick=()=>mode(false);
+$("wipe").onclick=()=>mode(true);
+$("layer").onchange=()=>{$("amount").value="100";render()};
+
+function box(name){
+ const el=document.createElement("div");
+ el.className=name;
+ return el;
+}
+function missing(name,error){
+ const el=box("absent"),msg=document.createElement("strong");
+ el.dataset.error=String(error);
+ msg.textContent=error?"文件读取失败":"本帧无"+name;
+ el.append(msg,error?"请检查本地图片与路径":"可以切换本列方法或选择其他帧");
+ return el;
+}
+// A stack of opaque sRGB images also works from file:// without canvas readback.
+async function paint(card){
+ const {key,name}=card.method,paths=frame.images;
+ if(!paths[key])return missing(name,false);
+ const stack=box("image"),effect=box("effect");
+ const waiting=[];
+ function add(parent,src,alt){
+  const img=new Image();
+  img.alt=alt;
+  img.src=src;
+  parent.append(img);
+  waiting.push(img.decode());
+  return img;
+ }
+ if(card.adjustable)add(stack,paths[base],"原前向");
+ if(card.layer)add(effect,paths[$("layer").value],"单项关闭");
+ add(effect,paths[key],name);
+ stack.append(effect);
+ try{await Promise.all(waiting)}
+ catch{return missing(name,true)}
+ return stack;
+}
+async function render(){
+ const request=++version;
+ clearTimeout(timer);
+ document.body.dataset.ready="false";
+ $("status").textContent="正在读取…";
+ frame=frames[+$("frame").value];
+ $("counter").textContent=(sequence.indexOf(frame)+1)+" / "+sequence.length;
+ $("prev").disabled=$("next").disabled=sequence.length<2;
+ $("frameNote").textContent=frame.note||"";
+ const wipe=!$("pair").hidden;
+ const visible=cards.filter((c,i)=>!wipe||$("pair").value.includes(i));
+ for(const option of $("layer").options)option.disabled=!frame.images[option.value];
+ const enabled=Array.from($("layer").options).find(o=>!o.disabled);
+ if(enabled&&$("layer").selectedOptions[0]?.disabled){
+  $("layer").value=enabled.value;
+  $("amount").value="100";
+ }
+ for(const c of cards){
+  c.el.hidden=!visible.includes(c);
+  c.method=methods.find(m=>m.key===c.pick.value);
+  const m=c.method;
+  c.adjustable=!!((m.key===student||m.student)&&frame.images[base]&&frame.images[m.key]);
+  c.layer=!!(m.key===student&&frame.images[m.key]&&enabled);
+  for(const [i,option] of Array.from(c.pick.options).entries()){
+   option.textContent=methods[i].name+(frame.images[option.value]?"":"（本帧无图）");
+  }
+  c.el.querySelector(".description").textContent=m.note||"";
+ }
+ const paints=await Promise.all(visible.map(paint));
+ if(request!==version)return;
+ for(const c of cards){c.crop.replaceChildren();c.stack=null}
+ wipeCrop.querySelectorAll(".paint").forEach(el=>el.remove());
+ const missingCount=paints.filter(v=>v.classList.contains("absent")).length;
+ const errors=paints.filter(v=>v.dataset.error==="true").length;
+ const splitOK=wipe&&!missingCount;
+ visible.forEach((c,i)=>{
+  c.stack=paints[i];
+  if(!wipe)c.crop.append(c.stack);
+  else if(splitOK){
+   const holder=box("paint");
+   holder.append(c.stack);
+   wipeCrop.insertBefore(holder,$("handle"));
+  }
+  if(wipe)document.querySelectorAll("#slider .row span")[i].textContent=c.label+" · "+c.method.name;
+ });
+ if(wipe&&missingCount){
+  const holder=box("paint");
+  holder.append(paints.find(v=>v.classList.contains("absent")));
+  wipeCrop.insertBefore(holder,$("handle"));
+ }
+ $("handle").hidden=$("split").disabled=!splitOK;
+ const targets=visible.filter(c=>c.adjustable);
+ $("strength").disabled=!targets.length;
+ $("targets").textContent=targets.length?"作用于 "+targets.map(c=>c.label).join("、")+" 列":"当前列无可调学生";
+ $("layers").hidden=!visible.some(c=>c.layer);
+ updateMix();
+ transform();
+ split();
+ $("status").dataset.error=String(errors>0);
+ $("status").textContent=errors?"部分图片无法加载":missingCount?"本帧有 "+missingCount+" 列缺图":"本地回放 · "+frame.name;
+ document.body.dataset.ready="true";
+ if(playing)timer=setTimeout(()=>advance(1),1000/+$("speed").value);
+}
+function updateMix(){
+ $("percent").textContent=$("strength").value+"%";
+ $("level").textContent=$("amount").value+"%";
+ for(const c of cards){
+  const effect=c.stack?.querySelector(".effect");
+  c.percent.hidden=!effect||!c.adjustable;
+  c.percent.textContent=$("percent").textContent;
+  if(!effect)continue;
+  effect.style.opacity=c.adjustable?+$("strength").value/100:1;
+  effect.lastChild.style.opacity=c.layer?+$("amount").value/100:1;
+ }
+}
+$("strength").oninput=$("amount").oninput=updateMix;
+function split(){
+ const percent=$("split").value+"%";
+ $("handle").style.left=percent;
+ if(!$("handle").hidden)wipeCrop.querySelectorAll(".paint")[1].style.clipPath="inset(0 0 0 "+percent+")";
+}
+$("split").oninput=split;
+function clamp(n,a,b){return Math.min(Math.max(n,a),b)}
+function transform(){
+ x=clamp(x,1-zoom,0);y=clamp(y,1-zoom,0);
+ $("scale").value=zoom;
+ $("zoom").textContent=zoom.toFixed(1)+"×";
+ for(const crop of document.querySelectorAll(".crop"))crop.classList.toggle("zoom",zoom>1);
+ for(const img of document.querySelectorAll(".image"))
+  img.style.transform="translate("+100*x+"%,"+100*y+"%) scale("+zoom+")";
+}
+function magnify(next,u=.5,v=.5){
+ x=u-(u-x)*next/zoom;y=v-(v-y)*next/zoom;zoom=next;transform();
+}
+$("scale").oninput=()=>magnify(+$("scale").value);
+$("fit").onclick=()=>magnify(1);
+for(const crop of document.querySelectorAll(".crop")){
+ let drag=null;
+ crop.onpointerdown=e=>{
+  if(e.button!==0||!e.isPrimary||crop.querySelector(".absent"))return;
+  const rect=crop.getBoundingClientRect();
+  drag={rect,x,y,u:e.clientX,v:e.clientY,moveLine:!!e.target.closest("#handle"),moved:false};
+  crop.setPointerCapture(e.pointerId);
+ };
+ crop.onpointermove=e=>{
+  if(!drag||!e.isPrimary)return;
+  const dx=e.clientX-drag.u,dy=e.clientY-drag.v,w=drag.rect.width;
+  if(drag.moveLine){$("split").value=100*(e.clientX-drag.rect.left)/w;split();return}
+  if(!drag.moved&&Math.hypot(dx,dy)<4)return;
+  drag.moved=true;
+  x=drag.x+dx/w;y=drag.y+dy/w;transform();
+ };
+ crop.onpointerup=e=>{
+  if(!drag||!e.isPrimary)return;
+  if(!drag.moved&&!drag.moveLine){
+   const r=drag.rect;
+   magnify(zoom>1?1:3,(drag.u-r.left)/r.width,(drag.v-r.top)/r.width);
+  }
+  drag=null;
+ };
+ crop.onpointercancel=()=>{drag=null};
+ crop.onkeydown=e=>{
+  if(e.key==="Enter"){magnify(zoom>1?1:3);return}
+  if(!e.key.startsWith("Arrow"))return;
+  e.preventDefault();
+  if(zoom===1){play(false);advance(["ArrowLeft","ArrowUp"].includes(e.key)?-1:1);return}
+  x+=.12*((e.key==="ArrowLeft")-(e.key==="ArrowRight"));
+  y+=.12*((e.key==="ArrowUp")-(e.key==="ArrowDown"));transform();
+ };
+}
+function reset(){
+ play(false);
+ cards.forEach((c,i)=>c.pick.value=defaults[i]);
+ $("pair").value="01";
+ $("pair").hidden=true;
+ $("gallery").classList.remove("wipe");
+ $("triptych").setAttribute("aria-pressed",true);
+ $("wipe").setAttribute("aria-pressed",false);
+ $("split").value="50";$("speed").value="5";
+ $("layer").selectedIndex=0;
+ $("amount").value=$("strength").value="100";
+ magnify(1);
+ populate("",0);
+}
+$("reset").onclick=reset;
+reset();
+</script>
+</html>
