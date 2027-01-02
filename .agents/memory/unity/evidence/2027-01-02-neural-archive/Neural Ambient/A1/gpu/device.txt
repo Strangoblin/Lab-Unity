@@ -1,0 +1,2 @@
+6000.7.1f1 / Direct3D12 / NVIDIA GeForce RTX 5070
+PC_RPAsset / ToonOutlineDemoRenderer / scale 1 / Linear

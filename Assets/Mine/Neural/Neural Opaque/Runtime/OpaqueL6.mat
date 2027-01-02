@@ -1,0 +1,64 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: OpaqueL6
+  m_Shader: {fileID: 4800000, guid: 4b23b3bb76cba6b4496ee235f7b1adbf, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:
+  - _LOBE_ENVIRONMENT
+  - _LOBE_MOMENTS
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _LightTable:
+        m_Texture: {fileID: 8763196020448264982, guid: 066bca93224c74627b1a81171f67029d, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MomentTable:
+        m_Texture: {fileID: 2800000, guid: a20abb896f753ca45af2ade36afb007c, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _BackSharpness: 0
+    - _BodyFraction: 0.55
+    - _BodySH: 1
+    - _DetailSH: 1
+    - _DirectWeight: 1
+    - _Environment: 1
+    - _FrontSharpness: 0
+    - _Integrator: 2
+    - _PeakRotation: 0
+    - _PeakSamples: 0
+    - _PeakWidth: 1
+    - _Preset: 5
+    - _SheenPower: 1
+    - _Sky: 0
+    - _SkyIndex: 6
+    - _SkyWeight: 1
+    - _Smoothness: 0
+    - _SpecularF0: 0.45
+    - _Sweep: 0
+    - _UseMoments: 1
+    m_Colors:
+    - _BodyTilt: {r: 0, g: 0, b: 0, a: 0}
+    - _Code: {r: 0, g: 0, b: 0, a: 0}
+    - _Gain: {r: 1, g: 1, b: 1, a: 1}
+    - _Tint: {r: 1, g: 1, b: 1, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

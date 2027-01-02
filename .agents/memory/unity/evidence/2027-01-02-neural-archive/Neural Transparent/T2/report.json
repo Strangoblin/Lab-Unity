@@ -1,0 +1,72 @@
+{
+  "device": "6000.7.1f1 / Direct3D12 / NVIDIA GeForce RTX 5070",
+  "device_extra": "PC_RPAsset / ToonOutlineDemoRenderer / scale 1 / Linear",
+  "weights_sha256": "9e17b3b4281ef8bac93d7a21dc96ea91e1061eb1256f89f320e763ea9f49d0c0",
+  "max_live_cpu_parity": 1.4901161193847656e-06,
+  "max_cache_vs_live_nrmse": 0.0028860580641776323,
+  "showcase_cache_vs_live_nrmse": 0.0033739618957042694,
+  "timing": {
+    "T1_ThreeWav_TwoPass": {
+      "count": 72,
+      "median_ms": 0.77595,
+      "p95_ms": 0.91217,
+      "mean_ms": 0.7992944444444444
+    },
+    "T2_Unified_SinglePass_Live": {
+      "count": 72,
+      "median_ms": 1.60155,
+      "p95_ms": 1.97164,
+      "mean_ms": 1.6728166666666668
+    },
+    "T2_Unified_SinglePass_Cached": {
+      "count": 72,
+      "median_ms": 0.7989999999999999,
+      "p95_ms": 0.997525,
+      "mean_ms": 0.8409263888888889
+    }
+  },
+  "presets": {
+    "soap_bubble": {
+      "label": "肥皂泡",
+      "live_cpu_parity_max_abs": 1.4901161193847656e-06,
+      "cache_vs_live_sweep_nrmse": 0.0018035630928352475,
+      "cache_vs_live_sphere_nrmse": 0.004159464966505766,
+      "max_energy_sum_gpu": 1.000000238418579
+    },
+    "oil_slick": {
+      "label": "水面油膜",
+      "live_cpu_parity_max_abs": 3.2782554626464844e-07,
+      "cache_vs_live_sweep_nrmse": 0.0009815056109800935,
+      "cache_vs_live_sphere_nrmse": 0.0014556169044226408,
+      "max_energy_sum_gpu": 0.8492340445518494
+    },
+    "frosted_glass": {
+      "label": "磨砂玻璃",
+      "live_cpu_parity_max_abs": 3.5762786865234375e-07,
+      "cache_vs_live_sweep_nrmse": 0.0006533773266710341,
+      "cache_vs_live_sphere_nrmse": 0.0005892131011933088,
+      "max_energy_sum_gpu": 0.9852197170257568
+    },
+    "amethyst_crystal": {
+      "label": "紫水晶",
+      "live_cpu_parity_max_abs": 3.725290298461914e-07,
+      "cache_vs_live_sweep_nrmse": 0.0028611666057258844,
+      "cache_vs_live_sphere_nrmse": 0.00046883715549483895,
+      "max_energy_sum_gpu": 0.7537710070610046
+    },
+    "cloudy_ice": {
+      "label": "含棉冰晶",
+      "live_cpu_parity_max_abs": 2.980232238769531e-07,
+      "cache_vs_live_sweep_nrmse": 0.0007212523487396538,
+      "cache_vs_live_sphere_nrmse": 0.0006057287100702524,
+      "max_energy_sum_gpu": 0.9783238172531128
+    },
+    "coated_crystal": {
+      "label": "镀膜水晶",
+      "live_cpu_parity_max_abs": 5.960464477539062e-07,
+      "cache_vs_live_sweep_nrmse": 0.0028860580641776323,
+      "cache_vs_live_sphere_nrmse": 0.0032256068661808968,
+      "max_energy_sum_gpu": 0.8645014762878418
+    }
+  }
+}

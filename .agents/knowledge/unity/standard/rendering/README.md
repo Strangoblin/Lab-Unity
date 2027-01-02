@@ -4,6 +4,7 @@
 - [rthandle-api.md](rthandle-api.md) — RTHandle lifecycle and formats
 - [camera-capture.md](camera-capture.md) — SingleCameraRequest / RT / ReadPixels / PNG 完整相机取像与恢复
 - [render-benchmark.md](render-benchmark.md) — GPU同步墙钟A/B采集合同、交错重复与相对耗时判读；不是逐Pass GPU计时
+- [neural-material.md](neural-material.md) — 神经材质归档：嵌入 MLP 权重与方向矩缓存约定、白炉/互易/正交验收与已验证结论
 
 ## 渲染对象选择
 

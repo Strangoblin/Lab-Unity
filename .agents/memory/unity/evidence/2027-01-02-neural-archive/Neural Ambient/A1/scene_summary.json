@@ -1,0 +1,16 @@
+{
+  "train_points": 2048,
+  "val_points": 512,
+  "dyn_points": 256,
+  "val_visibility_range": [
+    0.0546875,
+    0.80859375
+  ],
+  "val_near_iso_mean": [
+    0.596624493598938,
+    0.4123050272464752,
+    0.35538390278816223
+  ],
+  "val_dom_sharpness_mean": 0.5123394727706909,
+  "dyn_mean_delta": 0.03344162181019783
+}

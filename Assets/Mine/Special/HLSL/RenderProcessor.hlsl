@@ -17,5 +17,6 @@
 #include "Assets/Mine/Special/HLSL/RenderProcessor/GlitterFunction.hlsl"
 #include "Assets/Mine/Special/HLSL/RenderProcessor/ThinFilmFunction.hlsl"
 #include "Assets/Mine/Special/HLSL/RenderProcessor/SSSFunction.hlsl"
+#include "Assets/Mine/Special/HLSL/RenderProcessor/TransparentShadowAnalyticFunction.hlsl"
 
 #endif // RENDERPROCESSOR_HLSL_INCLUDED

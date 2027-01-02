@@ -11,6 +11,9 @@
 - [Neural Pipeline 研究流程](2027-01-02-neural-pipeline-scope.md) 只研究风格化渲染。P2.0 逐级减少三维监督，P2.1 对照三条训练路线，P2.2 引入真实二维艺术教师。
 - [Neural Pipeline P1.10](2027-01-02-neural-pipeline-p110.md) 冻结 M，额外学习艺术高光。对照两点、三点、七点监督和端点直混，复核笔形轨迹与第四景。
 - [Neural Pipeline P1.9](2027-01-02-neural-pipeline-p19.md) 三维水粉教师与可复训学生。分开看网络调色和解析细节，复核换色、第四景与绕拍。
+- [Neural Ambient A0–A2 轻量级环境神经光场与双材质接入归档](2027-01-02-neural-ambient.md) 解耦场景环境光场（2.62 KiB SSGI+空间先验，方向性天空可见度），实现 Opaque L6 与 Transparent T3 双向零耦合接入并阶段归档。
+- [Neural Opaque L6 互易物理瓣、URP 全管线验收与阶段归档](2027-01-02-neural-opaque-l6.md) 完成视无关互易物理瓣（显式各向异性 Smith + 对称 Bernstein）、320 KiB 缓存与 URP 17 离线材质验收并归档；参数面板精简与统一接入延后至全部神经渲染研发完成后。
+- [已归档 Neural 项目历史数据清理](2027-01-02-neural-archive-cleanup.md) Ambient / Opaque / Transparent 只留归档本体，历史结果数值摘要入 evidence，阶段结论与可复用约定分别留在记忆与知识。
 - [Neural Pipeline P1.8.1](2027-01-01-neural-pipeline-p181.md) 以原画和视觉消融判断风格特征，改进三维教师，保留旧版与逆光、侧面对照。
 - [Neural Pipeline P1.8](2027-01-01-neural-pipeline-p18.md) 三维教师与 20 组分层数据。空间检查通过，原画视觉复核未通过，优先修正明暗主次与材质表现。
 - [Neural Pipeline P1.7](2027-01-01-neural-pipeline-p17.md) 三层教师职责与自由组合，分项及合并高光、笔形坐标与跨场景验证。
@@ -37,7 +40,9 @@
 
 | 日期 | 任务与证据 |
 |---|---|
-| 2026-12-31 | [Neural Opaque L5 物理检查、同材质与方向矩缓存](2026-12-31-neural-material-l5.md) · [Neural Opaque L4.8 分量选源、高阶背景、动态与 PBRToon 彩色反射对照](2026-12-31-neural-material-l48.md) · [Neural Opaque L4.7 风格正交与散射法线](2026-12-31-neural-material-l47.md) · [Neural Opaque L4.6 环境光分类与积分器选择](2026-12-31-neural-material-l46.md) · [Neural Opaque L4.5 单层材质的环境积分](2026-12-31-neural-material-l45.md) · [Neural Opaque L4 共享方向分布和参数拼接](2026-12-31-neural-material-l4.md) · [Neural Opaque L3 单层通用散射、物性拟合与风格控制](2026-12-31-neural-material-l3.md) |
+| 2027-01-02 | [Neural Ambient A0–A2 轻量级环境神经光场与双材质接入归档](2027-01-02-neural-ambient.md) · [Neural Opaque L6 互易物理瓣、URP 全管线验收与阶段归档](2027-01-02-neural-opaque-l6.md) · [已归档 Neural 项目历史数据清理](2027-01-02-neural-archive-cleanup.md) |
+| 2027-01-01 | [Neural Transparent T4.6 简化解析阴影方程 vs 神经性能帕累托基准](2027-01-01-neural-transparent-t46.md) · [Neural Transparent T4.5 三项投影管线缺口补齐对照](2027-01-01-neural-transparent-t45.md) · [Neural Transparent T4 透明投影与混合神经焦散](2027-01-01-neural-transparent-t4.md) · [Neural Transparent T3 三层正交艺术控制与 PBRToon 法线压缩](2027-01-01-neural-transparent-t3.md) · [Neural Transparent T2 统一透明 BSDF、单 Pass 折射与方向矩缓存](2027-01-01-neural-transparent-t2.md) |
+| 2026-12-31 | [Neural Transparent T1 全光谱粗糙薄膜干涉透明 BSDF](2026-12-31-neural-transparent-t1.md) · [Neural Opaque L5 物理检查、同材质与方向矩缓存](2026-12-31-neural-material-l5.md) · [Neural Opaque L4.8 分量选源、高阶背景、动态与 PBRToon 彩色反射对照](2026-12-31-neural-material-l48.md) · [Neural Opaque L4.7 风格正交与散射法线](2026-12-31-neural-material-l47.md) · [Neural Opaque L4.6 环境光分类与积分器选择](2026-12-31-neural-material-l46.md) · [Neural Opaque L4.5 单层材质的环境积分](2026-12-31-neural-material-l45.md) · [Neural Opaque L4 共享方向分布和参数拼接](2026-12-31-neural-material-l4.md) · [Neural Opaque L3 单层通用散射、物性拟合与风格控制](2026-12-31-neural-material-l3.md) |
 | 2026-12-30 | [Neural Opaque L2 椭球体积散射](2026-12-30-neural-material-l2.md) · [Neural Opaque L1.5 物性调节](2026-12-30-neural-material-l15.md) · [Neural Opaque L1 三层散射与 LUT 对照](2026-12-30-neural-material-l1.md) · [Neural Material 薄层 L0 拟合与 GPU 对照](2026-12-30-neural-material-l0.md) · [CurveManager 实时手绘、实例与扫掠分离、四组场景原型](2026-12-30-curve-manager.md) · [TerrainManager 沙漠与雪山实验及验证](2026-12-30-terrain-landform.md) · [Texture Manager 与烘焙窗口拖放修复](2026-12-30-texture-manager.md) · [VGI Manager 与 Renderer Manager](2026-12-30-project-managers.md) |
 | 2026-12-29 | [SSC 局部高度、固定峰位、侵蚀与四点遮光](2026-12-29-ssc-local-height.md) · [PBRScene 接入 SSVGI，移除烘焙漫射采样](2026-12-29-pbrscene-ssvgi.md) · [Glitter 分簇光照的 Metal 修复](2026-12-29-glitter-cluster.md) |
 | 2026-12-28 | [Mist 单层输运与清雾回填](2026-12-28-mist-single.md) · [地表与障碍的 LightMode 选择](2026-12-28-mist-height-passes.md) · [VGI 并入 SSGIFeature](2026-12-28-ssgi-vgi-integration.md) · [正式点烘焙器与测试入口清理](2026-12-28-ssvgi-production-baker.md) · [表面点 LOD 与双向缓冲](2026-12-28-ssvgi-spatial-buffer.md) · [增点斑纹诊断](2026-12-28-ssvgi-lod-spots.md) · [静态接收与自动绑定](2026-12-28-ssvgi-static-setup.md) · [分层静态缓存与 Hybrid](2026-12-28-ssvgi-static-gi.md) · [网格与包围盒失配](2026-12-28-ssvgi-visibility.md) |

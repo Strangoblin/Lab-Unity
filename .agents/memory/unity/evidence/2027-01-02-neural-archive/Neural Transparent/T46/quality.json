@@ -1,0 +1,94 @@
+{
+  "methods": {
+    "analytic_t1_fresnel_beer": {
+      "label": "\u89e3\u6790\u6863 1 \u00b7 Fresnel + Beer-Lambert (1-Tap, \u65e0\u7126\u6563)",
+      "kind": "analytic",
+      "params": 0,
+      "uses_splat": false,
+      "val_t4": {
+        "full_nrmse": 0.27499857544898987,
+        "shadow_region_nrmse": 1.216913104057312,
+        "outside_caustic_nrmse": 0.11657169461250305,
+        "asinh_nrmse": 1.4207011461257935
+      },
+      "val_stress": {
+        "full_nrmse": 0.258147656917572,
+        "shadow_region_nrmse": 0.7975919842720032,
+        "outside_caustic_nrmse": 0.1127338856458664,
+        "asinh_nrmse": 0.7784104347229004
+      }
+    },
+    "analytic_t2_jacobian_caustic": {
+      "label": "\u89e3\u6790\u6863 2 \u00b7 \u539a\u900f\u955c\u96c5\u53ef\u6bd4\u7126\u6563 1/|det J| (5-Tap RG16F, \u65e0 Splat)",
+      "kind": "analytic",
+      "params": 0,
+      "uses_splat": false,
+      "val_t4": {
+        "full_nrmse": 0.20698809623718262,
+        "shadow_region_nrmse": 0.8399674296379089,
+        "outside_caustic_nrmse": 0.11657169461250305,
+        "asinh_nrmse": 0.8477583527565002
+      },
+      "val_stress": {
+        "full_nrmse": 0.21623699367046356,
+        "shadow_region_nrmse": 0.6374326348304749,
+        "outside_caustic_nrmse": 0.1127338856458664,
+        "asinh_nrmse": 0.5877231359481812
+      }
+    },
+    "analytic_t3_splat_analytic_filter": {
+      "label": "\u89e3\u6790\u6863 3 \u00b7 \u524d\u5411 Splat + \u89e3\u6790\u7c97\u7cd9\u5ea6\u6ee4\u6ce2 (\u65e0\u7f51\u7edc)",
+      "kind": "analytic",
+      "params": 0,
+      "uses_splat": true,
+      "val_t4": {
+        "full_nrmse": 0.1315508335828781,
+        "shadow_region_nrmse": 0.3650798797607422,
+        "outside_caustic_nrmse": 0.11038912832736969,
+        "asinh_nrmse": 0.48626992106437683
+      },
+      "val_stress": {
+        "full_nrmse": 0.15871462225914001,
+        "shadow_region_nrmse": 0.3857819736003876,
+        "outside_caustic_nrmse": 0.11611292511224747,
+        "asinh_nrmse": 0.3712267279624939
+      }
+    },
+    "neural_t4_local_mlp": {
+      "label": "\u795e\u7ecf T4 \u00b7 \u5c40\u90e8 5-Tap MLP (R16F, \u65e0 Splat)",
+      "kind": "neural",
+      "params": 1012,
+      "uses_splat": false,
+      "val_t4": {
+        "full_nrmse": 0.18263544142246246,
+        "shadow_region_nrmse": 0.7053346037864685,
+        "outside_caustic_nrmse": 0.11342869699001312,
+        "asinh_nrmse": 0.7138302326202393
+      },
+      "val_stress": {
+        "full_nrmse": 0.20939131081104279,
+        "shadow_region_nrmse": 0.6094396710395813,
+        "outside_caustic_nrmse": 0.11324559152126312,
+        "asinh_nrmse": 0.49025020003318787
+      }
+    },
+    "neural_t45_hybrid_filter": {
+      "label": "\u795e\u7ecf T4.5 \u00b7 \u524d\u5411 Splat + \u795e\u7ecf\u7126\u6563\u6ee4\u6ce2 (1,108 \u53c2\u6570)",
+      "kind": "neural",
+      "params": 1108,
+      "uses_splat": true,
+      "val_t4": {
+        "full_nrmse": 0.10786797851324081,
+        "shadow_region_nrmse": 0.19136686623096466,
+        "outside_caustic_nrmse": 0.1026279479265213,
+        "asinh_nrmse": 0.25602391362190247
+      },
+      "val_stress": {
+        "full_nrmse": 0.14435169100761414,
+        "shadow_region_nrmse": 0.34582632780075073,
+        "outside_caustic_nrmse": 0.10716931521892548,
+        "asinh_nrmse": 0.34234124422073364
+      }
+    }
+  }
+}

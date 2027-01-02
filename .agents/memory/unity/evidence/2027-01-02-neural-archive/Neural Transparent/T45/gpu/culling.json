@@ -1,0 +1,7 @@
+{
+  "offscreen_in_main_cam": false,
+  "offscreen_in_shadow_frustum": true,
+  "distractor_culled_by_shadow_frustum": true,
+  "main_cam_kept_count": 0,
+  "shadow_frustum_kept_count": 1
+}

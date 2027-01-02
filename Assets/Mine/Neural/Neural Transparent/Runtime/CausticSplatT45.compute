@@ -1,0 +1,296 @@
+// ════════════════════════════════════════════════════════════
+//  CausticSplatT45.compute — T4.5 光空间双面折射前向焦散 Splat
+//
+//  消费 RG16F 双面深度（R=zFront, G=1-zBack）、RGBA16F 神经透射与光学标签、
+//  以及光空间不透明接收面深度，执行 R/G/B 三波长双界面 Snell 折射，
+//  与任意 3D 接收面深度求交并双线性原子累加至 _TransparentCausticTexture。
+// ════════════════════════════════════════════════════════════
+#pragma kernel CSClearCaustic
+#pragma kernel CSSplatCaustics
+#pragma kernel CSResolveCaustics
+
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+Texture2D<float4> _TransparentShadowColorTexture;
+Texture2D<float2> _TransparentShadowDepthTexture;
+Texture2D<float>  _TransparentShadowReceiverDepthTexture;
+// sampler_LinearClamp is already provided by URP Core.hlsl (GlobalSamplers.hlsl)
+
+RWStructuredBuffer<uint> _CausticAccum;
+RWTexture2D<float4>      _TransparentCausticTexture;
+
+float4 _TransparentShadowParams;    // xy = center, zw = size
+float4 _TransparentShadowDepth;     // x = minZ, y = maxZ, z = enabled, w = bias
+float4 _CausticDispatchParams;      // x = rayRes, y = causticRes, z = shadowRes, w = fixedScale
+
+static const uint kCausticChannels = 3u;
+
+// ════════════════════════════════════════════════════════════
+//  UnpackOpticsA — 解包 ShadowColor.a 中的 (lensPower, dispNorm, roughNorm)
+// ════════════════════════════════════════════════════════════
+bool UnpackOpticsA(float packedA, out float lensPower, out float dispNorm, out float roughNorm)
+{
+    if (packedA < 1.5)
+    {
+        lensPower = 0.0;
+        dispNorm = 0.0;
+        roughNorm = 0.15;
+        return false;
+    }
+    float code = max(packedA - 2.0, 0.0);
+    float lBin = floor(code / 256.0);
+    float rem = code - lBin * 256.0;
+    float dBin = floor(rem / 16.0);
+    float rBin = rem - dBin * 16.0;
+    lensPower = saturate(lBin / 15.0);
+    dispNorm = saturate(dBin / 15.0);
+    roughNorm = saturate(rBin / 15.0);
+    return true;
+}
+
+// ════════════════════════════════════════════════════════════
+//  SnellRefract — 向量化 Snell 折射（检测全内反射 TIR）
+// ════════════════════════════════════════════════════════════
+bool SnellRefract(float3 d, float3 n, float eta, out float3 t)
+{
+    float cosI = clamp(-dot(d, n), 0.0, 1.0);
+    float sin2T = (eta * eta) * max(1.0 - cosI * cosI, 0.0);
+    if (sin2T >= 0.9999)
+    {
+        t = float3(0.0, 0.0, 1.0);
+        return false;
+    }
+    float cosT = sqrt(max(1.0 - sin2T, 0.0));
+    t = normalize(eta * d + (eta * cosI - cosT) * n);
+    return true;
+}
+
+// ════════════════════════════════════════════════════════════
+//  SampleMaskedGrad — 在有效投射体掩码内求光空间深度梯度 (dz/dx, dz/dy)
+// ════════════════════════════════════════════════════════════
+float2 SampleMaskedGrad(float2 uv, float stepUV, float zSpan, bool useBack, float ySign)
+{
+    float2 du = float2(stepUV, 0.0);
+    float2 dv = float2(0.0, stepUV);
+
+    float2 rgC = _TransparentShadowDepthTexture.SampleLevel(sampler_LinearClamp, uv, 0);
+    float2 rgL = _TransparentShadowDepthTexture.SampleLevel(sampler_LinearClamp, saturate(uv - du), 0);
+    float2 rgR = _TransparentShadowDepthTexture.SampleLevel(sampler_LinearClamp, saturate(uv + du), 0);
+    float2 rgD = _TransparentShadowDepthTexture.SampleLevel(sampler_LinearClamp, saturate(uv - dv), 0);
+    float2 rgU = _TransparentShadowDepthTexture.SampleLevel(sampler_LinearClamp, saturate(uv + dv), 0);
+
+    float zC = useBack ? (1.0 - rgC.y) : rgC.x;
+    float zL = (rgL.x < 0.995) ? (useBack ? (1.0 - rgL.y) : rgL.x) : zC;
+    float zR = (rgR.x < 0.995) ? (useBack ? (1.0 - rgR.y) : rgR.x) : zC;
+    float zD = (rgD.x < 0.995) ? (useBack ? (1.0 - rgD.y) : rgD.x) : zC;
+    float zU = (rgU.x < 0.995) ? (useBack ? (1.0 - rgU.y) : rgU.x) : zC;
+
+    float dxW = max(_TransparentShadowParams.z * stepUV, 1e-4);
+    float dyW = max(_TransparentShadowParams.w * stepUV, 1e-4);
+    float gx = ((zR - zL) * zSpan) / (2.0 * dxW);
+    float gy = ((zU - zD) * zSpan) / (2.0 * dyW) * ySign;
+    return float2(gx, gy);
+}
+
+// ════════════════════════════════════════════════════════════
+//  AddSplatChannel — 2x2 双线性固定点原子累加单通道焦散能量
+// ════════════════════════════════════════════════════════════
+void AddSplatChannel(float2 uvHit, float flux, uint ch, uint causticRes, float fixedScale)
+{
+    if (flux <= 1e-6)
+        return;
+
+    float2 f = uvHit * (float)causticRes - 0.5;
+    int2 i0 = (int2)floor(f);
+    float2 fracUV = f - (float2)i0;
+
+    float wx0 = 1.0 - fracUV.x;
+    float wx1 = fracUV.x;
+    float wy0 = 1.0 - fracUV.y;
+    float wy1 = fracUV.y;
+
+    [unroll]
+    for (int oy = 0; oy < 2; oy++)
+    {
+        int yy = i0.y + oy;
+        float wy = (oy == 0) ? wy0 : wy1;
+        if (yy < 0 || yy >= (int)causticRes)
+            continue;
+
+        [unroll]
+        for (int ox = 0; ox < 2; ox++)
+        {
+            int xx = i0.x + ox;
+            float wx = (ox == 0) ? wx0 : wx1;
+            if (xx < 0 || xx >= (int)causticRes)
+                continue;
+
+            uint q = (uint)max(0.0, round(flux * wx * wy * fixedScale));
+            if (q > 0u)
+            {
+                uint idx = ((uint)yy * causticRes + (uint)xx) * kCausticChannels + ch;
+                InterlockedAdd(_CausticAccum[idx], q);
+            }
+        }
+    }
+}
+
+// ════════════════════════════════════════════════════════════
+//  CSClearCaustic — 清空固定点焦散累加缓冲
+// ════════════════════════════════════════════════════════════
+[numthreads(64, 1, 1)]
+void CSClearCaustic(uint3 id : SV_DispatchThreadID)
+{
+    uint causticRes = (uint)_CausticDispatchParams.y;
+    uint total = causticRes * causticRes * kCausticChannels;
+    if (id.x < total)
+        _CausticAccum[id.x] = 0u;
+}
+
+// ════════════════════════════════════════════════════════════
+//  CSSplatCaustics — 光空间双面色散折射前向光子投射
+// ════════════════════════════════════════════════════════════
+[numthreads(8, 8, 1)]
+void CSSplatCaustics(uint3 id : SV_DispatchThreadID)
+{
+    uint rayRes = (uint)_CausticDispatchParams.x;
+    uint causticRes = (uint)_CausticDispatchParams.y;
+    float shadowRes = max(_CausticDispatchParams.z, 16.0);
+    float fixedScale = _CausticDispatchParams.w;
+
+    if (id.x >= rayRes || id.y >= rayRes)
+        return;
+
+    float2 uv = (float2(id.xy) + 0.5) / (float)rayRes;
+    float rayWeight = ((float)causticRes * (float)causticRes) / ((float)rayRes * (float)rayRes);
+    float2 rg0 = _TransparentShadowDepthTexture.SampleLevel(sampler_LinearClamp, uv, 0);
+    if (rg0.x >= 0.995)
+    {
+        // Unobstructed direct light ray -> splat 1.0 into total irradiance map (zero silhouette seams!)
+        [unroll]
+        for (uint chU = 0u; chU < 3u; chU++)
+            AddSplatChannel(uv, rayWeight, chU, causticRes, fixedScale);
+        return;
+    }
+
+    float4 colA = _TransparentShadowColorTexture.SampleLevel(sampler_LinearClamp, uv, 0);
+    float lensPower, dispNorm, roughNorm;
+    bool isT45 = UnpackOpticsA(colA.a, lensPower, dispNorm, roughNorm);
+    float chT[3] = { colA.r, colA.g, colA.b };
+    if (!isT45 || lensPower < 0.02)
+    {
+        // Thin film / non-refractive colored glass -> straight transmission with zero bending
+        [unroll]
+        for (uint chS = 0u; chS < 3u; chS++)
+            AddSplatChannel(uv, chT[chS] * rayWeight, chS, causticRes, fixedScale);
+        return;
+    }
+
+    #if UNITY_UV_STARTS_AT_TOP
+    float ySign = -1.0;
+    #else
+    float ySign = 1.0;
+    #endif
+
+    float zMin = _TransparentShadowDepth.x;
+    float zMax = _TransparentShadowDepth.y;
+    float zSpan = max(zMax - zMin, 1e-4);
+    float zFront = zMin + rg0.x * zSpan;
+    float zBack0 = zMin + (1.0 - rg0.y) * zSpan;
+    float stepUV = 2.0 / shadowRes;
+
+    // Front entry normal pointing toward -Z light source
+    float2 fGrad = SampleMaskedGrad(uv, stepUV, zSpan, false, ySign);
+    float3 nFront = normalize(float3(fGrad.x, fGrad.y, -1.0));
+    float3 dInc = float3(0.0, 0.0, 1.0);
+
+    float nBase = 1.0 + 1.42 * lensPower;
+    float dispVal = 0.08 * dispNorm;
+    float chIOR[3] = {
+        max(nBase - 0.5 * dispVal, 1.001),
+        max(nBase, 1.001),
+        max(nBase + 0.5 * dispVal, 1.001)
+    };
+    float2 invSpanXY = 1.0 / max(_TransparentShadowParams.zw, 1e-4);
+
+    [unroll]
+    for (uint ch = 0u; ch < 3u; ch++)
+    {
+        float nC = chIOR[ch];
+        float3 dInt;
+        if (!SnellRefract(dInc, nFront, 1.0 / nC, dInt))
+            continue;
+
+        // 2-step fixed-point intersection with curved back surface zBack(u, v)
+        float thick0 = max(zBack0 - zFront, 0.0);
+        float sInt = thick0 / max(dInt.z, 0.25);
+        float2 uvExit = saturate(uv + float2(dInt.x * invSpanXY.x, dInt.y * invSpanXY.y * ySign) * sInt);
+        float2 rgE1 = _TransparentShadowDepthTexture.SampleLevel(sampler_LinearClamp, uvExit, 0);
+        if (rgE1.x >= 0.995)
+        {
+            uvExit = uv;
+            rgE1 = rg0;
+        }
+        float zBack1 = zMin + (1.0 - rgE1.y) * zSpan;
+        float sInt2 = max(zBack1 - zFront, 0.0) / max(dInt.z, 0.25);
+        float2 uvExit2 = saturate(uv + float2(dInt.x * invSpanXY.x, dInt.y * invSpanXY.y * ySign) * sInt2);
+        float2 rgE2 = _TransparentShadowDepthTexture.SampleLevel(sampler_LinearClamp, uvExit2, 0);
+        if (rgE2.x < 0.995)
+        {
+            uvExit = uvExit2;
+            rgE1 = rgE2;
+        }
+
+        float zBack = zMin + (1.0 - rgE1.y) * zSpan;
+        float2 bGrad = SampleMaskedGrad(uvExit, stepUV, zSpan, true, ySign);
+        float3 nBackIn = normalize(float3(bGrad.x, bGrad.y, -1.0));
+
+        float3 dOut;
+        if (!SnellRefract(dInt, nBackIn, nC, dOut) || dOut.z <= 0.08)
+            continue;
+
+        // 3-step fixed-point intersection against arbitrary 3D opaque receiver light-space depth
+        float2 uvHit = uvExit;
+        bool hitReceiver = false;
+        [unroll]
+        for (int iter = 0; iter < 3; iter++)
+        {
+            float rNorm = _TransparentShadowReceiverDepthTexture.SampleLevel(sampler_LinearClamp, saturate(uvHit), 0);
+            if (rNorm >= 0.995)
+            {
+                hitReceiver = false;
+                break;
+            }
+            float zRecv = zMin + rNorm * zSpan;
+            float dzAir = max(zRecv - zBack, 0.0);
+            float tAir = dzAir / dOut.z;
+            uvHit = uvExit + float2(dOut.x * invSpanXY.x, dOut.y * invSpanXY.y * ySign) * tAir;
+            hitReceiver = true;
+        }
+
+        if (hitReceiver && uvHit.x >= 0.0 && uvHit.x <= 1.0 && uvHit.y >= 0.0 && uvHit.y <= 1.0)
+        {
+            AddSplatChannel(uvHit, chT[ch] * rayWeight, ch, causticRes, fixedScale);
+        }
+    }
+}
+
+// ════════════════════════════════════════════════════════════
+//  CSResolveCaustics — 将固定点累加缓冲解算为 RGBA16F 焦散贴图
+// ════════════════════════════════════════════════════════════
+[numthreads(8, 8, 1)]
+void CSResolveCaustics(uint3 id : SV_DispatchThreadID)
+{
+    uint causticRes = (uint)_CausticDispatchParams.y;
+    if (id.x >= causticRes || id.y >= causticRes)
+        return;
+
+    float invScale = 1.0 / max(_CausticDispatchParams.w, 1.0);
+    uint baseIdx = (id.y * causticRes + id.x) * kCausticChannels;
+    float3 rgb = float3(
+        (float)_CausticAccum[baseIdx + 0u],
+        (float)_CausticAccum[baseIdx + 1u],
+        (float)_CausticAccum[baseIdx + 2u]
+    ) * invScale;
+    _TransparentCausticTexture[id.xy] = float4(rgb, 1.0);
+}

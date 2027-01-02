@@ -1,0 +1,47 @@
+{
+  "device": "6000.7.1f1 / Direct3D12 / NVIDIA GeForce RTX 5070",
+  "device_extra": "PC_RPAsset / ToonOutlineDemoRenderer / scale 1 / Linear",
+  "deployed": "t45_hybrid_neural_filter",
+  "t4_val_shadow_nrmse": 0.7053346037864685,
+  "t45_val_shadow_nrmse": 0.19136686623096466,
+  "t45_val_full_nrmse": 0.10786797851324081,
+  "t4_stress_shadow_nrmse": 0.6094396710395813,
+  "t45_stress_shadow_nrmse": 0.34582632780075073,
+  "culling": {
+    "offscreen_in_main_cam": false,
+    "offscreen_in_shadow_frustum": true,
+    "distractor_culled_by_shadow_frustum": true,
+    "main_cam_kept_count": 0,
+    "shadow_frustum_kept_count": 1
+  },
+  "culling_max_diff": 1.9461756944656372,
+  "culling_passed": true,
+  "plano_max_diff": 8.28269100189209,
+  "nan_count": 0,
+  "timing": {
+    "T4_Old_R16F_LocalMLP": {
+      "count": 72,
+      "median_ms": 0.8057000000000001,
+      "p95_ms": 0.961435,
+      "mean_ms": 0.8184222222222223
+    },
+    "T45_ComputeSplat_256x256_Only": {
+      "count": 72,
+      "median_ms": 0.0923,
+      "p95_ms": 0.19509,
+      "mean_ms": 0.11030833333333331
+    },
+    "T45_HybridReceiver_2048_Only": {
+      "count": 72,
+      "median_ms": 0.9036500000000001,
+      "p95_ms": 1.0843200000000002,
+      "mean_ms": 0.9216180555555555
+    },
+    "T45_FullPipeline_SplatPlusReceiver": {
+      "count": 72,
+      "median_ms": 0.9437500000000001,
+      "p95_ms": 1.1347250000000002,
+      "mean_ms": 0.9759722222222224
+    }
+  }
+}

@@ -1,10 +1,108 @@
-# Neural Opaque · 不透明神经材质
+# Neural Opaque · 不透明神经材质（L0 → L6 阶段归档）
 
-本目录负责不透明表面的材质解码、直接光与环境积分、艺术控制和验证。透明表面与背景折射由同级 Neural Transparent 负责。L0 至 L5 的薄层、透射和体散射实验保留用于回归。主线原型使用 [MomentsL5](Runtime/MomentsL5.mat)，验证菜单位于 **Tools → Neural Opaque**，C# 批处理入口保留 `Lab.Neural` 命名空间。
+[证据归档](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/README.md) · [L6 全材质互易与 URP 验收](../../../../.agents/memory/unity/2027-01-02-neural-opaque-l6.md) · [L5 物理检查与缓存](../../../../.agents/memory/unity/2026-12-31-neural-material-l5.md) · [L4.8 选源与对照](../../../../.agents/memory/unity/2026-12-31-neural-material-l48.md) · [L4.7 风格正交](../../../../.agents/memory/unity/2026-12-31-neural-material-l47.md) · [L4.6 HDRI 分类](../../../../.agents/memory/unity/2026-12-31-neural-material-l46.md) · [L4 共享解码](../../../../.agents/memory/unity/2026-12-31-neural-material-l4.md) · [L6 主线材质](Runtime/OpaqueL6.mat)
+
+> **当前状态（阶段归档，待联合入库）**：本分支全部物理瓣建模、环境方向矩缓存与 URP 17 离线管线材质验证已在隔离沙箱 `Assets/Mine/Neural/Neural Opaque` 内收口（未修改 `PC_Renderer.asset` 或项目既有场景）。**参数面板精简、可控性重构以及面向正式项目的统一管线接入均已登记延后**，待所有神经类渲染研发分支完成后统一实施。L0 至 L5 资产与验证脚本保留用于回归，验证菜单位于 **Tools → Neural Opaque**，C# 批处理入口保留 `Lab.Neural` 命名空间。
+
+> **历史数据清理（2027-01-02）**：`Offline~/results/` 下的交互页、报告、GPU 读回与缓存已移出仓库，阶段链接改指阶段记忆与 [证据归档](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/README.md)；可用本目录 `Offline~` 脚本重新生成（输出目录已被 `.gitignore` 忽略）。
+
+## 研究总览（L0 → L6）
+
+| 阶段 | 核心目标 | 关键指标（Unity `6000.7.1f1 / D3D12 / RTX 5070`） | 对比页 |
+|---|---|---|---|
+| **L0–L1.5** | 薄层解析与三层 Kubelka–Munk 散射 + 9 参数非对称层 + LUT 对照 | L0 球体 `2.25%`；L1.5 球体 MLP `0.73%` / LUT `0.17%` | [L0](../../../../.agents/memory/unity/2026-12-30-neural-material-l0.md) · [L1](../../../../.agents/memory/unity/2026-12-30-neural-material-l1.md) · [L1.5](../../../../.agents/memory/unity/2026-12-30-neural-material-l15.md) |
+| **L2** | 3D 椭球体多次散射（48 弹路径追踪参考） | 几何特征留出三轴椭球 `1.74%–1.95%`，轮廓解析背光 `0.81%` | [L2](../../../../.agents/memory/unity/2026-12-30-neural-material-l2.md) |
+| **L3** | 单层通用辐射传输薄层（242 参数 / 484 B）+ 逆向拟合与法线压缩 | 测试 `2.29%`，正交前后向卡通压缩 | [L3](../../../../.agents/memory/unity/2026-12-31-neural-material-l3.md) |
+| **L4–L4.5** | 四类材质共享解码 + 参数拼接 + 统一直接光/环境方向矩 | Slab/GGX/Brushed/Sheen `0.79%–3.42%`，拼接 `1.95%`，直射叠加 `0.25%` | [L4](../../../../.agents/memory/unity/2026-12-31-neural-material-l4.md) · [L4.5](../../../../.agents/memory/unity/2026-12-31-neural-material-l45.md) |
+| **L4.6–L4.8** | 离线 `.l46sky` 光源分类 + 三层风格正交 + 高阶 SH3–4 + RGB 散射对照 | 9 HDRI `22.49% → 4.93%`，阴天压缩散射 `12.96% → 1.87%`，RGB 散射 60° `0.00111%` | [L4.6](../../../../.agents/memory/unity/2026-12-31-neural-material-l46.md) · [L4.7](../../../../.agents/memory/unity/2026-12-31-neural-material-l47.md) · [L4.8](../../../../.agents/memory/unity/2026-12-31-neural-material-l48.md) |
+| **L5** | 中性物理核查 + 峰宽补偿 + 320 KiB 缓存 + 掠射角根因隔离 | 缓存降耗 `22.8%–33.1%`；定位 GGX `44.66%` 误差源于 Smith 遮蔽失配 | [L5](../../../../.agents/memory/unity/2026-12-31-neural-material-l5.md) |
+| **L6（归档）** | **视无关互易物理瓣 + 显式各向异性 Smith + 320 KiB 缓存 + URP 全管线验收** | **GGX 留出 `1.58%`（145° `2.02%`）、拉丝零拟合 `0.0017%`、全预设互易 `≤2.4e-6`、9 HDRI `4.32%`、2048² 探针缓存 `1.257 ms`（较 L5 再降 21.7%）** | [L6](../../../../.agents/memory/unity/2027-01-02-neural-opaque-l6.md) |
+
+## 目录资产索引与后续统一接入蓝图
+
+- **L6 核心生产候选组件（位于本目录 `Runtime/`）**：
+  1. **视无关互易解码与物理闭合**：[L6Transport.hlsl](Runtime/L6Transport.hlsl) + [L6Weights.hlsl](Runtime/L6Weights.hlsl)（`4→20→20→20` ReLU，940 参数 / 1.88 KiB，供自定义 4D 编码实时解码）+ [L6Codes.hlsl](Runtime/L6Codes.hlsl)（6 预设零 MLP 常量解码）。
+  2. **环境方向矩与 320 KiB 缓存**：[L6Environment.hlsl](Runtime/L6Environment.hlsl) + [L6EnvWeights.hlsl](Runtime/L6EnvWeights.hlsl)（`EnvPeakL6` `5→32→32→12` + `EnvSheenL6` `2→12→12→4` SiLU）+ [PresetMomentsL6.asset](Runtime/PresetMomentsL6.asset)（`64×640 RGBAHalf`，320 KiB）+ [LightRouting.l46sky](Runtime/LightRouting.l46sky)。
+  3. **URP 17 全功能不透明 Shader 与示例材质**：[OpaqueL6.shader](Runtime/OpaqueL6.shader)（`Lab/Neural Opaque/Opaque L6`，完整 `UniversalForwardOnly` / `DepthOnly` / `DepthNormalsOnly` / `ShadowCaster`，SRP Batcher 兼容 `UnityPerMaterial` CBUFFER）与 [OpaqueL6.mat](Runtime/OpaqueL6.mat)（默认 `_Sky=0` 原生 URP 反射探针 + `_LOBE_MOMENTS` 缓存）。
+- **已登记延后项（待所有神经渲染研发完成后统一接入时处理）**：
+  - **材质面板与参数精简**：当前 `OpaqueL6.shader` 保留了全部科研/对照属性（验证扫描 `_Sweep`、分类 HDRI 调试项、完整自由增益 `_Gain` 等）；正式合入时需面向美术流程精简 Inspector 参数数量、约束自由增益上界并统一贴图输入（Albedo/Normal/Roughness/Anisotropy 映射）。
+  - **跨平台补测与正式合批压测**：待联合入库时补测 macOS / Metal 性能、连续帧率与大规模多物体场景下的 SRP Batcher 合批指标，并按需对接项目 SSGI / 实时反射探针。
+
+---
+
+## L6 全材质互易物理瓣、环境缓存与 URP 管线验收
+
+[打开实验页](../../../../.agents/memory/unity/2027-01-02-neural-opaque-l6.md) · [Unity 材质](Runtime/OpaqueL6.mat) · [物理核验](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L6/physics.json) · [环境核验](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L6/env.json) · [完整报告](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L6/report.json) · [计时样本](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L6/timing.csv) · [验证入口](Editor/OpaqueL6Check.cs)
+
+L6 针对 L5 暴露的掠射角误差（GGX 留出 `44.66%`）与非互易偏差（`0.99%–8.27%`）做了结构性升级，并完成了面向 URP 17 的全通道离线管线验收：
+
+1. **严格视无关解码（`L6Decode(float4 z)`）**：解码器不再以 `N·V` 为输入。固定预设 0–5 直接使用精确预解码常量（零每像素解码 MLP），自定义 4 维编码走 `4→20→20→20` ReLU。
+2. **严格互易物理瓣闭合（[L6Transport.hlsl](Runtime/L6Transport.hlsl)）**：
+   - **Body（薄层散射）**：对称 3×3 Bernstein 平方核 $S(u,v) = (\mathbf{b}(\sqrt{|u|})^T M \mathbf{b}(\sqrt{v}))^2$ 除以 $\max(10^{-4}, |u|+v)$，天生非负且严格满足 $f(u,v) \equiv f(v,u)$；环境积分 `BodyMomentsL6` 沿用 4 点 Gauss-Legendre 精确解析积分。
+   - **Peak（各向同性/拉丝高光）**：显式各向异性高度相关 Smith GGX，同时旋转半角向量与遮蔽投影轴，保留 `SV_IsFrontFace` 真实正面轮廓法线与真实半角向量；调整 `_PeakWidth`（0.3–2.5）自动保持微表面分布归一化与能量守恒，无需事后补偿开关。
+   - **Sheen（绒面）**：视无关互易微纤维可见性 $1/(4(u+v-uv))$。
+3. **重对齐环境方向矩与独立缓存门控（[L6Environment.hlsl](Runtime/L6Environment.hlsl)）**：以 L6 显式 Smith GGX 与互易绒面重训 `EnvPeakL6`（5 输入，去掉旧 `mask` 维）和 `EnvSheenL6`，烘焙 320 KiB [PresetMomentsL6.asset](Runtime/PresetMomentsL6.asset)（覆盖至 `nv = 0.02`）；Peak 与 Sheen 缓存门控相互独立，修改 `_PeakWidth` 不会触发 Sheen 回退，反之亦然，在开启缓存下仍保持 `0.00e+00` 正交零串扰。
+
+### 解码精度、能量守恒与 Helmholtz 互易性（`nv ≥ 0.02`）
+
+| 材质 / 宽度测试 | 留出测试 NRMSE | 泛化均值 (`t=0.1..0.9`) | 白炉最大值 | 方向能量最大值 | 超限数 | 互易偏差（32,768 对） |
+|---|---:|---:|---:|---:|---:|---:|
+| `slab`（薄层） | 1.81% | 1.68% | 0.6516 | 0.6516 | 0 | `7.80e-08` |
+| `ggx`（各向同性金属） | **0.001%** | **0.00%** | 0.4977 | 0.4977 | 0 | `1.31e-06` |
+| `brushed`（各向异性拉丝） | **0.002%** | **0.02%** | 0.5369 | 0.5369 | 0 | `1.06e-06` |
+| `sheen`（绒面） | **0.036%** | **0.02%** | 0.3264 | 0.3264 | 0 | `2.08e-07` |
+| `mix`（单编码混合） | 1.57% | — | 0.5892 | 0.5892 | 0 | `8.22e-07` |
+| `splice`（55% 薄层 + 45% 拉丝） | **0.98%** | — | 0.5817 | 0.5817 | 0 | `7.95e-07` |
+| `ggx` 宽度 `0.3 / 1.6 / 2.5` | — | — | `0.622 / 0.465 / 0.439` | `0.622 / 0.465 / 0.439` | 0 | `4.4e-7 – 2.4e-6` |
+| `brushed` 宽度 `0.3 / 1.6 / 2.5` | — | — | `0.684 / 0.478 / 0.425` | `0.684 / 0.478 / 0.425` | 0 | `3.5e-7 – 2.2e-6` |
+
+### 掠射角物理置信度对照（Unity D3D12 · 256² 透视球 · 15°–145°）
+
+- **各向同性 GGX 金属（`rough=0.55, F₀=0.45`，同 L5 协议：仅 15°/45° 拟合宽度与增益，留出 75°/110°/145°）**：
+  - L5 原版 Neural（Schlick）：留出合并 `44.66%`（145° `67.59%`）
+  - PBRToon 纯金属（`rough=0.525`）：留出合并 `14.98%`（145° `23.45%`）
+  - **Opaque L6（显式 Smith）**：留出合并 **`1.58%`**（75° `1.65%`、110° `1.43%`、145° **`2.02%`**，与纯解析 Smith 离散宽度上限齐平）
+- **各向异性拉丝金属（`rough=0.615, aspect=0.57, F₀=0.45`，零拟合直接对比 [MatchedAnisoReference.shader](Editor/MatchedAnisoReference.shader)）**：
+  - 切线旋转 `0°`：5 角度合并 NRMSE **`0.0018%`**（145° `0.0023%`）
+  - 切线旋转 `45°`：5 角度合并 NRMSE **`0.0017%`**（145° `0.0017%`）
+
+### 9 张 Poly Haven HDRI、320 KiB 缓存与 URP 17 实测核验
+
+- **GPU vs CPU 逐像素一致性**：6 预设 × 5 风格扫描最大绝对差 **`1.67e-06`**（NRMSE `0.00003%`）。
+- **白环境与直光白炉一致性**：6 预设白环境 IBL 相对高阶直光半球积分误差 **`0.15%–1.35%`**（全预设白环境最大亮度 `≤ 0.6522`）。
+- **320 KiB 方向矩缓存精度**：全扫描合并误差 **`0.0202%`**（最差单组 `0.1557%`），256² 球体视图实时 vs 缓存误差 **`0.0063%`**，自定义编码与缺表回退最大差 **`0.00e+00`**。
+- **9 张 Poly Haven HDRI 实测（Adaptive + SH3–4 + BodySH + 缓存）**：合并 NRMSE **`4.32%`**（`slab 0.90%`、`mix 2.55%`、`splice 2.57%`、`brushed 5.60%`、`ggx 7.06%`、`sheen 7.25%`），优于 L4.8 基线（`4.93%`）。
+- **三层正交隔离与几何零漂移**：11 态 × 2 预设 × 4 增益实测，非目标分量最大串扰 **`0.00e+00`**，分量之和相对合成最大差 **`1.19e-07`**，`DepthOnly` 漂移 **`0.00e+00`**，`DepthNormals` 漂移 **`0.00e+00`**。
+- **URP 17 实时管线集成实测**（4 个 Pass 在 `_LOBE_ENVIRONMENT` × `_LOBE_MOMENTS` 全变体下 0 错误 / 0 警告，隔离 PreviewScene 0 NaN）：
+  - 主光软阴影投射（`ShadowCaster`）与接收（`MainLightShadows`）生效：开关阴影最大差 **`0.352`**；
+  - Forward+ 附加蓝色点光源（`_ADDITIONAL_LIGHTS`）生效：全帧均值增量 **`+0.0742`**（蓝−红增益 `+0.1477`）；
+  - URP 原生反射探针（`_Sky=0`）、6 预设单 Shader 合批展示与项目默认 `PC_Renderer` 冒烟渲染均正常通过。
+
+### 2048² 同步请求墙钟耗时对照（RTX 5070 / D3D12）
+
+沿用 L4.8 / L5 同口径（`ToonOutlineDemoRenderer`，2048² `ARGBHalf`，6 轮交错反序 × 12 样本，SubmitRenderRequest 至 1×1 ReadPixels 返回；非纯 GPU Pass 时间，未测 Metal 或连续帧率）：
+
+| 配置 | 中位耗时 (ms) | P95 (ms) | 相对 PBRToon | 相对变化 |
+|---|---:|---:|---:|---|
+| `PBRToon` 基础 | 0.799 | 1.019 | 1.00× | 基线 |
+| **`L6Direct`（OpaqueL6 仅直接光）** | **0.825** | **0.987** | **1.03×** | 与 PBRToon 基本持平（`+0.026 ms`） |
+| `L5ProbeCache`（L5 URP 探针 + 缓存） | 1.605 | 1.797 | 2.01× | 旧主线缓存基线 |
+| `L6ProbeLive`（L6 URP 探针 · 实时网络） | 2.102 | 2.408 | 2.63× | L6 未开缓存对照 |
+| **`L6ProbeCache`（L6 URP 探针 + 320 KiB 缓存）** | **1.257** | **1.440** | **1.57×** | 较 `L6ProbeLive` **−40.2%**；较 `L5ProbeCache` **−21.7%** |
+| `L6SH2Cache`（L6 分类 Adaptive SH2 + 缓存） | 2.014 | 2.368 | 2.52× | 分类环境二阶背景 |
+| `L6SH4Cache`（L6 分类 Adaptive SH4 + 缓存） | 2.403 | 2.876 | 3.01× | 分类环境高阶背景 |
+
+### 复跑 L6
+
+1. 离线训练与物理核验：`python -B Offline~/l6.py` → `python -B Offline~/l6_env.py`（输出权重、代码、320 KiB 半精度表与 `fit.json` / `physics.json` / `env.json`）。
+2. Unity 烘焙与全量验证：菜单 **Tools → Neural Opaque → Bake L6 moments** + **Check L6**（批处理 `-executeMethod Lab.Neural.OpaqueL6Check.BakeAndCheck`，仅复核不计时用 `RunNoTiming`）。
+3. 校验与页面打包：`python -B Offline~/compare_l6.py` → `python -B Offline~/build_index.py`。
+
+---
 
 ## L5 物理检查、同材质对照与方向矩缓存
 
-[打开实验页](Offline~/results/L5/compare.html) · [Unity 材质](Runtime/MomentsL5.mat) · [物理采样](Offline~/results/L5/physics.json) · [读回与计时](Offline~/results/L5/report.json) · [验证入口](Editor/MomentCheck.cs)
+[打开实验页](../../../../.agents/memory/unity/2026-12-31-neural-material-l5.md) · [Unity 材质](Runtime/MomentsL5.mat) · [物理采样](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L5/physics.json) · [读回与计时](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L5/report.json) · [验证入口](Editor/MomentCheck.cs)
 
 L5 继续使用 L4 和 L4.5 的权重。建议在固定形状的预设上开启环境方向矩缓存。调整高光宽度时可开启幅度补偿，减少无意的亮度变化。新实验在直接光下分离了材质形状与掠射角遮蔽。对均匀 GGX 金属，固定解码形状并显式计算 Smith 遮蔽的留出误差为 2.63%，同一公式的纯解析拟合为 1.58%。实验分支仅在 Editor 对照中使用。
 
@@ -88,7 +186,7 @@ GGX 宽度 2.5 时，未补偿的 24 个方向能量均超过 1，最大为 2.78
 | Adaptive 二阶 | 3.290 → 2.361 | 3.512 → 2.479 | −29.41% | 0.0054% |
 | Adaptive 按需高阶 | 3.694 → 2.828 | 3.782 → 2.921 | −22.77% | 0.0079% |
 
-[首次样本](Offline~/results/L5/timing-first.csv) · [复测样本](Offline~/results/L5/timing.csv)。Unity 6000.7.1f1、RTX 5070、D3D12，沿用 L4.8 的 2048² 同步请求协议、预览球、60° 主灯与 ToonOutlineDemoRenderer。这里使用中性拼接和同一高光补偿设置，成对只切换方向矩缓存。两批各 432 次，六轮逐组预热后轮换、反转顺序。各轮缓存组中位值均更低。匹配图、缓存扫描、宽度扫描和球体读回两批逐字节一致。计时涵盖提交至单像素回读，不能拆成纯 GPU 时间。未测 Metal 或连续帧率。
+[首次样本](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L5/timing-first.csv) · [复测样本](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L5/timing.csv)。Unity 6000.7.1f1、RTX 5070、D3D12，沿用 L4.8 的 2048² 同步请求协议、预览球、60° 主灯与 ToonOutlineDemoRenderer。这里使用中性拼接和同一高光补偿设置，成对只切换方向矩缓存。两批各 432 次，六轮逐组预热后轮换、反转顺序。各轮缓存组中位值均更低。匹配图、缓存扫描、宽度扫描和球体读回两批逐字节一致。计时涵盖提交至单像素回读，不能拆成纯 GPU 时间。未测 Metal 或连续帧率。
 
 ### 复跑 L5
 
@@ -100,7 +198,7 @@ GGX 宽度 2.5 时，未补偿的 24 个方向能量均超过 1，最大为 2.78
 
 ## L4.8 分量选源与高阶背景
 
-[打开同场画面、环境积分、动态选源和计时](Offline~/results/L48/compare.html) · [D3D12 验证](Offline~/results/L48/validation.json) · [原 Metal 存档](Offline~/results/L48/report.json) · [Unity 材质](Runtime/JointL48.mat) · [前向选源](Runtime/JointRouting.hlsl)
+[打开同场画面、环境积分、动态选源和计时](../../../../.agents/memory/unity/2026-12-31-neural-material-l48.md) · [D3D12 验证](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L48/validation.json) · [原 Metal 存档](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L48/report.json) · [Unity 材质](Runtime/JointL48.mat) · [前向选源](Runtime/JointRouting.hlsl)
 
 **选择建议**　需要动态调整材质时优先用 Adaptive。背景误差明显时再打开高阶 SH。JointBudget 在固定求值次数下提高了部分亮源的精度，遇到选源切换会出现局部跳变，本机也没有测到相对 Adaptive 的稳定提速。保留 JointL48 的实验默认值，以便复现。没有修改运行时 Shader、训练权重、场景或 Renderer。
 
@@ -118,7 +216,7 @@ GGX 宽度 2.5 时，未补偿的 24 个方向能量均超过 1，最大为 2.78
 
 ### 彩色反射 · 同一着色模型下替换散射求值
 
-[对比页](Offline~/results/L48/compare.html) 默认复现 60° 白色主灯下的风格化反射。**两者在正常显示下接近一致。** 与同一扩散模型的高采样积分比较，专用 RGB 网络在本次四个角度、两种风格下都比项目的 128² 半精度 LUT 误差小。这只能说明它更接近该积分，尚未证明审美或性能优势。
+[对比页](../../../../.agents/memory/unity/2026-12-31-neural-material-l48.md) 默认复现 60° 白色主灯下的风格化反射。**两者在正常显示下接近一致。** 与同一扩散模型的高采样积分比较，专用 RGB 网络在本次四个角度、两种风格下都比项目的 128² 半精度 LUT 误差小。这只能说明它更接近该积分，尚未证明审美或性能优势。
 
 [对照 Shader](Editor/AlignedScatter.shader) 固定白色非金属、粗糙度滑块 0.5（实际 0.55）、各向异性 0.8、散射距离 0.3 和权重 0.5。两边共用 PBRToon 法线采样、包裹漫反射、菲涅耳和 Spec_Unity 高光。同步提亮将正背压缩设为 0.8 和 0.35，只改变漫反射及散射的方向余弦，显示增益均为 1。关闭压缩仍保留包裹漫反射。无环境光、补光和透射项。默认保留沿表面扩散及包裹光形成的暗侧红褐色，严格截断选项对三份线性读回统一遮掉着色法线 N·L ≤ 0 的像素。带跨界散射的模型不能解释为严格局部的物理 BRDF。
 
@@ -196,7 +294,7 @@ Unity 6000.7.1f1，RTX 5070，D3D12，PC_RPAsset 的 ToonOutlineDemoRenderer，�
 | JointBudget 高阶 | 5.134 | 3.938 | 4.998 |
 | Adaptive 高阶 | 5.037 | 3.906 | 4.827 |
 
-[复测样本](Offline~/results/L48/timing.csv) · [首次完整采集](Offline~/results/L48/timing-first.csv) · [加入 SSS 对照前的 10 组试测](Offline~/results/L48/timing-pilot.csv)
+[复测样本](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L48/timing.csv) · [首次完整采集](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L48/timing-first.csv) · [加入 SSS 对照前的 10 组试测](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L48/timing-pilot.csv)
 
 保留原配置的完整材质计时。PBRToon 增强组含 SSS 和各向异性，Neural 探针组为薄层与拉丝拼接。这些数字不能用于比较新版首页两个散射函数的耗时。首次完整采集漂移较大，复测保留全部样本，未合并两批。原生探针组的整次请求约为 PBRToon 的三倍。分类组另用 brown_photostudio_02，四盏宽光，保留主灯。JointBudget 与 Adaptive 高阶组每轮快慢方向不一。未测 Metal 性能。
 
@@ -211,7 +309,7 @@ Unity 6000.7.1f1，RTX 5070，D3D12，PC_RPAsset 的 ToonOutlineDemoRenderer，�
 
 ## L4.7 散射法线与风格正交
 
-[风格对照与高光偏移曲线](Offline~/results/L47/compare.html) · [分量读回](Offline~/results/L47/report.json) · [Unity 材质](Runtime/StyleL47.mat) · [验证入口](Editor/StyleCheck.cs)
+[风格对照与高光偏移曲线](../../../../.agents/memory/unity/2026-12-31-neural-material-l47.md) · [分量读回](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L47/report.json) · [Unity 材质](Runtime/StyleL47.mat) · [验证入口](Editor/StyleCheck.cs)
 
 把 StyleL47 赋给有法线和切线的网格。默认拼接薄层与拉丝，前后压缩 0.8 和 0.35，叠加主灯与 0.4 倍的摄影棚环境。将 Gain 设为 (0,1,0,0) 单看高光，拖动 Body Front Compression 和 Body Normal Slope，再切回 (1,1,1,0)。改变散射时允许合成画面改变，独立高光应保持不动。检查绒面请切到 Sheen 预设。
 
@@ -253,7 +351,7 @@ Unity 6000.7.1f1，RTX 5070，D3D12，PC_RPAsset 的 ToonOutlineDemoRenderer，�
 
 ## L4.6 按光照分布选择积分方式
 
-[九张 HDR 环境对照](Offline~/results/L46/compare.html) · [定量报告](Offline~/results/L46/report.json) · [Unity 材质](Runtime/LightRoutingL46.mat) · [分类与烘焙](Offline~/l46.py) · [前向积分](Runtime/LightRouting.hlsl)
+[九张 HDR 环境对照](../../../../.agents/memory/unity/2026-12-31-neural-material-l46.md) · [定量报告](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L46/report.json) · [Unity 材质](Runtime/LightRoutingL46.mat) · [分类与烘焙](Offline~/l46.py) · [前向积分](Runtime/LightRouting.hlsl)
 
 给带切线的网格赋 LightRoutingL46。默认在小型摄影棚下只看拉丝的环境光。保持 Source 为 Classified，切换 Panorama Index 和 Integrator，再调整 Peak Rotation 或 Peak Width。选择 Spruit 日出可观察极窄光源，阴天图可检查没有独立亮源时的退化行为。Direct 默认 0，调高即可叠加场景灯，需避免灯光与已拍入全景的光源重复。
 
@@ -294,7 +392,7 @@ Unity 6000.7.1f1，Apple M2 Metal，180 组扫描与 180 帧正交相机。每�
 
 ## L4.5 同一材质的直射光与环境光
 
-[环境光对照页](Offline~/results/L45/compare.html) · [逐项误差](Offline~/results/L45/report.json) · [Unity 材质](Runtime/EnvironmentL45.mat) · [积分实现](Runtime/LobeEnvironment.hlsl)
+[环境光对照页](../../../../.agents/memory/unity/2026-12-31-neural-material-l45.md) · [逐项误差](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L45/report.json) · [Unity 材质](Runtime/EnvironmentL45.mat) · [积分实现](Runtime/LobeEnvironment.hlsl)
 
 把 EnvironmentL45 赋给有切线的网格。默认使用 URP 场景光照和 L4 的 Splice 预设。将 Direct 调到 0，选择 Brushed，在 Window 下切换 Peak Samples，再对比 WindowRing 和 Hybrid。原 SharedLobes 材质默认关闭环境光。两个材质共用同一 Shader，只有开启 `_LOBE_ENVIRONMENT` 的前向变体执行环境解码和叠加。没有改 Renderer 或接入 SSGI。
 
@@ -338,7 +436,7 @@ Unity 6000.7.1f1，Apple M2 Metal，180 组扫描与 180 帧正交相机。每�
 2. 执行 **Tools → Neural Opaque → Check L4.5**，或使用批处理入口 `Lab.Neural.EnvironmentCheck.Run`，保留图形设备。临时场景渲染 65 帧，包括正交、透视、实际 URP、独立光源和叠加。中间读回位于被忽略的 `Offline~/results/L45/gpu/`。
 3. 执行 `python -B Offline~/compare_l45.py` 解析权重、核对全分辨率 Metal 扫描、运行数值积分并生成离线页和报告。45 组扫描最大绝对差 8.41e−6 以内。实际相机中直射与亮窗分开渲染后相加，对比同时渲染的 NRMSE 为 0.25%，渐变和四点亮窗相加为 0.68%。相机结果包含管线中间格式影响。
 
-[L4 交互实验台](Offline~/results/L4/compare.html) · [拟合对照](Offline~/results/L4/fit.json) · [Metal 读回和扩展测试](Offline~/results/L4/gpu.json) · [Unity 材质](Runtime/SharedLobes.mat)
+[L4 交互实验台](../../../../.agents/memory/unity/2026-12-31-neural-material-l4.md) · [拟合对照](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L4/fit.json) · [Metal 读回和扩展测试](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L4/gpu.json) · [Unity 材质](Runtime/SharedLobes.mat)
 
 ## L4 跨材质共享解码器与可编辑响应
 
@@ -390,7 +488,7 @@ Peak Width 保持峰中心的分布因子，不保持能量积分。Gain 的三�
 
 Unity 6000.7.1f1、Apple M2、Metal。四个默认 Pass 同步编译，六个预设 × 五组控制 × 128² 的分量扫描与离线计算最大绝对差 1.19e−6。切线旋转、峰宽、绒面指数和本体压缩分别核对目标与非目标通道。42 帧覆盖正交、透视、附加蓝色点光和风格控制，未验证投影、法线附件及材质跨平台一致性。
 
-[L3 风格化对比页](Offline~/results/L3/compare.html) · [训练与查表对照](Offline~/results/L3/fit.json) · [物性反推](Offline~/results/L3/inverse.json) · [Metal 读回](Offline~/results/L3/gpu.json)
+[L3 风格化对比页](../../../../.agents/memory/unity/2026-12-31-neural-material-l3.md) · [训练与查表对照](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L3/fit.json) · [物性反推](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L3/inverse.json) · [Metal 读回](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L3/gpu.json)
 
 ## L3 单层通用散射
 
@@ -439,7 +537,7 @@ Unity 6000.7.1f1、Apple M2、Metal。四个默认 Pass 同步编译，六个预
 
 Unity 6000.7.1f1，Apple M2，Metal。四个默认 Pass 同步编译。四种预设 × 三档风格 × 128² 扫描与离线网络的最大绝对差 3.58e−7，抽取 12,288 个像素与同风格积分对照，联合误差 2.67%。正面与背面压缩均检查另一半球不变。球体采集正交和透视共 24 帧。正交相机距球心从 2 改为 4 时全图 NRMSE 差 0.88%，后方加入小球为 0.36%，移到前方后中心 16² 区域由平均 0.080 降为零。整帧包含项目 Renderer 的屏幕效果。未单独验证法线纹理、SSGI 光滑度、开启阴影或高光后的画面。
 
-[L2 体积路径追踪与神经材质对比](Offline~/results/L2/compare.html) · [离线拟合](Offline~/results/L2/fit.json) · [Unity 读回](Offline~/results/L2/gpu.json)
+[L2 体积路径追踪与神经材质对比](../../../../.agents/memory/unity/2026-12-30-neural-material-l2.md) · [离线拟合](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L2/fit.json) · [Unity 读回](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L2/gpu.json)
 
 ## L2 固定介质的三维多次散射
 
@@ -476,7 +574,7 @@ Unity 6000.7.1f1，Windows D3D12，RTX 5070。对同一批 154,188 个查询，�
 4. 等 Unity 导入后执行 **Tools → Neural Opaque → Check L2** 或 `Lab.Neural.VolumeCheck.Run`。验证材质副本和临时预览场景。
 5. 执行 `python -B Offline~/compare_l2.py` 生成自包含 HTML 和 GPU 报告。训练及验证中间数据在 `Offline~/results/L2/cache/`，不进版本库。JSON 中 scores 的顺序为旋转椭球、三轴椭球，随后是页面从左到右的六组相机条件。
 
-[L1.5 交互材质实验台](Offline~/results/L15/compare.html) · [拟合数据](Offline~/results/L15/fit.json) · [Unity 参数扫描](Offline~/results/L15/gpu.json)
+[L1.5 交互材质实验台](../../../../.agents/memory/unity/2026-12-30-neural-material-l15.md) · [拟合数据](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L15/fit.json) · [Unity 参数扫描](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L15/gpu.json)
 
 ## L1.5 连续参数
 
@@ -513,7 +611,7 @@ Unity 中使用 `Runtime/ThinLayerL15.mat`，三个 Output 变体独立编译。
 
 Windows D3D12，RTX 5070。扫描包括默认值、每个参数单独取两端、全低和全高，每组覆盖两个朝向、含高光与隐藏高光、三种实现，分辨率 128 × 64。固定球体复用 L1 的叶肉厚度 1、色素 0.7，其余取 L1.5 默认值。网络各组去高光误差最高 2.57%，不保证任意自选组合都低于该值。公共高光可能掩盖介质误差，应优先查看去高光结果。L1.5 尚未比较性能或验证 Metal。
 
-[L1 三层介质对比页](Offline~/results/L1/compare.html) · [训练数据](Offline~/results/L1/fit.json) · [Unity 验证](Offline~/results/L1/gpu.json) · [计时明细](Offline~/results/L1/timing.csv)
+[L1 三层介质对比页](../../../../.agents/memory/unity/2026-12-30-neural-material-l1.md) · [训练数据](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L1/fit.json) · [Unity 验证](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L1/gpu.json) · [计时明细](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/L1/timing.csv)
 
 ## L1 使用与结论
 
@@ -552,7 +650,7 @@ Unity 6000.7.1f1、RTX 5070、D3D12、PC_RPAsset 的 UniversalRenderer，renderS
 
 ## L0 基线
 
-[打开离线对比页](Offline~/results/compare.html) · [拟合数据](Offline~/results/fit.json) · [Unity 读回核对](Offline~/results/gpu.json)
+[打开离线对比页](../../../../.agents/memory/unity/2026-12-30-neural-material-l0.md) · [拟合数据](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/fit.json) · [Unity 读回核对](../../../../.agents/memory/unity/evidence/2027-01-02-neural-archive/Neural%20Opaque/gpu.json)
 
 本目录独立于 Mine 中的其他材质和共享库。Unity 只需工程自带的 URP，训练和对照脚本放在 Unity 忽略的 `Offline~/` 中。没有额外的运行时组件、神经网络包、场景或 Renderer Feature。
 
@@ -583,7 +681,7 @@ Unity 6000.7.1f1、RTX 5070、D3D12、PC_RPAsset 的 UniversalRenderer，renderS
 
 1. 在本目录用独立 Python 3.12 环境安装 `Offline~/requirements.txt`，本次使用 PyTorch CPU wheel。执行 `python -B Offline~/l0.py` 重训 8、16、32 宽三个网络，覆盖拟合报告和 16 宽权重。只核对当前版本可跳过训练。
 2. 等 Unity 导入完成后，执行 **Tools → Neural Opaque → Check L0**。批处理也可用项目对应版本的 Editor 加 `-batchmode -quit -projectPath "<项目根目录>" -executeMethod Lab.Neural.NeuralMaterialCheck.Run`，需要图形设备。避免同时打开同一工程两次。
-3. 执行 `python -B Offline~/compare.py`，重新解析 HLSL 常量、核验模型摘要与测试集误差、逐像素比较 Unity 读回、生成自包含 HTML 和 JSON。两步之间若改过 Shader 应重新读回。中间二进制保存在 `Offline~/results/gpu/`，不纳入版本库。对比页保留为本阶段可直接查看的基线。
+3. 执行 `python -B Offline~/compare.py`，重新解析 HLSL 常量、核验模型摘要与测试集误差、逐像素比较 Unity 读回、生成自包含 HTML 和 JSON。两步之间若改过 Shader 应重新读回。中间二进制保存在 `Offline~/results/gpu/`，不纳入版本库。对比页与 JSON/CSV 已随历史数据清理，按上述步骤重跑可重新生成。
 
 验证入口使用材质副本、全浮点 RT 和临时预览场景，不保存场景。参数扫描走 Forward Pass 的 UV 分支，每组 256 × 128。球体走实际 URP 相机与主光路径，256 × 256。两组读回均为线性 RGB，球体结果包含相机管线的中间格式影响。
 

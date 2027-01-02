@@ -1,0 +1,27 @@
+{
+  "device": "6000.7.1f1 / Direct3D12 / NVIDIA GeForce RTX 5070",
+  "device_extra": "PC_RPAsset / ToonOutlineDemoRenderer / scale 1 / Linear",
+  "deployed": "caustic_mlp_24",
+  "val_full_nrmse": 0.16167667508125305,
+  "val_shadow_nrmse": 0.5737161636352539,
+  "timing": {
+    "Legacy_1Tap_Shadow": {
+      "count": 72,
+      "median_ms": 0.75935,
+      "p95_ms": 0.83918,
+      "mean_ms": 0.7616736111111112
+    },
+    "T4A_DirectNeuralT_1Tap": {
+      "count": 72,
+      "median_ms": 0.7717,
+      "p95_ms": 0.84514,
+      "mean_ms": 0.7676305555555555
+    },
+    "T4B_NeuralCaustic_5TapMLP": {
+      "count": 72,
+      "median_ms": 0.8128,
+      "p95_ms": 0.9253100000000001,
+      "mean_ms": 0.8243625
+    }
+  }
+}

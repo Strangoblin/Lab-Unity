@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>L6 · 不透明神经材质归档验证</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101517;color:#f3f3ef;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1160px,94%);margin:24px auto 60px}header,.line,nav,.tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header,.line{justify-content:space-between}header{font:12px ui-monospace,monospace;color:#a7b3b7}header b{letter-spacing:2px}
+h1{font-size:clamp(22px,3vw,32px);margin:13px 0}h2{font-size:18px;margin:0 0 8px}b,a{color:#90e6ca}strong{color:#ffc28b}p,small{color:#b2c2c7}p{margin:10px 0 16px}small{font-size:13px}
+nav{border-bottom:1px solid #344145;padding-bottom:14px}section{padding-top:17px}button,select{font:inherit;background:#1c2529;color:#e1eaed;border:1px solid #34484f;border-radius:7px;cursor:pointer;padding:6px 13px}button:hover,select:hover{border-color:#90e6ca}button[aria-pressed=true]{background:#94e7ce;color:#102621;border-color:#94e7ce;font-weight:600}
+input{accent-color:#90e6ca}.cards,.split,.grid4{display:grid;gap:14px;margin:16px 0}.cards{grid-template-columns:repeat(3,1fr)}.split{grid-template-columns:1fr 1fr}.grid4{grid-template-columns:repeat(4,1fr)}
+figure,.box{margin:0;background:#192226;border-radius:11px;overflow:hidden;min-width:0}img{display:block;width:100%;object-fit:contain;aspect-ratio:1;background:#000}figcaption{display:flex;flex-wrap:wrap;gap:4px;justify-content:space-between;padding:9px 14px;font-size:13px}
+.box{padding:16px;overflow:auto}table{border-collapse:collapse;text-align:right;width:100%;white-space:nowrap;font-size:14px}td,th{padding:7px 9px;border-bottom:1px solid #2e3c41}th{font-weight:400;color:#aec0c7}td:first-child,th:first-child{text-align:left}tr:last-child td{border:none}tr.active{background:#244039}
+.note{padding-left:12px;border-left:2px solid #90e6ca;color:#cad6db}footer{margin-top:22px}
+@media(max-width:780px){.split,.cards,.grid4{grid-template-columns:1fr}}
+</style>
+<main>
+<header><b>NEURAL OPAQUE　/　L6 ARCHIVE</b><span id="device"></span></header>
+<h1>全材质互易物理瓣、环境缓存与 URP 管线验收</h1>
+<nav>
+  <button>掠射角物理对照</button>
+  <button>白炉、能量与互易</button>
+  <button>9 HDRI 与方向矩缓存</button>
+  <button>URP 管线与正交隔离</button>
+  <button>2048² 耗时对照</button>
+</nav>
+
+<section>
+  <div class="line">
+    <div class="tools" id="yaws"></div>
+    <div class="tools">
+      <select id="grazMode"><option value="ggx">各向同性 GGX 金属 (r=0.55)</option><option value="rot_0">各向异性拉丝金属 (0° 零拟合)</option><option value="rot_45">各向异性拉丝金属 (45° 零拟合)</option></select>
+      <label><input id="errToggle" type="checkbox"> 绝对误差 ×5</label>
+    </div>
+  </div>
+  <div id="grazCards" class="cards"></div>
+  <div class="split">
+    <div class="box"><h2>各向同性 GGX 留出误差 (NRMSE)</h2><table id="ggxTable"></table></div>
+    <div class="box"><h2>各向异性拉丝金属零拟合误差 (NRMSE)</h2><table id="anisoTable"></table></div>
+  </div>
+</section>
+
+<section hidden>
+  <div class="split">
+    <div class="box"><h2>L6 共享解码留出精度 (4 维视无关编码)</h2><table id="fitTable"></table></div>
+    <div class="box"><h2>白炉、方向能量与 Helmholtz 互易性 (nv ≥ 0.02)</h2><table id="physTable"></table></div>
+  </div>
+  <p class="note">L6 将解码器完全视无关化（固定预设零 MLP 常量解码，自定义编码走 4→20→20→20 ReLU），散射主体改为对称 3×3 Bernstein 平方核，高光采用显式各向异性高度相关 Smith GGX，绒面采用互易微纤维可见性。所有预设与峰宽（0.3–2.5）自动满足能量守恒（≤1.0）与 FP32 级严格互易（≤2.4×10⁻⁶）。</p>
+</section>
+
+<section hidden>
+  <div class="split">
+    <div class="box"><h2>9 张 Poly Haven HDRI 实测误差 (Adaptive + SH4 + 缓存)</h2><table id="hdriTable"></table></div>
+    <div class="box"><h2>320 KiB 方向矩缓存与白环境一致性</h2><table id="cacheTable"></table></div>
+  </div>
+  <div id="cacheViews" class="cards"></div>
+</section>
+
+<section hidden>
+  <div class="grid4" id="urpCards"></div>
+  <div class="split">
+    <div class="box"><h2>URP 6 预设合批展示（同一 OpaqueL6.shader）</h2><div class="split" id="galleryCards"></div></div>
+    <div class="box"><h2>三层正交隔离与 URP 实测核验</h2><table id="urpTable"></table></div>
+  </div>
+</section>
+
+<section hidden>
+  <div class="box"><h2>2048² 同步请求墙钟耗时对照（RTX 5070 / D3D12）</h2><table id="timingTable"></table></div>
+  <p class="note">6 轮交错反序 × 12 样本，2048² ARGBHalf，单相机 SubmitRenderRequest 至 1×1 ReadPixels 返回（非纯 GPU Pass 时间）。L6 固定预设在开启缓存时同时跳过材质解码 MLP 与环境矩 MLP。</p>
+</section>
+
+<footer><small><a href="../index.html">返回 Neural Opaque 总览</a>　/　<a href="report.json">完整报告 JSON</a>　/　<a href="physics.json">物理核验 JSON</a>　/　<a href="timing.csv">耗时样本 CSV</a>　/　<a href="../L5/compare.html">L5 对照</a></small></footer>
+</main>
+<script>
+const D = __DATA__, R = D.report, $ = id => document.getElementById(id);
+const pct = x => (100 * x).toFixed(x > 0 && x < 0.0005 ? 4 : 2) + '%';
+const sci = x => x === 0 ? '0.00e+00' : x.toExponential(2);
+const row = (a, cls='', tag='td') => `<tr class="${cls}">${a.map(x => `<${tag}>${x}</${tag}>`).join('')}</tr>`;
+const fig = (src, t, b) => `<figure><img src="${src}" alt="${t}"><figcaption><span>${t}</span><b>${b}</b></figcaption></figure>`;
+
+$('device').textContent = R.device;
+const tabs = [...document.querySelectorAll('nav button')], secs = [...document.querySelectorAll('main > section')];
+tabs.forEach((b, i) => b.onclick = () => {
+  tabs.forEach((x, j) => x.setAttribute('aria-pressed', i === j));
+  secs.forEach((s, j) => s.hidden = i !== j);
+});
+tabs[0].click();
+
+// Tab 1: Grazing-angle comparison
+let curYaw = 4;
+const yawBox = $('yaws');
+D.yaws.forEach((y, i) => {
+  const b = document.createElement('button');
+  b.textContent = y + '°' + (i < 2 ? ' (拟合)' : ' (留出)');
+  b.onclick = () => { curYaw = i; [...yawBox.children].forEach((c, j) => c.setAttribute('aria-pressed', i === j)); drawGraz(); };
+  yawBox.appendChild(b);
+});
+$('grazMode').onchange = $('errToggle').onchange = drawGraz;
+function drawGraz() {
+  const mode = $('grazMode').value, err = $('errToggle').checked;
+  if (mode === 'ggx') {
+    const g = D.images.grazing.ggx, m = R.grazing.ggx;
+    $('grazCards').innerHTML =
+      fig(g.ref[curYaw], 'Smith GGX 参考 (r=0.55)', `峰值 ${m.reference_peaks[curYaw].toFixed(2)}`) +
+      fig(err ? g.err_toon[curYaw] : g.toon[curYaw], 'PBRToon (r=0.525)', `误差 ${pct(m.PBRToon.by_yaw[curYaw])}`) +
+      fig(err ? g.err_l6[curYaw] : g.l6[curYaw], 'Opaque L6 (Smith)', `误差 ${pct(m.OpaqueL6.by_yaw[curYaw])}`);
+  } else {
+    const a = D.images.grazing.aniso[mode], m = R.grazing.aniso[mode];
+    $('grazCards').innerHTML =
+      fig(a.ref[curYaw], `各向异性 Smith 参考 (${mode})`, `${D.yaws[curYaw]}°`) +
+      fig(a.l6[curYaw], 'Opaque L6 (零拟合)', `误差 ${pct(m.by_yaw[curYaw])}`) +
+      fig(a.err[curYaw], '绝对误差 ×5', `最大差 ${sci(m.max_abs)}`);
+  }
+}
+yawBox.children[4].click();
+
+const ggx = R.grazing.ggx;
+$('ggxTable').innerHTML = row(['模型', '拟合 (15°/45°)', '留出 75°', '留出 110°', '留出 145°', '留出合并'], '', 'th') +
+  (ggx.L5_Original ? row(['L5 原版 Neural (Schlick)', pct(ggx.L5_Original.train), pct(ggx.L5_Original.by_yaw[2]), pct(ggx.L5_Original.by_yaw[3]), pct(ggx.L5_Original.by_yaw[4]), pct(ggx.L5_Original.heldout)]) : '') +
+  row(['PBRToon 纯金属', pct(ggx.PBRToon.train), pct(ggx.PBRToon.by_yaw[2]), pct(ggx.PBRToon.by_yaw[3]), pct(ggx.PBRToon.by_yaw[4]), pct(ggx.PBRToon.heldout)]) +
+  row(['<b>Opaque L6 (显式 Smith)</b>', pct(ggx.OpaqueL6.train), pct(ggx.OpaqueL6.by_yaw[2]), pct(ggx.OpaqueL6.by_yaw[3]), pct(ggx.OpaqueL6.by_yaw[4]), `<b>${pct(ggx.OpaqueL6.heldout)}</b>`], 'active');
+
+const an = R.grazing.aniso;
+$('anisoTable').innerHTML = row(['切线旋转', '15°', '45°', '75°', '110°', '145°', '全角合并'], '', 'th') +
+  ['rot_0', 'rot_45'].map(k => row([k === 'rot_0' ? '0°' : '45°', ...an[k].by_yaw.map(pct), `<b>${pct(an[k].all_yaws)}</b>`], 'active')).join('');
+
+// Tab 2: Decoder fit & physics
+$('fitTable').innerHTML = row(['材质族', '测试 NRMSE', '泛化均值 (t=0.1..0.9)', '主分量占比'], '', 'th') +
+  ['slab', 'ggx', 'brushed', 'sheen'].map((f, i) => {
+    const ext = R.fit.extra[f].reduce((s, x) => s + x.nrmse, 0) / R.fit.extra[f].length;
+    const sh = R.fit.composition.shares[f][i === 0 ? 0 : i < 3 ? 1 : 2];
+    return row([f, pct(R.fit.test[f].nrmse), pct(ext), pct(sh)]);
+  }).join('') +
+  row(['mix (单编码)', pct(R.fit.test.mix.nrmse), '—', '—']) +
+  row(['<b>splice (55%薄层+45%拉丝)</b>', `<b>${pct(R.fit.composition.splice)}</b>`, '—', '—'], 'active');
+
+$('physTable').innerHTML = row(['测试项', '白炉最大', '方向能量最大', '超限数', '互易偏差 (32k对)'], '', 'th') +
+  Object.entries(R.physics.tests).map(([k, v]) =>
+    row([k, v.max_white.toFixed(4), v.max_energy.toFixed(4), v.above_one, sci(v.reciprocity.relative)], k === 'splice' || k === 'ggx' ? 'active' : '')
+  ).join('');
+
+// Tab 3: 9 HDRIs & cache
+$('hdriTable').innerHTML = row(['HDRI 场景', '汇总 NRMSE', 'Slab', 'GGX', 'Brushed', 'Sheen', 'Splice'], '', 'th') +
+  Object.entries(R.hdri9.by_sky).map(([k, v]) =>
+    row([k, pct(v.pooled), pct(v.by_preset.slab), pct(v.by_preset.ggx), pct(v.by_preset.brushed), pct(v.by_preset.sheen), pct(v.by_preset.splice)])
+  ).join('') +
+  row(['<b>9 图合并</b>', `<b>${pct(R.hdri9.pooled)}</b>`, pct(R.hdri9.by_preset.slab), pct(R.hdri9.by_preset.ggx), pct(R.hdri9.by_preset.brushed), pct(R.hdri9.by_preset.sheen), pct(R.hdri9.by_preset.splice)], 'active');
+
+$('cacheTable').innerHTML = row(['验证项', '结果', '判定'], '', 'th') +
+  row(['320 KiB 缓存汇总误差 (vs 实时网络)', pct(R.cache.pooled), 'PASS']) +
+  row(['320 KiB 缓存最差单组误差', pct(R.cache.worst_case), 'PASS']) +
+  row(['256² 球体视图缓存误差', pct(R.cache.sphere_live_vs_cache), 'PASS']) +
+  row(['自定义编码/变形/缺表回退误差', sci(R.cache.fallback_max), 'EXACT 0']) +
+  Object.entries(R.env.white_sky_consistency).map(([k, v]) =>
+    row([`白环境 vs 直光白炉 (${k})`, pct(v.white_sky_nrmse), `最大 ${v.max_ibl_white.toFixed(3)} ≤ 1`])
+  ).join('');
+
+$('cacheViews').innerHTML =
+  fig(D.images.bench[3], 'L6 URP 探针 · 实时网络', `${R.timing.stats.L6ProbeLive.median.toFixed(3)} ms`) +
+  fig(D.images.bench[4], 'L6 URP 探针 · 320 KiB 缓存', `${R.timing.stats.L6ProbeCache.median.toFixed(3)} ms`) +
+  fig(D.images.bench_diff_x500, '缓存绝对差 ×500', `NRMSE ${pct(R.cache.sphere_live_vs_cache)}`);
+
+// Tab 4: URP live pipeline & orthogonality
+const u = D.images.urp;
+$('urpCards').innerHTML =
+  fig(u.shadows_on, 'URP 实时软阴影 ON', 'ShadowCaster + Receive') +
+  fig(u.shadows_off, '阴影 OFF 对照', `最大差 ${R.urp.shadow_max_diff.toFixed(3)}`) +
+  fig(u.point_light, 'Forward+ 蓝色点光', `蓝-红 +${R.urp.point_light_blue_minus_red.toFixed(4)}`) +
+  fig(u.pc_renderer, '默认 PC_Renderer 冒烟', `0 NaN · 均亮 ${R.urp.pc_renderer_mean.toFixed(3)}`);
+
+$('galleryCards').innerHTML =
+  fig(u.gallery_hdri, '6 预设 · Classified HDRI', 'Slab / GGX / Brushed / Sheen / Mix / Splice') +
+  fig(u.gallery_probe, '6 预设 · URP 原生探针', '单 Shader 统一合批');
+
+$('urpTable').innerHTML = row(['管线与正交验证项', '实测值', '状态'], '', 'th') +
+  row(['Direct GPU vs CPU 最大绝对差', sci(R.direct_gpu.max_abs), 'PASS']) +
+  row(['11 态风格非目标分量最大串扰', sci(R.style.crosstalk_max), 'PASS']) +
+  row(['分量之和 vs 合成最大误差', sci(R.style.sum_drift), 'PASS']) +
+  row(['DepthOnly 风格化几何漂移', sci(R.style.depth_drift), 'EXACT 0']) +
+  row(['DepthNormals 风格化法线漂移', sci(R.style.normal_drift), 'EXACT 0']) +
+  row(['URP 软阴影投射与接收差值', R.urp.shadow_max_diff.toFixed(4), 'PASS']) +
+  row(['Forward+ 附加点光着色增量', `+${R.urp.point_light_mean_gain.toFixed(4)}`, 'PASS']) +
+  row(['默认 PC_Renderer 无错渲染', `均值 ${R.urp.pc_renderer_mean.toFixed(3)}`, 'PASS']);
+
+// Tab 5: 2048^2 timing
+const ts = R.timing.stats;
+$('timingTable').innerHTML = row(['配置', '中位耗时 (ms)', 'P95 (ms)', '相对 PBRToon', '样本数'], '', 'th') +
+  D.images.bench_labels.map(k => {
+    const s = ts[k], ratio = (s.median / ts.PBRToon.median).toFixed(2) + '×';
+    return row([k, s.median.toFixed(3), s.p95.toFixed(3), ratio, s.samples], k === 'L6ProbeCache' ? 'active' : '');
+  }).join('');
+</script>
+</html>

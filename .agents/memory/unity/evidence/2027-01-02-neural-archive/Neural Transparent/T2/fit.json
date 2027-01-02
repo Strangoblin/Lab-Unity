@@ -1,0 +1,225 @@
+{
+  "seed": 2040,
+  "wavelengths": 41,
+  "train_samples": 49152,
+  "val_samples": 4096,
+  "val_mc_noise_nrmse": 0.002006080700084567,
+  "models": {
+    "raw_unified_32": {
+      "width": 32,
+      "physics_encoded": false,
+      "parameters": 1868,
+      "payload_bytes": 3736,
+      "metrics": {
+        "full": {
+          "all_nrmse": 0.055531613528728485,
+          "energy_nrmse": 0.06484828889369965,
+          "er_nrmse": 0.09353942424058914,
+          "et_nrmse": 0.05198189988732338,
+          "eint_nrmse": 0.0725838914513588,
+          "aux_nrmse": 0.042196717113256454,
+          "max_energy_sum": 1.0000001192092896
+        },
+        "thin_film": {
+          "all_nrmse": 0.06324221938848495,
+          "energy_nrmse": 0.06470374763011932,
+          "er_nrmse": 0.1273016333580017,
+          "et_nrmse": 0.05012396350502968,
+          "eint_nrmse": 0.12250016629695892,
+          "aux_nrmse": 0.04654419422149658,
+          "max_energy_sum": 1.0000001192092896
+        },
+        "glass_crystal": {
+          "all_nrmse": 0.0525030754506588,
+          "energy_nrmse": 0.08320434391498566,
+          "er_nrmse": 0.03735383227467537,
+          "et_nrmse": 0.08226150274276733,
+          "eint_nrmse": 0.13360188901424408,
+          "aux_nrmse": 0.03340132534503937,
+          "max_energy_sum": 1.0
+        },
+        "cloudy_ice": {
+          "all_nrmse": 0.034196943044662476,
+          "energy_nrmse": 0.037798020988702774,
+          "er_nrmse": 0.04476407915353775,
+          "et_nrmse": 0.03471239656209946,
+          "eint_nrmse": 0.03830939531326294,
+          "aux_nrmse": 0.0311418566852808,
+          "max_energy_sum": 1.0000001192092896
+        },
+        "composite": {
+          "all_nrmse": 0.06759107857942581,
+          "energy_nrmse": 0.07649200409650803,
+          "er_nrmse": 0.11684824526309967,
+          "et_nrmse": 0.05726361274719238,
+          "eint_nrmse": 0.06065963953733444,
+          "aux_nrmse": 0.0593876875936985,
+          "max_energy_sum": 1.0000001192092896
+        }
+      }
+    },
+    "unified_mlp_24": {
+      "width": 24,
+      "physics_encoded": true,
+      "parameters": 1404,
+      "payload_bytes": 2808,
+      "metrics": {
+        "full": {
+          "all_nrmse": 0.06496194005012512,
+          "energy_nrmse": 0.07539204508066177,
+          "er_nrmse": 0.0712679848074913,
+          "et_nrmse": 0.06664440780878067,
+          "eint_nrmse": 0.10310257971286774,
+          "aux_nrmse": 0.05019000172615051,
+          "max_energy_sum": 1.0000001192092896
+        },
+        "thin_film": {
+          "all_nrmse": 0.06525911390781403,
+          "energy_nrmse": 0.0670538917183876,
+          "er_nrmse": 0.07835748046636581,
+          "et_nrmse": 0.06003854051232338,
+          "eint_nrmse": 0.16675420105457306,
+          "aux_nrmse": 0.04393976926803589,
+          "max_energy_sum": 1.0000001192092896
+        },
+        "glass_crystal": {
+          "all_nrmse": 0.07287953794002533,
+          "energy_nrmse": 0.12056045234203339,
+          "er_nrmse": 0.05490501970052719,
+          "et_nrmse": 0.11741472035646439,
+          "eint_nrmse": 0.19524213671684265,
+          "aux_nrmse": 0.04097329452633858,
+          "max_energy_sum": 1.0000001192092896
+        },
+        "cloudy_ice": {
+          "all_nrmse": 0.04620398208498955,
+          "energy_nrmse": 0.05405716970562935,
+          "er_nrmse": 0.06879755854606628,
+          "et_nrmse": 0.048411618918180466,
+          "eint_nrmse": 0.053775765001773834,
+          "aux_nrmse": 0.03909700736403465,
+          "max_energy_sum": 1.0000001192092896
+        },
+        "composite": {
+          "all_nrmse": 0.07505979388952255,
+          "energy_nrmse": 0.08080516755580902,
+          "er_nrmse": 0.07965322583913803,
+          "et_nrmse": 0.07817041128873825,
+          "eint_nrmse": 0.08496326953172684,
+          "aux_nrmse": 0.0700473040342331,
+          "max_energy_sum": 1.0000001192092896
+        }
+      }
+    },
+    "unified_mlp_32": {
+      "width": 32,
+      "physics_encoded": true,
+      "parameters": 2124,
+      "payload_bytes": 4248,
+      "metrics": {
+        "full": {
+          "all_nrmse": 0.05232585221529007,
+          "energy_nrmse": 0.059816811233758926,
+          "er_nrmse": 0.07090286910533905,
+          "et_nrmse": 0.05003095045685768,
+          "eint_nrmse": 0.07757361233234406,
+          "aux_nrmse": 0.04197467863559723,
+          "max_energy_sum": 1.0000001192092896
+        },
+        "thin_film": {
+          "all_nrmse": 0.04636930301785469,
+          "energy_nrmse": 0.04744010418653488,
+          "er_nrmse": 0.06276201456785202,
+          "et_nrmse": 0.04135090485215187,
+          "eint_nrmse": 0.11761973053216934,
+          "aux_nrmse": 0.03413711488246918,
+          "max_energy_sum": 1.0000001192092896
+        },
+        "glass_crystal": {
+          "all_nrmse": 0.05762838199734688,
+          "energy_nrmse": 0.09496104717254639,
+          "er_nrmse": 0.06442523002624512,
+          "et_nrmse": 0.08791378885507584,
+          "eint_nrmse": 0.14438697695732117,
+          "aux_nrmse": 0.032824501395225525,
+          "max_energy_sum": 1.0
+        },
+        "cloudy_ice": {
+          "all_nrmse": 0.041193004697561264,
+          "energy_nrmse": 0.050959158688783646,
+          "er_nrmse": 0.0801038146018982,
+          "et_nrmse": 0.04127240926027298,
+          "eint_nrmse": 0.0462200827896595,
+          "aux_nrmse": 0.03168491646647453,
+          "max_energy_sum": 1.0000001192092896
+        },
+        "composite": {
+          "all_nrmse": 0.06447338312864304,
+          "energy_nrmse": 0.06895731389522552,
+          "er_nrmse": 0.07738964259624481,
+          "et_nrmse": 0.06785011291503906,
+          "eint_nrmse": 0.06381435692310333,
+          "aux_nrmse": 0.060587696731090546,
+          "max_energy_sum": 1.0000001192092896
+        }
+      }
+    },
+    "unified_mlp_48": {
+      "width": 48,
+      "physics_encoded": true,
+      "parameters": 3948,
+      "payload_bytes": 7896,
+      "metrics": {
+        "full": {
+          "all_nrmse": 0.045814987272024155,
+          "energy_nrmse": 0.05076732486486435,
+          "er_nrmse": 0.04369697719812393,
+          "et_nrmse": 0.04672640189528465,
+          "eint_nrmse": 0.06774742901325226,
+          "aux_nrmse": 0.03928400203585625,
+          "max_energy_sum": 1.0000001192092896
+        },
+        "thin_film": {
+          "all_nrmse": 0.042962219566106796,
+          "energy_nrmse": 0.04424281418323517,
+          "er_nrmse": 0.04284549877047539,
+          "et_nrmse": 0.03990915045142174,
+          "eint_nrmse": 0.12008751928806305,
+          "aux_nrmse": 0.027403555810451508,
+          "max_energy_sum": 1.0000001192092896
+        },
+        "glass_crystal": {
+          "all_nrmse": 0.04764629900455475,
+          "energy_nrmse": 0.07438342273235321,
+          "er_nrmse": 0.03378809243440628,
+          "et_nrmse": 0.0775020495057106,
+          "eint_nrmse": 0.11430804431438446,
+          "aux_nrmse": 0.031387146562337875,
+          "max_energy_sum": 1.0000001192092896
+        },
+        "cloudy_ice": {
+          "all_nrmse": 0.034396782517433167,
+          "energy_nrmse": 0.03949674591422081,
+          "er_nrmse": 0.045507367700338364,
+          "et_nrmse": 0.03631846606731415,
+          "eint_nrmse": 0.04056813567876816,
+          "aux_nrmse": 0.029882796108722687,
+          "max_energy_sum": 1.0000001192092896
+        },
+        "composite": {
+          "all_nrmse": 0.057868871837854385,
+          "energy_nrmse": 0.05940151587128639,
+          "er_nrmse": 0.05143105238676071,
+          "et_nrmse": 0.0641707256436348,
+          "eint_nrmse": 0.058120690286159515,
+          "aux_nrmse": 0.05659348890185356,
+          "max_energy_sum": 1.0000001192092896
+        }
+      }
+    }
+  },
+  "deployed": "unified_mlp_48",
+  "weights_sha256": "9e17b3b4281ef8bac93d7a21dc96ea91e1061eb1256f89f320e763ea9f49d0c0",
+  "moments_sha256": "0219339fde0270f3f014893c744c978b0620730a45cef86e275f6a9c2c94e384",
+  "moments_bytes": 294912
+}

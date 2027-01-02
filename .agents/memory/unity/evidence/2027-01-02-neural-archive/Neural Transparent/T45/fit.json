@@ -1,0 +1,91 @@
+{
+  "seed": 20261231,
+  "train_pixels": 204800,
+  "val_t4_pixels": 49152,
+  "val_stress_pixels": 32768,
+  "ablation": {
+    "t4_r16f_local_mlp": {
+      "label": "T4 \u65e7\u57fa\u7ebf (R16F \u5c40\u90e8 5-Tap MLP)",
+      "params": 1012,
+      "val_t4": {
+        "full_nrmse": 0.18263544142246246,
+        "shadow_region_nrmse": 0.7053346037864685,
+        "outside_caustic_nrmse": 0.11342869699001312,
+        "asinh_nrmse": 0.7138302326202393
+      },
+      "val_stress": {
+        "full_nrmse": 0.20939131081104279,
+        "shadow_region_nrmse": 0.6094396710395813,
+        "outside_caustic_nrmse": 0.11324559152126312,
+        "asinh_nrmse": 0.49025020003318787
+      }
+    },
+    "gap1_rg16f_local_mlp": {
+      "label": "+\u7f3a\u53e31 (RG16F \u539a\u5ea6+\u80cc\u9762\u6df1\u5ea6, \u65e0 Splat)",
+      "params": 1108,
+      "val_t4": {
+        "full_nrmse": 0.15206807851791382,
+        "shadow_region_nrmse": 0.506967306137085,
+        "outside_caustic_nrmse": 0.1131349503993988,
+        "asinh_nrmse": 0.41091328859329224
+      },
+      "val_stress": {
+        "full_nrmse": 0.2027255743741989,
+        "shadow_region_nrmse": 0.5826392769813538,
+        "outside_caustic_nrmse": 0.11332593858242035,
+        "asinh_nrmse": 0.4275912344455719
+      }
+    },
+    "gap1_gap2_raw_splat": {
+      "label": "+\u7f3a\u53e31+2 \u539f\u59cb\u524d\u5411 Splat (\u65e0\u6ee4\u6ce2)",
+      "params": 0,
+      "val_t4": {
+        "full_nrmse": 0.1421486884355545,
+        "shadow_region_nrmse": 0.39115801453590393,
+        "outside_caustic_nrmse": 0.1197657361626625,
+        "asinh_nrmse": 0.43180757761001587
+      },
+      "val_stress": {
+        "full_nrmse": 0.19905057549476624,
+        "shadow_region_nrmse": 0.536808967590332,
+        "outside_caustic_nrmse": 0.1268259435892105,
+        "asinh_nrmse": 0.518418550491333
+      }
+    },
+    "gap1_gap2_fixed_blur": {
+      "label": "+\u7f3a\u53e31+2 \u56fa\u5b9a\u76d2\u5f0f\u6ee4\u6ce2 Splat (\u975e\u795e\u7ecf\u5bf9\u7167)",
+      "params": 0,
+      "val_t4": {
+        "full_nrmse": 0.1272374540567398,
+        "shadow_region_nrmse": 0.34552115201950073,
+        "outside_caustic_nrmse": 0.10785997658967972,
+        "asinh_nrmse": 0.45534583926200867
+      },
+      "val_stress": {
+        "full_nrmse": 0.16583508253097534,
+        "shadow_region_nrmse": 0.42325741052627563,
+        "outside_caustic_nrmse": 0.11463361233472824,
+        "asinh_nrmse": 0.4091106057167053
+      }
+    },
+    "t45_hybrid_neural_filter": {
+      "label": "T4.5 \u5b8c\u6574\u6df7\u5408 (RG16F + Splat + \u795e\u7ecf\u7126\u6563\u6ee4\u6ce2)",
+      "params": 1108,
+      "val_t4": {
+        "full_nrmse": 0.10786797851324081,
+        "shadow_region_nrmse": 0.19136686623096466,
+        "outside_caustic_nrmse": 0.1026279479265213,
+        "asinh_nrmse": 0.25602391362190247
+      },
+      "val_stress": {
+        "full_nrmse": 0.14435169100761414,
+        "shadow_region_nrmse": 0.34582632780075073,
+        "outside_caustic_nrmse": 0.10716931521892548,
+        "asinh_nrmse": 0.34234124422073364
+      }
+    }
+  },
+  "deployed": "t45_hybrid_neural_filter",
+  "payload_bytes": 2216,
+  "weights_sha256": "72e5a9cb94b84120255b73bee4649c740b3298778cdcd8f879a5028a0438e3a2"
+}

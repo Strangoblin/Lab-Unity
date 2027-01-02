@@ -1,12 +1,2 @@
 __pycache__/
-results/gpu/
-results/L1/gpu/
-results/L15/gpu/
-results/L2/cache/
-results/L3/gpu/
-results/L4/gpu/
-results/L45/gpu/
-results/L46/gpu/
-results/L47/gpu/
-results/L48/gpu/
-results/L5/gpu/
+results/

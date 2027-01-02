@@ -1,0 +1,119 @@
+{
+  "device": "6000.7.1f1 / Direct3D12 / NVIDIA GeForce RTX 5070",
+  "max_parity_abs": 5.364418029785156e-07,
+  "max_parity_rel_peak": 5.364418029785156e-07,
+  "mean_neural_bsdf_nrmse": 0.002844350237865001,
+  "mean_three_wav_bsdf_nrmse": 0.024604612588882448,
+  "presets": {
+    "soap_bubble": {
+      "label": "肥皂泡",
+      "neural_all_nrmse": 0.0027752157766371965,
+      "neural_front_r_nrmse": 0.022289253771305084,
+      "neural_back_t_nrmse": 0.0025667198933660984,
+      "three_wav_all_nrmse": 0.00931786559522152,
+      "three_wav_front_r_nrmse": 0.13822926580905914,
+      "three_wav_back_t_nrmse": 0.006596221122890711,
+      "parity_max_abs": 5.364418029785156e-07,
+      "parity_rel_peak": 5.364418029785156e-07,
+      "white_backdrop_center_t_gpu": [
+        0.975715696811676,
+        0.990074872970581,
+        0.9259416460990906
+      ],
+      "white_backdrop_center_t_cpu": [
+        0.9757442474365234,
+        0.9900649189949036,
+        0.9259383678436279
+      ],
+      "white_backdrop_blend_err": 2.855062484741211e-05
+    },
+    "oil_slick": {
+      "label": "水面油膜",
+      "neural_all_nrmse": 0.0007269549532793462,
+      "neural_front_r_nrmse": 0.01325136050581932,
+      "neural_back_t_nrmse": 0.0002707299427129328,
+      "three_wav_all_nrmse": 0.0232695322483778,
+      "three_wav_front_r_nrmse": 0.3533400297164917,
+      "three_wav_back_t_nrmse": 0.01477432157844305,
+      "parity_max_abs": 3.8743019104003906e-07,
+      "parity_rel_peak": 3.8743019104003906e-07,
+      "white_backdrop_center_t_gpu": [
+        0.7921989560127258,
+        0.7863322496414185,
+        0.7880834937095642
+      ],
+      "white_backdrop_center_t_cpu": [
+        0.7922091484069824,
+        0.7863349318504333,
+        0.7880870699882507
+      ],
+      "white_backdrop_blend_err": 1.0192394256591797e-05
+    },
+    "dichroic": {
+      "label": "二向色膜",
+      "neural_all_nrmse": 0.0069275363348424435,
+      "neural_front_r_nrmse": 0.03316229209303856,
+      "neural_back_t_nrmse": 0.0040347520262002945,
+      "three_wav_all_nrmse": 0.04128791764378548,
+      "three_wav_front_r_nrmse": 0.1706494688987732,
+      "three_wav_back_t_nrmse": 0.02963186800479889,
+      "parity_max_abs": 3.8743019104003906e-07,
+      "parity_rel_peak": 3.8743019104003906e-07,
+      "white_backdrop_center_t_gpu": [
+        0.8488720059394836,
+        0.8001126050949097,
+        0.9201116561889648
+      ],
+      "white_backdrop_center_t_cpu": [
+        0.8488403558731079,
+        0.8001259565353394,
+        0.920102059841156
+      ],
+      "white_backdrop_blend_err": 3.165006637573242e-05
+    },
+    "thick_oil": {
+      "label": "厚油膜",
+      "neural_all_nrmse": 0.0006019257707521319,
+      "neural_front_r_nrmse": 0.005658266134560108,
+      "neural_back_t_nrmse": 0.00031345320167019963,
+      "three_wav_all_nrmse": 0.02974671684205532,
+      "three_wav_front_r_nrmse": 0.2857089340686798,
+      "three_wav_back_t_nrmse": 0.014535379596054554,
+      "parity_max_abs": 2.384185791015625e-07,
+      "parity_rel_peak": 2.384185791015625e-07,
+      "white_backdrop_center_t_gpu": [
+        0.5309781432151794,
+        0.5310695171356201,
+        0.5309926271438599
+      ],
+      "white_backdrop_center_t_cpu": [
+        0.5309886932373047,
+        0.5310800671577454,
+        0.5310032367706299
+      ],
+      "white_backdrop_blend_err": 1.0609626770019531e-05
+    },
+    "decoherent": {
+      "label": "半相干膜",
+      "neural_all_nrmse": 0.0031901183538138866,
+      "neural_front_r_nrmse": 0.027294037863612175,
+      "neural_back_t_nrmse": 0.0021870536729693413,
+      "three_wav_all_nrmse": 0.019401030614972115,
+      "three_wav_front_r_nrmse": 0.17237843573093414,
+      "three_wav_back_t_nrmse": 0.012690442614257336,
+      "parity_max_abs": 3.5762786865234375e-07,
+      "parity_rel_peak": 3.5762786865234375e-07,
+      "white_backdrop_center_t_gpu": [
+        0.8022735118865967,
+        0.8019686341285706,
+        0.802176833152771
+      ],
+      "white_backdrop_center_t_cpu": [
+        0.8022770881652832,
+        0.8019722104072571,
+        0.8021804690361023
+      ],
+      "white_backdrop_blend_err": 3.635883331298828e-06
+    }
+  }
+}

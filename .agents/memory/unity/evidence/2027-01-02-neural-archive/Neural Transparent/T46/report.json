@@ -1,0 +1,144 @@
+{
+  "device": "6000.7.1f1 / Direct3D12 / NVIDIA GeForce RTX 5070",
+  "device_extra": "PC_RPAsset / ToonOutlineDemoRenderer / scale 1 / Linear",
+  "caster_micro_ms": {
+    "Caster_Analytic_FresnelBeer_512": {
+      "count": 72,
+      "median_ms": 0.010805,
+      "p95_ms": 0.0167025,
+      "mean_ms": 0.012110000000000001
+    },
+    "Caster_Neural_T2Cached_512": {
+      "count": 72,
+      "median_ms": 0.0131,
+      "p95_ms": 0.017274,
+      "mean_ms": 0.014060000000000001
+    },
+    "Caster_Neural_T2Live48_512": {
+      "count": 72,
+      "median_ms": 0.02587,
+      "p95_ms": 0.03188950000000001,
+      "mean_ms": 0.02699263888888889
+    },
+    "Splat_Compute_256x256_to_128": {
+      "count": 72,
+      "median_ms": 0.026095,
+      "p95_ms": 0.03144450000000001,
+      "mean_ms": 0.026868055555555555
+    }
+  },
+  "receiver_micro_ms": {
+    "AnalyticT1_FresnelBeer_1Tap": {
+      "count": 72,
+      "median_ms": 0.048265,
+      "p95_ms": 0.0567685,
+      "mean_ms": 0.04828958333333334
+    },
+    "AnalyticT2_JacobianCaustic_5Tap": {
+      "count": 72,
+      "median_ms": 0.060135,
+      "p95_ms": 0.0633885,
+      "mean_ms": 0.05984375
+    },
+    "AnalyticT3_SplatAnalyticFilter": {
+      "count": 72,
+      "median_ms": 0.11853,
+      "p95_ms": 0.143243,
+      "mean_ms": 0.12103027777777776
+    },
+    "NeuralT4_LocalMLP_5Tap": {
+      "count": 72,
+      "median_ms": 0.162185,
+      "p95_ms": 0.19118400000000002,
+      "mean_ms": 0.16595916666666666
+    },
+    "NeuralT45_SplatNeuralFilter": {
+      "count": 72,
+      "median_ms": 0.26661999999999997,
+      "p95_ms": 0.303744,
+      "mean_ms": 0.27175208333333334
+    }
+  },
+  "e2e_frame_ms": {
+    "E2E_AnalyticT1_FresnelBeer": {
+      "count": 72,
+      "median_ms": 0.81305,
+      "p95_ms": 0.9655250000000003,
+      "mean_ms": 0.8204847222222222
+    },
+    "E2E_AnalyticT2_Jacobian5Tap": {
+      "count": 72,
+      "median_ms": 0.8271,
+      "p95_ms": 0.9744550000000001,
+      "mean_ms": 0.8276527777777778
+    },
+    "E2E_AnalyticT3_SplatAnalytic": {
+      "count": 72,
+      "median_ms": 0.9373499999999999,
+      "p95_ms": 1.1026850000000001,
+      "mean_ms": 0.9528444444444446
+    },
+    "E2E_NeuralT4_LocalMLP_Cached": {
+      "count": 72,
+      "median_ms": 0.9026,
+      "p95_ms": 1.025375,
+      "mean_ms": 0.9008208333333333
+    },
+    "E2E_NeuralT45_SplatNeural_Cached": {
+      "count": 72,
+      "median_ms": 1.00285,
+      "p95_ms": 1.0935400000000002,
+      "mean_ms": 0.9969208333333334
+    }
+  },
+  "pareto": [
+    {
+      "key": "analytic_t1_fresnel_beer",
+      "short": "\u89e3\u6790\u6863 1 \u00b7 Fresnel+Beer",
+      "kind": "analytic",
+      "gpu_ms": 0.059070000000000004,
+      "err_pct": 121.6913104057312,
+      "dx": 10,
+      "dy": -8
+    },
+    {
+      "key": "analytic_t2_jacobian_caustic",
+      "short": "\u89e3\u6790\u6863 2 \u00b7 \u539a\u900f\u955c\u96c5\u53ef\u6bd4",
+      "kind": "analytic",
+      "gpu_ms": 0.07094,
+      "err_pct": 83.9967429637909,
+      "dx": 10,
+      "dy": -8
+    },
+    {
+      "key": "neural_t4_local_mlp",
+      "short": "\u795e\u7ecf T4 \u00b7 \u5c40\u90e8 5-Tap MLP",
+      "kind": "neural",
+      "gpu_ms": 0.175285,
+      "err_pct": 70.53346037864685,
+      "dx": 10,
+      "dy": -10
+    },
+    {
+      "key": "analytic_t3_splat_analytic_filter",
+      "short": "\u89e3\u6790\u6863 3 \u00b7 Splat+\u89e3\u6790\u6ee4\u6ce2",
+      "kind": "analytic",
+      "gpu_ms": 0.15543,
+      "err_pct": 36.50798797607422,
+      "dx": -10,
+      "dy": -12
+    },
+    {
+      "key": "neural_t45_hybrid_filter",
+      "short": "\u795e\u7ecf T4.5 \u00b7 Splat+\u795e\u7ecf\u6ee4\u6ce2",
+      "kind": "neural",
+      "gpu_ms": 0.30581499999999995,
+      "err_pct": 19.136686623096466,
+      "dx": -10,
+      "dy": 18
+    }
+  ],
+  "neural_filter_overhead_ms": 0.14808999999999997,
+  "t45_vs_analytic_t3_total_delta_ms": 0.15038499999999994,
+  "nan_count": 0
+}

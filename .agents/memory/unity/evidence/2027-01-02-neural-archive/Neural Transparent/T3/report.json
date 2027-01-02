@@ -1,0 +1,171 @@
+{
+  "device": "6000.7.1f1 / Direct3D12 / NVIDIA GeForce RTX 5070",
+  "all_passed": true,
+  "pbrtoon_vector_projection_max_diff": 2.220446049250313e-16,
+  "max_non_target_leak": 0.0,
+  "max_sum_vs_composite_err": 0.0,
+  "depth_only_max_drift": 0.0,
+  "depth_normals_max_drift": 0.0,
+  "counterexample_peak_ok_deg": 27.5,
+  "counterexample_peak_bad_deg": -24.0,
+  "states": [
+    {
+      "state": 0,
+      "name": "中性基准 (Neutral)",
+      "target_components": [],
+      "isolated_components": [
+        "Refl",
+        "BgTrans",
+        "BackTrans",
+        "Internal"
+      ],
+      "min_target_max_abs_change": 0.0,
+      "max_non_target_leak": 0.0,
+      "max_sum_vs_composite_err": 0.0,
+      "pass": true
+    },
+    {
+      "state": 1,
+      "name": "正面法线压缩 0.88 (PBRToon Front)",
+      "target_components": [
+        "Internal"
+      ],
+      "isolated_components": [
+        "Refl",
+        "BgTrans",
+        "BackTrans"
+      ],
+      "min_target_max_abs_change": 0.042678192257881165,
+      "max_non_target_leak": 0.0,
+      "max_sum_vs_composite_err": 0.0,
+      "pass": true
+    },
+    {
+      "state": 2,
+      "name": "背面法线压缩 0.85 (PBRToon Back)",
+      "target_components": [
+        "BackTrans",
+        "Internal"
+      ],
+      "isolated_components": [
+        "Refl",
+        "BgTrans"
+      ],
+      "min_target_max_abs_change": 0.000657394528388977,
+      "max_non_target_leak": 0.0,
+      "max_sum_vs_composite_err": 0.0,
+      "pass": true
+    },
+    {
+      "state": 3,
+      "name": "独立散射轴斜率 (0.45, -0.30)",
+      "target_components": [
+        "Internal"
+      ],
+      "isolated_components": [
+        "Refl",
+        "BgTrans",
+        "BackTrans"
+      ],
+      "min_target_max_abs_change": 0.01415519043803215,
+      "max_non_target_leak": 0.0,
+      "max_sum_vs_composite_err": 0.0,
+      "pass": true
+    },
+    {
+      "state": 4,
+      "name": "高光峰宽 ×1.80 (带 L5 能量补偿)",
+      "target_components": [
+        "Refl"
+      ],
+      "isolated_components": [
+        "BgTrans",
+        "BackTrans",
+        "Internal"
+      ],
+      "min_target_max_abs_change": 0.0011458899825811386,
+      "max_non_target_leak": 0.0,
+      "max_sum_vs_composite_err": 0.0,
+      "pass": true
+    },
+    {
+      "state": 5,
+      "name": "高光各向异性 0.60 + 切线旋转 60°",
+      "target_components": [
+        "Refl"
+      ],
+      "isolated_components": [
+        "BgTrans",
+        "BackTrans",
+        "Internal"
+      ],
+      "min_target_max_abs_change": 0.008250820450484753,
+      "max_non_target_leak": 0.0,
+      "max_sum_vs_composite_err": 0.0,
+      "pass": true
+    },
+    {
+      "state": 6,
+      "name": "背景折射倍率 ×2.0",
+      "target_components": [
+        "BgTrans"
+      ],
+      "isolated_components": [
+        "Refl",
+        "BackTrans",
+        "Internal"
+      ],
+      "min_target_max_abs_change": 0.015178639441728592,
+      "max_non_target_leak": 0.0,
+      "max_sum_vs_composite_err": 0.0,
+      "pass": true
+    },
+    {
+      "state": 7,
+      "name": "色散火彩倍率 ×2.5",
+      "target_components": [
+        "BgTrans"
+      ],
+      "isolated_components": [
+        "Refl",
+        "BackTrans",
+        "Internal"
+      ],
+      "min_target_max_abs_change": 0.011185228824615479,
+      "max_non_target_leak": 0.0,
+      "max_sum_vs_composite_err": 0.0,
+      "pass": true
+    },
+    {
+      "state": 8,
+      "name": "反射色相偏移 120°",
+      "target_components": [
+        "Refl"
+      ],
+      "isolated_components": [
+        "BgTrans",
+        "BackTrans",
+        "Internal"
+      ],
+      "min_target_max_abs_change": 0.002308238297700882,
+      "max_non_target_leak": 0.0,
+      "max_sum_vs_composite_err": 0.0,
+      "pass": true
+    },
+    {
+      "state": 9,
+      "name": "PBRToon 风格化组合 (含轮廓光)",
+      "target_components": [
+        "Refl",
+        "BgTrans",
+        "BackTrans",
+        "Internal"
+      ],
+      "isolated_components": [],
+      "min_target_max_abs_change": 0.00029787980020046234,
+      "max_non_target_leak": 0.0,
+      "max_sum_vs_composite_err": 0.0,
+      "pass": true
+    }
+  ]
+}

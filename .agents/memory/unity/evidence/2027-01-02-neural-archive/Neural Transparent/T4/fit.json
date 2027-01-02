@@ -1,0 +1,46 @@
+{
+  "seed": 2040,
+  "train_pixels": 163840,
+  "val_pixels": 49152,
+  "baselines": {
+    "legacy_flat_shadow": {
+      "full_nrmse": 0.23054176568984985,
+      "shadow_region_nrmse": 0.9743174910545349,
+      "asinh_nrmse": 1.0211777687072754
+    },
+    "t4a_direct_transmission": {
+      "full_nrmse": 0.27499857544898987,
+      "shadow_region_nrmse": 1.216913104057312,
+      "asinh_nrmse": 1.4207011461257935
+    },
+    "analytic_paraxial": {
+      "full_nrmse": 0.26807135343551636,
+      "shadow_region_nrmse": 1.1797869205474854,
+      "asinh_nrmse": 1.1251099109649658
+    }
+  },
+  "models": {
+    "caustic_mlp_16": {
+      "width": 16,
+      "parameters": 548,
+      "payload_bytes": 1096,
+      "metrics": {
+        "full_nrmse": 0.1617332398891449,
+        "shadow_region_nrmse": 0.5733384490013123,
+        "asinh_nrmse": 0.5300448536872864
+      }
+    },
+    "caustic_mlp_24": {
+      "width": 24,
+      "parameters": 1012,
+      "payload_bytes": 2024,
+      "metrics": {
+        "full_nrmse": 0.16167667508125305,
+        "shadow_region_nrmse": 0.5737161636352539,
+        "asinh_nrmse": 0.5148399472236633
+      }
+    }
+  },
+  "deployed": "caustic_mlp_24",
+  "weights_sha256": "339018ea192c43208cb60308c592baf0292814883f7a7961b8899fe31710d21c"
+}

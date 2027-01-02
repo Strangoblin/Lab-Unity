@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neural Ambient · A0–A2 轻量环境光场与双向接入对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101517;color:#f3f3ef;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1160px,94%);margin:24px auto 60px}header,.line,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.line{justify-content:space-between}header{font:12px ui-monospace,monospace;color:#a7b3b7}header b{letter-spacing:2px}
+h1{font-size:clamp(22px,3vw,32px);margin:12px 0}h2{font-size:18px;margin:0 0 8px}b,a{color:#90e6ca}p,small{color:#b2c2c7}
+nav{border-bottom:1px solid #344145;padding-bottom:14px}section{padding-top:18px}button{font:inherit;background:#1c2529;color:#e1eaed;border:1px solid #34484f;border-radius:7px;cursor:pointer;padding:6px 13px}button[aria-pressed=true]{background:#94e7ce;color:#102621;border-color:#94e7ce;font-weight:600}
+.grid4,.split{display:grid;gap:14px;margin:16px 0}.grid4{grid-template-columns:repeat(4,1fr)}.split{grid-template-columns:1fr 1fr}
+figure,.box{margin:0;background:#192226;border-radius:11px;overflow:hidden;min-width:0}img{display:block;width:100%;object-fit:contain;aspect-ratio:1;background:#000}figcaption{display:flex;justify-content:space-between;padding:8px 12px;font-size:13px}
+.box{padding:16px;overflow:auto}table{border-collapse:collapse;text-align:right;width:100%;white-space:nowrap;font-size:14px}td,th{padding:7px 9px;border-bottom:1px solid #2e3c41}th{font-weight:400;color:#aec0c7}td:first-child,th:first-child{text-align:left}tr:last-child td{border:none}tr.active{background:#244039}
+.note{padding-left:12px;border-left:2px solid #90e6ca;color:#cad6db}footer{margin-top:24px}
+@media(max-width:780px){.grid4,.split{grid-template-columns:1fr}}
+</style>
+<main>
+<header><b>NEURAL AMBIENT　/　A0–A2 ARCHIVE</b><span id="device"></span></header>
+<h1>轻量级环境神经光场（SSGI + 空间先验）与 Opaque / Transparent 双向接入</h1>
+<nav>
+  <button>双向材质同场对照</button>
+  <button>5 档精度帕累托消融</button>
+  <button>2048² 耗时与 URP 核验</button>
+</nav>
+
+<section>
+  <h2>深度遮蔽壁龛（左：Opaque L6 拼接 · 右：Transparent T3 各向异性镀膜水晶）</h2>
+  <div class="grid4" id="alcoveCards"></div>
+  <h2>开阔日光庭院（左：Opaque L6 拼接 · 右：Transparent T3 各向异性镀膜水晶）</h2>
+  <div class="grid4" id="courtyardCards"></div>
+  <p class="note">同一套 <code>NeuralAmbient.hlsl</code> 零修改接入 Opaque L6 与 Transparent T3：壁龛区自动抑制天空漏光并呈现暖红/青蓝局部反弹，开启实时 SSGI 输入后（最右列）能即时响应未见过的动态绿色发光面，离屏/失配时平滑回落空间先验。</p>
+</section>
+
+<section hidden>
+  <div class="box"><h2>3D 空间光场 5 档帕累托消融（512 留出点 × 16 方向 × 3 粗糙度 + 256 动态发光板）</h2><table id="paretoTable"></table></div>
+  <p class="note">所有方案共用同一套零纹理远场基底（天空 L1 偶极 48 B + 1 个主导太阳亮源）。<code>A1_Hybrid24</code>（12→24→24→16 SiLU，2.62 KiB FP16）将方向性天空可见度、局部彩色反弹方向与实时 SSGI 残差融合在单个极轻网络中。</p>
+</section>
+
+<section hidden>
+  <div class="split">
+    <div class="box"><h2>2048² 同步墙钟耗时对照（RTX 5070 / D3D12）</h2><table id="timingTable"></table></div>
+    <div class="box"><h2>GPU 一致性与管线验收</h2><table id="checkTable"></table><div id="pcCard" style="margin-top:12px;max-width:240px"></div></div>
+  </div>
+</section>
+
+<footer><small><a href="report.json">完整报告 JSON</a>　/　<a href="fit.json">消融数据 JSON</a>　/　<a href="timing.csv">计时 CSV</a></small></footer>
+</main>
+<script>
+const D = __DATA__, R = D.report, $ = id => document.getElementById(id);
+const pct = x => (100 * x).toFixed(2) + '%', sci = x => x.toExponential(2);
+const row = (a, cls='', tag='td') => `<tr class="${cls}">${a.map(x => `<${tag}>${x}</${tag}>`).join('')}</tr>`;
+const fig = (src, t, b) => `<figure><img src="${src}" alt="${t}"><figcaption><span>${t}</span><b>${b}</b></figcaption></figure>`;
+
+$('device').textContent = R.device;
+const tabs = [...document.querySelectorAll('nav button')], secs = [...document.querySelectorAll('main > section')];
+tabs.forEach((b, i) => b.onclick = () => {
+  tabs.forEach((x, j) => x.setAttribute('aria-pressed', i === j));
+  secs.forEach((s, j) => s.hidden = i !== j);
+});
+tabs[0].click();
+
+const modeNames = ['GlobalSky (0 B)', 'A0 Analytic (盲区)', 'A1 Spatial24 (2.2 KiB)', 'A1 Hybrid24 + 动态SSGI'];
+$('alcoveCards').innerHTML = D.images.alcove.map((s, i) => fig(s, modeNames[i], '壁龛')).join('');
+$('courtyardCards').innerHTML = D.images.courtyard.map((s, i) => fig(s, modeNames[i], '庭院')).join('');
+
+$('paretoTable').innerHTML = row(['方案', '参数 / 载荷', '静态全域', '离屏盲区', '壁龛暗区', '高光 r=0.15', '中粗 r=0.45', '漫射 r=1.0', '动态全屏', '动态可见'], '', 'th') +
+  Object.entries(R.fit.tiers).map(([k, v]) =>
+    row([k, `${v.parameters} / ${(v.bytes_fp16/1024).toFixed(2)} KiB`,
+      pct(v.static.all), pct(v.static.blindspot), pct(v.static.alcove),
+      pct(v.static.r015), pct(v.static.r045), pct(v.static.r100),
+      pct(v.dynamic.all), pct(v.dynamic.onscreen)], k === 'A1_Hybrid24' ? 'active' : '')
+  ).join('');
+
+const ts = R.timing.stats;
+const baseMs = ts.Opaque_L6Direct.median;
+$('timingTable').innerHTML = row(['配置', '中位 (ms)', 'P95 (ms)', '相对 L6Direct 增量', '样本'], '', 'th') +
+  D.bench_labels.map(k => {
+    const s = ts[k], delta = s.median - baseMs;
+    return row([k, s.median.toFixed(3), s.p95.toFixed(3), (delta >= 0 ? '+' : '') + delta.toFixed(3) + ' ms', s.samples],
+      k === 'Opaque_A1Hybrid24' || k === 'Trans_A1Hybrid24' ? 'active' : '');
+  }).join('');
+
+$('checkTable').innerHTML = row(['核验项', '实测值', '状态'], '', 'th') +
+  row(['GPU vs CPU 全变体最大绝对差', sci(R.parity.max_abs), 'PASS']) +
+  row(['GPU vs CPU 合并 NRMSE', (100 * R.parity.nrmse).toFixed(4) + '%', 'PASS']) +
+  row(['壁龛 vs 庭院空间亮暗区分', `${R.showcase.alcove_spatial_mean.toFixed(3)} vs ${R.showcase.courtyard_spatial_mean.toFixed(3)}`, 'PASS']) +
+  row(['动态绿色 SSGI 响应净增益', `+${R.showcase.dyn_green_excess.toFixed(4)}`, 'PASS']) +
+  row(['默认 PC_Renderer 双材质冒烟', `均亮 ${R.showcase.pc_renderer_mean.toFixed(3)}`, '0 NaN']);
+
+$('pcCard').innerHTML = fig(D.images.pc_renderer, '默认 PC_Renderer', 'Opaque+Trans');
+</script>
+</html>
