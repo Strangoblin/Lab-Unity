@@ -5,7 +5,7 @@ from p110 import p, np, json, ROWS, OUT, ThreadPoolExecutor, Image, encode
 import p110_train as tr
 import p0
 
-KEYS=["student","ends","frozen","shared","old","teacher","linear"]
+KEYS=["student","three","ends","frozen","shared","old","teacher","linear"]
 LEVELS=[0,.25,.5,.75,1]
 
 
@@ -38,12 +38,12 @@ def develop(net):
     with ThreadPoolExecutor(4) as pool:
         fs=list(pool.map(lambda t:b.capture(ROWS[12],KEYS,t=t,net=net),LEVELS))
         dev=list(pool.map(lambda n:b.capture(ROWS[n],KEYS,t=.75,net=net),[47,49,51]))
-    for key,equiv in [("student","frozen"),("teacher","old"),("ends","frozen")]:
+    for key,equiv in [("three","frozen"),("student","frozen"),("teacher","old"),("ends","frozen")]:
         assert np.array_equal(getattr(fs[0],key),getattr(fs[0],equiv))
     assert np.array_equal(fs[-1].linear,fs[-1].teacher)
     b.board([fs[i] for i in (1,3,4)],["linear","student","teacher"],"probe",glow=True)
-    crops(fs,["linear","ends","student","teacher"],(85,202,197,314),"globe")
-    crops(fs,["linear","ends","student","teacher"],(236,72,394,230),"steel",True)
+    crops(fs,["linear","ends","three","student","teacher"],(85,202,197,314),"globe")
+    crops(fs,["linear","ends","three","student","teacher"],(236,72,394,230),"steel",True)
     b.board(dev,["ends","student","teacher"],"transfer")
     b.board(dev,["frozen","shared","student"],"routes")
 
@@ -55,7 +55,7 @@ def predict(z,w,t,model):
 
 def net_arrays(net):
     return {name:[[np.asarray(a,"f") for a in model] for model in net[k]]
-            for name,k in [("student","models"),("ends","ends")]}
+            for name,k in [("student","models"),("three","three"),("ends","ends")]}
 
 
 def stats(target,y):
@@ -110,7 +110,9 @@ def scan(row,arrays):
     levels=list(range(101))
     f=b.run(dict(**row,scan=4096,size=512,steps=levels))
     z,w=f.features,f.gate[:,None]
-    pred={k:[] for k in ["student","ends","linear","teacher"]}
+    # Track the cross-stroke centroid separately for each class. Only score
+    # samples with enough visible signal, and count cases with missing marks.
+    pred={k:[] for k in ["student","three","ends","linear","teacher"]}
     for step in levels:
         t=step/100
         for k,v in arrays.items():pred[k].append(predict(z,w,t,v[0]))
@@ -118,7 +120,22 @@ def scan(row,arrays):
         pred["linear"].append(f.target100*w*t)
     d={k:np.diff(a,axis=0) for k,a in pred.items()}
     change=abs(d["teacher"]).sum()
-    return dict(id=row["id"],n=len(z),step=1,curves={
+    tracks={}
+    for j,name in enumerate(f.meta["names"]):
+        use=z[:,3]==j
+        if use.sum()<25:continue
+        x=z[use,0]
+        signals={k:np.asarray(v)[:,use].sum(2) for k,v in pred.items()}
+        mass=signals["teacher"].sum(1)
+        valid=mass>=max(1.,.10*mass.max())
+        if valid.sum()<5:continue
+        means={k:(v@x)/np.maximum(v.sum(1),1e-7) for k,v in signals.items()}
+        tracks[name]={}
+        for k,v in signals.items():
+            good=valid & (v.sum(1)>.05*mass)
+            tracks[name][k]=dict(valid=int(valid.sum()),lost=int((valid&~good).sum()),
+                center_error=float(abs(means[k][good]-means["teacher"][good]).mean()) if good.any() else None)
+    return dict(id=row["id"],n=len(z),step=1,tracks=tracks,curves={
         k:dict(variation=float(abs(v).sum()/change),
                delta_error=float(abs(v-d["teacher"]).sum()/change),
                max_step=float(abs(v).max()),step_means=abs(v).mean((1,2)).tolist())
@@ -126,7 +143,7 @@ def scan(row,arrays):
 
 
 def aggregate(rows):
-    return {k:total([r[k] for r in rows]) for k in ["linear","ends","student"]}
+    return {k:total([r[k] for r in rows]) for k in ["linear","ends","three","student"]}
 
 
 def report(net):
@@ -135,7 +152,8 @@ def report(net):
         (OUT/(name+".json")).write_text(json.dumps(info,indent=1,ensure_ascii=False,allow_nan=False)+"\n",encoding="utf8")
     frozen=dict(base=b.checksum(b.tr.WEIGHTS),stroke=b.checksum(b.FILE),seeds=net["seeds"],hold=b.HOLD,
                 source=b.signature(),train=net["frames"],stops=net["stops"])
-    assert not {r["scene"] for r in p.training_rows("all")} & {3}
+    assert all(r["scene"]!=3 for r in p.training_rows("all"))
+    assert not set(frozen["stops"]) & {.25,.75}
     assert not any(r["scene"]==h["scene"] and r["pose"]==h["pose"] for r in ROWS[:53] for h in b.HOLD)
     write("frozen",frozen)
     with ThreadPoolExecutor(4) as pool:

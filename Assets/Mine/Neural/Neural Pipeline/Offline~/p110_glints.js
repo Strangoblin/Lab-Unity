@@ -126,7 +126,7 @@ function render110(f,scene,wt,net,seed,t,key){
  }
  const {start,state}=chart.bases.get(group);
  const glow=new Float32Array(3*f.n);
- const branch=key==="student"?net.models[seed]:key==="ends"?net.ends[seed]:null;
+ const branch=key==="student"?net.models[seed]:key==="three"?net.three[seed]:key==="ends"?net.ends[seed]:null;
  const addition=t===0||key==="frozen"||key==="old"?null:
   draw110(chart,branch,key==="linear"?1:t,t);
  const y=compose19(f,{...state,glow110:glow,addition110:addition},{},false,start).y;

@@ -4,6 +4,8 @@
 
 **当前约定** · [两轮架构讨论、增强范围与对照设计](Enhancement.md)　保持材质 BaseColor 和零强度回退。允许读取前向 RGB、比较图像邻域与场景条件，也允许网络预测调色参数、残差或最终颜色候选。各阶段的输入和合成限制只在对应实验内有效。
 
+**P1.10 艺术高光迁移** · [逐帧看亮笔、四景交互回放](Offline~/results/P110/compare.html) · [监督、反例与复训](P110.md) · [高光教师与原画](Offline~/results/P110/teacher.jpg) · [球面插值](Offline~/results/P110/globe.jpg) · [镜筒插值](Offline~/results/P110/steel.jpg)
+
 **P1.9 可调三维水粉教师与学生** · [四景交互回放](Offline~/results/P19/compare.html) · [视觉记录、学习流程和复训](P19.md) · [原画对照](Offline~/results/P19/teacher.jpg) · [网络与解析分工](Offline~/results/P19/ablation.jpg) · [第四景迁移](Offline~/results/P19/bay_forward.jpg)
 
 **P1.8.1 视觉复核与教师改进** · [旧版、新版与原画同机位对照](Offline~/results/P181/compare.html) · [分项观察与判断依据](P181.md) · [三景正面](Offline~/results/P181/overview.jpg) · [逆光和侧面](Offline~/results/P181/variation.jpg)

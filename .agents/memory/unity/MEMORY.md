@@ -8,6 +8,7 @@
 
 ## 当前上下文
 
+- [Neural Pipeline P1.10](2027-01-02-neural-pipeline-p110.md) 冻结 M，额外学习艺术高光。对照两点、三点、七点监督和端点直混，复核笔形轨迹与第四景。
 - [Neural Pipeline P1.9](2027-01-02-neural-pipeline-p19.md) 三维水粉教师与可复训学生。分开看网络调色和解析细节，复核换色、第四景与绕拍。
 - [Neural Pipeline P1.8.1](2027-01-01-neural-pipeline-p181.md) 以原画和视觉消融判断风格特征，改进三维教师，保留旧版与逆光、侧面对照。
 - [Neural Pipeline P1.8](2027-01-01-neural-pipeline-p18.md) 三维教师与 20 组分层数据。空间检查通过，原画视觉复核未通过，优先修正明暗主次与材质表现。

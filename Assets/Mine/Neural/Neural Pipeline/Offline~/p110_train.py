@@ -1,4 +1,4 @@
-"""Learn a colour stroke field at three artistic anchor points. No test views or t values."""
+"""Learn a colour stroke field at two, three or seven artistic anchor points. No test views or t values."""
 from concurrent.futures import ProcessPoolExecutor
 import p110 as b
 from p110 import p,np,json,STOPS,SEEDS,ThreadPoolExecutor
@@ -11,12 +11,14 @@ WIDTH=64
 def sample(row):
     f=b.run(dict(**row,train=True,stops=STOPS,size=b.S))
     z=f.features
-    rng=np.random.default_rng(317+row["id"])
+    original=np.random.default_rng(317+row["id"])
+    extra=np.random.default_rng(1987+row["id"])
     blocks=[]
     for m in range(8):
         ix=np.flatnonzero(z[:,3]==m)
         if not len(ix):continue
         for j,t in enumerate(STOPS):
+            rng=original if t in (0,.5,1) else extra
             rgb=getattr(f,"target%d"%j)
             active=ix[np.max(rgb[ix],axis=1)>.02]
             # Uniform in class, plus an equal quota of high contrast marks.
@@ -34,9 +36,11 @@ def design(z,t):
 
 
 def fit(job):
-    data,seed,midpoint=job
-    if not midpoint:
-        data=data[data[:,4]!=.5]
+    data,seed,anchors=job
+    if anchors==2:
+        data=data[np.isin(data[:,4],[0,1])]
+    elif anchors==3:
+        data=data[np.isin(data[:,4],[0,.5,1])]
     # Equalize class counts across scenes. Grain, local chart coordinates and t
     # are the only continuous inputs. Supervise the brush before opacity.
     rng=np.random.default_rng(48)
@@ -48,7 +52,7 @@ def fit(job):
         error=np.where((truth==0)&(y<0),0,y-truth)
         return np.clip(error,-.12,.12)
     net=p0.fit(x,target,seed,width=WIDTH,steps=STEPS,gradient=grad)
-    print(seed,"three anchors" if midpoint else "endpoints",flush=True)
+    print(seed,anchors,"anchors",flush=True)
     return [v.tolist() for v in net]
 
 
@@ -59,11 +63,11 @@ def train():
         data=np.vstack(list(pool.map(sample,rows)))
     print("captured",len(data),flush=True)
     with ProcessPoolExecutor(3) as pool:
-        models=list(pool.map(fit,[(data,seed,mid) for mid in (True,False) for seed in SEEDS]))
+        models=list(pool.map(fit,[(data,seed,mid) for mid in (7,3,2) for seed in SEEDS]))
     assert sig==b.signature()
     net=dict(signature=sig,seeds=SEEDS,stops=STOPS,width=WIDTH,steps=STEPS,
              samples=np.bincount(data[:,3].astype(int)).tolist(),frames=[r["id"] for r in rows],
-             encoding="sqrt",models=models[:len(SEEDS)],ends=models[len(SEEDS):])
+             encoding="sqrt",models=models[:len(SEEDS)],three=models[len(SEEDS):2*len(SEEDS)],ends=models[2*len(SEEDS):])
     b.FILE.write_text(json.dumps(net,allow_nan=False,separators=(",",":")),encoding="utf8")
     return net
 

@@ -15,10 +15,10 @@ from p10_views import checksum
 OUT=p.HERE/"results/P110"
 OUT.mkdir(parents=True,exist_ok=True)
 SEEDS=tr.SEEDS
-STOPS=(0,.5,1)
+STOPS=(0,.15,.35,.5,.65,.85,1)
 FILE=OUT/"strokes.json"
 # Do not reuse P1.9 inspection views as a fresh, independent test.
-HOLD=p.final_poses(23)
+HOLD=p.final_poses(-13)
 for i,item in enumerate(HOLD,53):
     item["id"]=i
     item["tag"]="新构图留出" if item["scene"]==3 else "新角度留出"
@@ -37,7 +37,7 @@ def script():
 
 
 def signature():
-    return p.digest(script()+json.dumps([p.training_rows("all"),STOPS]))
+    return p.digest(script()+p.text("p110_capture.js")+p.text("p110_train.py")+json.dumps([p.training_rows("all"),STOPS]))
 
 
 @lru_cache(None)

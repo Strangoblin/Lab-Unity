@@ -86,6 +86,15 @@ footer a{margin-right:8px}
  .cap{padding:6px}#scenes button{font-size:12px}
  h1 span{font-size:14px}.eyebrow{font-size:10px}
 }
+dialog{width:min(1020px,96vw);max-width:96vw;background:#f6f5f0;color:var(--ink);border:none;border-radius:13px;padding:18px}
+dialog::backdrop{background:#0b1d23b5}
+#clips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:13px 0;border-radius:8px;overflow:hidden;background:#354449}
+#clips canvas{display:block;width:100%}
+#clips label{color:#fff;background:#162427;text-align:center;font-size:clamp(12px,1.4vw,15px);padding-top:10px}
+#clips select{padding:1px;color:#fff;background:#162427;border:0}
+#playback{background:var(--teal);color:white}
+#meter{font-size:19px;color:var(--amber)}
+@media(max-width:680px){dialog{padding:10px}#clips label{font-size:11px}}
 </style>
 <header>
   <div class="brand">
@@ -97,6 +106,7 @@ footer a{margin-right:8px}
       <h1>高光画法迁移　<span>晴日水粉</span></h1></div>
   </div>
   <nav aria-label="显示选项">
+    <button id="playback">逐帧看迁移</button>
     <button id="glow" aria-pressed="false">只看高光</button>
     <button id="whole">全景</button><button id="reset">恢复默认</button>
   </nav>
@@ -142,8 +152,8 @@ footer a{margin-right:8px}
   </div>
 </div>
 <aside>
-  <div id="styleHelp"><strong>画法从旧版过渡到水粉亮笔。</strong> 调节时看亮笔的落点、宽窄和断续。条件学生学习 0%、50%、100% 三处的笔形，端点学生只学 0% 和 100%。点图同步放大，拖动绕拍。</div>
-  <div><strong>比较三条路线。</strong> 旧学生保留原高光，换规则的旧学生沿用新教师的高光，条件学生按画法预测高光。另可选端点直混，比较直接叠加两种亮笔的结果。</div>
+  <div id="styleHelp"><strong>画法从旧版过渡到水粉亮笔。</strong> 调节时看亮笔的落点、宽窄和断续。七点学生学习 0%、15%、35%、50%、65%、85%、100% 的笔形。三点学生只学 0%、50%、100%，端点学生只学两端。点图同步放大，拖动绕拍。</div>
+  <div><strong>比较三条路线。</strong> 旧学生保留原高光，换规则的旧学生沿用新教师的高光，七点学生按画法预测新增高光。另可选端点直混，比较直接叠加两种亮笔的结果。</div>
   <div id="glowHelp" hidden><strong>黑底为高光贡献。</strong> 显示限幅、收边与调色前的高光层，含旧版高光。二维原画保留全图，无独立高光层。</div>
 </aside>
 <footer>
@@ -151,6 +161,19 @@ footer a{margin-right:8px}
   <nav><a href="../P19/compare.html">P1.9 回放</a><a href="../../../P110.md">实验记录</a></nav>
   <nav><select id="saveTarget" aria-label="保存位置"><option value="left">左图</option><option value="middle">中图</option><option value="right">右图</option></select><button id="save">保存 PNG</button></nav>
 </footer>
+<dialog id="inspector" aria-labelledby="diagTitle">
+ <div class="row"><strong id="diagTitle">新增高光 · 逐帧观察</strong>
+  <nav><select id="detail" aria-label="观察部位"><option>地球仪</option><option>镜筒与黄铜</option><option>塔身</option><option>花冠</option></select><button id="dismiss">关闭</button></nav>
+ </div>
+ <div id="clips">
+  <label><select id="contrast" aria-label="对照路线"><option value="ends">两点学生</option><option value="three">三点学生</option><option value="linear">端点直混</option></select><canvas></canvas></label>
+  <label>七点学生<canvas></canvas></label>
+  <label>三维教师<canvas></canvas></label>
+ </div>
+ <div class="row"><nav><button id="motion">暂停</button><button id="prev">上一步</button><button id="next">下一步</button></nav><output id="meter"></output></div>
+ <input id="scrub" type="range" min="0" max="100" value="0" aria-label="逐帧画法位置">
+ <aside>固定原画机位、光照和种子 17，每步改变 1% 画法。暗灰底仅提示物体位置。比较亮笔是否移动、何时收窄，有没有中途变暗或突然跳位。可在左栏改选端点直混或三点学生。</aside>
+</dialog>
 <script>
 "use strict";
 const data=/*DATA*/null;
@@ -163,10 +186,10 @@ const layouts=[
  ["对照原画","student","teacher","art"],
  ["比较三条路线","frozen","shared","student"],
  ["检查插值","student","teacher","linear"],
- ["比较训练位置","ends","student","teacher"]
+ ["比较训练位置","ends","three","student"]
 ];
 const options={
- ends:["学生 · 仅两个端点","无中间监督"],student:["条件学生","三点学习"],teacher:["三维教师","目标画法"],
+ ends:["学生 · 仅两个端点","无中间监督"],three:["学生 · 三点","三点学习"],student:["条件学生 · 七点","七点学习"],teacher:["三维教师","目标画法"],
  frozen:["旧学生","保留原高光"],shared:["旧学生 · 换高光规则","共享高光"],
  linear:["教师 · 端点直混","直接混合"],old:["P1.9 教师","旧画法"],
  forward:["原始前向","输入画面"],art:["二维原画","艺术参考"]
@@ -205,9 +228,9 @@ function draw(name,rgb){
  canvas.getContext("2d").putImageData(img,0,0)
 }
 function sync(){
- const percent=number("styleMix"),seen=percent%50===0;
+ const percent=number("styleMix"),seen=data.net.stops.includes(percent/100);
  $("mixValue").textContent=percent+"%";
- $("sample").textContent=percent===50?"仅三点学生学过":seen?"训练位置":"留出插值";
+ $("sample").textContent=percent===50?"三点和七点学过":!seen?"留出插值":percent%100===0?"训练端点":"仅七点学过";
  $("sample").classList.toggle("test",!seen);
  selectButton("stops",percent);
  selectButton("routes",layouts.findIndex(([,a,b,c])=>a===$("model").value&&b===$("compare").value&&c===wanted));
@@ -342,6 +365,69 @@ $("save").onclick=()=>{
   (isolated&&key!=="art"?"-glow":"")+".png";
  link.href=key==="art"?$("art").src:$(side).toDataURL();
  link.click()
+};
+// Small synchronized crops. Rasterize once per selection, evaluate the actual
+// brush MLP at each step and reuse completed frames on the return trip.
+const regions=[[12,86,200,112,[0]],[12,218,61,177,[1,2]],[0,149,69,158,[3]],[9,44,77,163,[6]]];
+const panes=[...document.querySelectorAll("#clips canvas")];
+let trip,active=0,nextTick,dir=1;
+function choosePart(){
+ const [n,x0,y0,size,routes]=regions[$("detail").selectedIndex],row=data.poses[n];
+ const model=buildGeometry(row.scene),f=enriched(model,row.pose,512,512),c=chart110(f,model);
+ const base=new Uint8ClampedArray(4*size*size),indices=[],pixels=[];
+ for(let i=3;i<base.length;i+=4)base[i]=255;
+ for(let i=0;i<f.n;i++){
+  const x=f.index[i]%512-x0,y=Math.floor(f.index[i]/512)-y0;
+  if(x<0||x>=size||y<0||y>=size)continue;
+  const k=4*(y*size+x),bg=12+32*f.forward[i*3+1];
+  base[k]=base[k+1]=base[k+2]=bg;
+  if(c.gate[i]&&routes.includes(c.buf[4*i+3])){indices.push(i);pixels.push(k)}
+ }
+ const gate=Float32Array.from(indices,i=>c.gate[i]),buf=new Float32Array(4*indices.length);
+ indices.forEach((i,j)=>buf.set(c.buf.subarray(4*i,4*i+4),4*j));
+ trip={buf,gate,ix:Uint32Array.from(indices,(_,i)=>i),base,pixels,size,cache:new Map()};
+ for(const el of panes)el.width=el.height=size;
+ showStep()
+}
+function showStep(){
+ const t=number("scrub")/100;
+ $("meter").textContent=number("scrub")+"%";
+ const {base,pixels,size,cache}=trip;
+ [$("contrast").value,"models","teacher"].forEach((key,index)=>{
+  const tag=key+"/"+t;
+  if(!cache.has(tag)){
+   const rgb=draw110(trip,data.net[key]?.[0],key==="linear"?1:t,t);
+   const frame=new ImageData(base.slice(),size,size);
+   for(let i=0;i<pixels.length;i++)for(let j=0;j<3;j++)
+    frame.data[pixels[i]+j]+=encode[Math.round(65536*Math.min(1,rgb[i*3+j]))];
+   cache.set(tag,frame)
+  }
+  panes[index].getContext("2d").putImageData(cache.get(tag),0,0)
+ })
+}
+function pause(){
+ cancelAnimationFrame(active);active=0;$("motion").textContent="播放"
+}
+function tick(now){
+ if(now>=nextTick){
+  let x=number("scrub");
+  if(x===100||x===0)dir=x===0?1:-1;
+  $("scrub").value=x+dir;showStep();nextTick=now+45
+ }
+ active=requestAnimationFrame(tick)
+}
+function start(){nextTick=0;$("motion").textContent="暂停";active=requestAnimationFrame(tick)}
+$("playback").onclick=()=>{
+ $("inspector").showModal();$("scrub").value=0;choosePart();start()
+};
+$("dismiss").onclick=()=>$("inspector").close();
+$("inspector").onclose=pause;
+$("motion").onclick=()=>active?pause():start();
+$("detail").onchange=choosePart;
+$("contrast").onchange=showStep;
+$("scrub").oninput=()=>{pause();showStep()};
+for(const [key,by] of [["prev",-1],["next",1]])$(key).onclick=()=>{
+ pause();$("scrub").value=number("scrub")+by;showStep()
 };
 setScene(2)
 })();

@@ -42,6 +42,29 @@ def verify(browser):
     assert ui("#art").is_visible()
     page.evaluate("document.getElementById('art').decode()")
 
+    ui("#playback").click()
+    page.wait_for_function("Number(document.getElementById('scrub').value)>1")
+    ui("#motion").click()
+    assert ui("#inspector").is_visible()
+    for part in range(4):
+        ui("#detail").select_option(index=part)
+        ui("#scrub").press("Home")
+        before=page.evaluate("Array.from(document.querySelectorAll('#clips canvas'),c=>c.toDataURL())")
+        ui("#scrub").press("End")
+        after=page.evaluate("Array.from(document.querySelectorAll('#clips canvas'),c=>c.toDataURL())")
+        assert all(a!=b for a,b in zip(before,after)),part
+        ui("#prev").click()
+        assert ui("#meter").inner_text()=="99%"
+        ui("#next").click()
+        ui("#contrast").select_option("linear")
+        assert page.evaluate("""() => {
+          const panels=document.querySelectorAll('#clips canvas');
+          return panels[0].toDataURL()===panels[2].toDataURL()
+        }""")
+        ui("#contrast").select_option("three")
+    ui("#dismiss").click()
+    assert pair(page)==current
+
     def stop(pct):
         ui(f'#stops button[value="{pct}"]').click()
         result = pair(page)
@@ -126,7 +149,7 @@ def verify(browser):
         page.set_viewport_size({"width":width,"height":860})
         assert page.evaluate("document.documentElement.scrollWidth")<=width
     assert not errors, errors
-    print("P1.10 Edge passed: P1.9 rollback, style sweep, isolated light, four scenes, PNG and layout.")
+    print("P1.10 Edge passed: P1.9 rollback, 4 animated regions, style sweep, isolated light, four scenes, PNG and layout.")
 
 
 if __name__=="__main__":
