@@ -26,6 +26,11 @@ function predict19(f,scene,wt,line,key,seed,gain){
    for(let j=0;j<d.length;j++)raw[j]+=g[k]*u[k*d.length+j];
   for(let j=0;j<3;j++){
    const p=i*3+j;
+   if(cfg.loss==="affine"){
+    for(let s=0;s<3;s++)
+     output[p]=clamp18(output[p]+gains[s]*(output[p]*raw[s*6+j]+raw[s*6+3+j]/8));
+    continue
+   }
    let delta=0;
    for(let a=j;a<raw.length;a+=3)delta+=raw[a];
    output[p]=clamp18(output[p]+delta*(cfg.scale?.08+output[p]:1))

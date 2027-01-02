@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P1.9 · 晴日水粉 · 教师与学生回放</title>
+<style>
+/*BASE_STYLE*/
+:root{--teal:#194d51;--rust:#a64e24;--line:#cfd8d3;--paper:#f5f3ed}
+body{background:var(--paper);color:#183740;max-width:1640px;padding:18px 3vw 32px;font-size:14px}
+header{margin-bottom:15px}
+header small{letter-spacing:.16em;color:var(--teal)}
+header small::before{content:"";display:inline-block;width:23px;height:3px;background:var(--rust);vertical-align:middle;margin-right:9px}
+h1{font:600 25px/1.4 "Microsoft YaHei",sans-serif;letter-spacing:.01em;margin:3px 0}
+h1 span{font-size:16px;font-weight:400;color:#567078}
+button,select{max-width:100%;background:#fffefa;border-color:#c6d1cb;border-radius:7px;line-height:1.5;padding:6px 11px}
+button:hover,select:hover{background:#e6efea}
+button:disabled{opacity:.52;cursor:default}
+button[aria-pressed=true]{background:var(--teal);border-color:var(--teal)}
+button,select,input{accent-color:var(--teal)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #c56f34;outline-offset:3px}
+nav,.row{gap:7px}
+#scenes,#status,#focus{margin-right:auto}
+#scenes button:not([aria-pressed=true]){background:transparent}
+#blind{background:var(--rust);color:white;border-color:var(--rust)}
+#blind[aria-pressed=true]{background:#723218}
+.cap{padding:10px 13px;gap:7px;flex-wrap:nowrap;min-height:50px}
+.cap select{min-width:0;font-size:14px;max-width:calc(100% - 30px);color:#13393e;background:white}
+.cap small{color:#6b8783;font-size:12px}
+main{margin:13px auto 8px;border-color:var(--line);background:var(--line)}
+section{min-width:0}
+.crop{overflow:hidden;position:relative;aspect-ratio:1;cursor:grab;touch-action:none;user-select:none}
+.crop:active{cursor:grabbing}
+.crop>*{display:block;width:100%;max-width:none!important;height:auto;transform-origin:0 0;pointer-events:none}
+.gray .crop{filter:grayscale(1)}
+#status{color:var(--teal);font-size:13px}
+#pair{font-size:13px;color:#5a716f}
+#pair.warn{color:#974321}
+.panel{border-top:1px solid var(--line);margin:11px 0;padding-top:11px}
+#controls{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 34px;margin:12px 0}
+output{color:var(--teal)}
+input[type=range]{margin:6px 0}
+#features{gap:5px}
+#features button{font-size:13px;padding:5px 10px}
+#features button[aria-pressed=false]{text-decoration:line-through;color:#6b787b}
+#amounts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px 22px;margin:14px 0}
+#amounts label{font-size:13px}
+#amounts output{font-size:13px}
+#focus button{font-size:13px;padding:5px 10px}
+.muted,aside,footer{color:#526b70;font-size:13px}
+.muted{margin-left:auto}
+#note{flex:1;min-width:180px;font:inherit;background:white;color:inherit;border:1px solid var(--line);padding:8px 11px;border-radius:7px;margin:0}
+aside{border:0;padding:9px 0;line-height:1.8}
+footer{border-top:1px solid var(--line);padding-top:12px}
+[hidden]{display:none!important}
+@media(max-width:990px){body{padding:12px}main{grid-template-columns:repeat(3,minmax(0,1fr))}section:last-child{grid-column:auto}.cap{padding:7px;min-height:43px}.cap select{font-size:13px}#controls{gap:14px}}
+@media(max-width:730px){main{grid-template-columns:1fr 1fr}section:last-child{grid-column:1/-1}.crop{max-width:460px;margin:auto}#controls{grid-template-columns:1fr 1fr}#controls label:first-child{grid-column:1/-1}.cap small{display:none}.cap select{max-width:100%}.muted{margin-left:0}header{margin-bottom:10px}h1{font-size:21px}}
+@media(max-width:410px){.row,nav{gap:5px}button,select{font-size:13px;padding:5px 7px}#note{min-width:100%}}
+</style>
+<header><div><small>NEURAL PIPELINE　/　P1.9</small><h1>晴日水粉　<span>三维教师与学生回放</span></h1></div>
+<nav><button id="gray" aria-pressed="false">灰度</button><button id="whole">全景</button>
+<button id="reset">恢复默认</button><button id="blind" aria-pressed="false">打乱 A / B</button></nav></header>
+<div class="row"><nav id="scenes" aria-label="场景"></nav>
+<select id="pose" aria-label="相机与光照预设"></select>
+<nav id="training"><select id="line" aria-label="训练场景"><option value="all">多场景训练</option><option value="cape">灯塔训练</option></select>
+<select id="seed" aria-label="训练种子"></select></nav></div>
+<main id="gallery">
+<section><div class="cap"><select id="model" aria-label="左图方案"></select><b id="aTitle" hidden>候选 A</b><small>01</small></div>
+<div class="crop"><canvas id="left" width="512" height="512" aria-label="左图"></canvas></div></section>
+<section><div class="cap"><select id="compare" aria-label="中图方案"></select><b id="bTitle" hidden>候选 B</b><small>02</small></div>
+<div class="crop"><canvas id="middle" width="512" height="512" aria-label="中图"></canvas></div></section>
+<section><div class="cap"><select id="reference" aria-label="右图参照"></select><small>03</small></div>
+<div class="crop"><canvas id="right" width="512" height="512" aria-label="右图" hidden></canvas>
+<img id="art" width="512" height="512" alt="对应机位的二维艺术参考" draggable="false" hidden></div></section>
+</main>
+<div class="row"><span id="status" aria-live="polite"></span><span id="pair"></span></div>
+<div class="panel">
+<div class="row"><nav id="focus" aria-label="局部查看"></nav><span class="muted">拖动绕拍，点图同步放大 2.5 倍</span>
+<button id="step">绕拍 +10°</button><button id="palette" aria-pressed="false">轮换底色</button><button id="align">回到预设</button></div>
+<div id="controls">
+<label>增强强度 <output id="mixV" for="mix"></output><input id="mix" type="range" min="0" max="100" value="100"></label>
+<label>主光方位 <output id="azV" for="az"></output><input id="az" type="range" min="-180" max="180"></label>
+<label>主光仰角 <output id="elV" for="el"></output><input id="el" type="range" min="1" max="89"></label>
+</div>
+<div class="row"><nav id="features" aria-label="分量开关"></nav><button id="toggleAll">全部关闭</button>
+<button id="adjust" aria-expanded="false" aria-controls="amounts">逐项微调</button><nav id="held"></nav>
+<span class="muted" id="switchHelp">分量开关作用于教师与学生</span></div>
+<div id="amounts" hidden></div>
+</div>
+<div class="panel row"><input id="note" type="text" autocomplete="off" aria-label="观察记录" placeholder="记下画面差异、支持判断的部位或反例">
+<button id="write">记下观察</button><button id="download" disabled>导出记录</button>
+<select id="saveTarget" aria-label="保存位置"><option value="left">左图</option><option value="middle">中图</option><option value="right">右图</option></select><button id="save">保存 PNG</button></div>
+<aside>先看全幅的明暗位置，再用灰度和局部检查材质、受光与笔触。打乱时只交换前两幅候选，揭晓后保留图序。保存 PNG 输出所选位置的完整彩色图。观察记录含图序与渲染条件，仅保存在当前页面内存，请在关闭前导出 JSON。</aside>
+<footer><span>512²　·　静态不透明网格　·　正交相机</span><nav>
+<a href="../P181/compare.html">P1.8.1 对照</a><a href="../../../Teachers.md">教师职责</a><a href="../../../P19.md">实验记录</a>
+</nav></footer>
+<script>
+"use strict";
+const data=/*DATA*/null;
+/*JS*/
+const $=id=>document.getElementById(id),read=id=>+$(id).value;
+const wrap=a=>(a+540)%360-180,wt=data.weights;
+const lut19=Uint8Array.from({length:65537},(_,i)=>{
+ const v=i/65536;
+ return Math.round(255*(v<.0031308?12.92*v:1.055*v**(1/2.4)-.055))
+});
+const crops19=[
+ [["塔身",223,184],["岩岸",146,334],["帆船",375,328]],
+ [["花冠",145,155],["桥面",252,272],["水岸",276,364]],
+ [["镜筒",333,165],["地球仪",141,267],["底座",320,367]]
+];
+const columns19=["model","compare","reference"],notes=[],gains=Object.fromEntries(Object.keys(layers181).map(k=>[k,1]));
+let id,ref,scene,colors,yaw,pitch,cache,point,drag,queued,timer;
+let rotated=false,blind=false,swap=false,wanted="art";
+function button19(parent,title,key,fn){
+ const b=document.createElement("button");
+ b.textContent=title;b.value=key;b.onclick=()=>fn(key);$(parent).append(b)
+}
+function populate19(){
+ const models=wt.lines[$("line").value];
+ columns19.forEach((name,i)=>{
+  const menu=$(name),last=menu.value;
+  menu.replaceChildren();
+  for(const key of Object.keys(models)){
+   const title=wt.labels[key]??key;
+   menu.add(new Option("学生 "+(title.startsWith(key+" ")?title:key+" · "+title),key))
+  }
+  menu.add(new Option("三维教师","teacher"));
+  menu.add(new Option("原始前向","forward"));
+  menu.add(new Option("M · 仅网络前三项","learned"));
+  menu.add(new Option("仅解析后四项","finish"));
+  if(id<3)menu.add(new Option("P1.8.1 教师","prior"));
+  if(i===2)menu.add(new Option("二维艺术参考","art"));
+  const fallback=[data.best,"teacher","art"][i];
+  menu.value=last||fallback;
+  if(!menu.value)menu.value=fallback;
+  if(!menu.value)menu.selectedIndex=0
+ })
+}
+function zoom19(x,y){
+ point=x===undefined?null:[x,y];
+ const at=a=>Math.max(-150,Math.min(0,50-250*a/512));
+ for(const node of document.querySelectorAll(".crop>*"))
+  node.style.transform=point?"translate("+at(x)+"%,"+at(y)+"%) scale(2.5)":"none"
+}
+function draw19(name,rgb){
+ const {f}=cache,n=f.cam.w,img=new ImageData(n,n),buf=img.data,canvas=$(name);
+ buf.fill(255);
+ for(let i=0;i<f.n;i++)for(let j=0;j<3;j++)
+  buf[f.index[i]*4+j]=lut19[Math.round(Math.max(0,Math.min(1,rgb[i*3+j]))*65536)];
+ canvas.width=canvas.height=n;canvas.getContext("2d").putImageData(img,0,0)
+}
+function evaluate19(key,g){
+ const {f}=cache;
+ if(key==="art")return null;
+ if(key==="forward")return f.forward;
+ if(key==="finish")return finish19(f,scene,g,f.forward);
+ if(key==="learned"){
+  const y=predict19(f,scene,wt,$("line").value,"M",read("seed"),g);
+  if(g.mix!==1)for(let i=0;i<y.length;i++)y[i]=f.forward[i]+g.mix*(y[i]-f.forward[i]);
+  return y
+ }
+ if(key==="teacher"){
+  cache.t??=prepare19(f,scene);
+  return compose19(f,cache.t,g).y
+ }
+ if(key==="prior"){
+  cache.old??=prepare181(f,scene);
+  return compose181(f,cache.old,g).y
+ }
+ return student19(f,scene,wt,$("line").value,key,read("seed"),g)
+}
+function sync19(){
+ $("training").hidden=$("model").hidden=$("compare").hidden=blind;
+ $("aTitle").hidden=$("bTitle").hidden=!blind;
+ $("blind").setAttribute("aria-pressed",blind);$("blind").textContent=blind?"揭晓图序":"打乱 A / B";
+ $("palette").setAttribute("aria-pressed",rotated);
+ $("toggleAll").textContent=Object.values(gains).every(v=>v===1)?"全部关闭":"全部开启";
+ for(const b of $("features").children){
+  const v=gains[b.value];
+  b.setAttribute("aria-pressed",!!v);
+  b.textContent=layers181[b.value]+(v>0&&v<1?" "+Math.round(100*v)+"%":"");
+  $("gain-"+b.value).value=Math.round(100*v);
+  $("percent-"+b.value).textContent=Math.round(100*v)+"%"
+ }
+ for(const b of $("held").children)
+  b.setAttribute("aria-pressed",data.held[+b.value].every((v,i)=>v===Object.values(gains)[i]));
+ for(const key of ["mix","az","el"])$(key+"V").textContent=read(key)+(key==="mix"?"%":"°")
+}
+function render(fast=false){
+ const {pose}=data.poses[ref],az=read("az"),el=read("el"),n=fast?224:512;
+ const tag=[id,ref,yaw,pitch,az,el,rotated,n].join();
+ const original=yaw===pose[0]&&pitch===pose[1]&&!rotated&&data.lights[pose[2]].join()===[az,el].join();
+ const paired=original&&!!data.plates[ref];
+ $("reference").querySelector('[value="art"]').disabled=!paired;
+ $("reference").value=wanted==="art"&&!paired?"forward":wanted;
+ $("art").hidden=!paired||$("reference").value!=="art";
+ $("right").hidden=!$("art").hidden;
+ if(cache?.tag!==tag){
+  const lightIndex=data.lights.length;
+  if(lights[lightIndex]?.[0]!==az||lights[lightIndex]?.[1]!==el){
+   lights[lightIndex]=[az,el];scene.light=null
+  }
+  scene.colors=rotated?colors.map(([r,g,b])=>[g,b,r]):colors;
+  cache={tag,f:enriched(scene,[yaw,pitch,lightIndex,pose[3]],n,n)}
+ }
+ const g={...gains,mix:read("mix")/100};
+ const order=columns19.map(name=>$(name).value);
+ const digest=[$("line").value,read("seed"),...Object.values(g)].join();
+ if(cache.digest!==digest){cache.digest=digest;cache.views=new Map()}
+ for(const key of order)if(!cache.views.has(key))cache.views.set(key,evaluate19(key,g));
+ if(swap)[order[0],order[1]]=[order[1],order[0]];
+ cache.order=order;
+ for(const [i,name] of ["left","middle","right"].entries()){
+  cache[name]=cache.views.get(order[i]);if(cache[name])draw19(name,cache[name])
+ }
+ $("status").textContent=(blind?"请先判断 A 与 B 的画面差异　·　":"")+"相机 "+yaw+"° / "+pitch+"°"+
+  (rotated?"　·　已换色":"")+"　·　"+n+" px";
+ $("pair").classList.toggle("warn",!paired);
+ $("pair").textContent=paired?"原画对应预设，局部有手绘偏移":
+  (data.plates[ref]?"机位、光向或配色已变化":"此预设没有二维原画")+(wanted==="art"?"，右侧改为原始前向":"，原画已隐藏");
+ $("focus").hidden=!original;
+ sync19()
+}
+function refresh19(fast=false){
+ clearTimeout(timer);cancelAnimationFrame(queued);
+ queued=requestAnimationFrame(()=>render(fast));
+ if(fast)timer=setTimeout(()=>refresh19(),170)
+}
+function restore19(){blind=false;swap=false}
+function choose(n){
+ ref=n;$("pose").value=n;rotated=false;restore19();zoom19();
+ const {pose}=data.poses[n];
+ [yaw,pitch]=pose;[$("az").value,$("el").value]=data.lights[pose[2]];
+ if(data.plates[n])$("art").src="data:image/png;base64,"+data.plates[n];
+ else $("art").removeAttribute("src");
+ $("focus").replaceChildren();
+ if(id<3&&yaw===0)for(const [title,x,y] of crops19[id])button19("focus",title,title,()=>zoom19(x,y));
+ refresh19()
+}
+function setScene(i){
+ id=i;scene=buildGeometry(i);colors=scene.colors;cache=null;
+ if(id>=3&&wanted==="prior")wanted="art";
+ for(const b of $("scenes").children)b.setAttribute("aria-pressed",+b.value===id);
+ $("pose").replaceChildren();
+ data.poses.forEach(({scene:s,pose,tag},i)=>{
+  if(s!==id)return;
+  const light=["左前光","逆光","右前光","顶光"][pose[2]]||"光 "+data.lights[pose[2]].join("° / ")+"°";
+  const label=(tag?tag+"　":"")+pose[0]+"° / "+pose[1]+"°　"+light;
+  $("pose").add(new Option(String(i).padStart(2,"0")+"　"+label,i))
+ });
+ populate19();choose(read("pose"))
+}
+function download19(name,href){
+ const a=document.createElement("a");a.download=name;a.href=href;a.click()
+}
+for(const [i,name] of data.scenes.entries())button19("scenes",name,i,setScene);
+for(const [key,title] of Object.entries(layers181)){
+ button19("features",title,key,k=>{gains[k]=gains[k]?0:1;refresh19()});
+ const label=document.createElement("label");
+ label.innerHTML=title+'<output id="percent-'+key+'" for="gain-'+key+'"></output>'+
+  '<input id="gain-'+key+'" type="range" min="0" max="100" value="100">';
+ $("amounts").append(label);
+ $("gain-"+key).oninput=()=>{gains[key]=read("gain-"+key)/100;refresh19(true)}
+}
+$("adjust").onclick=()=>{
+ $("amounts").hidden=!$("amounts").hidden;
+ $("adjust").setAttribute("aria-expanded",!$("amounts").hidden);
+ $("adjust").textContent=$("amounts").hidden?"逐项微调":"收起微调"
+};
+for(const [i,values] of (data.held??[]).entries()){
+ button19("held","留出组合 "+(i+1),i,()=>{
+  Object.keys(gains).forEach((key,k)=>{gains[key]=values[k]});refresh19()
+ })
+}
+wt.seeds.forEach((s,i)=>$("seed").add(new Option("种子 "+s,i)));
+$("toggleAll").onclick=()=>{
+ const v=Object.values(gains).every(g=>g===1)?0:1;
+ for(const k of Object.keys(gains))gains[k]=v;
+ refresh19()
+};
+$("pose").onchange=()=>choose(read("pose"));
+$("line").onchange=()=>{restore19();populate19();refresh19()};
+for(const name of ["model","compare","seed"])$(name).onchange=()=>{restore19();refresh19()};
+$("reference").onchange=()=>{wanted=$("reference").value;refresh19()};
+for(const k of ["az","el","mix"])$(k).oninput=()=>refresh19(true);
+$("gray").onclick=()=>$("gray").setAttribute("aria-pressed",$("gallery").classList.toggle("gray"));
+$("whole").onclick=()=>zoom19();
+$("step").onclick=()=>{yaw=wrap(yaw+10);refresh19()};
+$("palette").onclick=()=>{rotated=!rotated;refresh19()};
+$("align").onclick=()=>choose(ref);
+$("blind").onclick=()=>{
+ if(blind){
+  if(swap)[$("model").value,$("compare").value]=[$("compare").value,$("model").value];
+  restore19()
+ }else{
+  blind=true;swap=Math.random()<.5
+ }
+ refresh19()
+};
+$("reset").onclick=()=>{
+ for(const k of Object.keys(gains))gains[k]=1;
+ $("gallery").classList.remove("gray");$("gray").setAttribute("aria-pressed",false);
+ $("line").value="all";$("seed").value=0;$("mix").value=100;
+ populate19();$("model").value=data.best;$("compare").value="teacher";wanted="art";choose(ref)
+};
+for(const node of document.querySelectorAll(".crop")){
+ node.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0)return;
+  node.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,yaw,pitch,moved:false}
+ };
+ node.onpointermove=e=>{
+  if(!drag||!node.hasPointerCapture(e.pointerId))return;
+  const dx=drag.x-e.clientX,dy=e.clientY-drag.y;
+  if(!drag.moved&&Math.hypot(dx,dy)<4)return;
+  drag.moved=true;
+  yaw=wrap(Math.round(drag.yaw+dx*195/node.clientWidth));
+  pitch=Math.max(-10,Math.min(80,Math.round(drag.pitch+dy*105/node.clientWidth)));refresh19(true)
+ };
+ node.onpointerup=e=>{
+  if(!drag||!node.hasPointerCapture(e.pointerId))return;
+  if(!drag.moved){
+   const box=node.querySelector(":not([hidden])").getBoundingClientRect();
+   zoom19(512*(e.clientX-box.left)/box.width,512*(e.clientY-box.top)/box.height)
+  }
+ };
+ node.onlostpointercapture=()=>{drag=null;refresh19()}
+}
+$("write").onclick=()=>{
+ const note=$("note").value.trim();
+ if(!note){$("note").focus();return}
+ render();
+ notes.push({ref,scene:data.scenes[id],pose:[yaw,pitch],light:[read("az"),read("el")],
+  line:$("line").value,seed:wt.seeds[read("seed")],order:cache.order,blind,rotated,
+  gains:{...gains,mix:read("mix")/100},gray:$("gallery").classList.contains("gray"),point,note});
+ $("note").value="";$("download").disabled=false;$("download").textContent="导出记录 ("+notes.length+")"
+};
+$("download").onclick=()=>{
+ const url=URL.createObjectURL(new Blob([JSON.stringify(notes,null,2)],{type:"application/json"}));
+ download19("P19-review.json",url);setTimeout(()=>URL.revokeObjectURL(url),2000)
+};
+$("save").onclick=()=>{
+ render();
+ const side=$("saveTarget").value;
+ download19("P19-"+ref+"-"+side+".png",side==="right"&&!$("art").hidden?$("art").src:$(side).toDataURL())
+};
+setScene(0)
+</script></html>

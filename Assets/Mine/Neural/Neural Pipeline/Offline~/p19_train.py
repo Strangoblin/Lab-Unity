@@ -32,7 +32,11 @@ SPECS={
     "G":spec("G · 纯网络扩展",ALL,48,1,"image",False,True),
     "H":spec("H · 混合扩展",SPACE,48,1,"image",True,True),
     "I":spec("I · 混合仅加语义",TAG,48,1,"image",True,True),
-    "J":spec("J · 混合同宽粗类",BASE,48,1,"image",True,True)
+    "J":spec("J · 混合同宽粗类",BASE,48,1,"image",True,True),
+    "K":spec("K · 换色增强混合",SPACE,48,1,"image",True,True),
+    "L":spec("L · 换色增强纯网络",ALL,48,1,"image",False,True),
+    "M":dict(title="M · 分层调色混合",cols=SPACE[3:],width=64,heads=6,loss="affine",
+             hybrid=True,scale=False,mac=64*(len(SPACE)-3+64+18))
 }
 WEIGHTS=OUT/"weights.json"
 
@@ -58,7 +62,7 @@ def loss_gradient(key):
     def grad(raw,t,ids):
         nonlocal counter
         error=raw-t
-        if error.shape[1]==3:
+        if error.shape[1]==3 or key=="affine":
             return np.clip(error,-HUBER,HUBER)
         joint=key
         counter+=1
@@ -84,7 +88,7 @@ def loss_gradient(key):
 def training(line,contract):
     arr=np.vstack([np.load(DATA/("train%02d.npy"%r["id"])) for r in contract["rows"]
                    if line=="all" or r["group"]=="source"])
-    assert arr.shape==((36 if line=="all" else 9)*p.SAMPLES,73)
+    assert arr.shape==((36 if line=="all" else 9)*p.SAMPLES,100)
     return arr
 
 
@@ -92,12 +96,18 @@ def net_fit(job):
     line,k,contract=job
     cfg=SPECS[k]
     data=training(line,contract)
-    x=design(data,cfg["cols"])
-    y=data[:,52:].reshape(-1,7,3)
-    if cfg["heads"]==1:
+    y=data[:,52:73].reshape(-1,7,3)
+    if k=="M":
+        target=data[:,82:100]
+    elif cfg["heads"]==1:
         target=y[:,:3 if cfg["hybrid"] else 7].sum(1)
     else:
-        target=y.reshape(len(x),-1)
+        target=y.reshape(len(data),-1)
+    if k in ["K","L"]:
+        # Same locations and budget, one half of forward samples get a random recoloring.
+        data[1::2,:3]=data[1::2,73:76]
+        target[1::2]=data[1::2,79:82] if cfg["hybrid"] else data[1::2,76:79]
+    x=design(data,cfg["cols"])
     if cfg["scale"]:
         target=target/(.08+data[:,:3])
     target=np.ascontiguousarray(target)
@@ -147,7 +157,14 @@ def predict_base(f,weights,line,k,seed,gain):
         return f.rgb.copy()
     x=design(inputs,cfg["cols"])
     net=[np.asarray(a,"f") for a in weights["lines"][line][k][seed]]
-    value=infer(x,net).reshape(-1,cfg["heads"],3).sum(1)
+    y=infer(x,net)
+    if cfg["loss"]=="affine":
+        result=f.rgb.copy()
+        for j,a in enumerate(gain[:3]):
+            delta=result*y[:,j*6:j*6+3]+y[:,j*6+3:j*6+6]/8
+            result=np.clip(result+a*delta,0,1)
+        return result
+    value=y.reshape(-1,cfg["heads"],3).sum(1)
     if cfg["scale"]:
         value*=.08+f.rgb
     return np.clip(f.rgb+value,0,1)

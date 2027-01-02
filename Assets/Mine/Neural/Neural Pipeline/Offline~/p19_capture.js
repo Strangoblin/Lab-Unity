@@ -21,22 +21,54 @@ if(args.mode==="train"){
  const inputs=new Float32Array(N*52),target=new Float32Array(N*21);
  let state=9401+args.id;
  function random19(){state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296}
+ // A paired color intervention uses unseen, random palette samples, never the cyclic test palette.
+ const alt=f19.forward.slice();
+ for(let i=0;i<n19;i++){
+  const scale=.145+.107*f19.x[i*14+2]+.93*f19.x[i*14+1];
+  for(let j=0;j<3;j++){
+   const h=rand2(i+127*args.id,341+j);
+   alt[i*3+j]=clamp18(.018+(.5+.5*h)**2*scale)
+  }
+ }
+ const augmented=new Float32Array(N*9),affine=new Float32Array(N*18);
+ const selected=new Uint32Array(N);
  const variants=args.variants;
  for(let s=0;s<variants.length;s++){
   const gains=variants[s],{delta}=compose19(f19,t19,gain19(gains),true);
+  const altDelta=compose19({...f19,forward:alt},t19,gain19(gains),true).delta;
   const first=s?Math.floor((1+(s-1)/(variants.length-1))*N/2):0;
   const end=Math.floor((1+s/(variants.length-1))*N/2);
   for(let q=first;q<end;q++){
    const bucket=nonempty[Math.floor(random19()*nonempty.length)];
    const i=random19()<.52?Math.floor(random19()*n19):bucket[Math.floor(random19()*bucket.length)];
    const k=q*52,m=routes181[args.scene][f19.slot[i]];
-   counts[m]++;
+   counts[m]++;selected[q]=i;
+   for(let j=0;j<3;j++){
+    const a=q*9+j,p=i*3+j;
+    augmented[a]=alt[p];
+    for(let b=0;b<7;b++){
+     augmented[a+3]+=altDelta[b][p];
+     if(b<3)augmented[a+6]+=altDelta[b][p]
+    }
+   }
    inputs.set(f19.forward.subarray(3*i,3*i+3),k);
    inputs.set(f19.x.subarray(14*i,14*i+14),k+3);
    inputs[k+17+m]=1;inputs.set(x.subarray(14*i,14*i+14),k+31);inputs.set(gains,k+45);
    for(let j=0;j<7;j++)target.set(delta[j].subarray(i*3,i*3+3),q*21+j*3)
   }
  }
+ // Probe the first three transforms independently below highlight saturation.
+ for(let b=0;b<3;b++){
+  const on=gain19(layerNames.map((_,j)=>+(j===b)));
+  const probe=v=>compose19({...f19,forward:new Float32Array(n19*3).fill(v)},t19,on).y;
+  const lo=probe(.025),hi=probe(.43);
+  for(let q=0;q<N;q++)for(let j=0;j<3;j++){
+   const k=18*q+6*b+j,p=selected[q]*3+j;
+   const slope=(hi[p]-lo[p])/.405;
+   affine[k]=slope-1;affine[k+3]=8*(lo[p]-.025*slope)
+  }
+ }
+ send19("augmented",augmented,N);send19("affine",affine,N);
  meta19.counts=counts;
  send19("inputs",inputs,N);send19("target",target,N)
 }else{

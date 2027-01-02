@@ -14,6 +14,7 @@ for(const [line,key,seed] of args.tests){
  if(args.verify)emit("raw_"+name,pred);
  emit(name,weights19.specs[key].hybrid?finish19(f,obj,controls,pred):pred)
 }
+if(args.verify)emit("finish",finish19(f,obj,controls,f.forward));
 const t=prepare19(f,obj);
 emit("teacher",compose19(f,t,controls).y);emit("rgb",f.forward);emit("index",f.index);
 emit("depth",f.depth,args.size);emit("normal",f.normal);emit("ids",f.ids);

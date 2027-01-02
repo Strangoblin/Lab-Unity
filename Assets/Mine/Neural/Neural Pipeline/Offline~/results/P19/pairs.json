@@ -1,0 +1,1012 @@
+{
+ "source": "0581df4d777ffa04094a9cc3e2edd8dee02c3590364bd68ba4b71423f092bc34",
+ "frames": [
+  {
+   "id": 0,
+   "scene": 0,
+   "group": "source",
+   "pose": [
+    0,
+    19,
+    0,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "灯塔源组",
+   "path": "pair00.npz",
+   "sha256": "cd589a96da0f7c0c97331a5f3f95455cde664cc1ba3b19837052a6a527946329"
+  },
+  {
+   "id": 1,
+   "scene": 0,
+   "group": "source",
+   "pose": [
+    106,
+    27,
+    0,
+    [
+     0,
+     2.42,
+     0,
+     10.35
+    ]
+   ],
+   "tag": "灯塔源组",
+   "path": "pair01.npz",
+   "sha256": "66f88358e75334a6daf4e8039b82ae53338b591eb821dc440c3ed2e2cd5d8fa6"
+  },
+  {
+   "id": 2,
+   "scene": 0,
+   "group": "source",
+   "pose": [
+    -123,
+    38,
+    0,
+    [
+     0,
+     2.05,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "灯塔源组",
+   "path": "pair02.npz",
+   "sha256": "e1225958e32d173f3824b45c63e15ef42d09ad77c231528d5d7231dad7cb6090"
+  },
+  {
+   "id": 3,
+   "scene": 0,
+   "group": "source",
+   "pose": [
+    0,
+    19,
+    2,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "灯塔源组",
+   "path": "pair03.npz",
+   "sha256": "7328e5ada87f75418049413c3c6889f96795f5abe907a9fa1ac9ba0b6f7b2884"
+  },
+  {
+   "id": 4,
+   "scene": 0,
+   "group": "source",
+   "pose": [
+    106,
+    27,
+    2,
+    [
+     0,
+     2.42,
+     0,
+     10.35
+    ]
+   ],
+   "tag": "灯塔源组",
+   "path": "pair04.npz",
+   "sha256": "989238f5c24d40e7e7dfffcc4d4604dc4f721b46ddf3f94ec2d0179a9e88533d"
+  },
+  {
+   "id": 5,
+   "scene": 0,
+   "group": "source",
+   "pose": [
+    -123,
+    38,
+    2,
+    [
+     0,
+     2.05,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "灯塔源组",
+   "path": "pair05.npz",
+   "sha256": "1735385d94ab8996dc8b3ce7d15ca789f090a8d7186a65e2f07f2565face4cdb"
+  },
+  {
+   "id": 6,
+   "scene": 0,
+   "group": "source",
+   "pose": [
+    0,
+    19,
+    1,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "灯塔源组",
+   "path": "pair06.npz",
+   "sha256": "88295ba3049a486a833355e034ff857bea2dee449b7bcca80b92b7e1b66fabdc"
+  },
+  {
+   "id": 7,
+   "scene": 0,
+   "group": "source",
+   "pose": [
+    106,
+    27,
+    1,
+    [
+     0,
+     2.42,
+     0,
+     10.35
+    ]
+   ],
+   "tag": "灯塔源组",
+   "path": "pair07.npz",
+   "sha256": "48b8af4095653cd455039e7977485e1ba232a6ab1a2ab5183e4254877985e46e"
+  },
+  {
+   "id": 8,
+   "scene": 0,
+   "group": "source",
+   "pose": [
+    -123,
+    38,
+    1,
+    [
+     0,
+     2.05,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "灯塔源组",
+   "path": "pair08.npz",
+   "sha256": "03ce16520e7456fb98374eb0f0076c698d650b656a402afca70eefd88f4a6def"
+  },
+  {
+   "id": 9,
+   "scene": 1,
+   "group": "light",
+   "pose": [
+    0,
+    22,
+    0,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "历史对照",
+   "path": "pair09.npz",
+   "sha256": "9e6dd64670963da4ff07691cb28184152cecf1c3a4b84630d1dabb63853dcba0"
+  },
+  {
+   "id": 10,
+   "scene": 1,
+   "group": "light",
+   "pose": [
+    0,
+    22,
+    2,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "历史对照",
+   "path": "pair10.npz",
+   "sha256": "5e8ff53a1f8f1b057671540462e272ca3d645fb0a9c931813ccfe8fc44ce17eb"
+  },
+  {
+   "id": 11,
+   "scene": 1,
+   "group": "light",
+   "pose": [
+    0,
+    22,
+    3,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "历史对照",
+   "path": "pair11.npz",
+   "sha256": "39603118875f81391facd80ec642f4b6cdb201010fdde2a3adf705aa647bc123"
+  },
+  {
+   "id": 12,
+   "scene": 2,
+   "group": "light",
+   "pose": [
+    0,
+    22,
+    0,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "历史对照",
+   "path": "pair12.npz",
+   "sha256": "d61ce3cd2b9a3ab45bfef72499a72f17491d9fe7841bdcfe04d2f66fcc5b7118"
+  },
+  {
+   "id": 13,
+   "scene": 2,
+   "group": "light",
+   "pose": [
+    0,
+    22,
+    2,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "历史对照",
+   "path": "pair13.npz",
+   "sha256": "30783efc1f2a383cfb5441aed2abc4481ff0f0537e150e97d427490439b8931f"
+  },
+  {
+   "id": 14,
+   "scene": 2,
+   "group": "light",
+   "pose": [
+    0,
+    22,
+    3,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "历史对照",
+   "path": "pair14.npz",
+   "sha256": "27f9293e21aaab259f0642d984405a97edad6382933a1377561a92fb4d9a65ed"
+  },
+  {
+   "id": 15,
+   "scene": 1,
+   "group": "angle",
+   "pose": [
+    58,
+    35,
+    0,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "历史对照",
+   "path": "pair15.npz",
+   "sha256": "296843b2fc40c1fcf24d7c763af63e929b25b6c9e2f9bb6c6c79851392118928"
+  },
+  {
+   "id": 16,
+   "scene": 1,
+   "group": "angle",
+   "pose": [
+    -114,
+    29,
+    0,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "历史对照",
+   "path": "pair16.npz",
+   "sha256": "fa8f670b7b11b5fdd74720df140d8cd3fa4cd46c0d4829fdb8490fd04ed54126"
+  },
+  {
+   "id": 17,
+   "scene": 2,
+   "group": "angle",
+   "pose": [
+    58,
+    35,
+    0,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "历史对照",
+   "path": "pair17.npz",
+   "sha256": "84ea06b3619969a4132aa64df0445aee67bbd4dec9dd5c7e976e940683c71b1d"
+  },
+  {
+   "id": 18,
+   "scene": 2,
+   "group": "angle",
+   "pose": [
+    -114,
+    29,
+    0,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "历史对照",
+   "path": "pair18.npz",
+   "sha256": "c1a66f1c00bf70d4fcee744f058c76a70d9badf2196b57afaebf4e7753c43f9c"
+  },
+  {
+   "id": 19,
+   "scene": 0,
+   "group": "cape",
+   "pose": [
+    50,
+    24,
+    0,
+    [
+     0,
+     2.52,
+     0,
+     11.2
+    ]
+   ],
+   "tag": "历史对照",
+   "path": "pair19.npz",
+   "sha256": "f924b597e2c7b3fe6646d7e4dab00fdafa6999e96f8948e4220b0a5e4aceafc4"
+  },
+  {
+   "id": 20,
+   "scene": 0,
+   "group": "extra",
+   "pose": [
+    29,
+    28,
+    0,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair20.npz",
+   "sha256": "d7c24f1bf02b9398f62a1a08e3434f7c76edcf3dcfed314668a8334376d1cf61"
+  },
+  {
+   "id": 21,
+   "scene": 0,
+   "group": "extra",
+   "pose": [
+    -68,
+    18,
+    0,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair21.npz",
+   "sha256": "bd7d9ad045e96f46ccfc1c1d9b8ce47fbeca28b409912162bd6ec2479dab2774"
+  },
+  {
+   "id": 22,
+   "scene": 0,
+   "group": "extra",
+   "pose": [
+    148,
+    37,
+    0,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair22.npz",
+   "sha256": "82df176c7af63faa10a4f1e2293257324eac8c6feceb3f3eb83fc82e5f502b76"
+  },
+  {
+   "id": 23,
+   "scene": 0,
+   "group": "extra",
+   "pose": [
+    29,
+    28,
+    2,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair23.npz",
+   "sha256": "0f3e073bb4385f986a9725b4c1da1bf3389aba27e64a7a339ef0b65a98b47927"
+  },
+  {
+   "id": 24,
+   "scene": 0,
+   "group": "extra",
+   "pose": [
+    -68,
+    18,
+    2,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair24.npz",
+   "sha256": "eb30bbc1720d4b16d675b79d8f9b6dd31a10369559e578acde944fd0eb2b29eb"
+  },
+  {
+   "id": 25,
+   "scene": 0,
+   "group": "extra",
+   "pose": [
+    148,
+    37,
+    2,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair25.npz",
+   "sha256": "2675f8e29c1729534e97dbdd379532d4743c95f880ff419aff9eefece73ec4ea"
+  },
+  {
+   "id": 26,
+   "scene": 0,
+   "group": "extra",
+   "pose": [
+    29,
+    28,
+    1,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair26.npz",
+   "sha256": "48ea47c724528d1ef2f1d380bbeb3ca7f3b90aad5cccdf930709ac25f22b7690"
+  },
+  {
+   "id": 27,
+   "scene": 0,
+   "group": "extra",
+   "pose": [
+    -68,
+    18,
+    1,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair27.npz",
+   "sha256": "d085814c49de83db87a77b9b15a51ab5caea7e146350240a77987deeef8bd69e"
+  },
+  {
+   "id": 28,
+   "scene": 0,
+   "group": "extra",
+   "pose": [
+    148,
+    37,
+    1,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair28.npz",
+   "sha256": "43ac917936d54e5b964d1df509030c876e0c5306d0d381dfff3f04a47be05499"
+  },
+  {
+   "id": 29,
+   "scene": 1,
+   "group": "extra",
+   "pose": [
+    29,
+    28,
+    0,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair29.npz",
+   "sha256": "17e5f93d8785965752c2764d6729a8d2070d7669cd37bd9ec6dffd803f2206ef"
+  },
+  {
+   "id": 30,
+   "scene": 1,
+   "group": "extra",
+   "pose": [
+    -68,
+    18,
+    0,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair30.npz",
+   "sha256": "aacc8be5156839d82380d6a4baeccfa2f7601f56fe03055fdc7e26298e060b0b"
+  },
+  {
+   "id": 31,
+   "scene": 1,
+   "group": "extra",
+   "pose": [
+    148,
+    37,
+    0,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair31.npz",
+   "sha256": "558978995072b6a06b4a8aae11fd1f4047cafa507b659c299125389df7eb673f"
+  },
+  {
+   "id": 32,
+   "scene": 1,
+   "group": "extra",
+   "pose": [
+    29,
+    28,
+    2,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair32.npz",
+   "sha256": "522410dc0102c17cdf337b8cbe75a234226a091c57ef0099683a40980325f5a5"
+  },
+  {
+   "id": 33,
+   "scene": 1,
+   "group": "extra",
+   "pose": [
+    -68,
+    18,
+    2,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair33.npz",
+   "sha256": "dce053665e9051682b112830f0e04aaa471162811e9d22f427ad3a1e63ee2d73"
+  },
+  {
+   "id": 34,
+   "scene": 1,
+   "group": "extra",
+   "pose": [
+    148,
+    37,
+    2,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair34.npz",
+   "sha256": "9ae96b27ba759869092ecd39b62b5ddd5053724e6d3efc5a9f1fcc75fb11c109"
+  },
+  {
+   "id": 35,
+   "scene": 1,
+   "group": "extra",
+   "pose": [
+    29,
+    28,
+    1,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair35.npz",
+   "sha256": "30734632264ca17597518f5a7df6e3e19c1c2d46f4aec262775d3fdb48b27e3f"
+  },
+  {
+   "id": 36,
+   "scene": 1,
+   "group": "extra",
+   "pose": [
+    -68,
+    18,
+    1,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair36.npz",
+   "sha256": "37b6156f9c0860425a2f98b514ba2da95e6c60d4760e4e99b912042d3ffd6a85"
+  },
+  {
+   "id": 37,
+   "scene": 1,
+   "group": "extra",
+   "pose": [
+    148,
+    37,
+    1,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair37.npz",
+   "sha256": "37a2239278722a60d787872d2bfa201a9a69e6739578aa410aa457b6764ed48f"
+  },
+  {
+   "id": 38,
+   "scene": 2,
+   "group": "extra",
+   "pose": [
+    29,
+    28,
+    0,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair38.npz",
+   "sha256": "08748e50c5cdf1f0ac86e6c9c060f889e2f968fa787314f8344bae900e8c9481"
+  },
+  {
+   "id": 39,
+   "scene": 2,
+   "group": "extra",
+   "pose": [
+    -68,
+    18,
+    0,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair39.npz",
+   "sha256": "6f57547a1c755771114f21d5345ce3e45d526668bbd37303150428702f965ad8"
+  },
+  {
+   "id": 40,
+   "scene": 2,
+   "group": "extra",
+   "pose": [
+    148,
+    37,
+    0,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair40.npz",
+   "sha256": "95a4716486915e65d742f5942c3170bfa5d65cd08aecf4db24ae31e6496b7a8a"
+  },
+  {
+   "id": 41,
+   "scene": 2,
+   "group": "extra",
+   "pose": [
+    29,
+    28,
+    2,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair41.npz",
+   "sha256": "98393c904fdb7e1f402ebcdf7028b477b2e88fd3483be18b9e6b00d8e3741d3b"
+  },
+  {
+   "id": 42,
+   "scene": 2,
+   "group": "extra",
+   "pose": [
+    -68,
+    18,
+    2,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair42.npz",
+   "sha256": "054a7e673ba663acb07d9267591b126117b8e8fba675a89d590be98ef9257037"
+  },
+  {
+   "id": 43,
+   "scene": 2,
+   "group": "extra",
+   "pose": [
+    148,
+    37,
+    2,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair43.npz",
+   "sha256": "0059721d9829241b0e503bea8491b38460af563a0a96c7dd2678872f4a27133d"
+  },
+  {
+   "id": 44,
+   "scene": 2,
+   "group": "extra",
+   "pose": [
+    29,
+    28,
+    1,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair44.npz",
+   "sha256": "41e178ef886f5726bec814ffaec7b552419dcd221491f953cf9eeb05751c6ec5"
+  },
+  {
+   "id": 45,
+   "scene": 2,
+   "group": "extra",
+   "pose": [
+    -68,
+    18,
+    1,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair45.npz",
+   "sha256": "9370b1decc317c2566ab62748d0db8fcd1c1148676645ccdd5b795fbacda9034"
+  },
+  {
+   "id": 46,
+   "scene": 2,
+   "group": "extra",
+   "pose": [
+    148,
+    37,
+    1,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "增补训练",
+   "path": "pair46.npz",
+   "sha256": "84dfd060a5859b7ae1e3aade0a9bbdd1e43ac728a25fc468c711077e05ffb630"
+  },
+  {
+   "id": 47,
+   "scene": 0,
+   "group": "dev",
+   "pose": [
+    78,
+    24,
+    4,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "开发复核",
+   "path": "pair47.npz",
+   "sha256": "a4436848cc890c816171ff793082d3ca25c7127277b5784ff5ab19ab2c6c6a9f"
+  },
+  {
+   "id": 48,
+   "scene": 0,
+   "group": "dev",
+   "pose": [
+    -41,
+    39,
+    5,
+    [
+     0,
+     2.44,
+     0,
+     11.35
+    ]
+   ],
+   "tag": "开发复核",
+   "path": "pair48.npz",
+   "sha256": "d9f1ac65263027c2fc7feac6d745d45985b1a479a51ce7fc05723bd220084b56"
+  },
+  {
+   "id": 49,
+   "scene": 1,
+   "group": "dev",
+   "pose": [
+    78,
+    24,
+    4,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "开发复核",
+   "path": "pair49.npz",
+   "sha256": "93e64c857187c631b5cef45d6b2d27aad83cf903b8e145bf4ab12fc9d2c864e1"
+  },
+  {
+   "id": 50,
+   "scene": 1,
+   "group": "dev",
+   "pose": [
+    -41,
+    39,
+    5,
+    [
+     0,
+     1.72,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "开发复核",
+   "path": "pair50.npz",
+   "sha256": "7f544cf482f1750e900820b15ac14b46c3f0fed7ba6a3e328eb3b87eea58df33"
+  },
+  {
+   "id": 51,
+   "scene": 2,
+   "group": "dev",
+   "pose": [
+    78,
+    24,
+    4,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "开发复核",
+   "path": "pair51.npz",
+   "sha256": "e4577ef1074ffc07a12b214910bdfdcd0155fd4c465eb51bd527f045014c80d3"
+  },
+  {
+   "id": 52,
+   "scene": 2,
+   "group": "dev",
+   "pose": [
+    -41,
+    39,
+    5,
+    [
+     0,
+     2.05,
+     0,
+     11.1
+    ]
+   ],
+   "tag": "开发复核",
+   "path": "pair52.npz",
+   "sha256": "874e5332eb89ca267716e752fb41094c9316071b7af50fc5c30e1e8cb2f5f693"
+  }
+ ]
+}

@@ -114,7 +114,7 @@ def sample(row):
     f=frame(row,"train")
     assert f.inputs.shape==(SAMPLES,52) and f.target.shape==(SAMPLES,21)
     assert np.array_equal(f.inputs[:,17:31].sum(1),np.ones(SAMPLES))
-    np.save(DATA/("train%02d.npy"%row["id"]),np.column_stack((f.inputs,f.target)))
+    np.save(DATA/("train%02d.npy"%row["id"]),np.column_stack((f.inputs,f.target,f.augmented,f.affine)))
     return f.meta
 
 

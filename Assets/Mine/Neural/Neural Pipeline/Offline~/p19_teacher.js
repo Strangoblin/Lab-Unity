@@ -101,10 +101,10 @@ function prepareFinish19(f,scene){
     const ripple=radius+.12*noise2(.74*u,.93*v)+.032*Math.sin(angle*5);
     const across=3.3*u+v,flow=.5+.5*Math.sin(angle*3.3+.8);
     const wave=noise2(across*.63,ripple*6.8);
-    const glint=step16(wave,.36,.63)*(.18+.82*step16(noise2(.92*u,.75*v),-.28,.22));
+    const glint=step16(wave,.32,.57)*(.18+.82*step16(noise2(.92*u,.75*v),-.29,.20));
     const facing=(a*L[0]+c*L[2])/(Math.hypot(a,c)||1);
     mark=.45*Math.tanh(3*wave)+2.8*glint+.38*flow*noise2(u*1.3,ripple*4);
-    lit[i]*=.43+.57*step16(facing,-.68,.66);break
+    lit[i]*=.32+.77*step16(facing,-.64,.65);break
    }
    case 13:break;
    case 1:
@@ -118,7 +118,7 @@ function prepareFinish19(f,scene){
    }
    case 7:
     mark=stroke181(2.3*u,6*v-4*u)*.34+1.32*wedge181(2*u+v,3*v-2.4*u);break;
-   case 2:mark=stroke181(v*1.1,u*9-1.8*v);break;
+   case 2:mark=stroke181(v*1.1,u*9-1.8*v)+.82*wedge181(v*1.4,u*5.4-v*1.3);break;
    case 8:
     spark=.77;mark=.7*stroke181(1.9*u,8.5*v)+.47*wedge181(2.5*u,7.2*v);
     shine[i]=(.65*step16(f.x[k+4],.18,.55)+.21*step16(r,.26,.78))*step16(d,.018,.15);break;
@@ -157,7 +157,7 @@ function prepare19(f,scene){
     shape=vis*(.36*d+.64*Math.max(0,crown));
     face=(.73+.19*step16(crown,.06,.38))*(.84+.22*step16(crown,.51,.58));break
    }
-   case 2:face=.41+.57*step16(localY,-.9,.55);break;
+   case 2:face=.31+.71*step16(localY,-.92,.58);break;
    case 8:reflect=step16(h,.18,.54)*vis+.34*step16(r,.22,.69);break;
    case 9:reflect=.66*step16(r,-.24,.46)+.34*step16(h,.22,.72)*vis;break;
    case 4:reflect=step16(r,.04,.72);break;
@@ -179,7 +179,7 @@ function compose19(f,t,gain={},record=false,start=null){
  const warm=[1.17,.97,.71],cool=[.68,.65,1.06],sky=[.012,.016,.035];
  const gold=[1,.62,.17],cream=[1,.86,.46],steel=[.18,.34,.60],dark=[.005,.006,.021];
  const water=[.02,.46,.71],rose=[1,.27,.23];
- const surfaceInk=[.49,.082,.136,.086,.012,.038,.26,.065,.033,.024,0,.042,.046,.01];
+ const surfaceInk=[.61,.082,.15,.086,.012,.038,.26,.065,.033,.024,0,.042,.046,.01];
  const seaTint=[.19,.27,.32],leafTint=[.64,.82,1.25],tubeTint=[.39,.57,.91],tableTint=[.68,.91,1.12];
  const stoneTint=[.95,.9,1.1],rockBlue=[.01,.007,.025];
  for(let i=0;i<f.n;i++){
@@ -204,7 +204,7 @@ function compose19(f,t,gain={},record=false,start=null){
      case 0:pigment=value*seaTint[j]+water[j]*(.008+.063*ao)*(.28+.72*heat)+.012*heat;break;
      case 13:pigment=value*.21+.068*cream[j]*heat+.061*water[j];break;
      case 1:pigment=value*(.73+.2*key)*stoneTint[j]+.17*gold[j]*r+rockBlue[j]*(1-key);break;
-     case 2:pigment=value*leafTint[j]+.022*gold[j]*key+.018*steel[j]+.028*steel[j]*plane*ao;break;
+     case 2:pigment=value*leafTint[j]+.022*gold[j]*key+.018*steel[j]+.038*steel[j]*plane*ao+.064*key*gold[j]*plane;break;
      case 3:pigment=value*(.77-.24*step16(ny,.3,.9))+.045*r*cream[j];break;
      case 4:pigment=value*.52+.021*r*steel[j];break;
      case 5:pigment=value*.91+.079*key*cream[j]*step16(ny,.61,.89);break;
@@ -213,12 +213,12 @@ function compose19(f,t,gain={},record=false,start=null){
      case 8:pigment=value*.63+(.019+.095*r)*gold[j];break;
      case 9:pigment=value*tubeTint[j]+(.008+.076*r)*steel[j];break;
      case 10:pigment=value+(.026+.31*heat)*gold[j];break;
-     case 11:pigment=value*.88+.115*r*gold[j]+.025*cream[j]*step16(ny,.05,.48);break;
+     case 11:pigment=value*.79+.108*r*gold[j]+.018*cream[j]*step16(ny,.05,.48);break;
      case 12:pigment=value*tableTint[j];break
     }
     apply(2,pigment)
    }
-   apply(3,value*(1+mark*(.073+.153*lit))+surfaceInk[m]*bristle*(m===9?steel[j]:cream[j])*lit);
+   apply(3,value*(1+mark*(.073+.153*lit))+surfaceInk[m]*bristle*(m===9?steel[j]:m===0?gold[j]:cream[j])*lit);
    const spec=t.accent[i]*(.32*gold[j]*t.ink[2*i]+.42*cream[j]*t.ink[2*i+1]);
    apply(4,value+spec+.09*t.shine[i]*t.shine[i]*cream[j]);
    const line=t.edge[i]*(m===7?.14:m===8||m===11?.37:m===1?.46:.61);
